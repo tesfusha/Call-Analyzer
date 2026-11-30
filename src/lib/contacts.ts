@@ -948,6 +948,14 @@ export function canSyncAllPhoneContacts(): boolean {
   return hasNativeBulkContactsSync();
 }
 
+export function cleanContactNote(note?: string | null): string {
+  const trimmed = (note ?? '').trim();
+  if (!trimmed || trimmed.toLowerCase() === 'loaded from phone contacts') {
+    return '';
+  }
+  return trimmed;
+}
+
 function mapNativeContactsToProfiles(
   rawContacts: Array<{ name: string; number: string; birthday: string | null }>,
 ): ContactProfile[] {
@@ -961,7 +969,7 @@ function mapNativeContactsToProfiles(
       tag: '',
       birthday: parsedBday,
       events: [],
-      notes: 'Loaded from phone contacts',
+      notes: '',
       updatedAt: now,
     };
   });

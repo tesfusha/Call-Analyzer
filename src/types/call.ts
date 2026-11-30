@@ -89,6 +89,7 @@ export type CalendarPrefs = {
 
 export type DateHeaderStyle = 'calls-strip' | 'sub-bar' | 'header' | 'hidden';
 export type QuickActionsStyle = 'sheet' | 'morph' | 'top-strip' | 'speed-dial';
+export type SavedContactsLayout = 'compact' | 'labeled';
 
 export type BroadcastKind = 'update' | 'announcement' | 'tip' | 'urgent';
 export type BroadcastDisplayMode = 'banner' | 'ticker' | 'ribbon' | 'popup';

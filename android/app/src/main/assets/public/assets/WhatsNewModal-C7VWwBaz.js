@@ -3,10 +3,10 @@ import { $t as CircleCheck, A as SlidersHorizontal, En as require_react, Mt as F
 import { p as require_react_dom } from "./vendor-recharts-B9g5bEKa.js";
 import { f as require_jsx_runtime, t as motion } from "./vendor-motion-B5ZiYs55.js";
 import { n as AnimatePresence, t as useReducedMotion } from "./use-reduced-motion-DomjTKOp.js";
-import { A as BrandLogo, D as FlaticonIcon } from "./index-Bw7BIser.js";
-import { a as ADMIN_RELEASE_NOTES, g as LATEST_RELEASE_NOTES, r as useBackHandler } from "./backNavigation-lj1lO847.js";
+import { A as BrandLogo, D as FlaticonIcon } from "./index-BGnDOstp.js";
+import { a as ADMIN_RELEASE_NOTES, g as LATEST_RELEASE_NOTES, r as useBackHandler } from "./backNavigation-ZpsNtuNU.js";
 import { t as useLockBodyScroll } from "./useLockBodyScroll-DTQw-sNe.js";
-import { n as useCalls } from "./CallsContext-lI8Ir9lj.js";
+import { n as useCalls } from "./CallsContext-3NiR8Jrr.js";
 // src/components/WhatsNewModal.tsx
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_react_dom = require_react_dom();
@@ -107,7 +107,7 @@ function WhatsNewModal({ open, onClose, onOpenGuide }) {
 											className: "text-[10px]"
 										}),
 										"v",
-										"1.0.8"
+										"1.0.9"
 									]
 								})]
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
@@ -115,7 +115,7 @@ function WhatsNewModal({ open, onClose, onOpenGuide }) {
 								children: [
 									"Call Analyzer - ETH",
 									" · ",
-									"Smart Defaults, Guided Profile & Auto App Lock"
+									"Guided Profile, Auto Lock & Clean Contacts"
 								]
 							})]
 						})]
@@ -138,7 +138,7 @@ function WhatsNewModal({ open, onClose, onOpenGuide }) {
 							className: "text-[10.5px] font-medium text-[#08246B] dark:text-white leading-tight",
 							children: ["Updated to ", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 								className: "font-mono font-bold",
-								children: ["v", "1.0.8"]
+								children: ["v", "1.0.9"]
 							})]
 						})]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {

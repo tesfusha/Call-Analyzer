@@ -2,8 +2,8 @@ const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/web-CCiAV7xz.js
 import { r as registerPlugin } from "./dist-guMUs3Y3.js";
 import { t as Directory } from "./definitions-CNm_Q92W.js";
 import { t as __vitePreload } from "./preload-helper-BhofnfyO.js";
-import { p as APP_VERSION } from "./backNavigation-lj1lO847.js";
-import { $t as runNativeChunkedFileExport, At as estimateCallCostEtb, G as carrierStats, K as computeTotals, Kt as isNativeCapacitor, Nt as formatSimDisplay, Ut as hasNativeChunkedFileExportPlugin, Wt as hasNativeFileExportPlugin, at as formatDateTime, en as runNativeFileExport, et as totalSpendEtb, g as computeScoreFromHistory, jt as formatEtb, mt as formatEthiopianShort, ot as formatDuration, p as formatDisplayNameOrPhone, q as contactStats } from "./CallsContext-lI8Ir9lj.js";
+import { p as APP_VERSION } from "./backNavigation-ZpsNtuNU.js";
+import { Gt as hasNativeFileExportPlugin, J as contactStats, K as carrierStats, Mt as formatEtb, Pt as formatSimDisplay, Wt as hasNativeChunkedFileExportPlugin, en as runNativeChunkedFileExport, g as computeScoreFromHistory, ht as formatEthiopianShort, jt as estimateCallCostEtb, ot as formatDateTime, p as formatDisplayNameOrPhone, q as computeTotals, qt as isNativeCapacitor, st as formatDuration, tn as runNativeFileExport, tt as totalSpendEtb } from "./CallsContext-3NiR8Jrr.js";
 // node_modules/@capacitor/synapse/dist/synapse.mjs
 function s(t) {
 	t.CapacitorUtils.Synapse = new Proxy({}, { get(e, n) {

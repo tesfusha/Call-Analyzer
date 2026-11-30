@@ -1,12 +1,12 @@
 import { a as __toESM } from "./rolldown-runtime-DQp2zzRu.js";
 import { A as SlidersHorizontal, B as Search, En as require_react, F as ShieldAlert, G as Plus, H as RefreshCw, Sn as ArrowUpDown, V as RotateCcw, Yt as Clock, d as User, dn as Cake, en as ChevronRight, g as Upload, jt as GitMerge, k as Smartphone, kt as Hash, n as X, nn as ChevronDown, p as UserPlus, rn as Check, rt as Package, u as Users, w as Tag } from "./vendor-icons-B_cDp4zM.js";
 import { f as require_jsx_runtime, t as motion } from "./vendor-motion-B5ZiYs55.js";
-import { D as FlaticonIcon, S as ContactAvatar, _ as CustomSelect, b as CategoryTabs, p as QuickScheduleModal, u as SpecialEventsEditor, v as CarrierUssdModal, y as CategoryPanel } from "./index-Bw7BIser.js";
+import { D as FlaticonIcon, S as ContactAvatar, _ as CustomSelect, b as CategoryTabs, p as QuickScheduleModal, u as SpecialEventsEditor, v as CarrierUssdModal, y as CategoryPanel } from "./index-BGnDOstp.js";
 import { n as AnimatePresence, t as useReducedMotion } from "./use-reduced-motion-DomjTKOp.js";
-import { o as HorizontalUsageBar, t as DateRangePicker } from "./DateRangePicker-oNeUrzrw.js";
+import { o as HorizontalUsageBar, t as DateRangePicker } from "./DateRangePicker-DXYmTc7x.js";
 import { p as require_react_dom } from "./vendor-recharts-B9g5bEKa.js";
-import { A as canSyncAllPhoneContacts, At as estimateCallCostEtb, B as parseCsvContacts, Dt as VOICE_BUNDLE_PRESETS, H as pickPhoneContacts, L as isContactPickerSupported, M as daysUntilAnnualDate, Nt as formatSimDisplay, Ot as computeBundleStatus, P as getContactKey, Q as simStats, R as loadAllPhoneContacts, U as readUploadedTextFile, V as parseVCardContacts, X as filterByRange, at as formatDateTime, bt as getHolidaysInGregorianYearOrUpcoming, et as totalSpendEtb, j as countLinkedNumbersByName, jt as formatEtb, kt as detectCarrier, lt as isPhoneLikeName, m as sanitizeSocialUsername, mt as formatEthiopianShort, n as useCalls, ot as formatDuration, p as formatDisplayNameOrPhone, q as contactStats, rn as triggerHaptic, yt as getEthiopianMonthName, z as mergeTagOptions } from "./CallsContext-lI8Ir9lj.js";
-import { r as useBackHandler } from "./backNavigation-lj1lO847.js";
+import { $ as simStats, A as canSyncAllPhoneContacts, At as detectCarrier, B as mergeTagOptions, F as getContactKey, H as parseVCardContacts, J as contactStats, M as countLinkedNumbersByName, Mt as formatEtb, N as daysUntilAnnualDate, Ot as VOICE_BUNDLE_PRESETS, Pt as formatSimDisplay, R as isContactPickerSupported, U as pickPhoneContacts, V as parseCsvContacts, W as readUploadedTextFile, Z as filterByRange, bt as getEthiopianMonthName, ht as formatEthiopianShort, in as triggerHaptic, j as cleanContactNote, jt as estimateCallCostEtb, kt as computeBundleStatus, m as sanitizeSocialUsername, n as useCalls, ot as formatDateTime, p as formatDisplayNameOrPhone, st as formatDuration, tt as totalSpendEtb, ut as isPhoneLikeName, xt as getHolidaysInGregorianYearOrUpcoming, z as loadAllPhoneContacts } from "./CallsContext-3NiR8Jrr.js";
+import { r as useBackHandler } from "./backNavigation-ZpsNtuNU.js";
 import { t as useLockBodyScroll } from "./useLockBodyScroll-DTQw-sNe.js";
 // src/components/SavedContactFormModal.tsx
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
@@ -476,7 +476,7 @@ function SavedContactFormModal({ open, onClose, onSaved }) {
 var CONTACT_COLLATOR = new Intl.Collator(void 0, { sensitivity: "base" });
 var CONTACTS_PAGE_SIZE = 40;
 function SavedContactsSection({ onSelectContact }) {
-	const { calls, contacts, availableTags, contactStatuses, authUser, isGuest, openAuthPrompt, calendarPrefs, openWishComposer, importContactProfiles, showNotice } = useCalls();
+	const { calls, contacts, availableTags, contactStatuses, authUser, isGuest, openAuthPrompt, calendarPrefs, savedContactsLayout, openWishComposer, importContactProfiles, showNotice } = useCalls();
 	const [search, setSearch] = (0, import_react.useState)("");
 	const [tagFilter, setTagFilter] = (0, import_react.useState)("all");
 	const [tagsOpen, setTagsOpen] = (0, import_react.useState)(false);
@@ -876,17 +876,34 @@ function SavedContactsSection({ onSelectContact }) {
 						const contactStatus = contactStatuses[profile.key];
 						const hasStatusMeta = contactStatus && (contactStatus.currentStreak > 0 || contactStatus.longestStreak >= 3 || contactStatus.contactScore > 0);
 						const linkedCount = !isPhoneLikeName(profile.name, profile.number) ? linkedNumbersByName.get(profile.name.trim().toLowerCase()) ?? 1 : 1;
+						const displayNote = cleanContactNote(profile.notes);
+						const handleOpenWish = () => {
+							triggerHaptic("tap");
+							const isBirthdaySoon = bdayDays !== null && bdayDays <= 7;
+							openWishComposer({
+								contactKey: profile.key,
+								contactName: profile.name || profile.number,
+								contactNumber: profile.number,
+								tag: profile.tag,
+								telegramUsername: profile.telegramUsername,
+								instagramUsername: profile.instagramUsername,
+								occasionType: isBirthdaySoon ? "birthday" : upcomingHoliday ? "holiday" : "reconnect",
+								occasionKey: isBirthdaySoon ? "birthday" : upcomingHoliday ? upcomingHoliday.key : "reconnect",
+								occasionName: isBirthdaySoon ? "Birthday" : upcomingHoliday ? upcomingHoliday.name : "Check-in"
+							});
+						};
+						const isCompactLayout = savedContactsLayout === "compact";
 						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-[var(--dark-surface)] border-b border-[#DDE4EA] dark:border-[var(--dark-border)] last:border-b-0",
+							className: isCompactLayout ? "px-3.5 py-3 flex items-center justify-between gap-2.5 bg-white dark:bg-[var(--dark-surface)] border-b border-[#DDE4EA] dark:border-[var(--dark-border)] last:border-b-0" : "px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white dark:bg-[var(--dark-surface)] border-b border-[#DDE4EA] dark:border-[var(--dark-border)] last:border-b-0",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
 								onClick: () => onSelectContact(profile.number),
-								className: "flex items-start gap-3 min-w-0 flex-1 text-left",
+								className: "flex items-start gap-3 min-w-0 flex-1 text-left touch-manipulation",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ContactAvatar, {
 									name: profile.name,
 									number: profile.number,
 									size: "md",
-									className: "mt-0.5"
+									className: "mt-0.5 shrink-0"
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "min-w-0 flex-1 space-y-0.5",
 									children: [
@@ -962,41 +979,59 @@ function SavedContactsSection({ onSelectContact }) {
 												})
 											]
 										}),
-										profile.notes && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										displayNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 											className: "text-[11px] leading-relaxed text-[#8A93A0] dark:text-[var(--dark-text-muted)] break-words",
-											children: profile.notes
+											children: displayNote
 										})
 									]
 								})]
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							}), isCompactLayout ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "shrink-0 flex items-center gap-1.5",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: handleOpenWish,
+										title: "Wish",
+										"aria-label": `Send wish to ${profile.name || profile.number}`,
+										className: "w-9 h-9 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] hover:border-[#FF6A00] hover:bg-[#FFF0E6] dark:hover:bg-[#FF6A00]/10 flex items-center justify-center transition-colors touch-manipulation",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlaticonIcon, {
+											name: "fi-rr-gift",
+											className: "text-[14px] text-[#FF6A00]"
+										})
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => {
+											triggerHaptic("tap");
+											setScheduleTarget(profile);
+										},
+										title: "Schedule",
+										"aria-label": `Schedule call with ${profile.name || profile.number}`,
+										className: "w-9 h-9 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] hover:border-[#FF6A00] hover:bg-[#FFF0E6] dark:hover:bg-[#FF6A00]/10 flex items-center justify-center transition-colors touch-manipulation",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, {
+											size: 14,
+											className: "text-[#FF6A00]"
+										})
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => onSelectContact(profile.number),
+										title: "Details",
+										"aria-label": `View ${profile.name || profile.number} details`,
+										className: "w-9 h-9 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] flex items-center justify-center transition-colors touch-manipulation",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(User, {
+											size: 14,
+											className: "text-[#FF6A00]"
+										})
+									})
+								]
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "w-full sm:w-auto min-w-0 flex flex-wrap items-center gap-1.5 sm:pl-2",
 								children: [
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
-										onClick: () => setScheduleTarget(profile),
-										className: "min-h-[38px] px-3 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, {
-											size: 13,
-											className: "text-[#FF6A00]"
-										}), "Schedule"]
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-										type: "button",
-										onClick: () => {
-											const isBirthdaySoon = bdayDays !== null && bdayDays <= 7;
-											openWishComposer({
-												contactKey: profile.key,
-												contactName: profile.name || profile.number,
-												contactNumber: profile.number,
-												tag: profile.tag,
-												telegramUsername: profile.telegramUsername,
-												instagramUsername: profile.instagramUsername,
-												occasionType: isBirthdaySoon ? "birthday" : upcomingHoliday ? "holiday" : "reconnect",
-												occasionKey: isBirthdaySoon ? "birthday" : upcomingHoliday ? upcomingHoliday.key : "reconnect",
-												occasionName: isBirthdaySoon ? "Birthday" : upcomingHoliday ? upcomingHoliday.name : "Check-in"
-											});
-										},
-										className: "min-h-[38px] px-3 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0",
+										onClick: handleOpenWish,
+										className: "min-h-[36px] px-3 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0 touch-manipulation",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlaticonIcon, {
 											name: "fi-rr-gift",
 											className: "text-[13px] text-[#FF6A00]"
@@ -1004,9 +1039,21 @@ function SavedContactsSection({ onSelectContact }) {
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
+										onClick: () => {
+											triggerHaptic("tap");
+											setScheduleTarget(profile);
+										},
+										className: "min-h-[36px] px-3 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0 touch-manipulation",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, {
+											size: 13,
+											className: "text-[#FF6A00]"
+										}), "Schedule"]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
 										onClick: () => onSelectContact(profile.number),
-										"aria-label": `View ${profile.name} details`,
-										className: "min-h-[38px] px-3 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1.5 whitespace-nowrap shrink-0",
+										"aria-label": `View ${profile.name || profile.number} details`,
+										className: "min-h-[36px] px-3 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1.5 whitespace-nowrap shrink-0 touch-manipulation",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(User, {
 											size: 13,
 											className: "text-[#FF6A00]"

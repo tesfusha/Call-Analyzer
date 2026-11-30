@@ -32,6 +32,7 @@ import { CustomSelect } from '@/src/components/CustomSelect';
 import { SimpleScheduleTimePicker } from '@/src/components/SimpleScheduleTimePicker';
 import { SpecialEventsEditor } from '@/src/components/SpecialEventsEditor';
 import {
+  cleanContactNote,
   daysUntilAnnualDate,
   findSiblingContactProfiles,
   getContactKey,
@@ -283,7 +284,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
     setActiveCategory('overview');
     setName(initialName);
     setTag(initialTag);
-    setNotes(profile?.notes ?? '');
+    setNotes(cleanContactNote(profile?.notes));
     if (profile?.birthday) {
       setHasBirthday(true);
       setBdayCalendar(profile.birthday.calendar);
@@ -328,7 +329,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
         contactNumber &&
           (name !== initialName ||
             tag !== initialTag ||
-            notes !== (profile?.notes ?? '') ||
+            notes !== cleanContactNote(profile?.notes) ||
             hasBirthday !== Boolean(profile?.birthday) ||
             (hasBirthday &&
               (bdayCalendar !== (profile?.birthday?.calendar ?? 'gregorian') ||

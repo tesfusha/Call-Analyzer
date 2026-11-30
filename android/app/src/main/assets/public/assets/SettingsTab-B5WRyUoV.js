@@ -2,11 +2,11 @@ import { a as __toESM, r as __exportAll } from "./rolldown-runtime-DQp2zzRu.js";
 import { $t as CircleCheck, B as Search, Bt as ExternalLink, En as require_react, Ft as FileText, G as Plus, H as RefreshCw, I as Share2, Jt as Cloud, Kt as Contact, Lt as FileDown, M as Signal, Mt as Flame, N as ShieldCheck, Nt as Fingerprint, Sn as ArrowUpDown, Tt as Info, Vt as Download, Xt as CircleQuestionMark, Zt as CirclePlay, _ as Type, _t as Lock, et as PenLine, g as Upload, gt as LogIn, hn as Bell, ht as LogOut, mt as Mail, n as X, nn as ChevronDown, nt as Palette, ot as Minus, p as UserPlus, sn as Calendar, t as Zap, u as Users, v as Trophy, x as Trash2, yn as Award, z as Send } from "./vendor-icons-B_cDp4zM.js";
 import { f as require_jsx_runtime, t as motion } from "./vendor-motion-B5ZiYs55.js";
 import { n as AnimatePresence, t as useReducedMotion } from "./use-reduced-motion-DomjTKOp.js";
-import { A as BrandLogo, D as FlaticonIcon, _ as CustomSelect, g as ImportPreviewModal, k as PrivacyPolicyModal, x as AchievementsModal } from "./index-Bw7BIser.js";
-import { A as canSyncAllPhoneContacts, B as parseCsvContacts, H as pickPhoneContacts, Ht as hasNativeCallLogSyncPlugin, Kt as isNativeCapacitor, L as isContactPickerSupported, R as loadAllPhoneContacts, U as readUploadedTextFile, V as parseVCardContacts, an as isUiSoundsEnabled, d as buildImportPreview, f as parseBackupImport, it as firstGraphemes, n as useCalls, nn as setHapticsEnabledStorage, on as playUiSound, p as formatDisplayNameOrPhone, rn as triggerHaptic, sn as setUiSoundsEnabledStorage, st as formatTime, tn as isHapticsEnabled, v as BADGE_DEFINITIONS, wt as CARRIER_PRESETS, x as POINTS_CONFIG } from "./CallsContext-lI8Ir9lj.js";
-import { c as APP_NAME, d as APP_TELEGRAM_HANDLE, f as APP_TELEGRAM_URL, o as APP_CONTACT_EMAIL, p as APP_VERSION, s as APP_FEATURES, u as APP_RELEASE_LABEL } from "./backNavigation-lj1lO847.js";
-import { i as downloadTextFile, n as callsToCsv, o as shareContactVcard, r as callsToHtmlReport, t as buildVersionedBackupJson } from "./export-B02cHd4o.js";
-import { t as exportCallHistoryPdfReport } from "./pdfExport-u9ZcWoBe.js";
+import { A as BrandLogo, D as FlaticonIcon, _ as CustomSelect, g as ImportPreviewModal, k as PrivacyPolicyModal, x as AchievementsModal } from "./index-BGnDOstp.js";
+import { A as canSyncAllPhoneContacts, H as parseVCardContacts, R as isContactPickerSupported, Tt as CARRIER_PRESETS, U as pickPhoneContacts, Ut as hasNativeCallLogSyncPlugin, V as parseCsvContacts, W as readUploadedTextFile, at as firstGraphemes, cn as setUiSoundsEnabledStorage, ct as formatTime, d as buildImportPreview, f as parseBackupImport, in as triggerHaptic, n as useCalls, nn as isHapticsEnabled, on as isUiSoundsEnabled, p as formatDisplayNameOrPhone, qt as isNativeCapacitor, rn as setHapticsEnabledStorage, sn as playUiSound, v as BADGE_DEFINITIONS, x as POINTS_CONFIG, z as loadAllPhoneContacts } from "./CallsContext-3NiR8Jrr.js";
+import { c as APP_NAME, d as APP_TELEGRAM_HANDLE, f as APP_TELEGRAM_URL, o as APP_CONTACT_EMAIL, p as APP_VERSION, s as APP_FEATURES, u as APP_RELEASE_LABEL } from "./backNavigation-ZpsNtuNU.js";
+import { i as downloadTextFile, n as callsToCsv, o as shareContactVcard, r as callsToHtmlReport, t as buildVersionedBackupJson } from "./export-CJMLwa8t.js";
+import { t as exportCallHistoryPdfReport } from "./pdfExport-tLDHdFNf.js";
 // src/components/SettingsTab.tsx
 var SettingsTab_exports = /* @__PURE__ */ __exportAll({ SettingsTab: () => SettingsTab });
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
@@ -134,7 +134,7 @@ var ACCORDION_SECTIONS = [
 	}
 ];
 function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndroidSetup, onSelectContact, onCheckForUpdates, onOpenHelpSupport, onOpenProfileEdit }) {
-	const { calls, contacts, scheduledCalls, favorites, dismissedMissedIds, mutedAlertKeys, tariffs, setTariffs, simLabels, setSimLabels, calendarPrefs, setCalendarPrefs, reminderPrefs, setReminderPrefs, alertTypePrefs, setAlertTypePrefs, voiceBundles, theme, themePreference, systemIsDark, setThemeMode, fontSizeScale, setFontSizeScale, fontFamily, setFontFamily, dateHeaderStyle, setDateHeaderStyle, quickActionsStyle, setQuickActionsStyle, notificationsEnabled, setNotificationsEnabled, notificationPermission, requestAlertPermissions, sendTestAlertNotification, pinEnabled, autoLockMinutes, setAutoLockMinutes, setAppPin, clearAppPin, lockApp, biometricAvailable, biometricUnlockEnabled, toggleBiometricUnlock, authUser, authLoading, isGuest, authProvider, profileName, userPhotoUrl, userBio, userPhone, openAuthPrompt, exitGuestMode, syncStatus, lastSyncedAt, signOutAccount, deleteAllLocalData, deleteUserAccount, syncNow, canSyncPhoneCalls, availableTags, customTags, streaks, effectiveStreaks, badges, pointsHistory, score, topContactStatuses, contactMilestones, wishTemplates, sentWishes, snoozedQuietUntil, reconnectProgress, expandedSettingsSections, setExpandedSettingsSections, rebuildScore, importBackupPackage, importContactProfiles, clearCalls, showNotice } = useCalls();
+	const { calls, contacts, scheduledCalls, favorites, dismissedMissedIds, mutedAlertKeys, tariffs, setTariffs, simLabels, setSimLabels, calendarPrefs, setCalendarPrefs, reminderPrefs, setReminderPrefs, alertTypePrefs, setAlertTypePrefs, voiceBundles, theme, themePreference, systemIsDark, setThemeMode, fontSizeScale, setFontSizeScale, fontFamily, setFontFamily, dateHeaderStyle, setDateHeaderStyle, quickActionsStyle, setQuickActionsStyle, savedContactsLayout, setSavedContactsLayout, notificationsEnabled, setNotificationsEnabled, notificationPermission, requestAlertPermissions, sendTestAlertNotification, pinEnabled, autoLockMinutes, setAutoLockMinutes, setAppPin, clearAppPin, lockApp, biometricAvailable, biometricUnlockEnabled, toggleBiometricUnlock, authUser, authLoading, isGuest, authProvider, profileName, userPhotoUrl, userBio, userPhone, openAuthPrompt, exitGuestMode, syncStatus, lastSyncedAt, signOutAccount, deleteAllLocalData, deleteUserAccount, syncNow, canSyncPhoneCalls, availableTags, customTags, streaks, effectiveStreaks, badges, pointsHistory, score, topContactStatuses, contactMilestones, wishTemplates, sentWishes, snoozedQuietUntil, reconnectProgress, expandedSettingsSections, setExpandedSettingsSections, rebuildScore, importBackupPackage, importContactProfiles, clearCalls, showNotice } = useCalls();
 	const prefersReducedMotion = useReducedMotion();
 	const [sim1Label, setSim1Label] = (0, import_react.useState)(simLabels.sim1Label);
 	const [sim2Label, setSim2Label] = (0, import_react.useState)(simLabels.sim2Label);
@@ -347,7 +347,7 @@ function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndro
 		reminders: `${notificationsEnabled ? "Alerts on" : "Alerts off"} · ${reminderPrefs.missedCallReminderDelayMinutes}m delay · Goal ${weeklyGoal}/wk`,
 		calendar: `${calendarPrefs.defaultLang === "amharic" ? "አማርኛ" : "English"} · ${calendarPrefs.dateDisplay === "both" ? "EC + GC" : "EC only"}`,
 		backup: `${calls.length} call${calls.length === 1 ? "" : "s"} · ${contactCount} saved contact${contactCount === 1 ? "" : "s"}`,
-		about: `v${APP_VERSION} · build 18`
+		about: `v${APP_VERSION} · build 19`
 	}), [
 		score,
 		effectiveStreaks.currentStreak,
@@ -465,8 +465,18 @@ function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndro
 						desc: "Fans out labeled floating shortcuts upward from FAB."
 					}
 				];
+				const savedContactsLayoutOptions = [{
+					key: "compact",
+					label: "Compact",
+					desc: "Front icon buttons (Wish, Schedule, Details) on one row."
+				}, {
+					key: "labeled",
+					label: "Labeled",
+					desc: "Text buttons (Wish, Schedule, Details) below each contact."
+				}];
 				const activeDateHint = dateHeaderOptions.find((o) => o.key === dateHeaderStyle)?.desc ?? "";
 				const activeQuickHint = quickActionOptions.find((o) => o.key === quickActionsStyle)?.desc ?? "";
+				const activeSavedContactsHint = savedContactsLayoutOptions.find((o) => o.key === savedContactsLayout)?.desc ?? "";
 				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]",
 					children: [
@@ -641,6 +651,34 @@ function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndro
 										"aria-pressed": selected,
 										onClick: () => setQuickActionsStyle(opt.key),
 										className: `min-h-[34px] px-0.5 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors ${selected ? "bg-[#FF6A00] text-white" : "text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white"}`,
+										children: opt.label
+									}, opt.key);
+								})
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "py-3 space-y-1.5",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "text-xs font-semibold text-[#08246B] dark:text-white inline-flex items-center gap-1.5",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Users, {
+										size: 13,
+										className: "text-[#FF6A00]"
+									}), "Saved Contacts"]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-[10.5px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug",
+									children: activeSavedContactsHint
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]",
+								children: savedContactsLayoutOptions.map((opt) => {
+									const selected = savedContactsLayout === opt.key;
+									return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										"aria-pressed": selected,
+										onClick: () => setSavedContactsLayout(opt.key),
+										className: `min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${selected ? "bg-[#FF6A00] text-white" : "text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white"}`,
 										children: opt.label
 									}, opt.key);
 								})
@@ -1979,7 +2017,7 @@ function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndro
 										"v",
 										APP_VERSION,
 										" · build ",
-										18
+										19
 									]
 								})]
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {

@@ -1,15 +1,15 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/web-DSfWlRSh.js","assets/dist-guMUs3Y3.js","assets/AdminTab-CDBONsbz.js","assets/rolldown-runtime-DQp2zzRu.js","assets/vendor-icons-B_cDp4zM.js","assets/use-reduced-motion-DomjTKOp.js","assets/vendor-motion-B5ZiYs55.js","assets/CallsContext-lI8Ir9lj.js","assets/vendor-firebase-Cs1PGeTO.js","assets/backNavigation-lj1lO847.js","assets/esm-BBDW_Ahq.js","assets/preload-helper-BhofnfyO.js","assets/export-B02cHd4o.js","assets/definitions-CNm_Q92W.js","assets/AnalyticsTab-DfLkbpxW.js","assets/DateRangePicker-oNeUrzrw.js","assets/vendor-recharts-B9g5bEKa.js","assets/pdfExport-u9ZcWoBe.js","assets/EthiopianCalendarView-C6J6zkSZ.js","assets/schedule-zJ3dZYG2.js","assets/SettingsTab-ATgssr99.js","assets/UsageTab-DbYgl_SK.js","assets/useLockBodyScroll-DTQw-sNe.js","assets/LandingHeroV105-BXeH27wt.js","assets/AppShellV106-_7NaTjOI.js","assets/PeopleViewV106-Bm5WYyjH.js","assets/TrendChartV106-FBw3zDBP.js","assets/AppShellV107-BM8jqhg3.js","assets/AppShellV110-DzCsYE0i.js","assets/AndroidPermissionsModal-B88_Auv2.js","assets/AppGuideModal-DvVEw4Gp.js","assets/CallDetailModal-CFjXZar-.js","assets/HelpSupportModal-bz-086jn.js","assets/RemindersModal-DOkd9ZP6.js","assets/UpdateNoticeModal-BYLfbl9h.js","assets/WhatsNewModal-B_4WJmKQ.js","assets/WishComposerModal-CUKCgChw.js","assets/virtual_pwa-register--ny9JPWT.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/web-DSfWlRSh.js","assets/dist-guMUs3Y3.js","assets/AdminTab-ELRic2Cg.js","assets/rolldown-runtime-DQp2zzRu.js","assets/vendor-icons-B_cDp4zM.js","assets/use-reduced-motion-DomjTKOp.js","assets/vendor-motion-B5ZiYs55.js","assets/CallsContext-3NiR8Jrr.js","assets/vendor-firebase-Cs1PGeTO.js","assets/backNavigation-ZpsNtuNU.js","assets/esm-BBDW_Ahq.js","assets/preload-helper-BhofnfyO.js","assets/export-CJMLwa8t.js","assets/definitions-CNm_Q92W.js","assets/AnalyticsTab-BKWdHdF6.js","assets/DateRangePicker-DXYmTc7x.js","assets/vendor-recharts-B9g5bEKa.js","assets/pdfExport-tLDHdFNf.js","assets/EthiopianCalendarView-BG68Ds9r.js","assets/schedule-nWimxMw-.js","assets/SettingsTab-B5WRyUoV.js","assets/UsageTab-BLboYsQ1.js","assets/useLockBodyScroll-DTQw-sNe.js","assets/LandingHeroV105-DONLfMEA.js","assets/AppShellV106-CDaBvIdk.js","assets/PeopleViewV106-BVXvtaH8.js","assets/TrendChartV106-Cbm9mAdw.js","assets/AppShellV107-jyHgbr55.js","assets/AppShellV110-DFnsUPHH.js","assets/AndroidPermissionsModal-Dmbu2O5N.js","assets/AppGuideModal-BxKxAx-A.js","assets/CallDetailModal-Ds8qZz7j.js","assets/HelpSupportModal-CQIJdqgO.js","assets/RemindersModal-ot-izIWW.js","assets/UpdateNoticeModal-C_C66KjU.js","assets/WhatsNewModal-C7VWwBaz.js","assets/WishComposerModal-CLpE2KK9.js","assets/virtual_pwa-register--ny9JPWT.js"])))=>i.map(i=>d[i]);
 import { a as __toESM, r as __exportAll, t as __commonJSMin } from "./rolldown-runtime-DQp2zzRu.js";
 import { $t as CircleCheck, A as SlidersHorizontal, B as Search, Bt as ExternalLink, Cn as ArrowRight, Ct as KeyRound, Dt as HeartPulse, E as Star, En as require_react, Et as Heart, F as ShieldAlert, Ft as FileText, G as Plus, Gt as Copy, H as RefreshCw, Ht as Delete, I as Share2, It as FileSpreadsheet, J as PhoneOutgoing, Kt as Contact, L as Settings, M as Signal, Mt as Flame, N as ShieldCheck, Nt as Fingerprint, O as Sparkles, P as ShieldBan, Q as PhoneCall, Rt as Eye, Sn as ArrowUpDown, St as Layers, T as Sun, Ut as Database, V as RotateCcw, Vt as Download, Wt as Crown, X as PhoneMissed, Xt as CircleQuestionMark, Y as PhoneOff, Yt as Clock, Z as PhoneIncoming, _t as Lock, an as ChartColumn, at as Moon, b as TrendingUp, bn as ArrowUp, bt as Lightbulb, cn as CalendarPlus, d as User, dn as Cake, dt as Megaphone, en as ChevronRight, g as Upload, gt as LogIn, hn as Bell, ht as LogOut, i as WifiOff, k as Smartphone, kt as Hash, l as Voicemail, ln as CalendarHeart, lt as MessageSquare, mt as Mail, n as X, nn as ChevronDown, o as Wallet, p as UserPlus, q as Phone, r as Wrench, rn as Check, sn as Calendar, t as Zap, tn as ChevronLeft, u as Users, v as Trophy, vt as LoaderCircle, w as Tag, wn as ArrowLeft, x as Trash2, y as TriangleAlert, yn as Award, yt as ListFilter, zt as EyeOff } from "./vendor-icons-B_cDp4zM.js";
 import { p as require_react_dom } from "./vendor-recharts-B9g5bEKa.js";
 import { f as require_jsx_runtime, t as motion } from "./vendor-motion-B5ZiYs55.js";
 import { n as AnimatePresence, t as useReducedMotion } from "./use-reduced-motion-DomjTKOp.js";
-import { At as estimateCallCostEtb, C as OperationType, D as handleFirestoreError, E as db, Et as ETHIOPIAN_USSD_CODES, Ft as toDialableUssdHref, Gt as hasNativeGoogleAuth, Ht as hasNativeCallLogSyncPlugin, I as getUpcomingContactEvents, Kt as isNativeCapacitor, Lt as getCallLogSyncPermissionStatus, M as daysUntilAnnualDate, Mt as formatSimCompact, N as findSiblingContactProfiles, Nt as formatSimDisplay, O as isFirestoreOfflineError, P as getContactKey, S as STREAK_BONUS_DAYS, T as clampStr, Tt as ETHIOPIAN_EMERGENCY_HOTLINES, U as readUploadedTextFile, X as filterByRange, at as formatDateTime, b as CONTACT_POINTS_CONFIG, bt as getHolidaysInGregorianYearOrUpcoming, ct as initials, d as buildImportPreview, dt as buildBirthdayWish, et as totalSpendEtb, f as parseBackupImport, ft as buildHolidayWish, h as buildEmptyContactStatus, i as findLongGapReturnCalls, it as firstGraphemes, jt as formatEtb, kt as detectCarrier, lt as isPhoneLikeName, m as sanitizeSocialUsername, mt as formatEthiopianShort, n as useCalls, nt as dayKey, o as getEatWeekKey, on as playUiSound, ot as formatDuration, p as formatDisplayNameOrPhone, qt as markNativeMissedCallReturned, rn as triggerHaptic, rt as dayLabel, st as formatTime, t as CallsProvider, tt as avatarColor, u as unreturnedMissedCalls, v as BADGE_DEFINITIONS, w as auth, x as POINTS_CONFIG, y as CONTACT_BADGE_DEFINITIONS, yt as getEthiopianMonthName, z as mergeTagOptions } from "./CallsContext-lI8Ir9lj.js";
-import { _ as UPDATE_CHECK_INTERVAL_MS, c as APP_NAME, f as APP_TELEGRAM_URL, i as useDiscardPrompt, n as resetExitBackTimer, p as APP_VERSION, r as useBackHandler, t as dispatchBackNavigation, v as UPDATE_VERSION_URL } from "./backNavigation-lj1lO847.js";
+import { At as detectCarrier, B as mergeTagOptions, C as OperationType, D as handleFirestoreError, Dt as ETHIOPIAN_USSD_CODES, E as db, Et as ETHIOPIAN_EMERGENCY_HOTLINES, F as getContactKey, It as toDialableUssdHref, Jt as markNativeMissedCallReturned, Kt as hasNativeGoogleAuth, L as getUpcomingContactEvents, Mt as formatEtb, N as daysUntilAnnualDate, Nt as formatSimCompact, O as isFirestoreOfflineError, P as findSiblingContactProfiles, Pt as formatSimDisplay, Rt as getCallLogSyncPermissionStatus, S as STREAK_BONUS_DAYS, T as clampStr, Ut as hasNativeCallLogSyncPlugin, W as readUploadedTextFile, Z as filterByRange, at as firstGraphemes, b as CONTACT_POINTS_CONFIG, bt as getEthiopianMonthName, ct as formatTime, d as buildImportPreview, f as parseBackupImport, ft as buildBirthdayWish, h as buildEmptyContactStatus, ht as formatEthiopianShort, i as findLongGapReturnCalls, in as triggerHaptic, it as dayLabel, j as cleanContactNote, jt as estimateCallCostEtb, lt as initials, m as sanitizeSocialUsername, n as useCalls, nt as avatarColor, o as getEatWeekKey, ot as formatDateTime, p as formatDisplayNameOrPhone, pt as buildHolidayWish, qt as isNativeCapacitor, rt as dayKey, sn as playUiSound, st as formatDuration, t as CallsProvider, tt as totalSpendEtb, u as unreturnedMissedCalls, ut as isPhoneLikeName, v as BADGE_DEFINITIONS, w as auth, x as POINTS_CONFIG, xt as getHolidaysInGregorianYearOrUpcoming, y as CONTACT_BADGE_DEFINITIONS } from "./CallsContext-3NiR8Jrr.js";
+import { _ as UPDATE_CHECK_INTERVAL_MS, c as APP_NAME, f as APP_TELEGRAM_URL, i as useDiscardPrompt, n as resetExitBackTimer, p as APP_VERSION, r as useBackHandler, t as dispatchBackNavigation, v as UPDATE_VERSION_URL } from "./backNavigation-ZpsNtuNU.js";
 import { t as useLockBodyScroll } from "./useLockBodyScroll-DTQw-sNe.js";
-import { a as saveAndShareBytes, i as downloadTextFile, o as shareContactVcard, s as Filesystem } from "./export-B02cHd4o.js";
+import { a as saveAndShareBytes, i as downloadTextFile, o as shareContactVcard, s as Filesystem } from "./export-CJMLwa8t.js";
 import { t as Share } from "./esm-BBDW_Ahq.js";
-import { a as nextOccurrenceAtHour, c as tomorrowAtHour, i as formatScheduledLabel, n as formatScheduleSummary, o as parseDateTimeLocalValue, r as formatScheduledCountdown, s as toDateTimeLocalValue, t as buildScheduledCallIcs } from "./schedule-zJ3dZYG2.js";
+import { a as nextOccurrenceAtHour, c as tomorrowAtHour, i as formatScheduledLabel, n as formatScheduleSummary, o as parseDateTimeLocalValue, r as formatScheduledCountdown, s as toDateTimeLocalValue, t as buildScheduledCallIcs } from "./schedule-nWimxMw-.js";
 import { t as Directory } from "./definitions-CNm_Q92W.js";
 import { r as registerPlugin } from "./dist-guMUs3Y3.js";
 import { t as __vitePreload } from "./preload-helper-BhofnfyO.js";
@@ -11440,7 +11440,7 @@ function PrivacyPolicyModal({ open, onClose }) {
 								children: [
 									"Call Analyzer - ETH",
 									" · v",
-									"1.0.8"
+									"1.0.9"
 								]
 							})]
 						})]
@@ -19163,7 +19163,7 @@ var ContactDetailModal = (0, import_react.memo)(function ContactDetailModal({ co
 		setActiveCategory("overview");
 		setName(initialName);
 		setTag(initialTag);
-		setNotes(profile?.notes ?? "");
+		setNotes(cleanContactNote(profile?.notes));
 		if (profile?.birthday) {
 			setHasBirthday(true);
 			setBdayCalendar(profile.birthday.calendar);
@@ -19206,7 +19206,7 @@ var ContactDetailModal = (0, import_react.memo)(function ContactDetailModal({ co
 		active: Boolean(contactNumber),
 		priority: 50,
 		onBack: onClose,
-		hasUnsavedChanges: () => Boolean(contactNumber && (name !== initialName || tag !== initialTag || notes !== (profile?.notes ?? "") || hasBirthday !== Boolean(profile?.birthday) || hasBirthday && (bdayCalendar !== (profile?.birthday?.calendar ?? "gregorian") || bdayMonth !== (profile?.birthday?.month ?? 1) || bdayDay !== (profile?.birthday?.day ?? 1) || bdayYear !== (profile?.birthday?.year ? String(profile.birthday.year) : "")) || JSON.stringify(events) !== JSON.stringify(profile?.events ?? []) || telegramUsername !== (profile?.telegramUsername ?? "") || instagramUsername !== (profile?.instagramUsername ?? "") || Boolean(newEvtTitle.trim()) || Boolean(scheduleNote.trim()))),
+		hasUnsavedChanges: () => Boolean(contactNumber && (name !== initialName || tag !== initialTag || notes !== cleanContactNote(profile?.notes) || hasBirthday !== Boolean(profile?.birthday) || hasBirthday && (bdayCalendar !== (profile?.birthday?.calendar ?? "gregorian") || bdayMonth !== (profile?.birthday?.month ?? 1) || bdayDay !== (profile?.birthday?.day ?? 1) || bdayYear !== (profile?.birthday?.year ? String(profile.birthday.year) : "")) || JSON.stringify(events) !== JSON.stringify(profile?.events ?? []) || telegramUsername !== (profile?.telegramUsername ?? "") || instagramUsername !== (profile?.instagramUsername ?? "") || Boolean(newEvtTitle.trim()) || Boolean(scheduleNote.trim()))),
 		unsavedMessage: "Discard unsaved contact profile edits?"
 	});
 	(0, import_react.useEffect)(() => {
@@ -21651,7 +21651,7 @@ var ProfileEditModal = (0, import_react.memo)(function ProfileEditModal({ open, 
 					}, activeTab)
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "shrink-0 p-4 px-5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-end gap-2 bg-white dark:bg-[var(--dark-surface)]",
+					className: "shrink-0 px-5 pt-4 pb-[calc(1.125rem+env(safe-area-inset-bottom))] sm:pb-4 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-end gap-2 bg-white dark:bg-[var(--dark-surface)]",
 					children: activeTab !== "password" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: onClose,
@@ -22121,7 +22121,7 @@ var ProfileSetupModal = (0, import_react.memo)(function ProfileSetupModal({ open
 					}, currentStep)
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "shrink-0 p-4 px-5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between gap-2 bg-white dark:bg-[var(--dark-surface)]",
+					className: "shrink-0 px-5 pt-4 pb-[calc(1.125rem+env(safe-area-inset-bottom))] sm:pb-4 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between gap-2 bg-white dark:bg-[var(--dark-surface)]",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "flex items-center gap-2",
 						children: [stepIdx > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -22542,7 +22542,7 @@ async function checkForAppUpdateDetailed(options) {
 		setLastUpdateCheckAt(Date.now());
 		const notice = parseUpdateManifest(json);
 		if (!notice) return { status: "unreachable" };
-		if (notice.versionCode <= 18) return { status: "up-to-date" };
+		if (notice.versionCode <= 19) return { status: "up-to-date" };
 		if (!notice.mandatory && !options?.ignoreDismissed && !options?.force) {
 			if (getDismissedUpdateCode() >= notice.versionCode) return { status: "up-to-date" };
 		}
@@ -22756,24 +22756,24 @@ async function setSupportThreadStatus(threadUid, status) {
 	}
 }
 // src/App.tsx
-var AdminTab = (0, import_react.lazy)(() => __vitePreload(() => import("./AdminTab-CDBONsbz.js").then((m) => ({ default: m.AdminTab })), __vite__mapDeps([2,3,4,5,6,7,8,9,10,1,11,12,13])));
-var AnalyticsTab = (0, import_react.lazy)(() => __vitePreload(() => import("./AnalyticsTab-DfLkbpxW.js").then((m) => ({ default: m.AnalyticsTab })), __vite__mapDeps([14,3,4,15,16,8,6,5,7,9,12,1,13,11,17])));
-var EthiopianCalendarView = (0, import_react.lazy)(() => __vitePreload(() => import("./EthiopianCalendarView-C6J6zkSZ.js").then((m) => ({ default: m.EthiopianCalendarView })), __vite__mapDeps([18,3,4,7,8,9,6,19])));
-var SettingsTab = (0, import_react.lazy)(() => __vitePreload(() => import("./SettingsTab-ATgssr99.js").then((n) => n.n).then((m) => ({ default: m.SettingsTab })), __vite__mapDeps([20,3,4,6,5,7,8,9,12,1,13,11,17])));
-var UsageTab = (0, import_react.lazy)(() => __vitePreload(() => import("./UsageTab-DbYgl_SK.js").then((m) => ({ default: m.UsageTab })), __vite__mapDeps([21,3,4,6,5,15,16,8,7,9,22])));
-var LandingHeroV105 = (0, import_react.lazy)(() => __vitePreload(() => import("./LandingHeroV105-BXeH27wt.js").then((m) => ({ default: m.LandingHeroV105 })), __vite__mapDeps([23,6,3,4,5,7,8,9])));
-var AppShellV106 = (0, import_react.lazy)(() => __vitePreload(() => import("./AppShellV106-_7NaTjOI.js").then((m) => ({ default: m.AppShellV106 })), __vite__mapDeps([24,3,4,2,5,6,7,8,9,10,1,11,12,13,18,19,20,17,25,26])));
-var AppShellV107 = (0, import_react.lazy)(() => __vitePreload(() => import("./AppShellV107-BM8jqhg3.js").then((m) => ({ default: m.AppShellV107 })), __vite__mapDeps([27,3,4,2,5,6,7,8,9,10,1,11,12,13,18,19,26,20,17])));
-var AppShellV110 = (0, import_react.lazy)(() => __vitePreload(() => import("./AppShellV110-DzCsYE0i.js").then((m) => ({ default: m.AppShellV110 })), __vite__mapDeps([28,3,4,6,5,2,7,8,9,10,1,11,12,13,18,19,20,17,25,26])));
-var AndroidPermissionsModal = (0, import_react.lazy)(() => __vitePreload(() => import("./AndroidPermissionsModal-B88_Auv2.js").then((m) => ({ default: m.AndroidPermissionsModal })), __vite__mapDeps([29,3,4,16,8,7,9,6,22])));
-var AppGuideModal = (0, import_react.lazy)(() => __vitePreload(() => import("./AppGuideModal-DvVEw4Gp.js").then((m) => ({ default: m.AppGuideModal })), __vite__mapDeps([30,3,4,16,8,6,5,9,22])));
-var CallDetailModal = (0, import_react.lazy)(() => __vitePreload(() => import("./CallDetailModal-CFjXZar-.js").then((m) => ({ default: m.CallDetailModal })), __vite__mapDeps([31,3,4,16,8,6,5,7,9,19,22])));
+var AdminTab = (0, import_react.lazy)(() => __vitePreload(() => import("./AdminTab-ELRic2Cg.js").then((m) => ({ default: m.AdminTab })), __vite__mapDeps([2,3,4,5,6,7,8,9,10,1,11,12,13])));
+var AnalyticsTab = (0, import_react.lazy)(() => __vitePreload(() => import("./AnalyticsTab-BKWdHdF6.js").then((m) => ({ default: m.AnalyticsTab })), __vite__mapDeps([14,3,4,15,16,8,6,5,7,9,12,1,13,11,17])));
+var EthiopianCalendarView = (0, import_react.lazy)(() => __vitePreload(() => import("./EthiopianCalendarView-BG68Ds9r.js").then((m) => ({ default: m.EthiopianCalendarView })), __vite__mapDeps([18,3,4,7,8,9,6,19])));
+var SettingsTab = (0, import_react.lazy)(() => __vitePreload(() => import("./SettingsTab-B5WRyUoV.js").then((n) => n.n).then((m) => ({ default: m.SettingsTab })), __vite__mapDeps([20,3,4,6,5,7,8,9,12,1,13,11,17])));
+var UsageTab = (0, import_react.lazy)(() => __vitePreload(() => import("./UsageTab-BLboYsQ1.js").then((m) => ({ default: m.UsageTab })), __vite__mapDeps([21,3,4,6,5,15,16,8,7,9,22])));
+var LandingHeroV105 = (0, import_react.lazy)(() => __vitePreload(() => import("./LandingHeroV105-DONLfMEA.js").then((m) => ({ default: m.LandingHeroV105 })), __vite__mapDeps([23,6,3,4,5,7,8,9])));
+var AppShellV106 = (0, import_react.lazy)(() => __vitePreload(() => import("./AppShellV106-CDaBvIdk.js").then((m) => ({ default: m.AppShellV106 })), __vite__mapDeps([24,3,4,2,5,6,7,8,9,10,1,11,12,13,18,19,20,17,25,26])));
+var AppShellV107 = (0, import_react.lazy)(() => __vitePreload(() => import("./AppShellV107-jyHgbr55.js").then((m) => ({ default: m.AppShellV107 })), __vite__mapDeps([27,3,4,2,5,6,7,8,9,10,1,11,12,13,18,19,26,20,17])));
+var AppShellV110 = (0, import_react.lazy)(() => __vitePreload(() => import("./AppShellV110-DFnsUPHH.js").then((m) => ({ default: m.AppShellV110 })), __vite__mapDeps([28,3,4,6,5,2,7,8,9,10,1,11,12,13,18,19,20,17,25,26])));
+var AndroidPermissionsModal = (0, import_react.lazy)(() => __vitePreload(() => import("./AndroidPermissionsModal-Dmbu2O5N.js").then((m) => ({ default: m.AndroidPermissionsModal })), __vite__mapDeps([29,3,4,16,8,7,9,6,22])));
+var AppGuideModal = (0, import_react.lazy)(() => __vitePreload(() => import("./AppGuideModal-BxKxAx-A.js").then((m) => ({ default: m.AppGuideModal })), __vite__mapDeps([30,3,4,16,8,6,5,9,22])));
+var CallDetailModal = (0, import_react.lazy)(() => __vitePreload(() => import("./CallDetailModal-Ds8qZz7j.js").then((m) => ({ default: m.CallDetailModal })), __vite__mapDeps([31,3,4,16,8,6,5,7,9,19,22])));
 var ContactMilestoneModal = (0, import_react.lazy)(() => __vitePreload(() => Promise.resolve().then(() => ContactMilestoneModal_exports).then((m) => ({ default: m.ContactMilestoneModal })), void 0));
-var HelpSupportModal = (0, import_react.lazy)(() => __vitePreload(() => import("./HelpSupportModal-bz-086jn.js").then((m) => ({ default: m.HelpSupportModal })), __vite__mapDeps([32,3,4,16,8,6,5,9,7,22])));
-var RemindersModal = (0, import_react.lazy)(() => __vitePreload(() => import("./RemindersModal-DOkd9ZP6.js").then((m) => ({ default: m.RemindersModal })), __vite__mapDeps([33,3,4,16,8,6,5,7,9,12,1,13,11,17,19,22])));
-var UpdateNoticeModal = (0, import_react.lazy)(() => __vitePreload(() => import("./UpdateNoticeModal-BYLfbl9h.js").then((m) => ({ default: m.UpdateNoticeModal })), __vite__mapDeps([34,3,4,16,8,6,5,9,22])));
-var WhatsNewModal = (0, import_react.lazy)(() => __vitePreload(() => import("./WhatsNewModal-B_4WJmKQ.js").then((m) => ({ default: m.WhatsNewModal })), __vite__mapDeps([35,3,4,16,8,6,5,9,22,7])));
-var WishComposerModal = (0, import_react.lazy)(() => __vitePreload(() => import("./WishComposerModal-CUKCgChw.js").then((m) => ({ default: m.WishComposerModal })), __vite__mapDeps([36,3,4,16,8,10,1,11,5,6,9,7,22])));
+var HelpSupportModal = (0, import_react.lazy)(() => __vitePreload(() => import("./HelpSupportModal-CQIJdqgO.js").then((m) => ({ default: m.HelpSupportModal })), __vite__mapDeps([32,3,4,16,8,6,5,9,7,22])));
+var RemindersModal = (0, import_react.lazy)(() => __vitePreload(() => import("./RemindersModal-ot-izIWW.js").then((m) => ({ default: m.RemindersModal })), __vite__mapDeps([33,3,4,16,8,6,5,7,9,12,1,13,11,17,19,22])));
+var UpdateNoticeModal = (0, import_react.lazy)(() => __vitePreload(() => import("./UpdateNoticeModal-C_C66KjU.js").then((m) => ({ default: m.UpdateNoticeModal })), __vite__mapDeps([34,3,4,16,8,6,5,9,22])));
+var WhatsNewModal = (0, import_react.lazy)(() => __vitePreload(() => import("./WhatsNewModal-C7VWwBaz.js").then((m) => ({ default: m.WhatsNewModal })), __vite__mapDeps([35,3,4,16,8,6,5,9,22,7])));
+var WishComposerModal = (0, import_react.lazy)(() => __vitePreload(() => import("./WishComposerModal-CLpE2KK9.js").then((m) => ({ default: m.WishComposerModal })), __vite__mapDeps([36,3,4,16,8,10,1,11,5,6,9,7,22])));
 var ANDROID_SETUP_SEEN_KEY = "callanalyzer.androidSetupSeen.v1";
 var PROFILE_SETUP_DONE_PREFIX = "callanalyzer.profileSetupDone.v1.";
 var TABS = [
@@ -22886,7 +22886,7 @@ function AppShell() {
 		if (updateBroadcast) {
 			const safeActionUrl = updateBroadcast.actionUrl && /^https:\/\/[^\s]+$/i.test(updateBroadcast.actionUrl.trim()) ? updateBroadcast.actionUrl.trim() : APP_TELEGRAM_URL;
 			setUpdateNotice({
-				versionCode: 18,
+				versionCode: 19,
 				versionName: APP_VERSION,
 				apkUrl: safeActionUrl,
 				notes: updateBroadcast.message,
@@ -23075,7 +23075,7 @@ function AppShell() {
 			setGuideOpen(true);
 			markGuideSeen();
 			markWhatsNewSeen(APP_VERSION);
-		} else if (whatsNewSeenVersion !== "1.0.8") {
+		} else if (whatsNewSeenVersion !== "1.0.9") {
 			setWhatsNewOpen(true);
 			markWhatsNewSeen(APP_VERSION);
 		}

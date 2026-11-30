@@ -252,6 +252,8 @@ export function SettingsTab({
     setDateHeaderStyle,
     quickActionsStyle,
     setQuickActionsStyle,
+    savedContactsLayout,
+    setSavedContactsLayout,
     notificationsEnabled,
     setNotificationsEnabled,
     notificationPermission,
@@ -739,10 +741,25 @@ export function SettingsTab({
           },
         ] as const;
 
+        const savedContactsLayoutOptions = [
+          {
+            key: 'compact',
+            label: 'Compact',
+            desc: 'Front icon buttons (Wish, Schedule, Details) on one row.',
+          },
+          {
+            key: 'labeled',
+            label: 'Labeled',
+            desc: 'Text buttons (Wish, Schedule, Details) below each contact.',
+          },
+        ] as const;
+
         const activeDateHint =
           dateHeaderOptions.find((o) => o.key === dateHeaderStyle)?.desc ?? '';
         const activeQuickHint =
           quickActionOptions.find((o) => o.key === quickActionsStyle)?.desc ?? '';
+        const activeSavedContactsHint =
+          savedContactsLayoutOptions.find((o) => o.key === savedContactsLayout)?.desc ?? '';
 
         return (
           <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]">
@@ -919,6 +936,39 @@ export function SettingsTab({
                       aria-pressed={selected}
                       onClick={() => setQuickActionsStyle(opt.key)}
                       className={`min-h-[34px] px-0.5 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                        selected
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Saved Contacts Card Layout (Compact vs Labeled) */}
+            <div className="py-3 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white inline-flex items-center gap-1.5">
+                  <Users size={13} className="text-[#FF6A00]" />
+                  Saved Contacts
+                </span>
+                <span className="text-[10.5px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                  {activeSavedContactsHint}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                {savedContactsLayoutOptions.map((opt) => {
+                  const selected = savedContactsLayout === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setSavedContactsLayout(opt.key)}
+                      className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
                         selected
                           ? 'bg-[#FF6A00] text-white'
                           : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'

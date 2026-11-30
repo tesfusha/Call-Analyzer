@@ -4,9 +4,9 @@ import { p as require_react_dom } from "./vendor-recharts-B9g5bEKa.js";
 import { t as Share } from "./esm-BBDW_Ahq.js";
 import { n as AnimatePresence, t as useReducedMotion } from "./use-reduced-motion-DomjTKOp.js";
 import { f as require_jsx_runtime, t as motion } from "./vendor-motion-B5ZiYs55.js";
-import { D as FlaticonIcon, _ as CustomSelect } from "./index-Bw7BIser.js";
-import { r as useBackHandler } from "./backNavigation-lj1lO847.js";
-import { It as toWhatsAppPhoneDigits, Kt as isNativeCapacitor, P as getContactKey, Rt as getInstalledMessagingApps, bt as getHolidaysInGregorianYearOrUpcoming, gt as getDefaultWishTemplate, n as useCalls, rn as triggerHaptic, ut as OTHER_WISH_PRESETS, xt as resolveWishTemplatePlaceholders } from "./CallsContext-lI8Ir9lj.js";
+import { D as FlaticonIcon, _ as CustomSelect } from "./index-BGnDOstp.js";
+import { r as useBackHandler } from "./backNavigation-ZpsNtuNU.js";
+import { F as getContactKey, Lt as toWhatsAppPhoneDigits, St as resolveWishTemplatePlaceholders, _t as getDefaultWishTemplate, dt as OTHER_WISH_PRESETS, in as triggerHaptic, n as useCalls, qt as isNativeCapacitor, xt as getHolidaysInGregorianYearOrUpcoming, zt as getInstalledMessagingApps } from "./CallsContext-3NiR8Jrr.js";
 import { t as useLockBodyScroll } from "./useLockBodyScroll-DTQw-sNe.js";
 // src/lib/smsUtils.ts
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);

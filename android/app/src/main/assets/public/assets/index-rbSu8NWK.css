@@ -3302,6 +3302,10 @@
     padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
   }
 
+  .pb-\[calc\(1\.125rem\+env\(safe-area-inset-bottom\)\)\] {
+    padding-bottom: calc(1.125rem + env(safe-area-inset-bottom));
+  }
+
   .pb-\[calc\(4\.5rem\+env\(safe-area-inset-bottom\)\)\] {
     padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
   }
@@ -6138,6 +6142,10 @@
 
     .dark\:hover\:bg-\[\#EF4444\]\/15:where(.dark, .dark *):hover {
       background-color: oklab(63.6834% .187864 .0889286 / .15);
+    }
+
+    .dark\:hover\:bg-\[\#FF6A00\]\/10:where(.dark, .dark *):hover {
+      background-color: oklab(70.0925% .142847 .141688 / .1);
     }
 
     .dark\:hover\:bg-\[\#FF6A00\]\/12:where(.dark, .dark *):hover {

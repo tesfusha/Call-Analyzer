@@ -2,9 +2,9 @@ import { a as __toESM } from "./rolldown-runtime-DQp2zzRu.js";
 import { En as require_react } from "./vendor-icons-B_cDp4zM.js";
 // src/lib/appInfo.ts
 var APP_NAME = "Call Analyzer - ETH";
-var APP_VERSION_NAME = "1.0.8";
+var APP_VERSION_NAME = "1.0.9";
 var APP_VERSION = APP_VERSION_NAME;
-var APP_RELEASE_LABEL = "Smart Defaults, Guided Profile & Auto App Lock";
+var APP_RELEASE_LABEL = "Guided Profile, Auto Lock & Clean Contacts";
 var APP_CONTACT_EMAIL = "tesfutilahun33@gmail.com";
 var APP_TELEGRAM_HANDLE = "t.me/callanalyzer_eth";
 var APP_TELEGRAM_URL = "https://t.me/callanalyzer_eth";
@@ -20,19 +20,19 @@ var LATEST_RELEASE_NOTES = [
 		detail: "Set username, phone, short bio, and avatar with instant local-first saving."
 	},
 	{
+		id: "quick-action-styles",
+		title: "Compact & Labeled Saved Contacts",
+		detail: "Cleaner contact cards with front Wish, Schedule & Details controls in Appearance."
+	},
+	{
 		id: "biometric-autolock",
 		title: "Auto 5-Min App Lock",
 		detail: "Fingerprint App Lock enables automatically with seamless PIN fallback."
 	},
 	{
 		id: "modern-fonts",
-		title: "Smart Defaults & Instant Dial",
-		detail: "Large Outfit font, Calls header date, quiet UI sounds, and smooth 1-tap Dial."
-	},
-	{
-		id: "mobile-modals",
-		title: "Faster Profile & Contact Modals",
-		detail: "Fixed avatar persistence, stable Edit Profile tabs, and snappier modal opening."
+		title: "Smart Defaults & Mobile Polish",
+		detail: "Large Outfit font, smooth 1-tap Dial, faster modals, and safe Android footer spacing."
 	}
 ];
 var ADMIN_RELEASE_NOTES = [{

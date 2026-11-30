@@ -224,6 +224,7 @@ import type {
   ReconnectProgressRecord,
   RegisteredUserRecord,
   ReminderPrefs,
+  SavedContactsLayout,
   ScheduledCall,
   SentWishRecord,
   SettingsSectionId,
@@ -245,6 +246,7 @@ const FONT_SCALE_KEY = 'callanalyzer.fontSize.v1';
 const FONT_FAMILY_KEY = 'callanalyzer.fontFamily.v1';
 const DATE_HEADER_STYLE_KEY = 'callanalyzer.dateHeaderStyle.v1';
 const QUICK_ACTIONS_STYLE_KEY = 'callanalyzer.quickActionsStyle.v1';
+const SAVED_CONTACTS_LAYOUT_KEY = 'callanalyzer.savedContactsLayout.v1';
 const DEFAULTS_MIGRATION_V109_KEY = 'callanalyzer.defaults_migration.v109';
 const PHOTO_CLEARED_SENTINEL = '__none__';
 const DISMISSED_BROADCASTS_PREFIX = 'callanalyzer.dismissedBroadcasts.v1.';
@@ -479,6 +481,8 @@ type CallsContextValue = {
   setDateHeaderStyle: (style: DateHeaderStyle) => void;
   quickActionsStyle: QuickActionsStyle;
   setQuickActionsStyle: (style: QuickActionsStyle) => void;
+  savedContactsLayout: SavedContactsLayout;
+  setSavedContactsLayout: (layout: SavedContactsLayout) => void;
   activeBroadcasts: BroadcastMessage[];
   refreshActiveBroadcasts: () => Promise<BroadcastMessage[]>;
   dismissedBroadcastIds: string[];
@@ -1165,6 +1169,28 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     setQuickActionsStyleState(style);
     try {
       localStorage.setItem(QUICK_ACTIONS_STYLE_KEY, style);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const [savedContactsLayout, setSavedContactsLayoutState] = useState<SavedContactsLayout>(() => {
+    try {
+      const saved = localStorage.getItem(SAVED_CONTACTS_LAYOUT_KEY);
+      if (saved === 'compact' || saved === 'labeled') {
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return 'compact';
+  });
+
+  const setSavedContactsLayout = useCallback((layout: SavedContactsLayout) => {
+    triggerHaptic('tap');
+    setSavedContactsLayoutState(layout);
+    try {
+      localStorage.setItem(SAVED_CONTACTS_LAYOUT_KEY, layout);
     } catch {
       // ignore
     }
@@ -8131,6 +8157,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setDateHeaderStyle,
       quickActionsStyle,
       setQuickActionsStyle,
+      savedContactsLayout,
+      setSavedContactsLayout,
       activeBroadcasts,
       refreshActiveBroadcasts,
       dismissedBroadcastIds,
@@ -8319,6 +8347,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setDateHeaderStyle,
       quickActionsStyle,
       setQuickActionsStyle,
+      savedContactsLayout,
+      setSavedContactsLayout,
       activeBroadcasts,
       refreshActiveBroadcasts,
       dismissedBroadcastIds,

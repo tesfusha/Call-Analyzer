@@ -1,7 +1,7 @@
 import { a as __toESM } from "./rolldown-runtime-DQp2zzRu.js";
 import { En as require_react } from "./vendor-icons-B_cDp4zM.js";
 import { A as signInWithCredential, C as getAuth, D as reauthenticateWithPopup, E as reauthenticateWithCredential, F as updateProfile, I as initializeApp, M as signInWithPopup, N as signOut, O as sendEmailVerification, P as updatePassword, S as deleteUser, T as onAuthStateChanged, _ as serverTimestamp, a as getDocsFromServer, b as GoogleAuthProvider, c as setDoc, f as Timestamp, g as initializeFirestore, h as getFirestore, i as getDocs, j as signInWithEmailAndPassword, k as sendPasswordResetEmail, l as updateDoc, m as doc, n as getDoc, o as onSnapshot, p as collection, r as getDocFromServer, s as query, t as deleteDoc, u as where, w as getRedirectResult, x as createUserWithEmailAndPassword, y as EmailAuthProvider } from "./vendor-firebase-Cs1PGeTO.js";
-import { h as GUIDE_SEEN_KEY, m as APP_VERSION_NAME, y as WHATS_NEW_SEEN_KEY } from "./backNavigation-lj1lO847.js";
+import { h as GUIDE_SEEN_KEY, m as APP_VERSION_NAME, y as WHATS_NEW_SEEN_KEY } from "./backNavigation-ZpsNtuNU.js";
 import { f as require_jsx_runtime } from "./vendor-motion-B5ZiYs55.js";
 // src/lib/soundcnAssets.ts
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
@@ -6013,6 +6013,11 @@ async function pickPhoneContacts() {
 function canSyncAllPhoneContacts() {
 	return hasNativeBulkContactsSync();
 }
+function cleanContactNote(note) {
+	const trimmed = (note ?? "").trim();
+	if (!trimmed || trimmed.toLowerCase() === "loaded from phone contacts") return "";
+	return trimmed;
+}
 function mapNativeContactsToProfiles(rawContacts) {
 	const now = Date.now();
 	return rawContacts.map((entry) => {
@@ -6024,7 +6029,7 @@ function mapNativeContactsToProfiles(rawContacts) {
 			tag: "",
 			birthday: parsedBday,
 			events: [],
-			notes: "Loaded from phone contacts",
+			notes: "",
 			updatedAt: now
 		};
 	});
@@ -9318,6 +9323,7 @@ var FONT_SCALE_KEY = "callanalyzer.fontSize.v1";
 var FONT_FAMILY_KEY = "callanalyzer.fontFamily.v1";
 var DATE_HEADER_STYLE_KEY = "callanalyzer.dateHeaderStyle.v1";
 var QUICK_ACTIONS_STYLE_KEY = "callanalyzer.quickActionsStyle.v1";
+var SAVED_CONTACTS_LAYOUT_KEY = "callanalyzer.savedContactsLayout.v1";
 var DEFAULTS_MIGRATION_V109_KEY = "callanalyzer.defaults_migration.v109";
 var PHOTO_CLEARED_SENTINEL = "__none__";
 var DISMISSED_BROADCASTS_PREFIX = "callanalyzer.dismissedBroadcasts.v1.";
@@ -9758,6 +9764,20 @@ function CallsProvider({ children }) {
 		setQuickActionsStyleState(style);
 		try {
 			localStorage.setItem(QUICK_ACTIONS_STYLE_KEY, style);
+		} catch {}
+	}, []);
+	const [savedContactsLayout, setSavedContactsLayoutState] = (0, import_react.useState)(() => {
+		try {
+			const saved = localStorage.getItem(SAVED_CONTACTS_LAYOUT_KEY);
+			if (saved === "compact" || saved === "labeled") return saved;
+		} catch {}
+		return "compact";
+	});
+	const setSavedContactsLayout = (0, import_react.useCallback)((layout) => {
+		triggerHaptic("tap");
+		setSavedContactsLayoutState(layout);
+		try {
+			localStorage.setItem(SAVED_CONTACTS_LAYOUT_KEY, layout);
 		} catch {}
 	}, []);
 	const [customTags, setCustomTags] = (0, import_react.useState)(() => readJson(CUSTOM_TAGS_KEY, []).filter((item) => typeof item === "string" && item.trim().length > 0));
@@ -14941,6 +14961,8 @@ function CallsProvider({ children }) {
 		setDateHeaderStyle,
 		quickActionsStyle,
 		setQuickActionsStyle,
+		savedContactsLayout,
+		setSavedContactsLayout,
 		activeBroadcasts,
 		refreshActiveBroadcasts,
 		dismissedBroadcastIds,
@@ -15125,6 +15147,8 @@ function CallsProvider({ children }) {
 		setDateHeaderStyle,
 		quickActionsStyle,
 		setQuickActionsStyle,
+		savedContactsLayout,
+		setSavedContactsLayout,
 		activeBroadcasts,
 		refreshActiveBroadcasts,
 		dismissedBroadcastIds,
@@ -15275,4 +15299,4 @@ function useCalls() {
 	if (!ctx) throw new Error("useCalls must be used within CallsProvider");
 	return ctx;
 }
-export { topByDuration as $, runNativeChunkedFileExport as $t, canSyncAllPhoneContacts as A, estimateCallCostEtb as At, parseCsvContacts as B, getNativeDeviceBrandInfo as Bt, OperationType as C, toIsoYmd as Ct, handleFirestoreError as D, VOICE_BUNDLE_PRESETS as Dt, db as E, ETHIOPIAN_USSD_CODES as Et, getFrequentAndLongCallers as F, toDialableUssdHref as Ft, carrierStats as G, hasNativeGoogleAuth as Gt, pickPhoneContacts as H, hasNativeCallLogSyncPlugin as Ht, getUpcomingContactEvents as I, toWhatsAppPhoneDigits as It, dailyBuckets as J, openAutostartSettings as Jt, computeTotals as K, isNativeCapacitor as Kt, isContactPickerSupported as L, getCallLogSyncPermissionStatus as Lt, daysUntilAnnualDate as M, formatSimCompact as Mt, findSiblingContactProfiles as N, formatSimDisplay as Nt, isFirestoreOfflineError as O, computeBundleStatus as Ot, getContactKey as P, normaliseEthPhone as Pt, simStats as Q, requestNativeContactsPermission as Qt, loadAllPhoneContacts as R, getInstalledMessagingApps as Rt, STREAK_BONUS_DAYS as S, toEthiopianDate as St, clampStr as T, ETHIOPIAN_EMERGENCY_HOTLINES as Tt, readUploadedTextFile as U, hasNativeChunkedFileExportPlugin as Ut, parseVCardContacts as V, hasNativeBulkContactsSync as Vt, busiestDay as W, hasNativeFileExportPlugin as Wt, filterByRange as X, openExactAlarmSettings as Xt, durationTrends as Y, openBatteryOptimizationSettings as Yt, heatmapBuckets as Z, requestCallLogSyncPermissions as Zt, toEatDateString as _, getEthiopianMonthCalendar as _t, formatReportClipboard as a, isUiSoundsEnabled as an, formatDateTime as at, CONTACT_POINTS_CONFIG as b, getHolidaysInGregorianYearOrUpcoming as bt, quietContactsAnalysis as c, initials as ct, buildImportPreview as d, buildBirthdayWish as dt, runNativeFileExport as en, totalSpendEtb as et, parseBackupImport as f, buildHolidayWish as ft, computeScoreFromHistory as g, getDefaultWishTemplate as gt, buildEmptyContactStatus as h, formatIsoDateDual as ht, findLongGapReturnCalls as i, decodeSoundCnToOfflineBuffer as in, firstGraphemes as it, countLinkedNumbersByName as j, formatEtb as jt, DEFAULT_RELATIONSHIP_TAGS as k, detectCarrier as kt, quietMessage as l, isPhoneLikeName as lt, sanitizeSocialUsername as m, formatEthiopianShort as mt, useCalls as n, setHapticsEnabledStorage as nn, dayKey as nt, getEatWeekKey as o, playUiSound as on, formatDuration as ot, formatDisplayNameOrPhone as p, formatEthiopianDate as pt, contactStats as q, markNativeMissedCallReturned as qt, buildPeriodReport as r, triggerHaptic as rn, dayLabel as rt, quietContacts as s, setUiSoundsEnabledStorage as sn, formatTime as st, CallsProvider as t, isHapticsEnabled as tn, avatarColor as tt, unreturnedMissedCalls as u, OTHER_WISH_PRESETS as ut, BADGE_DEFINITIONS as v, getEthiopianMonthGregorianBounds as vt, auth as w, CARRIER_PRESETS as wt, POINTS_CONFIG as x, resolveWishTemplatePlaceholders as xt, CONTACT_BADGE_DEFINITIONS as y, getEthiopianMonthName as yt, mergeTagOptions as z, getNativeContactsPermission as zt };
+export { simStats as $, requestNativeContactsPermission as $t, canSyncAllPhoneContacts as A, detectCarrier as At, mergeTagOptions as B, getNativeContactsPermission as Bt, OperationType as C, toEthiopianDate as Ct, handleFirestoreError as D, ETHIOPIAN_USSD_CODES as Dt, db as E, ETHIOPIAN_EMERGENCY_HOTLINES as Et, getContactKey as F, normaliseEthPhone as Ft, busiestDay as G, hasNativeFileExportPlugin as Gt, parseVCardContacts as H, hasNativeBulkContactsSync as Ht, getFrequentAndLongCallers as I, toDialableUssdHref as It, contactStats as J, markNativeMissedCallReturned as Jt, carrierStats as K, hasNativeGoogleAuth as Kt, getUpcomingContactEvents as L, toWhatsAppPhoneDigits as Lt, countLinkedNumbersByName as M, formatEtb as Mt, daysUntilAnnualDate as N, formatSimCompact as Nt, isFirestoreOfflineError as O, VOICE_BUNDLE_PRESETS as Ot, findSiblingContactProfiles as P, formatSimDisplay as Pt, heatmapBuckets as Q, requestCallLogSyncPermissions as Qt, isContactPickerSupported as R, getCallLogSyncPermissionStatus as Rt, STREAK_BONUS_DAYS as S, resolveWishTemplatePlaceholders as St, clampStr as T, CARRIER_PRESETS as Tt, pickPhoneContacts as U, hasNativeCallLogSyncPlugin as Ut, parseCsvContacts as V, getNativeDeviceBrandInfo as Vt, readUploadedTextFile as W, hasNativeChunkedFileExportPlugin as Wt, durationTrends as X, openBatteryOptimizationSettings as Xt, dailyBuckets as Y, openAutostartSettings as Yt, filterByRange as Z, openExactAlarmSettings as Zt, toEatDateString as _, getDefaultWishTemplate as _t, formatReportClipboard as a, decodeSoundCnToOfflineBuffer as an, firstGraphemes as at, CONTACT_POINTS_CONFIG as b, getEthiopianMonthName as bt, quietContactsAnalysis as c, setUiSoundsEnabledStorage as cn, formatTime as ct, buildImportPreview as d, OTHER_WISH_PRESETS as dt, runNativeChunkedFileExport as en, topByDuration as et, parseBackupImport as f, buildBirthdayWish as ft, computeScoreFromHistory as g, formatIsoDateDual as gt, buildEmptyContactStatus as h, formatEthiopianShort as ht, findLongGapReturnCalls as i, triggerHaptic as in, dayLabel as it, cleanContactNote as j, estimateCallCostEtb as jt, DEFAULT_RELATIONSHIP_TAGS as k, computeBundleStatus as kt, quietMessage as l, initials as lt, sanitizeSocialUsername as m, formatEthiopianDate as mt, useCalls as n, isHapticsEnabled as nn, avatarColor as nt, getEatWeekKey as o, isUiSoundsEnabled as on, formatDateTime as ot, formatDisplayNameOrPhone as p, buildHolidayWish as pt, computeTotals as q, isNativeCapacitor as qt, buildPeriodReport as r, setHapticsEnabledStorage as rn, dayKey as rt, quietContacts as s, playUiSound as sn, formatDuration as st, CallsProvider as t, runNativeFileExport as tn, totalSpendEtb as tt, unreturnedMissedCalls as u, isPhoneLikeName as ut, BADGE_DEFINITIONS as v, getEthiopianMonthCalendar as vt, auth as w, toIsoYmd as wt, POINTS_CONFIG as x, getHolidaysInGregorianYearOrUpcoming as xt, CONTACT_BADGE_DEFINITIONS as y, getEthiopianMonthGregorianBounds as yt, loadAllPhoneContacts as z, getInstalledMessagingApps as zt };

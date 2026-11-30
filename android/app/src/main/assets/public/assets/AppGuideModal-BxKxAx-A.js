@@ -3,8 +3,8 @@ import { En as require_react, N as ShieldCheck, Yt as Clock, _t as Lock, an as C
 import { p as require_react_dom } from "./vendor-recharts-B9g5bEKa.js";
 import { f as require_jsx_runtime, t as motion } from "./vendor-motion-B5ZiYs55.js";
 import { n as AnimatePresence, t as useReducedMotion } from "./use-reduced-motion-DomjTKOp.js";
-import { A as BrandLogo, D as FlaticonIcon } from "./index-Bw7BIser.js";
-import { l as APP_PRIVACY_NOTE, r as useBackHandler } from "./backNavigation-lj1lO847.js";
+import { A as BrandLogo, D as FlaticonIcon } from "./index-BGnDOstp.js";
+import { l as APP_PRIVACY_NOTE, r as useBackHandler } from "./backNavigation-ZpsNtuNU.js";
 import { t as useLockBodyScroll } from "./useLockBodyScroll-DTQw-sNe.js";
 // src/components/AppGuideModal.tsx
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
@@ -387,7 +387,7 @@ function AppGuideModal({ open, onClose }) {
 									children: "Call Analyzer - ETH"
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 									className: "text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] shrink-0",
-									children: ["v", "1.0.8"]
+									children: ["v", "1.0.9"]
 								})]
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 								className: "text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug",

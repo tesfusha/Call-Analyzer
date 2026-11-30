@@ -1,12 +1,12 @@
 import { a as __toESM, t as __commonJSMin } from "./rolldown-runtime-DQp2zzRu.js";
 import { $ as Pencil, $t as CircleCheck, At as Globe, B as Search, Bt as ExternalLink, Cn as ArrowRight, D as Square, En as require_react, Gt as Copy, H as RefreshCw, I as Share2, K as Play, N as ShieldCheck, O as Sparkles, Pt as Film, Qt as CirclePause, R as Server, Rt as Eye, St as Layers, Tn as Activity, U as Radio, V as RotateCcw, Vt as Download, W as QrCode, Yt as Clock, Zt as CirclePlay, a as Webhook, an as ChartColumn, b as TrendingUp, bt as Lightbulb, c as Volume2, ct as Mic, dt as Megaphone, f as UserX, ft as Maximize2, g as Upload, h as UserCheck, it as Music, j as SlidersVertical, lt as MessageSquare, mn as BookOpen, n as X, nn as ChevronDown, nt as Palette, on as Camera, rn as Check, s as VolumeX, st as Minimize2, tt as Pause, u as Users, un as CalendarDays, vt as LoaderCircle, wn as ArrowLeft, x as Trash2, y as TriangleAlert, z as Send } from "./vendor-icons-B_cDp4zM.js";
-import { C as BroadcastBannerCard, D as FlaticonIcon, E as BroadcastTickerCard, T as BroadcastRibbonCard, _ as CustomSelect, a as setSupportThreadStatus, b as CategoryTabs, d as setDesignVersion, f as useDesignVersion, o as subscribeAdminSupportThreads, r as sendAdminSupportReply, s as subscribeSupportMessages, t as markThreadReadByAdmin, y as CategoryPanel } from "./index-Bw7BIser.js";
+import { C as BroadcastBannerCard, D as FlaticonIcon, E as BroadcastTickerCard, T as BroadcastRibbonCard, _ as CustomSelect, a as setSupportThreadStatus, b as CategoryTabs, d as setDesignVersion, f as useDesignVersion, o as subscribeAdminSupportThreads, r as sendAdminSupportReply, s as subscribeSupportMessages, t as markThreadReadByAdmin, y as CategoryPanel } from "./index-BGnDOstp.js";
 import { n as AnimatePresence, t as useReducedMotion } from "./use-reduced-motion-DomjTKOp.js";
 import { f as require_jsx_runtime, t as motion } from "./vendor-motion-B5ZiYs55.js";
-import { Et as ETHIOPIAN_USSD_CODES, Kt as isNativeCapacitor, Tt as ETHIOPIAN_EMERGENCY_HOTLINES, _ as toEatDateString, at as formatDateTime, in as decodeSoundCnToOfflineBuffer, it as firstGraphemes, mt as formatEthiopianShort, n as useCalls, rn as triggerHaptic, w as auth } from "./CallsContext-lI8Ir9lj.js";
+import { Dt as ETHIOPIAN_USSD_CODES, Et as ETHIOPIAN_EMERGENCY_HOTLINES, _ as toEatDateString, an as decodeSoundCnToOfflineBuffer, at as firstGraphemes, ht as formatEthiopianShort, in as triggerHaptic, n as useCalls, ot as formatDateTime, qt as isNativeCapacitor, w as auth } from "./CallsContext-3NiR8Jrr.js";
 import { t as Share } from "./esm-BBDW_Ahq.js";
-import { c as APP_NAME, f as APP_TELEGRAM_URL, m as APP_VERSION_NAME, p as APP_VERSION } from "./backNavigation-lj1lO847.js";
-import { a as saveAndShareBytes, i as downloadTextFile } from "./export-B02cHd4o.js";
+import { c as APP_NAME, f as APP_TELEGRAM_URL, m as APP_VERSION_NAME, p as APP_VERSION } from "./backNavigation-ZpsNtuNU.js";
+import { a as saveAndShareBytes, i as downloadTextFile } from "./export-CJMLwa8t.js";
 // src/components/CollapsibleSection.tsx
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_jsx_runtime = require_jsx_runtime();
@@ -5358,7 +5358,7 @@ function drawExplainerOutro(ctx, W, H, unit, localT, isBright, ctaText, socialHa
 	ctx.fillStyle = "#FF6A00";
 	ctx.fill();
 	ctx.fillStyle = "#FFFFFF";
-	drawFittedText$1(ctx, ctaText.trim() || `Download v1.0.8 on Telegram`, W / 2, ctaY, pillW * .86, 800, Math.round(unit * .028), SANS$3);
+	drawFittedText$1(ctx, ctaText.trim() || `Download v1.0.9 on Telegram`, W / 2, ctaY, pillW * .86, 800, Math.round(unit * .028), SANS$3);
 	ctx.fillStyle = isBright ? "#4B5563" : "#94A3B8";
 	drawFittedText$1(ctx, qrLabel || socialHandle || "t.me/callanalyzer_eth", W / 2, ctaY + pillH * .85, W * .84, 700, Math.round(unit * .022), MONO$3);
 	ctx.restore();
@@ -6895,7 +6895,7 @@ function drawShotUpdateHero(ctx, W, H, unit, localT, isBright, headline) {
 	ctx.textAlign = "center";
 	ctx.textBaseline = "middle";
 	ctx.fillStyle = isBright ? "#08246B" : "#FFFFFF";
-	drawFittedText(ctx, headline.trim() || `v1.0.8 is here. Faster. Smarter.`, W / 2, Math.round(H * .305), W * .88, 800, Math.round(unit * .056), SANS$2);
+	drawFittedText(ctx, headline.trim() || `v1.0.9 is here. Faster. Smarter.`, W / 2, Math.round(H * .305), W * .88, 800, Math.round(unit * .056), SANS$2);
 	ctx.restore();
 	const cardW = Math.min(W * .88, unit * .84);
 	const cardH = Math.min(H * .44, unit * .54);
@@ -11673,7 +11673,7 @@ function drawStoryOutcomeCtaScreen(h, opts) {
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
 		ctx.fillStyle = "#FFFFFF";
-		drawFittedLine(ctx, ctaText.trim() || `Download v1.0.8 for Android`, cx, btnY + btnH / 2, btnW - 20, 800, u * .038, SANS$1);
+		drawFittedLine(ctx, ctaText.trim() || `Download v1.0.9 for Android`, cx, btnY + btnH / 2, btnW - 20, 800, u * .038, SANS$1);
 		ctx.restore();
 		if (socialHandle.trim()) {
 			ctx.textAlign = "center";
@@ -15226,7 +15226,7 @@ function renderPromoFrame(params) {
 			ctx.textAlign = "center";
 			ctx.textBaseline = "middle";
 			ctx.fillStyle = "#FFFFFF";
-			drawFittedLine(ctx, ctaText.trim() || `Download v1.0.8`, cx, btnY + btnH / 2, btnW - 20, 800, u * .036, SANS);
+			drawFittedLine(ctx, ctaText.trim() || `Download v1.0.9`, cx, btnY + btnH / 2, btnW - 20, 800, u * .036, SANS);
 			ctx.restore();
 			if (socialHandle.trim()) {
 				ctx.textBaseline = "top";
@@ -20150,7 +20150,7 @@ function AdminTab() {
 										maxLength: 100,
 										value: bcTitle,
 										onChange: (e) => setBcTitle(e.target.value),
-										placeholder: `e.g. Call Analyzer v1.0.8 is now available`,
+										placeholder: `e.g. Call Analyzer v1.0.9 is now available`,
 										className: "w-full min-h-[42px] px-3 rounded-xl bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0] focus:outline-none focus:border-[#FF6A00]"
 									})]
 								}),
@@ -20237,7 +20237,7 @@ function AdminTab() {
 									}), (() => {
 										const previewItem = {
 											id: "admin-preview",
-											title: bcTitle.trim() || `Call Analyzer v1.0.8 Update`,
+											title: bcTitle.trim() || `Call Analyzer v1.0.9 Update`,
 											message: bcMessage.trim() || "Please keep your app updated for faster sync & fingerprint security",
 											kind: bcKind,
 											displayMode: bcDisplayMode,

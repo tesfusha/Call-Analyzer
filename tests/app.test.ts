@@ -333,38 +333,38 @@ test('help bot FAQ matcher resolves key topics, greetings, and search results', 
 test('update manifest validator rejects insecure HTTP URLs and accepts valid HTTPS manifest', () => {
   assert.equal(
     parseUpdateManifest({
-      versionCode: 18,
-      versionName: '1.0.8',
+      versionCode: 19,
+      versionName: '1.0.9',
       apkUrl: 'http://example.com/app.apk',
       notes: 'insecure',
     }),
     null,
   );
   const valid = parseUpdateManifest({
-    versionCode: 18,
-    versionName: '1.0.8',
-    apkUrl: 'https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.8.apk',
-    notes: 'Release 1.0.8',
+    versionCode: 19,
+    versionName: '1.0.9',
+    apkUrl: 'https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.9.apk',
+    notes: 'Release 1.0.9',
     mandatory: false,
   });
   assert.ok(valid);
-  assert.equal(valid.versionCode, 18);
-  assert.equal(valid.versionName, '1.0.8');
+  assert.equal(valid.versionCode, 19);
+  assert.equal(valid.versionName, '1.0.9');
 });
 
-test('release v1.0.8 Build 18 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
-  assert.equal(APP_VERSION_NAME, '1.0.8');
-  assert.equal(APP_VERSION_CODE, 18);
+test('release v1.0.9 Build 19 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
+  assert.equal(APP_VERSION_NAME, '1.0.9');
+  assert.equal(APP_VERSION_CODE, 19);
   assert.equal(APP_TELEGRAM_URL, 'https://t.me/callanalyzer_eth');
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
     version: string;
   };
-  assert.equal(pkg.version, '1.0.8');
+  assert.equal(pkg.version, '1.0.9');
 
   const gradle = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
-  assert.match(gradle, /\bversionCode\s+18\b/);
-  assert.match(gradle, /\bversionName\s+"1\.0\.8"/);
+  assert.match(gradle, /\bversionCode\s+19\b/);
+  assert.match(gradle, /\bversionName\s+"1\.0\.9"/);
 
   const versionJson = JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public/version.json'), 'utf8'),
@@ -374,9 +374,9 @@ test('release v1.0.8 Build 18 versions and Telegram URL stay synchronized across
     apkUrl: string;
     notes: string;
   };
-  assert.equal(versionJson.versionCode, 18);
-  assert.equal(versionJson.versionName, '1.0.8');
-  assert.match(versionJson.apkUrl, /^https:\/\/.*1\.0\.8\.apk$/);
+  assert.equal(versionJson.versionCode, 19);
+  assert.equal(versionJson.versionName, '1.0.9');
+  assert.match(versionJson.apkUrl, /^https:\/\/.*1\.0\.9\.apk$/);
   assert.equal(/promo/i.test(versionJson.notes), false);
 
   for (const note of LATEST_RELEASE_NOTES) {
