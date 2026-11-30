@@ -26,6 +26,7 @@ import kotlin.math.max
 object NotificationHelper {
     const val CHANNEL_MISSED_CALL_REMINDERS = "missed_call_reminders"
     const val CHANNEL_WISHES_AND_BIRTHDAYS = "wishes_and_birthdays"
+    const val CHANNEL_DAILY_SUMMARY = "daily_call_summary"
     const val CHANNEL_GENERAL_ALERTS = "general_alerts"
 
     const val GROUP_MISSED_CALLS = "com.callanalyzer.eth.GROUP_MISSED_CALLS"
@@ -55,6 +56,16 @@ object NotificationHelper {
             enableVibration(true)
         }
 
+        val summaryChannel = NotificationChannel(
+            CHANNEL_DAILY_SUMMARY,
+            "Daily call summary",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Morning summary of yesterday's calls, talk time, and estimated cost."
+            enableLights(true)
+            enableVibration(true)
+        }
+
         val generalChannel = NotificationChannel(
             CHANNEL_GENERAL_ALERTS,
             "General",
@@ -65,6 +76,7 @@ object NotificationHelper {
 
         nm.createNotificationChannel(missedChannel)
         nm.createNotificationChannel(wishesChannel)
+        nm.createNotificationChannel(summaryChannel)
         nm.createNotificationChannel(generalChannel)
     }
 

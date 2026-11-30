@@ -54,6 +54,7 @@ object AppNotificationDisplay {
         val channelId = when {
             isSchedule -> NotificationHelper.CHANNEL_MISSED_CALL_REMINDERS
             isWishCategory -> NotificationHelper.CHANNEL_WISHES_AND_BIRTHDAYS
+            isSummary -> NotificationHelper.CHANNEL_DAILY_SUMMARY
             else -> NotificationHelper.CHANNEL_GENERAL_ALERTS
         }
         val priority = if (isSchedule || isWishCategory || isSummary) {

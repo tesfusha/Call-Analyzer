@@ -10,6 +10,7 @@ import {
   Pause,
   Play,
   RefreshCw,
+  Server,
   Sliders,
   Square,
   Trash2,
@@ -19,6 +20,15 @@ import {
 } from 'lucide-react';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
+import {
+  clearConfiguredApiBaseUrl,
+  getConfiguredApiBaseUrl,
+  isStaticOnlyClient,
+  resolveApiUrl,
+  setConfiguredApiBaseUrl,
+  testApiServerHealth,
+  type ApiServerHealthResult,
+} from '@/src/lib/apiBase';
 import { auth } from '@/src/lib/firebase';
 import { triggerHaptic } from '@/src/lib/haptics';
 import {
@@ -211,6 +221,16 @@ export function PromoAudioPanel({
   const sceneAuditionUrlRef = useRef<string | null>(null);
   const englishManuallyEditedRef = useRef<Set<string>>(new Set());
 
+  // Backend Voice Server connection (required on Android APK / static hosts where local /api/* returns HTML)
+  const staticOnlyClient = isStaticOnlyClient();
+  const [apiBaseUrl, setApiBaseUrl] = useState<string>(() => getConfiguredApiBaseUrl());
+  const [apiServerInput, setApiServerInput] = useState<string>(() => getConfiguredApiBaseUrl());
+  const [apiServerOpen, setApiServerOpen] = useState<boolean>(
+    () => isStaticOnlyClient() && !getConfiguredApiBaseUrl(),
+  );
+  const [testingApiServer, setTestingApiServer] = useState(false);
+  const [apiServerResult, setApiServerResult] = useState<ApiServerHealthResult | null>(null);
+
   // Keep auto-generated Addis script aligned when switching stories/presets
   useEffect(() => {
     if (!scriptManuallyEditedRef.current) {
@@ -291,12 +311,18 @@ export function PromoAudioPanel({
     const loadVoices = async () => {
       const bearer = await getBearerHeader();
       if (!bearer || cancelled) return;
+      const needsRemoteBackend = staticOnlyClient && !apiBaseUrl;
+      if (needsRemoteBackend) return;
       setLoadingVoices(true);
       try {
-        const res = await fetch(`/api/tts/addis/voices?language=${encodeURIComponent(addisLang)}`, {
-          headers: { Authorization: bearer },
-        });
-        if (!res.ok || cancelled) return;
+        const res = await fetch(
+          resolveApiUrl(`/api/tts/addis/voices?language=${encodeURIComponent(addisLang)}`),
+          {
+            headers: { Authorization: bearer },
+          },
+        );
+        const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+        if (!res.ok || !contentType.includes('application/json') || cancelled) return;
         const data = (await res.json()) as {
           configured?: boolean;
           voices?: AddisVoiceOption[];
@@ -321,7 +347,7 @@ export function PromoAudioPanel({
     return () => {
       cancelled = true;
     };
-  }, [addisLang, getBearerHeader, isPanelActive, voiceTab]);
+  }, [addisLang, apiBaseUrl, getBearerHeader, isPanelActive, staticOnlyClient, voiceTab]);
 
   // Check EasyVoice & ElevenLabs status + load ElevenLabs voices when English or Amharic ElevenLabs opens
   useEffect(() => {
@@ -330,18 +356,19 @@ export function PromoAudioPanel({
     if (!needsElevenLabs) return;
     let cancelled = false;
     const loadEnglishProviders = async () => {
+      if (staticOnlyClient && !apiBaseUrl) return;
       const bearer = await getBearerHeader();
       if (!bearer || cancelled) return;
 
       try {
         const [evRes, elRes] = await Promise.all([
           voiceTab === 'english'
-            ? fetch('/api/tts/easyvoice/status', {
+            ? fetch(resolveApiUrl('/api/tts/easyvoice/status'), {
                 headers: { Authorization: bearer },
                 cache: 'no-store',
               }).catch(() => null)
             : Promise.resolve(null),
-          fetch('/api/tts/elevenlabs/voices', {
+          fetch(resolveApiUrl('/api/tts/elevenlabs/voices'), {
             headers: { Authorization: bearer },
             cache: 'no-store',
           }).catch(() => null),
@@ -349,14 +376,20 @@ export function PromoAudioPanel({
 
         if (cancelled) return;
 
-        if (evRes?.ok) {
+        if (
+          evRes?.ok &&
+          (evRes.headers.get('content-type') ?? '').toLowerCase().includes('application/json')
+        ) {
           const evData = (await evRes.json()) as { configured?: boolean };
           if (!cancelled && typeof evData.configured === 'boolean') {
             setEasyVoiceConfigured(evData.configured);
           }
         }
 
-        if (elRes?.ok) {
+        if (
+          elRes?.ok &&
+          (elRes.headers.get('content-type') ?? '').toLowerCase().includes('application/json')
+        ) {
           setLoadingElevenLabsVoices(true);
           const elData = (await elRes.json()) as {
             configured?: boolean;
@@ -388,7 +421,7 @@ export function PromoAudioPanel({
     return () => {
       cancelled = true;
     };
-  }, [amharicProvider, getBearerHeader, isPanelActive, voiceTab]);
+  }, [amharicProvider, apiBaseUrl, getBearerHeader, isPanelActive, staticOnlyClient, voiceTab]);
 
   // Cleanup mic & preview audio on unmount
   useEffect(() => {
@@ -559,7 +592,7 @@ export function PromoAudioPanel({
               : amharicDeliveryStyle === 'natural'
                 ? 'warm'
                 : 'conversational';
-        const res = await fetch('/api/tts/elevenlabs/generate', {
+        const res = await fetch(resolveApiUrl('/api/tts/elevenlabs/generate'), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -586,15 +619,23 @@ export function PromoAudioPanel({
           if (errBody?.code === 'KEY_NOT_CONFIGURED') {
             setElevenLabsConfigured(false);
           }
+          const isMissingBackend = resType.includes('text/html') && staticOnlyClient && !apiBaseUrl;
+          if (isMissingBackend) {
+            setApiServerOpen(true);
+          }
           return {
             ok: false,
-            error: errBody?.error || `ElevenLabs Multilingual v2 failed (${res.status}).`,
+            error: isMissingBackend
+              ? 'Connect your Voice Backend Server URL above (e.g. Cloud Run) to generate AI voices inside the Android APK, or use Record Mic / Upload File.'
+              : errBody?.error || `ElevenLabs Multilingual v2 failed (${res.status}).`,
             report: JSON.stringify(
               errBody?.diagnostics ?? {
                 provider: 'ElevenLabs Multilingual v2 (Amharic)',
                 part: partTag,
                 status: res.status,
+                contentType: resType,
                 stability: amharicStability,
+                apiBaseUrl: apiBaseUrl || '(relative)',
               },
               null,
               2,
@@ -623,7 +664,7 @@ export function PromoAudioPanel({
       }
 
       // Step 1: Start background Addis AI TTS job
-      const createRes = await fetch('/api/tts/addis/jobs', {
+      const createRes = await fetch(resolveApiUrl('/api/tts/addis/jobs'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -664,7 +705,13 @@ export function PromoAudioPanel({
         } else {
           const rawText = (await createRes.text()).trim();
           const titleMatch = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(rawText);
-          msg = 'Server returned an unexpected HTML page instead of JSON. Refresh the page and retry.';
+          const isMissingBackend = staticOnlyClient && !apiBaseUrl;
+          if (isMissingBackend) {
+            setApiServerOpen(true);
+          }
+          msg = isMissingBackend
+            ? 'Connect your Voice Backend Server URL above (e.g. Cloud Run) to generate AI voices inside the Android APK, or use Record Mic / Upload File.'
+            : 'Server returned an unexpected HTML page instead of JSON. Refresh the page and retry.';
           reportText = JSON.stringify(
             {
               stage: 'create_job_non_json',
@@ -673,6 +720,7 @@ export function PromoAudioPanel({
               contentType: createType,
               redirected: createRes.redirected,
               htmlTitle: titleMatch?.[1]?.trim() ?? null,
+              apiBaseUrl: apiBaseUrl || '(relative)',
               bodyLength: rawText.length,
               request: { language: addisLang, voiceId, chunkLength: chunkText.length, totalLength: text.length },
             },
@@ -697,11 +745,14 @@ export function PromoAudioPanel({
       let ready = false;
       while (Date.now() < deadline) {
         await new Promise((resolve) => window.setTimeout(resolve, 1000));
-        const pollRes = await fetch(`/api/tts/addis/jobs/${encodeURIComponent(jobId)}`, {
-          method: 'GET',
-          headers: { Authorization: bearer },
-          cache: 'no-store',
-        });
+        const pollRes = await fetch(
+          resolveApiUrl(`/api/tts/addis/jobs/${encodeURIComponent(jobId)}`),
+          {
+            method: 'GET',
+            headers: { Authorization: bearer },
+            cache: 'no-store',
+          },
+        );
         const pollType = (pollRes.headers.get('content-type') ?? '').toLowerCase();
         if (!pollRes.ok || !pollType.includes('application/json')) {
           if (pollRes.status >= 500 || pollRes.status === 404) {
@@ -785,11 +836,14 @@ export function PromoAudioPanel({
       }
 
       // Step 3: Download and decode this chunk's verified audio buffer
-      const audioRes = await fetch(`/api/tts/addis/jobs/${encodeURIComponent(jobId)}/audio`, {
-        method: 'GET',
-        headers: { Authorization: bearer },
-        cache: 'no-store',
-      });
+      const audioRes = await fetch(
+        resolveApiUrl(`/api/tts/addis/jobs/${encodeURIComponent(jobId)}/audio`),
+        {
+          method: 'GET',
+          headers: { Authorization: bearer },
+          cache: 'no-store',
+        },
+      );
       const contentType = (audioRes.headers.get('content-type') ?? '').toLowerCase();
       if (!audioRes.ok || !contentType.startsWith('audio/')) {
         const rawText = (await audioRes.text()).trim();
@@ -1050,7 +1104,7 @@ export function PromoAudioPanel({
                 voiceB: englishVoiceB,
               };
 
-      const res = await fetch(endpoint, {
+      const res = await fetch(resolveApiUrl(endpoint), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1122,11 +1176,17 @@ export function PromoAudioPanel({
       const rawText = (await res.text()).trim();
       const titleMatch = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(rawText);
       const htmlTitle = titleMatch?.[1]?.trim() ?? null;
+      const isMissingBackend = contentType.includes('text/html') && staticOnlyClient && !apiBaseUrl;
+      if (isMissingBackend) {
+        setApiServerOpen(true);
+      }
       return {
         ok: false,
-        error: contentType.includes('text/html')
-          ? 'Server returned an HTML page instead of voice audio (it may have been restarting). Please refresh once and retry.'
-          : `English voice generation failed (${res.status}). Please retry.`,
+        error: isMissingBackend
+          ? 'Android APK needs your Voice Backend Server URL (for example Cloud Run) to run Gemini AI, ElevenLabs, EasyVoice & Addis AI. Set it above and tap Save & Test, or use Record Mic / Upload File.'
+          : contentType.includes('text/html')
+            ? 'Server returned an HTML page instead of voice audio. Check your Voice Backend Server URL or refresh once and retry.'
+            : `English voice generation failed (${res.status}). Please retry.`,
         report: JSON.stringify(
           {
             stage: `${englishProvider}_tts_unexpected_response`,
@@ -1134,6 +1194,7 @@ export function PromoAudioPanel({
             contentType,
             redirected: res.redirected,
             htmlTitle,
+            apiBaseUrl: apiBaseUrl || '(relative)',
             bodyPreview: rawText.slice(0, 240),
           },
           null,
@@ -1142,6 +1203,7 @@ export function PromoAudioPanel({
       };
     },
     [
+      apiBaseUrl,
       decodeBase64ToAudioBuffer,
       easyVoiceA,
       easyVoiceB,
@@ -1154,6 +1216,7 @@ export function PromoAudioPanel({
       englishStyleId,
       englishVoiceA,
       englishVoiceB,
+      staticOnlyClient,
     ],
   );
 
@@ -1758,6 +1821,138 @@ export function PromoAudioPanel({
                 </button>
               ))}
             </div>
+
+            {(staticOnlyClient || apiServerOpen) && (voiceTab === 'english' || voiceTab === 'addis') && (
+              <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={apiServerOpen}
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    setApiServerOpen((v) => !v);
+                  }}
+                  className="w-full min-h-[38px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Server
+                      size={14}
+                      className={apiBaseUrl ? 'text-[#10B981] shrink-0' : 'text-[#FF6A00] shrink-0'}
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-[11.5px] font-semibold text-[#08246B] dark:text-white leading-tight">
+                        Voice Backend Server
+                      </span>
+                      <span className="block text-[10.5px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                        {apiBaseUrl
+                          ? apiBaseUrl
+                          : 'Not connected — set Cloud Run / Web server URL for APK voice'}
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronDown
+                    size={14}
+                    className={`shrink-0 text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform ${
+                      apiServerOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {apiServerOpen && (
+                  <div className="p-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] space-y-2">
+                    <p className="text-[11px] leading-relaxed text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      AI voice providers run on your Node backend (<span className="font-mono">server.ts</span>).
+                      Paste your deployed HTTPS server URL (e.g. Cloud Run) so Gemini AI, ElevenLabs, EasyVoice &amp;
+                      Addis AI work directly inside the Android APK.
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-1.5">
+                      <input
+                        type="url"
+                        value={apiServerInput}
+                        onChange={(e) => setApiServerInput(e.target.value)}
+                        placeholder="https://your-service.run.app"
+                        aria-label="Voice backend server HTTPS URL"
+                        className="flex-1 min-w-0 min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0] focus:outline-none focus:ring-2 focus:ring-[#FF6A00]"
+                      />
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={testingApiServer || !apiServerInput.trim()}
+                          onClick={async () => {
+                            triggerHaptic('tap');
+                            setTestingApiServer(true);
+                            setApiServerResult(null);
+                            setVoiceError(null);
+                            try {
+                              const check = await testApiServerHealth(apiServerInput);
+                              setApiServerResult(check);
+                              if (check.ok) {
+                                const saved = setConfiguredApiBaseUrl(check.origin);
+                                setApiBaseUrl(saved);
+                                setApiServerInput(saved);
+                                onNotify('Voice server connected.', 'success');
+                              }
+                            } catch (err) {
+                              setApiServerResult({
+                                ok: false,
+                                origin: '',
+                                error: err instanceof Error ? err.message : 'Invalid HTTPS URL.',
+                              });
+                            } finally {
+                              setTestingApiServer(false);
+                            }
+                          }}
+                          className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-[11px] font-semibold text-white inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          {testingApiServer && <Loader2 size={12} className="animate-spin" />}
+                          <span>Save &amp; Test</span>
+                        </button>
+                        {apiBaseUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              clearConfiguredApiBaseUrl();
+                              setApiBaseUrl('');
+                              setApiServerInput('');
+                              setApiServerResult(null);
+                            }}
+                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white transition-colors"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {apiServerResult && (
+                      <div
+                        className={`rounded-lg px-2.5 py-1.5 text-[11px] leading-snug ${
+                          apiServerResult.ok
+                            ? 'bg-[#ECFDF5] dark:bg-[#10B981]/12 border border-[#10B981]/35 text-[#065F46] dark:text-[#6EE7B7]'
+                            : 'bg-[#FEF2F2] dark:bg-[#EF4444]/12 border border-[#EF4444]/35 text-[#991B1B] dark:text-[#FCA5A5]'
+                        }`}
+                      >
+                        {apiServerResult.ok ? (
+                          <span>
+                            Connected to <span className="font-mono">{apiServerResult.origin}</span> · Ready:{' '}
+                            {[
+                              apiServerResult.ttsConfigured?.gemini ? 'Gemini AI' : null,
+                              apiServerResult.ttsConfigured?.elevenlabs ? 'ElevenLabs' : null,
+                              apiServerResult.ttsConfigured?.easyvoice ? 'EasyVoice' : null,
+                              apiServerResult.ttsConfigured?.addis ? 'Addis AI' : null,
+                            ]
+                              .filter(Boolean)
+                              .join(', ') || 'No TTS keys set on server yet'}
+                          </span>
+                        ) : (
+                          <span>{apiServerResult.error}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {voiceTab === 'english' && (
               <div className="space-y-2.5">

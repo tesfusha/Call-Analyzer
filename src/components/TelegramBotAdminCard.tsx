@@ -10,6 +10,7 @@ import {
   Square,
   Webhook,
 } from 'lucide-react';
+import { resolveApiUrl } from '@/src/lib/apiBase';
 import { auth } from '@/src/lib/firebase';
 import { triggerHaptic } from '@/src/lib/haptics';
 
@@ -49,7 +50,7 @@ export function TelegramBotAdminCard({
     if (!token) {
       throw new Error('Admin sign-in is required.');
     }
-    const res = await fetch(path, {
+    const res = await fetch(resolveApiUrl(path), {
       ...init,
       headers: {
         'Content-Type': 'application/json',
@@ -57,6 +58,12 @@ export function TelegramBotAdminCard({
         ...(init?.headers ?? {}),
       },
     });
+    const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+    if (!contentType.includes('application/json')) {
+      throw new Error(
+        'Backend server not connected. Open Promo Studio → Voice Server or deploy your Cloud Run backend URL.',
+      );
+    }
     const data = (await res.json()) as Record<string, unknown>;
     if (!res.ok) {
       throw new Error(typeof data.error === 'string' ? data.error : `Request failed (${res.status})`);

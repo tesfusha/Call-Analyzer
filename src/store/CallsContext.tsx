@@ -3993,19 +3993,27 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             if (!summary) return;
 
             alreadySent.add(summaryIdKey);
-            pushPopNotification({
-              id: summaryIdKey,
-              kind: 'morning-summary',
-              title: summary.title,
-              body: summary.body,
-              badgeLabel: summary.badgeLabel,
-              actionLabel: summary.actionLabel,
-            });
+            nativeDailyDeliveredRef.current.add(summaryIdKey);
 
-            // On web (or Android if the native 8:00 AM alarm didn't already fire), also deliver a system notification
-            if (!isNativeCapacitor()) {
-              void deliverSystemNotification(summaryIdKey, summary.title, summary.body, {
+            // Deliver Yesterday's Call Summary as a real system notification (Android notification shade / web Notification)
+            const deliveredSystem = await deliverSystemNotification(
+              summaryIdKey,
+              summary.title,
+              summary.body,
+              {
                 category: 'summary',
+              },
+            );
+
+            // Only show the in-app pop card as a fallback when system notifications are unavailable or denied
+            if (!deliveredSystem) {
+              pushPopNotification({
+                id: summaryIdKey,
+                kind: 'morning-summary',
+                title: summary.title,
+                body: summary.body,
+                badgeLabel: summary.badgeLabel,
+                actionLabel: summary.actionLabel,
               });
             }
 

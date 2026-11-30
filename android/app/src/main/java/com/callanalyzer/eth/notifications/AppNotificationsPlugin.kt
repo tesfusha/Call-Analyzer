@@ -90,13 +90,14 @@ class AppNotificationsPlugin : Plugin() {
             return
         }
 
+        val category = call.getString("category")?.ifBlank { "other" } ?: "other"
         val shown = AppNotificationDisplay.showNotification(
             context = context,
             id = id,
             idKey = idKey,
             title = title,
             body = body,
-            category = call.getString("category")?.ifBlank { "other" } ?: "other",
+            category = category,
             number = call.getString("number")?.takeIf { it.isNotBlank() },
             contactKey = call.getString("contactKey")?.takeIf { it.isNotBlank() },
             eventId = call.getString("eventId")?.takeIf { it.isNotBlank() },
@@ -107,6 +108,13 @@ class AppNotificationsPlugin : Plugin() {
         )
 
         if (shown) {
+            if (category == "summary") {
+                val store = AppNotificationStore(context)
+                store.markDelivered(idKey)
+                if (idKey.startsWith("morning-summary-")) {
+                    store.markMorningSummarySentDate(idKey.removePrefix("morning-summary-"))
+                }
+            }
             call.resolve()
         } else {
             call.reject("Notifications permission not granted.")

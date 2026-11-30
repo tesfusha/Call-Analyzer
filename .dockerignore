@@ -1,5 +1,6 @@
 node_modules
 dist
+dev-dist
 android
 .git
 .env
@@ -9,6 +10,7 @@ android
 .aistudio
 .claude
 graphify-out
+public/assets/aistudio
 *.log
 *.apk
 *.aab

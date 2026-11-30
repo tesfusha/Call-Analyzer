@@ -418,6 +418,60 @@ async function startServer(): Promise<void> {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
 
+  const allowedCorsOrigins = new Set<string>([
+    'https://localhost',
+    'http://localhost',
+    'capacitor://localhost',
+    'https://youthful-limiter-kjk7s.web.app',
+    'https://youthful-limiter-kjk7s.firebaseapp.com',
+  ]);
+  const addOriginIfValid = (raw: string | undefined) => {
+    const trimmed = (raw ?? '').trim();
+    if (!trimmed) return;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.hostname === 'localhost') {
+        allowedCorsOrigins.add(parsed.origin);
+      }
+    } catch {
+      // Ignore malformed origin entries
+    }
+  };
+  addOriginIfValid(process.env.APP_URL);
+  for (const extra of (process.env.CORS_ALLOWED_ORIGINS ?? '').split(',')) {
+    addOriginIfValid(extra);
+  }
+
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    const origin = (req.header('origin') ?? '').trim();
+    if (origin && allowedCorsOrigins.has(origin)) {
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.setHeader('Access-Control-Max-Age', '86400');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
+  app.get('/api/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      service: 'call-analyzer-eth',
+      ttsConfigured: {
+        gemini: Boolean((process.env.GEMINI_API_KEY ?? '').trim()),
+        elevenlabs: Boolean((process.env.ELEVENLABS_API_KEY ?? '').trim()),
+        easyvoice: Boolean((process.env.EASYVOICE_API_KEY ?? '').trim()),
+        addis: Boolean(getAddisApiKey()),
+      },
+    });
+  });
+
   app.get('/api/tts/addis/status', verifyFirebaseBearer, (_req, res) => {
     res.json({
       configured: Boolean(getAddisApiKey()),
