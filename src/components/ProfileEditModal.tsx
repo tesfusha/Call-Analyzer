@@ -253,10 +253,10 @@ export function ProfileEditModal({
                     </div>
                   )}
                   <div className="min-w-0">
-                    <h2 className="text-base font-bold text-[#08246B] dark:text-white truncate">
+                    <h2 className="text-base font-bold text-[#08246B] dark:text-white leading-snug break-words">
                       {displayName.trim() || 'Edit Profile'}
                     </h2>
-                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all leading-snug">
                       {authUser?.email || 'Account profile & avatar'}
                     </p>
                   </div>

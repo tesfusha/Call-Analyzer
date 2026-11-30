@@ -1,0 +1,16 @@
+node_modules
+dist
+android
+.git
+.env
+.env.*
+!.env.example
+.agents
+.aistudio
+.claude
+graphify-out
+*.log
+*.apk
+*.aab
+*.jks
+*.keystore

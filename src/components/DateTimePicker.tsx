@@ -394,10 +394,10 @@ export function DateTimePicker({
             <ChevronLeft size={16} className="shrink-0" />
           </button>
           <div className="text-center min-w-0">
-            <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+            <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug">
               {MONTHS[viewMonth]} {viewYear}
             </p>
-            <p className="text-[11px] text-[#FF6A00] font-medium tabular-nums truncate">
+            <p className="text-[11px] text-[#FF6A00] font-medium tabular-nums leading-snug">
               {formatEthiopianShort(currentDate)} EC
             </p>
           </div>
@@ -621,7 +621,7 @@ export function DateTimePicker({
       >
         <span className="flex items-center gap-2 min-w-0">
           <Calendar size={14} className="text-[#FF6A00] shrink-0" />
-          <span className="truncate font-mono tabular-nums">
+          <span className="font-mono tabular-nums leading-snug break-words text-left">
             {formatTriggerDateTime(currentDate)}
           </span>
         </span>
@@ -767,7 +767,7 @@ export function DatePickerField({
             <ChevronLeft size={16} className="shrink-0" />
           </button>
           <div className="text-center min-w-0">
-            <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+            <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug">
               {MONTHS[viewMonth]} {viewYear}
             </p>
           </div>
@@ -903,7 +903,7 @@ export function DatePickerField({
       >
         <span className="flex items-center gap-2 min-w-0">
           <Calendar size={14} className="text-[#FF6A00] shrink-0" />
-          <span className="truncate font-mono tabular-nums">{formatTriggerDate(value)}</span>
+          <span className="font-mono tabular-nums leading-snug break-words text-left">{formatTriggerDate(value)}</span>
         </span>
         <ChevronDown
           size={14}

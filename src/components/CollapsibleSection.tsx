@@ -58,11 +58,11 @@ export function CollapsibleSection({
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-semibold text-[#08246B] dark:text-white truncate">
+            <h2 className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug break-words">
               {title}
             </h2>
             {summary && (
-              <p className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+              <p className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                 {summary}
               </p>
             )}

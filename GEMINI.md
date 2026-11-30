@@ -23,4 +23,9 @@ Installed in `.agents/skills/`: `emil-design-eng` (includes `ui-cheatsheet.md` &
 
 Installed in `.agents/skills/`: `tdd`, `code-review`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grill-me`, `implement`, `implement-spec`, `improve-codebase-architecture`, `mp-prototype`, `research`, `to-spec`, `to-tickets`, `triage`, `writing-for-agents`, and more.
 
+## Video ShotCraft (`Vincentwei1021/video-shotcraft`)
+
+Installed at `.agents/skills/video-shotcraft/SKILL.md` (with 100+ shot recipe cards in `references/shots/` and `gallery/api/library.json`). Applied live in **Admin → Promo → Promo Video Studio** as **ShotCraft (5)** (`src/lib/promoShotCraftRenderer.ts`).
+
+
 

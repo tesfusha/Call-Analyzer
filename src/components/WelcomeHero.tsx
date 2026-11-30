@@ -72,7 +72,7 @@ export function WelcomeHero({
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-[#08246B] dark:text-white tracking-tight truncate">
+            <h2 className="text-sm font-bold text-[#08246B] dark:text-white tracking-tight leading-snug break-words">
               {greeting}
             </h2>
             {callsCount > 0 && (
@@ -87,7 +87,7 @@ export function WelcomeHero({
             )}
           </div>
 
-          <p className="text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums truncate">
+          <p className="text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums leading-snug break-words">
             <span className="text-[#FF6A00] font-semibold">{todayEc}</span>
             {callsCount === 0 ? (
               <>

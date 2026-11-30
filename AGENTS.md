@@ -29,4 +29,12 @@ Installed directly under `.agents/skills/`: `emil-design-eng` (with `ui-cheatshe
 
 Installed directly under `.agents/skills/`: `ask-matt`, `codebase-design`, `code-review`, `diagnosing-bugs`, `domain-modeling`, `grill-me`, `grill-with-docs`, `grilling`, `handoff`, `implement`, `implement-spec`, `improve-codebase-architecture`, `mp-prototype`, `pr`, `research`, `retro`, `setup-matt-pocock-skills`, `tdd`, `teach`, `to-questionnaire`, `to-spec`, `to-tickets`, `triage`, `wait-what`, `wayfinder`, `wizard`, `writing-for-agents`, `git-guardrails-claude-code`, `migrate-to-shoehorn`, `scaffold-exercises`, and `setup-pre-commit`.
 
+## Video ShotCraft (`Vincentwei1021/video-shotcraft`)
+
+Installed at `.agents/skills/video-shotcraft/SKILL.md` (with 100+ shot recipe cards under `references/shots/` and `gallery/api/library.json`).
+
+- Applied live inside **Admin → Promo → Promo Video Studio** under **ShotCraft (5)** (`src/lib/promoShotCraftRenderer.ts`), implementing `spotlight-hero-card`, `deck-deal-flyin`, `gauge-readout-moves`, `crash-zoom-punch`, and `logo-shrink-wordmark-lockup`.
+- When creating or refining promotional motion reels, camera moves, or Remotion promos, read `.agents/skills/video-shotcraft/SKILL.md` and the matching card under `references/shots/` first.
+
+
 

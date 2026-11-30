@@ -45,6 +45,8 @@ export const DEFAULT_ALERT_TYPE_PREFS: AlertTypePrefs = {
   quietContacts: false,
   longGapCalls: true,
   longGapDays: 30,
+  morningSummary: true,
+  morningSummaryHour: 8,
 };
 
 export const DEFAULT_VOICE_BUNDLES: VoiceBundles = {

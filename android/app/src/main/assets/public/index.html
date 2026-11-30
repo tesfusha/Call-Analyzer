@@ -12,12 +12,30 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="CallAnalyzer" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="/logo.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="preconnect" href="https://apis.google.com" />
-    <link rel="preconnect" href="https://youthful-limiter-kjk7s.firebaseapp.com" />
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        var loadFonts = function () {
+          try {
+            var link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap';
+            document.head.appendChild(link);
+          } catch (e) {}
+        };
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(loadFonts);
+        } else {
+          setTimeout(loadFonts, 0);
+        }
+      })();
+    </script>
     <script>
       (function () {
         try {
@@ -60,10 +78,17 @@
         var bootErrors = [];
         var mounted = false;
         var watchdogTimer = null;
+        function hasMountedApp(root) {
+          if (!root) return true;
+          for (var i = 0; i < root.children.length; i++) {
+            if (!root.children[i].hasAttribute('data-preboot')) return true;
+          }
+          return false;
+        }
         function renderBootFailure(reason) {
           if (mounted) return;
           var root = document.getElementById('root');
-          if (!root || root.childElementCount > 0) {
+          if (hasMountedApp(root)) {
             mounted = true;
             return;
           }
@@ -99,7 +124,7 @@
             bootErrors.push(detail);
             setTimeout(function () {
               var root = document.getElementById('root');
-              if (!mounted && root && root.childElementCount === 0) {
+              if (!mounted && !hasMountedApp(root)) {
                 renderBootFailure(detail);
               }
             }, 400);
@@ -113,19 +138,38 @@
         });
         watchdogTimer = setTimeout(function () {
           var root = document.getElementById('root');
-          if (!mounted && root && root.childElementCount === 0) {
+          if (!mounted && !hasMountedApp(root)) {
             renderBootFailure(bootErrors.join(' | ') || 'Timed out waiting for app bundle to mount.');
           }
         }, 7000);
       })();
     </script>
-    <script type="module" crossorigin src="/assets/index-5yGIGkHZ.js"></script>
-    <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-BWaJ3C7D.js">
-    <link rel="modulepreload" crossorigin href="/assets/CallsContext-BIo-6fuI.js">
-    <link rel="stylesheet" crossorigin href="/assets/index-CM7mSpWL.css">
-  </head>
+    <script type="module" crossorigin src="/assets/index-UgSayHX4.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-DQp2zzRu.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-icons-dSct8ypf.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-firebase-Cs1PGeTO.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-recharts-Uz1CFaEJ.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-motion-BtyuvUW3.js">
+    <link rel="modulepreload" crossorigin href="/assets/use-reduced-motion-9GL6vV_D.js">
+    <link rel="modulepreload" crossorigin href="/assets/backNavigation-Bp31JS_-.js">
+    <link rel="modulepreload" crossorigin href="/assets/CallsContext-Dad2WdPs.js">
+    <link rel="modulepreload" crossorigin href="/assets/useLockBodyScroll-MNJa7Pch.js">
+    <link rel="modulepreload" crossorigin href="/assets/dist-guMUs3Y3.js">
+    <link rel="modulepreload" crossorigin href="/assets/definitions-CNm_Q92W.js">
+    <link rel="modulepreload" crossorigin href="/assets/preload-helper-BhofnfyO.js">
+    <link rel="modulepreload" crossorigin href="/assets/export-DXhedgb1.js">
+    <link rel="modulepreload" crossorigin href="/assets/esm-BBDW_Ahq.js">
+    <link rel="modulepreload" crossorigin href="/assets/DateTimePicker-AYirVz5h.js">
+    <link rel="modulepreload" crossorigin href="/assets/schedule-DaUmiyqv.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-CPhXWtYI.css">
+  <link rel="manifest" href="/manifest.webmanifest"></head>
   <body class="bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[#08246B] dark:text-white antialiased">
-    <div id="root"></div>
+    <div id="root">
+      <div data-preboot="true" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,sans-serif;text-align:center;">
+        <img src="/logo.png" alt="Call Analyzer - ETH" width="56" height="56" style="border-radius:16px;box-shadow:0 4px 14px rgba(8,36,107,0.12);margin-bottom:14px;" />
+        <div style="font-size:16px;font-weight:700;letter-spacing:-0.01em;">Call Analyzer - ETH</div>
+      </div>
+    </div>
   </body>
 </html>
 

@@ -42,19 +42,19 @@ type UsageCategory = 'sim' | 'bundles' | 'contacts' | 'tools';
 const USAGE_META: Record<UsageCategory, { title: string; description: string }> = {
   sim: {
     title: 'Dual-SIM Usage & Caller Breakdown',
-    description: 'Compare SIM 1 vs SIM 2 talk time, ETB spend, and per-caller timelines',
+    description: 'SIM 1 vs SIM 2 talk time & spend',
   },
   bundles: {
     title: 'Voice Bundles & Expiry Tracker',
-    description: 'Track active SIM 1 & SIM 2 voice minute bundles and expiry countdowns',
+    description: 'Track voice minutes & expiry',
   },
   contacts: {
     title: 'Saved Contacts',
-    description: 'Manage saved phone contacts, birthdays, relationship tags, and wishes',
+    description: 'Birthdays, tags & quick wishes',
   },
   tools: {
     title: 'Carrier USSD & Contact Merge',
-    description: 'Merge duplicate contact numbers and open Ethiopian carrier USSD codes',
+    description: 'Carrier codes & duplicate cleanup',
   },
 };
 
@@ -90,6 +90,8 @@ export function UsageTab({
   const [ussdOpen, setUssdOpen] = useState(false);
   const [ussdInitialCategory, setUssdInitialCategory] = useState<UssdCategory>('all');
   const [editingBundleSlot, setEditingBundleSlot] = useState<'sim1' | 'sim2' | null>(null);
+  const [bundlePresetsOpenSlot, setBundlePresetsOpenSlot] = useState<'sim1' | 'sim2' | null>(null);
+  const [mergeOpen, setMergeOpen] = useState(false);
   const [visibleUsageContacts, setVisibleUsageContacts] = useState(6);
 
   useBackHandler({
@@ -211,7 +213,7 @@ export function UsageTab({
                   No usage data yet
                 </h2>
                 <p className="text-sm text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Sync your phone call log on Android or import a call file in Calls to compare SIM 1 vs SIM 2 usage, or switch to Saved Contacts or Voice Bundles above.
+                  Sync phone calls on Android or import a file in Calls to compare SIM 1 and SIM 2.
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -492,7 +494,7 @@ export function UsageTab({
                     Voice Package &amp; Bundle Tracker
                   </h2>
                   <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Auto-deducts outgoing talk time on SIM 1 &amp; SIM 2 against your active minute packs
+                    Auto-tracks outgoing minutes per SIM
                   </p>
                 </div>
               </div>
@@ -550,10 +552,10 @@ export function UsageTab({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                        <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                           {formatSimDisplay(sim, simLabels)}
                         </p>
-                        <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                        <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                           {bundle.enabled ? bundle.name : 'No active voice bundle tracked'}
                         </p>
                       </div>
@@ -642,29 +644,55 @@ export function UsageTab({
 
                     {(isEditing || !bundle.enabled) && (
                       <div className="pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2.5">
-                        <div className="flex flex-wrap gap-1.5">
-                          {VOICE_BUNDLE_PRESETS.map((preset) => (
-                            <button
-                              key={preset.id}
-                              type="button"
-                              onClick={() => {
-                                const now = Date.now();
-                                updateSlot({
-                                  enabled: true,
-                                  name: preset.name,
-                                  totalMinutes: preset.totalMinutes,
-                                  priceEtb: preset.priceEtb,
-                                  startedAt: now,
-                                  expiresAt: now + preset.days * 86_400_000,
-                                });
-                                setEditingBundleSlot(null);
-                                showNotice(`${preset.name} activated on ${sim}.`);
-                              }}
-                              className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-medium text-[#08246B] dark:text-white hover:border-[#FF6A00] whitespace-nowrap transition-colors"
-                            >
-                              {preset.name} ({preset.priceEtb} ETB)
-                            </button>
-                          ))}
+                        <div className="rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] overflow-hidden">
+                          <button
+                            type="button"
+                            aria-expanded={bundlePresetsOpenSlot === key}
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              setBundlePresetsOpenSlot((prev) => (prev === key ? null : key));
+                            }}
+                            className="w-full min-h-[34px] px-2.5 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
+                          >
+                            <span className="text-[11px] font-semibold text-[#08246B] dark:text-white">
+                              Quick Carrier Presets
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                              <span>{bundlePresetsOpenSlot === key ? 'Hide' : 'Pick'}</span>
+                              <ChevronDown
+                                size={13}
+                                className={`transition-transform ${bundlePresetsOpenSlot === key ? 'rotate-180' : ''}`}
+                              />
+                            </span>
+                          </button>
+
+                          {bundlePresetsOpenSlot === key && (
+                            <div className="p-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] grid grid-cols-2 gap-1.5">
+                              {VOICE_BUNDLE_PRESETS.map((preset) => (
+                                <button
+                                  key={preset.id}
+                                  type="button"
+                                  onClick={() => {
+                                    const now = Date.now();
+                                    updateSlot({
+                                      enabled: true,
+                                      name: preset.name,
+                                      totalMinutes: preset.totalMinutes,
+                                      priceEtb: preset.priceEtb,
+                                      startedAt: now,
+                                      expiresAt: now + preset.days * 86_400_000,
+                                    });
+                                    setEditingBundleSlot(null);
+                                    setBundlePresetsOpenSlot(null);
+                                    showNotice(`${preset.name} activated on ${sim}.`);
+                                  }}
+                                  className="min-h-[38px] px-2 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] text-[11px] font-medium text-[#08246B] dark:text-white hover:border-[#FF6A00] leading-snug break-words text-left transition-colors"
+                                >
+                                  {preset.name} ({preset.priceEtb} ETB)
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
 
                         {isEditing && (
@@ -710,20 +738,20 @@ export function UsageTab({
                               </label>
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                              <div className="flex items-center gap-1">
+                            <div className="grid grid-cols-[1fr_auto] items-center gap-2 pt-1">
+                              <div className="grid grid-cols-3 gap-1">
                                 {[1, 7, 30].map((days) => (
                                   <button
                                     key={days}
                                     type="button"
                                     onClick={() => resetStartToToday(days)}
-                                    className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold border whitespace-nowrap ${
+                                    className={`min-h-[32px] px-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold border whitespace-nowrap ${
                                       currentDays === days
                                         ? 'border-[#FF6A00] bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00]'
                                         : 'border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
                                     }`}
                                   >
-                                    {days}d start today
+                                    {days}d reset
                                   </button>
                                 ))}
                               </div>
@@ -762,114 +790,134 @@ export function UsageTab({
                     Ethiopian Carrier USSD &amp; Emergency Hotlines
                   </h2>
                   <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Quick balance, packages, 991/939/907 emergency numbers, and custom USSD codes
+                    Balance, packages &amp; 991/939/907 hotlines
                   </p>
                 </div>
               </div>
-              <div className="w-full sm:w-auto min-w-0 flex flex-wrap items-center gap-2">
+              <div className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => openUssd('emergency')}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#EF4444] hover:bg-[#DC2626] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[42px] px-3 py-2 rounded-xl bg-[#EF4444] hover:bg-[#DC2626] text-xs font-semibold text-white flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   <ShieldAlert size={14} />
-                  Emergency Hotlines
+                  Emergency
                 </button>
                 <button
                   type="button"
                   onClick={() => openUssd('all')}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[42px] px-3 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   <Hash size={14} />
-                  Open USSD Shortcuts
+                  USSD Codes
                 </button>
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 space-y-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                  <GitMerge size={17} />
+            <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={mergeOpen}
+                onClick={() => {
+                  triggerHaptic('tap');
+                  setMergeOpen((v) => !v);
+                }}
+                className="w-full min-h-[60px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-elevated-60)] transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                    <GitMerge size={17} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug break-words">
+                      Merge Two Numbers Into One Contact
+                    </h2>
+                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
+                      Combine two numbers under one name
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                    Merge Two Numbers Into One Contact
-                  </h2>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Combine dual-SIM or old/new phone numbers under one unified name
-                  </p>
-                </div>
-              </div>
+                <ChevronDown
+                  size={17}
+                  className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-200 ${
+                    mergeOpen ? 'rotate-180 text-[#FF6A00]' : ''
+                  }`}
+                />
+              </button>
 
-              {allCallContacts.length < 2 ? (
-                <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
-                  At least two distinct callers in your call history are required to merge numbers.
-                </p>
-              ) : (
-                <>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <CustomSelect
-                      ariaLabel="Source number to merge from"
-                      value={mergeSource || allCallContacts[0]?.number || ''}
-                      variant="inset"
-                      fullWidth
-                      searchable
-                      searchPlaceholder="Search caller..."
-                      options={allCallContacts.map((c) => ({
-                        value: c.number,
-                        label: `From: ${formatDisplayNameOrPhone(c.name, c.number)}`,
-                        sublabel: c.number,
-                      }))}
-                      onChange={setMergeSource}
-                    />
-                    <CustomSelect
-                      ariaLabel="Target number to keep"
-                      value={mergeTarget || allCallContacts[1]?.number || ''}
-                      variant="inset"
-                      fullWidth
-                      searchable
-                      searchPlaceholder="Search target..."
-                      options={allCallContacts.map((c) => ({
-                        value: c.number,
-                        label: `Into: ${formatDisplayNameOrPhone(c.name, c.number)}`,
-                        sublabel: c.number,
-                      }))}
-                      onChange={(val) => {
-                        setMergeTarget(val);
-                        const found = allCallContacts.find((c) => c.number === val);
-                        if (found && found.name !== found.number) setMergeName(found.name);
-                      }}
-                    />
-                    <input
-                      type="text"
-                      value={mergeName}
-                      onChange={(e) => setMergeName(e.target.value)}
-                      placeholder="Unified contact name"
-                      className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2.5 text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0]"
-                    />
-                  </div>
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      disabled={
-                        (mergeSource || allCallContacts[0]?.number) ===
-                        (mergeTarget || allCallContacts[1]?.number)
-                      }
-                      onClick={() => {
-                        const src = mergeSource || allCallContacts[0]?.number || '';
-                        const tgt = mergeTarget || allCallContacts[1]?.number || '';
-                        if (!src || !tgt || src === tgt) return;
-                        mergeContacts(src, tgt, mergeName);
-                        setMergeSource('');
-                        setMergeTarget('');
-                        setMergeName('');
-                      }}
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-40 text-xs font-semibold text-white whitespace-nowrap"
-                    >
-                      Merge contact history
-                    </button>
-                  </div>
-                </>
+              {mergeOpen && (
+                <div className="px-5 pb-5 pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-4">
+                  {allCallContacts.length < 2 ? (
+                    <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
+                      Need at least 2 callers in your history to merge.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <CustomSelect
+                          ariaLabel="Source number to merge from"
+                          value={mergeSource || allCallContacts[0]?.number || ''}
+                          variant="inset"
+                          fullWidth
+                          searchable
+                          searchPlaceholder="Search caller..."
+                          options={allCallContacts.map((c) => ({
+                            value: c.number,
+                            label: `From: ${formatDisplayNameOrPhone(c.name, c.number)}`,
+                            sublabel: c.number,
+                          }))}
+                          onChange={setMergeSource}
+                        />
+                        <CustomSelect
+                          ariaLabel="Target number to keep"
+                          value={mergeTarget || allCallContacts[1]?.number || ''}
+                          variant="inset"
+                          fullWidth
+                          searchable
+                          searchPlaceholder="Search target..."
+                          options={allCallContacts.map((c) => ({
+                            value: c.number,
+                            label: `Into: ${formatDisplayNameOrPhone(c.name, c.number)}`,
+                            sublabel: c.number,
+                          }))}
+                          onChange={(val) => {
+                            setMergeTarget(val);
+                            const found = allCallContacts.find((c) => c.number === val);
+                            if (found && found.name !== found.number) setMergeName(found.name);
+                          }}
+                        />
+                        <input
+                          type="text"
+                          value={mergeName}
+                          onChange={(e) => setMergeName(e.target.value)}
+                          placeholder="Unified contact name"
+                          className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2.5 text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0]"
+                        />
+                      </div>
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={
+                            (mergeSource || allCallContacts[0]?.number) ===
+                            (mergeTarget || allCallContacts[1]?.number)
+                          }
+                          onClick={() => {
+                            const src = mergeSource || allCallContacts[0]?.number || '';
+                            const tgt = mergeTarget || allCallContacts[1]?.number || '';
+                            if (!src || !tgt || src === tgt) return;
+                            mergeContacts(src, tgt, mergeName);
+                            setMergeSource('');
+                            setMergeTarget('');
+                            setMergeName('');
+                          }}
+                          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-40 text-xs font-semibold text-white whitespace-nowrap"
+                        >
+                          Merge contact history
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
               )}
             </div>
           </div>

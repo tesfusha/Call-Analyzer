@@ -40,6 +40,7 @@ import { CollapsibleSection } from '@/src/components/CollapsibleSection';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
 import { PromoVideoStudio } from '@/src/components/PromoVideoStudio';
+import { TelegramBotAdminCard } from '@/src/components/TelegramBotAdminCard';
 import { APP_TELEGRAM_HANDLE, APP_TELEGRAM_URL, APP_VERSION_NAME } from '@/src/lib/appInfo';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import { downloadTextFile } from '@/src/lib/export';
@@ -70,7 +71,7 @@ import type {
   SupportThread,
 } from '@/src/types/call';
 
-type AdminCategory = 'stats' | 'users' | 'chat' | 'broadcasts' | 'promo';
+type AdminCategory = 'stats' | 'users' | 'chat' | 'broadcasts' | 'promo' | 'telegram';
 type Granularity = 'daily' | 'weekly' | 'monthly';
 type UserPeriodFilter = 'all' | 'today' | '7d' | '30d';
 type UserStatusFilter = 'all' | 'today' | '7d' | 'inactive';
@@ -202,6 +203,18 @@ function formatRelativeAgo(ms: number, nowMs: number): string {
   const months = Math.floor(days / 30);
   return `${months}mo ago`;
 }
+
+function formatActiveDuration(totalSeconds: number): string {
+  const sec = Math.max(0, Math.round(totalSeconds));
+  if (sec < 60) return `${sec}s`;
+  const mins = Math.floor(sec / 60);
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
+}
+
+const ONLINE_WINDOW_MS = 3 * 60_000;
 
 function countDistinctActiveUidsInRange(
   records: DailyActiveRecord[],
@@ -359,9 +372,12 @@ function broadcastKindMeta(kind: BroadcastKind) {
 export function AdminTab() {
   const {
     isAdmin,
+    serverClockOffsetMs,
     profileName,
     fetchRegisteredUsers,
+    subscribeRegisteredUsers,
     fetchDailyActiveRecords,
+    subscribeDailyActiveRecords,
     fetchAllBroadcasts,
     createBroadcast,
     updateBroadcast,
@@ -389,7 +405,7 @@ export function AdminTab() {
   const [searchQuery, setSearchQuery] = useState('');
   const [periodFilter, setPeriodFilter] = useState<UserPeriodFilter>('all');
   const [statusFilter, setStatusFilter] = useState<UserStatusFilter>('all');
-  const [sortBy, setSortBy] = useState<UserSortKey>('newest');
+  const [sortBy, setSortBy] = useState<UserSortKey>('active');
 
   // Support Chat Inbox state
   const [supportThreads, setSupportThreads] = useState<SupportThread[]>([]);
@@ -466,6 +482,43 @@ export function AdminTab() {
   useEffect(() => {
     void loadAdminData();
   }, [loadAdminData]);
+
+  // Live subscription to registered users & dailyActive so Online Now & Active Today update in real time
+  useEffect(() => {
+    if (!isAdmin) return;
+    const unsubUsers = subscribeRegisteredUsers(
+      (nextUsers) => {
+        setUsers(nextUsers);
+        setLiveNowMs(Date.now());
+      },
+      (err) => {
+        setLoadError(`Live user directory sync failed: ${parseFirestoreReason(err)}`);
+      },
+    );
+    const unsubDaily = subscribeDailyActiveRecords(
+      (nextDaily) => {
+        setDailyActive(nextDaily);
+        setLiveNowMs(Date.now());
+      },
+      () => {
+        // Initial fetch handles explicit error banner if dailyActive cannot be read
+      },
+    );
+    return () => {
+      unsubUsers();
+      unsubDaily();
+    };
+  }, [isAdmin, subscribeDailyActiveRecords, subscribeRegisteredUsers]);
+
+  // Keep relative active timestamps ("just now", "4m ago", "Online now") fresh every 10s
+  const [liveNowMs, setLiveNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    setLiveNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setLiveNowMs(Date.now());
+    }, 10_000);
+    return () => window.clearInterval(id);
+  }, [users, dailyActive, supportThreads]);
 
   // Live subscription to user support chat threads for Admin
   useEffect(() => {
@@ -571,12 +624,18 @@ export function AdminTab() {
         description: 'Generate & export 9:16, 1:1, and 16:9 social promo animations',
         icon: Film,
       },
+      {
+        key: 'telegram' as AdminCategory,
+        label: 'Telegram',
+        description: 'Manage Telegram bot hosting, polling status, Cloud Run webhook, and admin test messages',
+        icon: Send,
+      },
     ],
     [users.length, unreadSupportCount, activeBroadcastCount],
   );
 
-  const now = useMemo(() => new Date(), [users, dailyActive, supportThreads]);
-  const nowMs = now.getTime();
+  const nowMs = liveNowMs + serverClockOffsetMs;
+  const now = useMemo(() => new Date(nowMs), [nowMs]);
   const todayStart = useMemo(() => startOfDay(now), [now]);
   const yesterdayStart = todayStart - MS_DAY;
   const weekStart = useMemo(() => nowMs - 7 * MS_DAY, [nowMs]);
@@ -586,29 +645,64 @@ export function AdminTab() {
   const sevenDaysAgoEat = useMemo(() => eatDateOffsetFromToday(6, now), [now]);
   const thirtyDaysAgoEat = useMemo(() => eatDateOffsetFromToday(29, now), [now]);
 
+  const latestDailyActiveByUid = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const rec of dailyActive) {
+      if (rec.openedAtMs > 0) {
+        const prev = map.get(rec.uid) ?? 0;
+        if (rec.openedAtMs > prev) map.set(rec.uid, rec.openedAtMs);
+      }
+    }
+    return map;
+  }, [dailyActive]);
+
+  const effectiveUsers = useMemo(
+    () =>
+      users.map((u) => {
+        const dailyMs = latestDailyActiveByUid.get(u.uid) ?? 0;
+        return dailyMs > u.lastActiveAtMs ? { ...u, lastActiveAtMs: dailyMs } : u;
+      }),
+    [users, latestDailyActiveByUid],
+  );
+
   const activeTodayUids = useMemo(() => {
     const s = new Set<string>();
     for (const rec of dailyActive) {
       if (rec.date === todayEat) s.add(rec.uid);
     }
+    for (const u of effectiveUsers) {
+      if (u.lastActiveAtMs >= todayStart || u.activeDateEat === todayEat) {
+        s.add(u.uid);
+      }
+    }
     return s;
-  }, [dailyActive, todayEat]);
+  }, [dailyActive, effectiveUsers, todayEat, todayStart]);
 
   const active7dUids = useMemo(() => {
     const s = new Set<string>();
     for (const rec of dailyActive) {
       if (rec.date >= sevenDaysAgoEat && rec.date <= todayEat) s.add(rec.uid);
     }
+    for (const u of effectiveUsers) {
+      if (u.lastActiveAtMs >= weekStart) {
+        s.add(u.uid);
+      }
+    }
     return s;
-  }, [dailyActive, sevenDaysAgoEat, todayEat]);
+  }, [dailyActive, effectiveUsers, sevenDaysAgoEat, todayEat, weekStart]);
 
   const active30dUids = useMemo(() => {
     const s = new Set<string>();
     for (const rec of dailyActive) {
       if (rec.date >= thirtyDaysAgoEat && rec.date <= todayEat) s.add(rec.uid);
     }
+    for (const u of effectiveUsers) {
+      if (u.lastActiveAtMs >= monthStart) {
+        s.add(u.uid);
+      }
+    }
     return s;
-  }, [dailyActive, thirtyDaysAgoEat, todayEat]);
+  }, [dailyActive, effectiveUsers, monthStart, thirtyDaysAgoEat, todayEat]);
 
   const getUserActivityBucket = useCallback(
     (u: RegisteredUserRecord): 'today' | '7d' | 'inactive' => {
@@ -620,10 +714,10 @@ export function AdminTab() {
   );
 
   const summary = useMemo(() => {
-    const total = users.length;
-    const newDaily = users.filter((u) => u.registeredAtMs >= todayStart).length;
-    const newWeekly = users.filter((u) => u.registeredAtMs >= weekStart).length;
-    const newMonthly = users.filter((u) => u.registeredAtMs >= monthStart).length;
+    const total = effectiveUsers.length;
+    const newDaily = effectiveUsers.filter((u) => u.registeredAtMs >= todayStart).length;
+    const newWeekly = effectiveUsers.filter((u) => u.registeredAtMs >= weekStart).length;
+    const newMonthly = effectiveUsers.filter((u) => u.registeredAtMs >= monthStart).length;
 
     const activeToday = activeTodayUids.size;
     const active7d = active7dUids.size;
@@ -633,7 +727,7 @@ export function AdminTab() {
       active30d > 0 ? Math.min(100, Math.round((activeToday / active30d) * 100)) : 0;
     const active7dRatePct =
       total > 0 ? Math.min(100, Math.round((active7d / total) * 100)) : 0;
-    const dormant30d = users.filter(
+    const dormant30d = effectiveUsers.filter(
       (u) => !active30dUids.has(u.uid) && u.lastActiveAtMs < monthStart,
     ).length;
 
@@ -650,7 +744,7 @@ export function AdminTab() {
       dormant30d,
     };
   }, [
-    users,
+    effectiveUsers,
     todayStart,
     weekStart,
     monthStart,
@@ -663,18 +757,23 @@ export function AdminTab() {
     let today = 0;
     let week = 0;
     let inactive = 0;
-    for (const u of users) {
+    for (const u of effectiveUsers) {
       const b = getUserActivityBucket(u);
       if (b === 'today') today += 1;
       else if (b === '7d') week += 1;
       else inactive += 1;
     }
-    return { all: users.length, today, week, inactive };
-  }, [users, getUserActivityBucket]);
+    return { all: effectiveUsers.length, today, week, inactive };
+  }, [effectiveUsers, getUserActivityBucket]);
+
+  const onlineNowCount = useMemo(
+    () => effectiveUsers.filter((u) => nowMs - u.lastActiveAtMs < ONLINE_WINDOW_MS).length,
+    [effectiveUsers, nowMs],
+  );
 
   const buckets = useMemo(
-    () => buildBuckets(users, dailyActive, granularity, now),
-    [users, dailyActive, granularity, now],
+    () => buildBuckets(effectiveUsers, dailyActive, granularity, now),
+    [effectiveUsers, dailyActive, granularity, now],
   );
 
   const maxBucketVal = useMemo(
@@ -686,7 +785,7 @@ export function AdminTab() {
 
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = users.filter((u) => {
+    const list = effectiveUsers.filter((u) => {
       if (periodFilter === 'today' && u.registeredAtMs < todayStart) return false;
       if (periodFilter === '7d' && u.registeredAtMs < weekStart) return false;
       if (periodFilter === '30d' && u.registeredAtMs < monthStart) return false;
@@ -699,7 +798,11 @@ export function AdminTab() {
     });
 
     return [...list].sort((a, b) => {
-      if (sortBy === 'active') return b.lastActiveAtMs - a.lastActiveAtMs;
+      if (sortBy === 'active') {
+        const diff = b.lastActiveAtMs - a.lastActiveAtMs;
+        if (diff !== 0) return diff;
+        return b.registeredAtMs - a.registeredAtMs;
+      }
       if (sortBy === 'name') {
         const nameA = (a.displayName || a.email).toLowerCase();
         const nameB = (b.displayName || b.email).toLowerCase();
@@ -708,7 +811,7 @@ export function AdminTab() {
       return b.registeredAtMs - a.registeredAtMs;
     });
   }, [
-    users,
+    effectiveUsers,
     searchQuery,
     periodFilter,
     statusFilter,
@@ -720,14 +823,33 @@ export function AdminTab() {
   ]);
 
   const groupedUsers = useMemo(() => {
-    if (sortBy !== 'newest') {
+    if (sortBy === 'name') {
       return [
         {
           key: 'flat',
-          label: sortBy === 'active' ? 'Sorted by Recently Active' : 'Sorted A–Z',
+          label: 'Sorted A–Z',
           items: filteredUsers,
         },
       ];
+    }
+    if (sortBy === 'active') {
+      const groups: Array<{ key: string; label: string; items: RegisteredUserRecord[] }> = [
+        { key: 'online', label: 'Online Now', items: [] },
+        { key: 'active-today', label: 'Visited Earlier Today', items: [] },
+        { key: 'active-yesterday', label: 'Visited Yesterday', items: [] },
+        { key: 'active-week', label: 'Visited This Week (Last 7 Days)', items: [] },
+        { key: 'active-month', label: 'Visited This Month (Last 30 Days)', items: [] },
+        { key: 'active-earlier', label: 'Long Time Ago (30d+)', items: [] },
+      ];
+      for (const u of filteredUsers) {
+        if (nowMs - u.lastActiveAtMs < ONLINE_WINDOW_MS) groups[0].items.push(u);
+        else if (u.lastActiveAtMs >= todayStart) groups[1].items.push(u);
+        else if (u.lastActiveAtMs >= yesterdayStart) groups[2].items.push(u);
+        else if (u.lastActiveAtMs >= weekStart) groups[3].items.push(u);
+        else if (u.lastActiveAtMs >= monthStart) groups[4].items.push(u);
+        else groups[5].items.push(u);
+      }
+      return groups.filter((g) => g.items.length > 0);
     }
     const groups: Array<{ key: string; label: string; items: RegisteredUserRecord[] }> = [
       { key: 'today', label: 'Joined Today', items: [] },
@@ -744,7 +866,7 @@ export function AdminTab() {
       else groups[4].items.push(u);
     }
     return groups.filter((g) => g.items.length > 0);
-  }, [filteredUsers, sortBy, todayStart, yesterdayStart, weekStart, monthStart]);
+  }, [filteredUsers, sortBy, nowMs, todayStart, yesterdayStart, weekStart, monthStart]);
 
   const filteredThreads = useMemo(() => {
     if (chatFilter === 'all') return supportThreads;
@@ -757,15 +879,39 @@ export function AdminTab() {
       return;
     }
     triggerHaptic('tap');
-    const headers = ['Name', 'Email', 'Provider', 'Status', 'Joined (ISO)', 'Last Active (ISO)'];
+    const headers = [
+      'Name',
+      'Email',
+      'Provider',
+      'Platform',
+      'App Version',
+      'Active Status',
+      'Today Active Time',
+      'Total Active Time',
+      'Joined (ISO)',
+      'Last Active (ISO)',
+    ];
     const rows = filteredUsers.map((u) => {
       const status = getUserActivityBucket(u);
-      const statusLabel = status === 'today' ? 'Today' : status === '7d' ? '7d' : 'Inactive';
+      const isOnline = nowMs - u.lastActiveAtMs < ONLINE_WINDOW_MS;
+      const statusLabel = isOnline
+        ? 'Online now'
+        : status === 'inactive'
+          ? `Inactive (${formatRelativeAgo(u.lastActiveAtMs, nowMs)})`
+          : `Active ${formatRelativeAgo(u.lastActiveAtMs, nowMs)}`;
+      const todaySecs = u.activeDateEat === todayEat ? (u.todayActiveSeconds ?? 0) : 0;
+      const totalSecs = u.totalActiveSeconds ?? 0;
+      const platformLabel = u.platform === 'android' ? 'Android' : u.platform === 'web' ? 'Web' : '';
+      const versionLabel = u.appVersion ? `v${u.appVersion}` : '';
       return [
         safeCsvCell(u.displayName.trim() || 'Registered User'),
         safeCsvCell(u.email),
         safeCsvCell(u.authProvider === 'google' ? 'Google' : 'Email'),
+        safeCsvCell(platformLabel),
+        safeCsvCell(versionLabel),
         safeCsvCell(statusLabel),
+        safeCsvCell(todaySecs > 0 ? formatActiveDuration(todaySecs) : '0m'),
+        safeCsvCell(totalSecs > 0 ? formatActiveDuration(totalSecs) : '0m'),
         safeCsvCell(new Date(u.registeredAtMs).toISOString()),
         safeCsvCell(new Date(u.lastActiveAtMs).toISOString()),
       ].join(',');
@@ -996,7 +1142,7 @@ export function AdminTab() {
               {activeMeta.description}
             </p>
           </div>
-          {activeCategory !== 'promo' && activeCategory !== 'chat' && (
+          {activeCategory !== 'promo' && activeCategory !== 'telegram' && activeCategory !== 'chat' && (
             <button
               type="button"
               disabled={loading}
@@ -1018,7 +1164,7 @@ export function AdminTab() {
         />
       </div>
 
-      {activeCategory !== 'promo' && loadError && (
+      {activeCategory !== 'promo' && activeCategory !== 'telegram' && loadError && (
         <div className="rounded-2xl bg-[#FEF2F2] dark:bg-[#EF4444]/10 border border-[#EF4444]/35 px-4 py-3 flex items-center justify-between gap-2 text-xs text-[#B91C1C] dark:text-[#FCA5A5]">
           <span className="break-words">{loadError}</span>
           <button
@@ -1058,9 +1204,25 @@ export function AdminTab() {
                 <p className="text-2xl font-bold font-mono tabular-nums text-[#08246B] dark:text-white">
                   {summary.activeToday}
                 </p>
-                <p className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  +{summary.newDaily} new today
-                </p>
+                {onlineNowCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      setActiveCategory('users');
+                    }}
+                    className="text-[11px] font-mono tabular-nums font-semibold text-[#059669] dark:text-[#6EE7B7] hover:underline inline-flex items-center gap-1.5 text-left"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse shrink-0" />
+                    <span>
+                      {onlineNowCount} online now · +{summary.newDaily} new
+                    </span>
+                  </button>
+                ) : (
+                  <p className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    +{summary.newDaily} new today
+                  </p>
+                )}
               </div>
 
               <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-1">
@@ -1378,11 +1540,16 @@ export function AdminTab() {
                   <Users size={17} />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-sm font-bold text-[#08246B] dark:text-white truncate">
+                  <h2 className="text-sm font-bold text-[#08246B] dark:text-white leading-snug">
                     Registered Directory
                   </h2>
                   <p className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
                     Showing {filteredUsers.length} of {users.length} account{users.length === 1 ? '' : 's'}
+                    {onlineNowCount > 0 && (
+                      <span className="text-[#059669] dark:text-[#6EE7B7] font-semibold">
+                        {' '}· {onlineNowCount} visiting now
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>
@@ -1433,8 +1600,8 @@ export function AdminTab() {
                   ariaLabel="Sort registered users"
                   className="w-full sm:w-auto"
                   options={[
+                    { value: 'active', label: 'Last visit activity' },
                     { value: 'newest', label: 'Newest joined' },
-                    { value: 'active', label: 'Recently active' },
                     { value: 'name', label: 'Name A–Z' },
                   ]}
                 />
@@ -1446,7 +1613,7 @@ export function AdminTab() {
                   [
                     { key: 'all', label: 'All', count: statusCounts.all },
                     { key: 'today', label: 'Active Today', count: statusCounts.today },
-                    { key: '7d', label: '7d Active', count: statusCounts.week },
+                    { key: '7d', label: 'This Week', count: statusCounts.week },
                     { key: 'inactive', label: 'Inactive', count: statusCounts.inactive },
                   ] as const
                 ).map((chip) => {
@@ -1511,30 +1678,49 @@ export function AdminTab() {
                         });
                         const display = u.displayName.trim() || 'Registered User';
                         const status = getUserActivityBucket(u);
+                        const isOnlineNow = nowMs - u.lastActiveAtMs < ONLINE_WINDOW_MS;
+                        const todaySecs = u.activeDateEat === todayEat ? (u.todayActiveSeconds ?? 0) : 0;
+                        const totalSecs = u.totalActiveSeconds ?? 0;
                         const statusTextClass =
-                          status === 'today'
+                          isOnlineNow || status === 'today'
                             ? 'text-[#059669] dark:text-[#6EE7B7]'
                             : status === '7d'
                               ? 'text-[#2563EB] dark:text-[#93C5FD]'
                               : 'text-[#6B7280] dark:text-[var(--dark-text-secondary)]';
-                        const statusLabel =
-                          status === 'today'
-                            ? 'Active today'
-                            : status === '7d'
-                              ? 'Active 7d'
-                              : 'Inactive';
+                        const statusLabel = isOnlineNow
+                          ? todaySecs >= 60
+                            ? `Online now · ${formatActiveDuration(todaySecs)}`
+                            : 'Online now'
+                          : status === 'inactive'
+                            ? `Inactive · ${formatRelativeAgo(u.lastActiveAtMs, nowMs)}`
+                            : `Active ${formatRelativeAgo(u.lastActiveAtMs, nowMs)}`;
                         const providerLabel = u.authProvider
                           ? u.authProvider === 'google'
                             ? 'Google'
                             : 'Email'
                           : null;
+                        const platformClientMeta = [
+                          providerLabel,
+                          u.platform === 'android' ? 'Android' : u.platform === 'web' ? 'Web' : null,
+                          u.appVersion ? `v${u.appVersion}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ');
+                        const durationSummary =
+                          todaySecs > 0 && totalSecs > todaySecs
+                            ? `${formatActiveDuration(todaySecs)} today · ${formatActiveDuration(totalSecs)} total`
+                            : todaySecs > 0
+                              ? `${formatActiveDuration(todaySecs)} today`
+                              : totalSecs > 0
+                                ? `${formatActiveDuration(totalSecs)} total`
+                                : null;
 
                         return (
                           <div
                             key={u.uid}
                             className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] p-3 space-y-2"
                           >
-                            <div className="flex items-start justify-between gap-2.5">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
                               <div className="flex items-center gap-2.5 min-w-0">
                                 {u.photoURL ? (
                                   <img
@@ -1549,41 +1735,52 @@ export function AdminTab() {
                                   </span>
                                 )}
                                 <div className="min-w-0">
-                                  <p className="text-xs sm:text-sm font-semibold text-[#08246B] dark:text-white truncate">
+                                  <p className="text-xs sm:text-sm font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                                     {display}
                                   </p>
-                                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all leading-snug">
                                     {u.email}
                                   </p>
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap shrink-0">
-                                {providerLabel && (
+                              <div className="flex flex-wrap items-center justify-end gap-x-1.5 gap-y-0.5 text-[11px] font-semibold">
+                                {platformClientMeta && (
                                   <>
                                     <span className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] font-medium">
-                                      {providerLabel}
+                                      {platformClientMeta}
                                     </span>
                                     <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#4B5563]">
                                       ·
                                     </span>
                                   </>
                                 )}
-                                <span className={statusTextClass}>{statusLabel}</span>
+                                <span className={`inline-flex items-center gap-1.5 whitespace-nowrap ${statusTextClass}`}>
+                                  {isOnlineNow && (
+                                    <span
+                                      aria-hidden="true"
+                                      className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse shrink-0"
+                                    />
+                                  )}
+                                  <span>{statusLabel}</span>
+                                </span>
                               </div>
                             </div>
 
                             <div className="pt-2 border-t border-[#E5EBF1] dark:border-[var(--dark-border)]/70 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <CalendarDays size={12} className="text-[#FF6A00] shrink-0" />
-                                <span className="truncate">
+                              <div className="flex items-start gap-1.5 min-w-0">
+                                <CalendarDays size={12} className="text-[#FF6A00] shrink-0 mt-0.5" />
+                                <span className="leading-snug break-words">
                                   Joined {ecShort} EC · {gcShort} ({formatRelativeAgo(u.registeredAtMs, nowMs)})
                                 </span>
                               </div>
-                              <div className="flex items-center gap-1.5 sm:justify-end min-w-0">
-                                <Clock size={12} className="text-[#4FA3F7] shrink-0" />
-                                <span className="truncate">
-                                  Active {formatRelativeAgo(u.lastActiveAtMs, nowMs)} · {formatDateTime(u.lastActiveAtMs)}
+                              <div className="flex items-start gap-1.5 sm:justify-end min-w-0">
+                                <Clock size={12} className="text-[#4FA3F7] shrink-0 mt-0.5" />
+                                <span className="leading-snug break-words sm:text-right">
+                                  {isOnlineNow
+                                    ? `Visiting now · ${formatDateTime(u.lastActiveAtMs)}`
+                                    : `Active ${formatRelativeAgo(u.lastActiveAtMs, nowMs)} · ${formatDateTime(u.lastActiveAtMs)}`}
+                                  {durationSummary ? ` · ${durationSummary}` : ''}
                                 </span>
                               </div>
                             </div>
@@ -1614,7 +1811,7 @@ export function AdminTab() {
                         <MessageSquare size={17} />
                       </div>
                       <div className="min-w-0">
-                        <h2 className="text-sm font-bold text-[#08246B] dark:text-white truncate">
+                        <h2 className="text-sm font-bold text-[#08246B] dark:text-white leading-snug">
                           User Support Inbox
                         </h2>
                         <p className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
@@ -1694,19 +1891,19 @@ export function AdminTab() {
                             )}
                           </div>
                           <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words">
                                 {t.userName}
                               </p>
                               <span className="text-[10px] font-mono tabular-nums text-[#8A93A0] shrink-0">
                                 {formatRelativeAgo(t.lastMessageAtMs, nowMs)}
                               </span>
                             </div>
-                            <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                            <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                               {t.lastMessageSender === 'admin' ? 'You: ' : ''}
                               {t.lastMessageText || 'Started a conversation'}
                             </p>
-                            <div className="flex items-center gap-1.5 pt-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                               <span
                                 className={`px-1.5 py-0.5 rounded text-[9px] font-semibold ${
                                   t.status === 'resolved'
@@ -1716,7 +1913,7 @@ export function AdminTab() {
                               >
                                 {t.status === 'resolved' ? 'Resolved' : 'Open'}
                               </span>
-                              <span className="text-[10px] text-[#8A93A0] truncate">
+                              <span className="text-[10px] text-[#8A93A0] break-all leading-snug">
                                 {t.userEmail}
                               </span>
                             </div>
@@ -1760,10 +1957,10 @@ export function AdminTab() {
                           <ArrowLeft size={15} />
                         </button>
                         <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                          <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words">
                             {selectedThread.userName}
                           </p>
-                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all leading-snug">
                             {selectedThread.userEmail}
                           </p>
                         </div>
@@ -2113,15 +2310,15 @@ export function AdminTab() {
                   if (bcDisplayMode === 'popup') {
                     return (
                       <div className="rounded-2xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] p-3.5 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words">
                             {previewItem.title}
                           </p>
                           <span className="text-[10px] font-semibold uppercase tracking-wider text-[#FF6A00] shrink-0">
                             Modal Popup
                           </span>
                         </div>
-                        <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] line-clamp-2">
+                        <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-relaxed break-words">
                           {previewItem.message}
                         </p>
                       </div>
@@ -2365,6 +2562,14 @@ export function AdminTab() {
         )}
 
         {activeCategory === 'promo' && <PromoVideoStudio />}
+
+        {activeCategory === 'telegram' && (
+          <TelegramBotAdminCard
+            onNotice={(msg, kind) =>
+              showNotice(msg, kind === 'success' ? 'success' : kind === 'error' ? 'warning' : 'tap')
+            }
+          />
+        )}
       </CategoryPanel>
     </div>
   );

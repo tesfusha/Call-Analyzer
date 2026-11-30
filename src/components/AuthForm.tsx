@@ -203,7 +203,7 @@ export function AuthForm({
             <span className="block text-[14px] font-semibold leading-tight">
               {biometricBusy ? 'Verifying fingerprint...' : 'Sign in with Fingerprint'}
             </span>
-            <span className="block text-[11px] text-white/75 truncate">
+            <span className="block text-[11px] text-white/75 break-all leading-snug">
               {biometricSavedLogin.email}
             </span>
           </span>

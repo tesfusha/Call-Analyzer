@@ -533,17 +533,17 @@ export function ContactDetailModal({
                   <ContactAvatar name={displayName} number={contactNumber} size="xl" />
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
-                      <h2 className="text-lg font-bold text-[#08246B] dark:text-white truncate">
+                      <h2 className="text-lg font-bold text-[#08246B] dark:text-white leading-snug break-words">
                         {formatDisplayNameOrPhone(displayName, contactNumber)}
                       </h2>
                       {tag.trim() && (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF6A00] shrink-0">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF6A00] break-words">
                           <Tag size={12} className="shrink-0" />
                           <span>{tag.trim()}</span>
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] font-mono tabular-nums truncate">
+                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] font-mono tabular-nums leading-snug break-words">
                       {contactCalls[0]?.number || contactNumber} ·{' '}
                       {detectCarrier(contactNumber)}
                       {stats.sims.length > 0
@@ -638,11 +638,11 @@ export function ContactDetailModal({
                 <PhoneIncoming size={14} className="text-[#10B981] shrink-0" />
               )}
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                   Back in touch ·{' '}
                   {longGapReturn.direction === 'missed' ? 'Missed call' : 'Called you'}
                 </p>
-                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate tabular-nums">
+                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words tabular-nums">
                   {formatDateTime(longGapReturn.timestamp)}
                   {longGapReturn.duration > 0 ? ` · ${formatDuration(longGapReturn.duration)}` : ''}
                 </p>
@@ -858,7 +858,7 @@ export function ContactDetailModal({
                       {formatScheduledCountdown(item.scheduledFor)} · {formatScheduledLabel(item)}
                     </p>
                     {item.note && (
-                      <p className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">{item.note}</p>
+                      <p className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">{item.note}</p>
                     )}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -934,11 +934,11 @@ export function ContactDetailModal({
           </div>
           <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-0.5">
             <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">Last call</p>
-            <p className="text-sm font-bold tabular-nums text-[#08246B] dark:text-white truncate">
+            <p className="text-sm font-bold tabular-nums text-[#08246B] dark:text-white leading-snug break-words">
               {contactCalls[0] ? formatDateTime(contactCalls[0].timestamp) : 'No calls'}
             </p>
             {contactCalls[0] && (
-              <p className="text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] truncate">
+              <p className="text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] leading-snug break-words">
                 {formatEthiopianShort(contactCalls[0].timestamp)} EC
               </p>
             )}
@@ -964,10 +964,10 @@ export function ContactDetailModal({
                 <Flame size={17} />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words">
                   Status with {displayName}: {contactStatus.statusHeadline}
                 </p>
-                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                   {statusCardOpen
                     ? contactStatus.statusSubtext
                     : `${contactStatus.currentStreak}d streak · Best ${contactStatus.longestStreak}d · ${contactStatus.totalConnectedDays}d connected`}
@@ -1118,10 +1118,10 @@ export function ContactDetailModal({
                                 <Lock size={11} className="text-[#8A93A0] shrink-0" />
                               )}
                             </div>
-                            <p className="text-[11px] font-semibold text-[#08246B] dark:text-white truncate">
+                            <p className="text-[11px] font-semibold text-[#08246B] dark:text-white leading-tight break-words">
                               {badge.title}
                             </p>
-                            <p className="text-[10px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                            <p className="text-[10px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-tight break-words">
                               {badge.earned
                                 ? `+${badge.points} pts${badge.unlockedEatDate ? ` · ${badge.unlockedEatDate}` : ''}`
                                 : `+${badge.points} pts goal`}
@@ -1195,10 +1195,10 @@ export function ContactDetailModal({
                   <div className="flex items-center gap-2.5 min-w-0">
                     <User size={15} className="text-[#FF6A00] shrink-0" />
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                      <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words">
                         Profile &amp; Relationship Tag
                       </p>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                         {displayName}
                         {tag.trim() ? ` · ${tag.trim()}` : ' · No tag'}
                       </p>
@@ -1331,10 +1331,10 @@ export function ContactDetailModal({
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Cake size={15} className="text-[#FF6A00] shrink-0" />
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                      <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words">
                         Birthday
                       </p>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate tabular-nums">
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words tabular-nums">
                         {bdaySummary}
                       </p>
                     </div>
@@ -1467,10 +1467,10 @@ export function ContactDetailModal({
                   <div className="flex items-center gap-2.5 min-w-0">
                     <CalendarHeart size={15} className="text-[#FF6A00] shrink-0" />
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                      <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words">
                         Special Events &amp; Anniversaries
                       </p>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate tabular-nums">
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words tabular-nums">
                         {events.length === 0
                           ? 'No special events yet'
                           : `${events.length} event${events.length === 1 ? '' : 's'} saved`}
@@ -1527,10 +1527,10 @@ export function ContactDetailModal({
                   <div className="flex items-center gap-2.5 min-w-0">
                     <MessageSquare size={15} className="text-[#FF6A00] shrink-0" />
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                      <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words">
                         Social &amp; Contact Notes
                       </p>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                         {socialSummary}
                       </p>
                     </div>
@@ -1632,7 +1632,7 @@ export function ContactDetailModal({
                       </span>
                     </div>
                     {(c.note || c.sim) && (
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                      <p className="text-[11px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-words">
                         {[
                           c.sim ? formatSimDisplay(c.sim, simLabels) : '',
                           c.note ? c.note : '',

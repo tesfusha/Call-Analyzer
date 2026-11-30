@@ -2,16 +2,20 @@ import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
+  BarChart3,
   BellRing,
   CheckCircle2,
+  Film,
   Fingerprint,
   Flame,
   HeartHandshake,
+  LayoutGrid,
   LogIn,
   Megaphone,
   MessageSquare,
   Phone,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   Type,
   UserCog,
@@ -20,6 +24,7 @@ import {
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
 import {
+  ADMIN_RELEASE_NOTES,
   APP_NAME,
   APP_RELEASE_LABEL,
   APP_VERSION,
@@ -27,8 +32,14 @@ import {
 } from '@/src/lib/appInfo';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
+import { useCalls } from '@/src/store/CallsContext';
 
 const NOTE_ICONS = {
+  'quick-action-styles': LayoutGrid,
+  'collapsible-clean-ui': SlidersHorizontal,
+  'clearer-heatmap': BarChart3,
+  'promo-studio-scenes': Film,
+  'offline-sync-reliability': ShieldCheck,
   'biometric-autolock': Fingerprint,
   'modern-fonts': Type,
   'interactive-faq-bot': MessageSquare,
@@ -62,6 +73,10 @@ export function WhatsNewModal({
 }) {
   useLockBodyScroll(open);
   const prefersReducedMotion = useReducedMotion();
+  const { isAdmin } = useCalls();
+  const visibleReleaseNotes = isAdmin
+    ? [...LATEST_RELEASE_NOTES, ...ADMIN_RELEASE_NOTES]
+    : [...LATEST_RELEASE_NOTES];
 
   useEffect(() => {
     if (!open) return;
@@ -110,7 +125,7 @@ export function WhatsNewModal({
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <h2
                       id="whats-new-title"
-                      className="text-sm font-bold text-[#08246B] dark:text-white truncate"
+                      className="text-sm font-bold text-[#08246B] dark:text-white leading-snug"
                     >
                       What&apos;s New
                     </h2>
@@ -119,7 +134,7 @@ export function WhatsNewModal({
                       v{APP_VERSION}
                     </span>
                   </div>
-                  <p className="text-[10px] leading-tight text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                  <p className="text-[10px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-words">
                     {APP_NAME} · {APP_RELEASE_LABEL}
                   </p>
                 </div>
@@ -145,7 +160,7 @@ export function WhatsNewModal({
               </div>
 
               <div className="space-y-1.5">
-                {LATEST_RELEASE_NOTES.map((item) => {
+                {visibleReleaseNotes.map((item) => {
                   const Icon = NOTE_ICONS[item.id];
                   return (
                     <div

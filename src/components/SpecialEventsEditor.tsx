@@ -145,7 +145,7 @@ export function SpecialEventsEditor({
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Heart size={14} className="text-[#FF6A00] shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                    <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                       {evt.title}
                     </p>
                     <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">

@@ -34,6 +34,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
   query,
   serverTimestamp,
@@ -77,6 +78,7 @@ import {
   syncNativeStatusBar,
   unlockNativeBiometricLogin,
   updateNativeMissedCallSettings,
+  updateNativeMorningSummarySettings,
 } from '@/src/lib/capacitor';
 import {
   DEFAULT_RELATIONSHIP_TAGS,
@@ -90,6 +92,13 @@ import {
   loadAllPhoneContactsIfGranted,
   mergeTagOptions,
 } from '@/src/lib/contacts';
+import {
+  buildHolidayUserGreeting,
+  buildYesterdayCallSummary,
+  clampMorningSummaryHour,
+  computeHolidayMorningTriggerMs,
+  toLocalYmd,
+} from '@/src/lib/dailyDigest';
 import { isPhoneLikeName } from '@/src/lib/format';
 import {
   buildBirthdayWish,
@@ -107,6 +116,7 @@ import {
   db,
   googleProvider,
   handleFirestoreError,
+  isFirestoreOfflineError,
   signInWithGooglePopupSync,
 } from '@/src/lib/firebase';
 import {
@@ -145,7 +155,7 @@ import {
   verifyPin,
   writePinLockoutState,
 } from '@/src/lib/security';
-import { GUIDE_SEEN_KEY, WHATS_NEW_SEEN_KEY } from '@/src/lib/appInfo';
+import { APP_VERSION_NAME, GUIDE_SEEN_KEY, WHATS_NEW_SEEN_KEY } from '@/src/lib/appInfo';
 import {
   clearLegacyUserLocalStorage,
   idbClearUser,
@@ -210,6 +220,7 @@ import type {
   DateHeaderStyle,
   InAppNotificationPop,
   PointsHistoryEntry,
+  QuickActionsStyle,
   ReconnectProgressRecord,
   RegisteredUserRecord,
   ReminderPrefs,
@@ -233,6 +244,7 @@ const LEGACY_PREFERRED_DARK_THEME_KEY = 'callanalyzer.preferredDarkTheme.v1';
 const FONT_SCALE_KEY = 'callanalyzer.fontSize.v1';
 const FONT_FAMILY_KEY = 'callanalyzer.fontFamily.v1';
 const DATE_HEADER_STYLE_KEY = 'callanalyzer.dateHeaderStyle.v1';
+const QUICK_ACTIONS_STYLE_KEY = 'callanalyzer.quickActionsStyle.v1';
 const DISMISSED_BROADCASTS_PREFIX = 'callanalyzer.dismissedBroadcasts.v1.';
 const SEEN_BROADCAST_POPS_PREFIX = 'callanalyzer.seenBroadcastPops.v1.';
 const CUSTOM_TAGS_KEY = 'callanalyzer.customTags.v1';
@@ -296,7 +308,14 @@ export type ThemeMode = 'light' | 'dark-gray';
 export type FontSizeScale = 'default' | 'large' | 'xlarge';
 export type FontFamilyOption = 'jakarta' | 'outfit' | 'manrope' | 'space' | 'dm';
 export type NotificationPermissionStatus = 'granted' | 'denied' | 'prompt' | 'unsupported';
-export type SyncStatus = 'signed-out' | 'guest' | 'unverified' | 'syncing' | 'synced' | 'error';
+export type SyncStatus =
+  | 'signed-out'
+  | 'guest'
+  | 'unverified'
+  | 'syncing'
+  | 'synced'
+  | 'offline'
+  | 'error';
 export type AuthPromptMode = 'closed' | 'signin' | 'signup';
 
 export type CreateAccountInput = {
@@ -437,7 +456,10 @@ type CallsContextValue = {
   setFontFamily: (family: FontFamilyOption) => void;
   dateHeaderStyle: DateHeaderStyle;
   setDateHeaderStyle: (style: DateHeaderStyle) => void;
+  quickActionsStyle: QuickActionsStyle;
+  setQuickActionsStyle: (style: QuickActionsStyle) => void;
   activeBroadcasts: BroadcastMessage[];
+  refreshActiveBroadcasts: () => Promise<BroadcastMessage[]>;
   dismissedBroadcastIds: string[];
   dismissBroadcast: (id: string) => void;
   popNotifications: InAppNotificationPop[];
@@ -493,6 +515,7 @@ type CallsContextValue = {
   enterGuestMode: () => void;
   exitGuestMode: () => void;
   isAdmin: boolean;
+  serverClockOffsetMs: number;
   syncStatus: SyncStatus;
   lastSyncedAt: number | null;
   notice: string | null;
@@ -509,8 +532,17 @@ type CallsContextValue = {
   syncNow: () => Promise<void>;
   canSyncPhoneCalls: boolean;
   syncPhoneCalls: (options?: { fullResync?: boolean }) => Promise<void>;
+  syncPhoneContacts: () => Promise<void>;
   fetchRegisteredUsers: () => Promise<RegisteredUserRecord[]>;
+  subscribeRegisteredUsers: (
+    onUsers: (users: RegisteredUserRecord[]) => void,
+    onError?: (err: unknown) => void,
+  ) => () => void;
   fetchDailyActiveRecords: () => Promise<DailyActiveRecord[]>;
+  subscribeDailyActiveRecords: (
+    onRecords: (records: DailyActiveRecord[]) => void,
+    onError?: (err: unknown) => void,
+  ) => () => void;
   fetchAllBroadcasts: () => Promise<BroadcastMessage[]>;
   createBroadcast: (input: BroadcastInput) => Promise<BroadcastMessage>;
   updateBroadcast: (id: string, input: BroadcastInput) => Promise<void>;
@@ -1057,6 +1089,33 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const [quickActionsStyle, setQuickActionsStyleState] = useState<QuickActionsStyle>(() => {
+    try {
+      const saved = localStorage.getItem(QUICK_ACTIONS_STYLE_KEY);
+      if (
+        saved === 'sheet' ||
+        saved === 'morph' ||
+        saved === 'top-strip' ||
+        saved === 'speed-dial'
+      ) {
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return 'sheet';
+  });
+
+  const setQuickActionsStyle = useCallback((style: QuickActionsStyle) => {
+    triggerHaptic('tap');
+    setQuickActionsStyleState(style);
+    try {
+      localStorage.setItem(QUICK_ACTIONS_STYLE_KEY, style);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const [customTags, setCustomTags] = useState<string[]>(() =>
     readJson<string[]>(CUSTOM_TAGS_KEY, []).filter(
       (item) => typeof item === 'string' && item.trim().length > 0,
@@ -1132,11 +1191,19 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const [authUser, setAuthUser] = useState<User | null>(null);
-  const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [authLoading, setAuthLoading] = useState<boolean>(() => {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem('callanalyzer.sessionHint.v1') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [isGuest, setIsGuest] = useState<boolean>(false);
   const isGuestRef = useRef<boolean>(false);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const isAdminRef = useRef<boolean>(false);
+  const [serverClockOffsetMs, setServerClockOffsetMs] = useState<number>(0);
+  const lastClockCalibratedAtRef = useRef<number>(0);
   const [verifyRefreshKey, setVerifyRefreshKey] = useState<number>(0);
   const [userPhone, setUserPhone] = useState<string | null>(null);
   const accountMetaRef = useRef<{
@@ -1171,6 +1238,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const hydratedUidRef = useRef<string | null>(null);
   const workspaceReadyRef = useRef<{ uid: string; promise: Promise<void> } | null>(null);
   const dailyAlertCacheRef = useRef<{ key: string; ids: Set<string> } | null>(null);
+  const nativeDailyDeliveredRef = useRef<Set<string>>(new Set());
+  const nativeHolidaySigRef = useRef<Map<string, string>>(new Map());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('signed-out');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [noticeState, setNoticeState] = useState<{ text: string; id: number } | null>(null);
@@ -1594,6 +1663,46 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     setNoticeState({ text: msg, id: Date.now() + Math.random() });
   }, []);
 
+  const registryActiveTotalsRef = useRef<{
+    uid: string;
+    dateEat: string;
+    todaySec: number;
+    totalSec: number;
+  } | null>(null);
+  const pendingActiveSecRef = useRef<number>(0);
+  const lastPresencePingAtRef = useRef<number>(0);
+  const presenceFlushInFlightRef = useRef<boolean>(false);
+  const syncRegistryInFlightRef = useRef<{ uid: string; promise: Promise<void> } | null>(null);
+  const clientPlatform: 'android' | 'web' = isNativeCapacitor() ? 'android' : 'web';
+  const clientAppVersion = clampStr(APP_VERSION_NAME, 24);
+
+  const calibrateServerClockOffset = useCallback(
+    async (regRef: ReturnType<typeof doc>, writeStartMs: number, writeEndMs: number) => {
+      if (!isAdminRef.current) return;
+      const now = Date.now();
+      if (now - lastClockCalibratedAtRef.current < 120_000) return;
+      lastClockCalibratedAtRef.current = now;
+      try {
+        const snap = await getDocFromServer(regRef);
+        const rawTs = snap.data()?.lastActiveAt;
+        const serverMs =
+          rawTs instanceof Timestamp
+            ? rawTs.toMillis()
+            : rawTs && typeof (rawTs as { toMillis?: () => number }).toMillis === 'function'
+              ? (rawTs as { toMillis: () => number }).toMillis()
+              : null;
+        if (typeof serverMs === 'number' && Number.isFinite(serverMs)) {
+          const localMidMs = Math.round((writeStartMs + writeEndMs) / 2);
+          const rawOffset = serverMs - localMidMs;
+          setServerClockOffsetMs(Math.abs(rawOffset) >= 15_000 ? rawOffset : 0);
+        }
+      } catch {
+        // Leave prior offset unchanged if server calibration fails offline
+      }
+    },
+    [],
+  );
+
   const syncUserRegistry = useCallback(
     async (
       user: User,
@@ -1601,40 +1710,47 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       phoneOverride?: string | null,
       photoOverride?: string | null,
     ) => {
-      const regRef = doc(db, 'userRegistry', user.uid);
-      const displayName = clampStr(preferredDisplayName || user.displayName || '', 120);
-      const email = clampStr(user.email || '', 254);
-      const resolvedPhotoRaw =
-        photoOverride !== undefined
-          ? photoOverride
-          : accountMetaRef.current.photoURL ?? user.photoURL ?? null;
-      const photoURL = resolvedPhotoRaw ? clampStr(resolvedPhotoRaw, 500) : null;
-      const authProvider = detectAuthProvider(user);
-      const cleanPhone =
-        phoneOverride !== undefined
-          ? phoneOverride
-            ? clampStr(phoneOverride.trim(), 40)
-            : null
-          : accountMetaRef.current.phone;
-      try {
-        const regSnap = await getDoc(regRef);
-        if (!regSnap.exists()) {
-          await setDoc(regRef, {
-            uid: user.uid,
-            displayName,
-            email,
-            phone: cleanPhone ?? null,
-            authProvider,
-            photoURL,
-            registeredAt: serverTimestamp(),
-            lastActiveAt: serverTimestamp(),
-          });
-        } else {
-          const existingData = regSnap.data() as Record<string, unknown>;
+      if (syncRegistryInFlightRef.current?.uid === user.uid) {
+        return syncRegistryInFlightRef.current.promise;
+      }
+
+      const run = (async () => {
+        const regRef = doc(db, 'userRegistry', user.uid);
+        const displayName = clampStr(preferredDisplayName || user.displayName || '', 120);
+        const email = clampStr(user.email || '', 254);
+        const resolvedPhotoRaw =
+          photoOverride !== undefined
+            ? photoOverride
+            : accountMetaRef.current.photoURL ?? user.photoURL ?? null;
+        const photoURL = resolvedPhotoRaw ? clampStr(resolvedPhotoRaw, 500) : null;
+        const authProvider = detectAuthProvider(user);
+        const cleanPhone =
+          phoneOverride !== undefined
+            ? phoneOverride
+              ? clampStr(phoneOverride.trim(), 40)
+              : null
+            : accountMetaRef.current.phone;
+        const todayEat = toEatDateString();
+
+        const updateExistingRegistryDoc = async (existingData: Record<string, unknown>) => {
           const existingPhone =
             typeof existingData.phone === 'string' && existingData.phone.trim()
-              ? existingData.phone
+              ? clampStr(existingData.phone.trim(), 40)
               : null;
+          const prevDateEat =
+            typeof existingData.activeDateEat === 'string' ? existingData.activeDateEat : todayEat;
+          const prevTodaySec =
+            prevDateEat === todayEat &&
+            typeof existingData.todayActiveSeconds === 'number' &&
+            Number.isFinite(existingData.todayActiveSeconds)
+              ? Math.max(0, Math.min(86400, Math.round(existingData.todayActiveSeconds)))
+              : 0;
+          const prevTotalSec =
+            typeof existingData.totalActiveSeconds === 'number' &&
+            Number.isFinite(existingData.totalActiveSeconds)
+              ? Math.max(0, Math.min(315360000, Math.round(existingData.totalActiveSeconds)))
+              : 0;
+          const writeStartMs = Date.now();
           await updateDoc(regRef, {
             displayName,
             email,
@@ -1642,13 +1758,164 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             authProvider,
             photoURL,
             lastActiveAt: serverTimestamp(),
+            todayActiveSeconds: prevTodaySec,
+            totalActiveSeconds: prevTotalSec,
+            activeDateEat: todayEat,
+            appVersion: clientAppVersion,
+            platform: clientPlatform,
           });
+          const writeEndMs = Date.now();
+          registryActiveTotalsRef.current = {
+            uid: user.uid,
+            dateEat: todayEat,
+            todaySec: prevTodaySec,
+            totalSec: prevTotalSec,
+          };
+          lastPresencePingAtRef.current = writeEndMs;
+          void calibrateServerClockOffset(regRef, writeStartMs, writeEndMs);
+        };
+
+        try {
+          const regSnap = await getDocFromServer(regRef).catch(() => getDoc(regRef));
+          if (!regSnap.exists()) {
+            try {
+              const writeStartMs = Date.now();
+              await setDoc(regRef, {
+                uid: user.uid,
+                displayName,
+                email,
+                phone: cleanPhone ?? null,
+                authProvider,
+                photoURL,
+                registeredAt: serverTimestamp(),
+                lastActiveAt: serverTimestamp(),
+                todayActiveSeconds: 0,
+                totalActiveSeconds: 0,
+                activeDateEat: todayEat,
+                appVersion: clientAppVersion,
+                platform: clientPlatform,
+              });
+              const writeEndMs = Date.now();
+              registryActiveTotalsRef.current = {
+                uid: user.uid,
+                dateEat: todayEat,
+                todaySec: 0,
+                totalSec: 0,
+              };
+              lastPresencePingAtRef.current = writeEndMs;
+              void calibrateServerClockOffset(regRef, writeStartMs, writeEndMs);
+            } catch (createErr) {
+              // If local cache missed an existing server document, setDoc triggers update rules and
+              // fails immutable registeredAt check — re-read from server and update instead.
+              const serverRetrySnap = await getDocFromServer(regRef).catch(() => null);
+              if (serverRetrySnap?.exists()) {
+                await updateExistingRegistryDoc(serverRetrySnap.data() as Record<string, unknown>);
+              } else {
+                throw createErr;
+              }
+            }
+          } else {
+            await updateExistingRegistryDoc(regSnap.data() as Record<string, unknown>);
+          }
+        } catch (error) {
+          if (isFirestoreOfflineError(error)) {
+            return;
+          }
+          console.warn('userRegistry sync failed:', error);
+          handleFirestoreError(error, OperationType.WRITE, `userRegistry/${user.uid}`);
         }
-      } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, `userRegistry/${user.uid}`);
+      })();
+
+      syncRegistryInFlightRef.current = { uid: user.uid, promise: run };
+      try {
+        await run;
+      } finally {
+        if (syncRegistryInFlightRef.current?.promise === run) {
+          syncRegistryInFlightRef.current = null;
+        }
       }
     },
-    [],
+    [calibrateServerClockOffset, clientAppVersion, clientPlatform],
+  );
+
+  const flushUserPresence = useCallback(
+    async (user: User, deltaSeconds = 0) => {
+      const cleanDelta = Math.max(0, Math.min(300, Math.round(deltaSeconds)));
+      if (cleanDelta > 0) {
+        pendingActiveSecRef.current = Math.min(86400, pendingActiveSecRef.current + cleanDelta);
+      }
+      if (!user || !user.emailVerified) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (presenceFlushInFlightRef.current) return;
+
+      presenceFlushInFlightRef.current = true;
+      const regRef = doc(db, 'userRegistry', user.uid);
+      try {
+        const todayEat = toEatDateString();
+        if (registryActiveTotalsRef.current?.uid !== user.uid) {
+          const snap = await getDocFromServer(regRef).catch(() => getDoc(regRef));
+          if (!snap.exists()) {
+            await syncUserRegistry(user, stateRef.current.profileName || user.displayName || '');
+            return;
+          }
+          const raw = snap.data() as Record<string, unknown>;
+          const prevDateEat = typeof raw.activeDateEat === 'string' ? raw.activeDateEat : todayEat;
+          const prevTodaySec =
+            prevDateEat === todayEat &&
+            typeof raw.todayActiveSeconds === 'number' &&
+            Number.isFinite(raw.todayActiveSeconds)
+              ? Math.max(0, Math.min(86400, Math.round(raw.todayActiveSeconds)))
+              : 0;
+          const prevTotalSec =
+            typeof raw.totalActiveSeconds === 'number' && Number.isFinite(raw.totalActiveSeconds)
+              ? Math.max(0, Math.min(315360000, Math.round(raw.totalActiveSeconds)))
+              : 0;
+          registryActiveTotalsRef.current = {
+            uid: user.uid,
+            dateEat: todayEat,
+            todaySec: prevTodaySec,
+            totalSec: prevTotalSec,
+          };
+        }
+
+        const base = registryActiveTotalsRef.current!;
+        const deltaToSend = Math.min(86400, pendingActiveSecRef.current);
+        const baseToday = base.dateEat === todayEat ? base.todaySec : 0;
+        const nextTodaySec = Math.min(86400, baseToday + deltaToSend);
+        const nextTotalSec = Math.min(315360000, base.totalSec + deltaToSend);
+
+        const writeStartMs = Date.now();
+        await updateDoc(regRef, {
+          lastActiveAt: serverTimestamp(),
+          todayActiveSeconds: nextTodaySec,
+          totalActiveSeconds: nextTotalSec,
+          activeDateEat: todayEat,
+          appVersion: clientAppVersion,
+          platform: clientPlatform,
+        });
+        const writeEndMs = Date.now();
+
+        pendingActiveSecRef.current = Math.max(0, pendingActiveSecRef.current - deltaToSend);
+        registryActiveTotalsRef.current = {
+          uid: user.uid,
+          dateEat: todayEat,
+          todaySec: nextTodaySec,
+          totalSec: nextTotalSec,
+        };
+        lastPresencePingAtRef.current = writeEndMs;
+        void calibrateServerClockOffset(regRef, writeStartMs, writeEndMs);
+      } catch (error) {
+        const code = (error as { code?: string })?.code ?? '';
+        if (code === 'not-found') {
+          await syncUserRegistry(user, stateRef.current.profileName || user.displayName || '');
+        } else if (!isFirestoreOfflineError(error)) {
+          console.warn('userRegistry presence flush failed:', error);
+        }
+      } finally {
+        presenceFlushInFlightRef.current = false;
+      }
+    },
+    [calibrateServerClockOffset, clientAppVersion, clientPlatform, syncUserRegistry],
   );
 
   const dailyActiveRecordedRef = useRef<string | null>(null);
@@ -1717,8 +1984,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         reminderPrefs: ReminderPrefs;
         voiceBundles: VoiceBundles;
       }>,
-    ) => {
-      if (!user || !user.emailVerified) return;
+    ): Promise<boolean> => {
+      if (!user || !user.emailVerified) return false;
 
       const s = stateRef.current;
       const meta = accountMetaRef.current;
@@ -1829,7 +2096,12 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         };
         setSyncStatus('synced');
         setLastSyncedAt(Date.now());
+        return true;
       } catch (error) {
+        if (isFirestoreOfflineError(error)) {
+          setSyncStatus('offline');
+          return false;
+        }
         const preflightFailures: string[] = [];
         if (!/^[a-zA-Z0-9_-]{1,128}$/.test(user.uid)) preflightFailures.push('uidPattern');
         if (auth.currentUser?.uid !== user.uid) preflightFailures.push('authUidMismatch');
@@ -1975,8 +2247,35 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
     clearLegacyUnscopedKeys();
 
-    // Complete any pending Google Sign-In redirect flow (e.g. mobile browsers that block popups)
-    if (!isNativeCapacitor()) {
+    const isNavigatorOffline = () =>
+      typeof navigator !== 'undefined' && navigator.onLine === false;
+
+    const writeSessionHint = (signedIn: boolean) => {
+      try {
+        if (typeof localStorage === 'undefined') return;
+        if (signedIn) {
+          localStorage.setItem('callanalyzer.sessionHint.v1', '1');
+        } else {
+          localStorage.removeItem('callanalyzer.sessionHint.v1');
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    };
+
+    // Never hang boot waiting on Firebase Auth iframe or slow offline storage
+    let authSettled = false;
+    const offlineFastUnblockTimer = window.setTimeout(
+      () => {
+        if (!cancelled && !authSettled && isNavigatorOffline()) {
+          setAuthLoading(false);
+        }
+      },
+      1200,
+    );
+
+    // Complete any pending Google Sign-In redirect flow only when online on web
+    if (!isNativeCapacitor() && !isNavigatorOffline()) {
       void getRedirectResult(auth)
         .then((redirectRes) => {
           if (cancelled || !redirectRes?.user) return;
@@ -1997,10 +2296,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     }
 
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
+      authSettled = true;
+      window.clearTimeout(offlineFastUnblockTimer);
       const myRun = ++activeRun;
       cleanupListeners();
 
       if (!user) {
+        writeSessionHint(false);
         hydratedUidRef.current = null;
         setHydratedUid(null);
         workspaceReadyRef.current = null;
@@ -2034,6 +2336,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      writeSessionHint(true);
+
       if (!user.emailVerified) {
         hydratedUidRef.current = null;
         setHydratedUid(null);
@@ -2063,9 +2367,15 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       // Clear any previous/guest state first, then hydrate ONLY this logged-in user's IndexedDB cache
       applySnapshotToState(createEmptySnapshot());
+      const bioPromise = hasNativeBiometricPlugin()
+        ? Promise.race([
+            getNativeBiometricStatus(uid),
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 600)),
+          ])
+        : Promise.resolve(null);
       const [{ snapshot: scoped, pendingReg }, bioStatus] = await Promise.all([
         readScopedUserStateAsync(uid),
-        hasNativeBiometricPlugin() ? getNativeBiometricStatus(uid) : Promise.resolve(null),
+        bioPromise,
       ]);
       if (cancelled || myRun !== activeRun || auth.currentUser?.uid !== uid) {
         return;
@@ -2098,7 +2408,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setHydratedUid(uid);
       setAuthUser(user);
       setAuthLoading(false);
-      setSyncStatus('syncing');
+      setSyncStatus(isNavigatorOffline() ? 'offline' : 'syncing');
 
       // Request persistent browser storage so IndexedDB is protected from eviction.
       if (
@@ -2109,8 +2419,16 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         void navigator.storage.persist().catch(() => {});
       }
 
-      // Record once-per-day active client open in /dailyActive/{yyyy-MM-dd}_{uid}.
-      void recordDailyActiveClient(user);
+      if (!isNavigatorOffline()) {
+        // Record once-per-day active client open in /dailyActive/{yyyy-MM-dd}_{uid}
+        // and immediately update /userRegistry/{uid}.lastActiveAt regardless of workspace doc load.
+        void recordDailyActiveClient(user);
+        void syncUserRegistry(
+          user,
+          scoped.profileName || user.displayName || '',
+          pendingReg?.phone ?? null,
+        ).catch(() => {});
+      }
 
       let resolveWorkspaceReady!: () => void;
       const readyPromise = new Promise<void>((resolve) => {
@@ -2118,23 +2436,25 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       });
       workspaceReadyRef.current = { uid, promise: readyPromise };
 
-      // Verify /admins/{uid} allowlist from Firestore server & keep synced live
+      // Verify /admins/{uid} allowlist from Firestore server (skip server round-trip when offline)
       const adminDocRef = doc(db, 'admins', uid);
-      void getDocFromServer(adminDocRef)
-        .catch(() => getDoc(adminDocRef))
-        .then((adminSnap) => {
-          if (!cancelled && myRun === activeRun) {
-            const exists = adminSnap.exists();
-            isAdminRef.current = exists;
-            setIsAdmin(exists);
-          }
-        })
-        .catch(() => {
-          if (!cancelled && myRun === activeRun) {
-            isAdminRef.current = false;
-            setIsAdmin(false);
-          }
-        });
+      if (!isNavigatorOffline()) {
+        void getDocFromServer(adminDocRef)
+          .catch(() => getDoc(adminDocRef))
+          .then((adminSnap) => {
+            if (!cancelled && myRun === activeRun) {
+              const exists = adminSnap.exists();
+              isAdminRef.current = exists;
+              setIsAdmin(exists);
+            }
+          })
+          .catch(() => {
+            if (!cancelled && myRun === activeRun) {
+              isAdminRef.current = false;
+              setIsAdmin(false);
+            }
+          });
+      }
 
       unsubAdmin = onSnapshot(
         adminDocRef,
@@ -2151,10 +2471,106 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       let currentOp: OperationType = OperationType.GET;
       let currentPath = `users/${uid}`;
+      const userDocRef = doc(db, 'users', uid);
+
+      const attachWorkspaceSnapshotListener = () => {
+        if (cancelled || myRun !== activeRun) return;
+        unsubWorkspace?.();
+        unsubWorkspace = onSnapshot(
+          userDocRef,
+          (snap) => {
+            if (!snap.exists()) return;
+            const data = snap.data() as Record<string, unknown>;
+            const snapKeys = Object.keys(data);
+            const allowedSnapKeys = new Set([
+              'uid',
+              'displayName',
+              'email',
+              'phone',
+              'photoURL',
+              'termsAccepted',
+              'termsAcceptedAt',
+              'theme',
+              'notificationsEnabled',
+              'tariffs',
+              'simLabels',
+              'calendarPrefs',
+              'reminderPrefs',
+              'voiceBundles',
+              'syncedAt',
+            ]);
+            userDocDiagRef.current = {
+              exists: true,
+              hasUid: Object.prototype.hasOwnProperty.call(data, 'uid'),
+              uidMatches: data.uid === uid,
+              emailMatches:
+                typeof data.email === 'string' &&
+                typeof user.email === 'string' &&
+                data.email.toLowerCase() === user.email.toLowerCase(),
+              existingKeys: snapKeys,
+              hasLegacyKeys: snapKeys.some((k) => !allowedSnapKeys.has(k)),
+            };
+            const recentlyChangedThemeLocally = Date.now() - lastLocalThemeChangeAtRef.current < 5000;
+            if (
+              !snap.metadata.hasPendingWrites &&
+              !recentlyChangedThemeLocally &&
+              themePreferenceRef.current !== 'system' &&
+              (data.theme === 'dark' || data.theme === 'dark-gray' || data.theme === 'light')
+            ) {
+              const incomingTheme: ThemeMode = data.theme === 'light' ? 'light' : 'dark-gray';
+              themePreferenceRef.current = incomingTheme;
+              stateRef.current = { ...stateRef.current, theme: incomingTheme };
+              setThemePreferenceState(incomingTheme);
+            }
+            if (typeof data.displayName === 'string') setProfileNameState(data.displayName);
+            if (typeof data.phone === 'string') {
+              accountMetaRef.current.phone = data.phone;
+              setUserPhone(data.phone);
+            }
+            if (typeof data.photoURL === 'string') {
+              accountMetaRef.current.photoURL = data.photoURL;
+              setUserPhotoUrlState(data.photoURL);
+            }
+            if (typeof data.termsAccepted === 'boolean') {
+              accountMetaRef.current.termsAccepted = data.termsAccepted;
+            }
+            if (typeof data.termsAcceptedAt === 'number') {
+              accountMetaRef.current.termsAcceptedAt = data.termsAcceptedAt;
+            }
+            if (typeof data.notificationsEnabled === 'boolean') {
+              setNotificationsEnabledState(data.notificationsEnabled);
+            }
+            if (data.tariffs && typeof data.tariffs === 'object') {
+              setTariffsState(sanitizeTariffs(data.tariffs as TariffConfig));
+            }
+            if (data.simLabels && typeof data.simLabels === 'object') {
+              setSimLabelsState(sanitizeSimLabels(data.simLabels as SimLabels));
+            }
+            if (data.calendarPrefs && typeof data.calendarPrefs === 'object') {
+              setCalendarPrefsState(sanitizeCalendarPrefs(data.calendarPrefs as CalendarPrefs));
+            }
+            if (data.reminderPrefs && typeof data.reminderPrefs === 'object') {
+              setReminderPrefsState(sanitizeReminderPrefs(data.reminderPrefs as ReminderPrefs));
+            }
+            if (data.voiceBundles && typeof data.voiceBundles === 'object') {
+              setVoiceBundlesState(sanitizeVoiceBundles(data.voiceBundles as Partial<VoiceBundles>));
+            }
+            setSyncStatus('synced');
+            setLastSyncedAt(Date.now());
+          },
+          (error) => {
+            if (isFirestoreOfflineError(error)) {
+              setSyncStatus('offline');
+              return;
+            }
+            setSyncStatus('error');
+            handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+          },
+        );
+      };
 
       try {
         const local = stateRef.current;
-        const userDocRef = doc(db, 'users', uid);
         const userSnap = await getDoc(userDocRef);
 
         if (cancelled || myRun !== activeRun) {
@@ -2336,95 +2752,14 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         if (cancelled || myRun !== activeRun) return;
 
         // Real-time listener for account settings only (calls, contacts & schedules stay local in IndexedDB)
-        unsubWorkspace = onSnapshot(
-          userDocRef,
-          (snap) => {
-            if (!snap.exists()) return;
-            const data = snap.data() as Record<string, unknown>;
-            const snapKeys = Object.keys(data);
-            const allowedSnapKeys = new Set([
-              'uid',
-              'displayName',
-              'email',
-              'phone',
-              'photoURL',
-              'termsAccepted',
-              'termsAcceptedAt',
-              'theme',
-              'notificationsEnabled',
-              'tariffs',
-              'simLabels',
-              'calendarPrefs',
-              'reminderPrefs',
-              'voiceBundles',
-              'syncedAt',
-            ]);
-            userDocDiagRef.current = {
-              exists: true,
-              hasUid: Object.prototype.hasOwnProperty.call(data, 'uid'),
-              uidMatches: data.uid === uid,
-              emailMatches:
-                typeof data.email === 'string' &&
-                typeof user.email === 'string' &&
-                data.email.toLowerCase() === user.email.toLowerCase(),
-              existingKeys: snapKeys,
-              hasLegacyKeys: snapKeys.some((k) => !allowedSnapKeys.has(k)),
-            };
-            const recentlyChangedThemeLocally = Date.now() - lastLocalThemeChangeAtRef.current < 5000;
-            if (
-              !snap.metadata.hasPendingWrites &&
-              !recentlyChangedThemeLocally &&
-              themePreferenceRef.current !== 'system' &&
-              (data.theme === 'dark' || data.theme === 'dark-gray' || data.theme === 'light')
-            ) {
-              const incomingTheme: ThemeMode = data.theme === 'light' ? 'light' : 'dark-gray';
-              themePreferenceRef.current = incomingTheme;
-              stateRef.current = { ...stateRef.current, theme: incomingTheme };
-              setThemePreferenceState(incomingTheme);
-            }
-            if (typeof data.displayName === 'string') setProfileNameState(data.displayName);
-            if (typeof data.phone === 'string') {
-              accountMetaRef.current.phone = data.phone;
-              setUserPhone(data.phone);
-            }
-            if (typeof data.photoURL === 'string') {
-              accountMetaRef.current.photoURL = data.photoURL;
-              setUserPhotoUrlState(data.photoURL);
-            }
-            if (typeof data.termsAccepted === 'boolean') {
-              accountMetaRef.current.termsAccepted = data.termsAccepted;
-            }
-            if (typeof data.termsAcceptedAt === 'number') {
-              accountMetaRef.current.termsAcceptedAt = data.termsAcceptedAt;
-            }
-            if (typeof data.notificationsEnabled === 'boolean') {
-              setNotificationsEnabledState(data.notificationsEnabled);
-            }
-            if (data.tariffs && typeof data.tariffs === 'object') {
-              setTariffsState(sanitizeTariffs(data.tariffs as TariffConfig));
-            }
-            if (data.simLabels && typeof data.simLabels === 'object') {
-              setSimLabelsState(sanitizeSimLabels(data.simLabels as SimLabels));
-            }
-            if (data.calendarPrefs && typeof data.calendarPrefs === 'object') {
-              setCalendarPrefsState(sanitizeCalendarPrefs(data.calendarPrefs as CalendarPrefs));
-            }
-            if (data.reminderPrefs && typeof data.reminderPrefs === 'object') {
-              setReminderPrefsState(sanitizeReminderPrefs(data.reminderPrefs as ReminderPrefs));
-            }
-            if (data.voiceBundles && typeof data.voiceBundles === 'object') {
-              setVoiceBundlesState(sanitizeVoiceBundles(data.voiceBundles as Partial<VoiceBundles>));
-            }
-            setSyncStatus('synced');
-            setLastSyncedAt(Date.now());
-          },
-          (error) => {
-            setSyncStatus('error');
-            handleFirestoreError(error, OperationType.GET, `users/${uid}`);
-          },
-        );
+        attachWorkspaceSnapshotListener();
       } catch (error) {
         resolveWorkspaceReady();
+        if (isFirestoreOfflineError(error)) {
+          setSyncStatus('offline');
+          attachWorkspaceSnapshotListener();
+          return;
+        }
         setSyncStatus('error');
         if (error instanceof Error && error.message.startsWith('{"error":')) {
           throw error;
@@ -2435,6 +2770,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true;
+      window.clearTimeout(offlineFastUnblockTimer);
       cleanupListeners();
       unsubAuth();
     };
@@ -2633,6 +2969,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       if (cancelled) return;
       const deliveredSet = new Set(deliveredKeys);
       if (deliveredSet.size > 0) {
+        deliveredKeys.forEach((k) => {
+          if (k.startsWith('morning-summary-') || k.startsWith('daily-holiday-')) {
+            nativeDailyDeliveredRef.current.add(k);
+          }
+        });
         const deliveredAt = Date.now();
         setScheduledCalls((prev) => {
           let changed = false;
@@ -2856,41 +3197,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // 2. Ethiopian Holiday today
-      if (alertTypePrefs.holidays) {
-        const todaysHoliday = getHolidaysInGregorianYearOrUpcoming(
-          now,
-          0,
-          calendarPrefs.defaultLang,
-        ).find((h) => h.isToday);
-        if (todaysHoliday) {
-          const muteKey = `holiday:${todaysHoliday.key}`;
-          const idKey = `daily-holiday-${todaysHoliday.key}-${todayDateEat}`;
-          if (!mutedSet.has(muteKey) && !alreadySent.has(idKey)) {
-            newlySent.push(idKey);
-            void deliverSystemNotification(
-              idKey,
-              `Happy ${todaysHoliday.name}!`,
-              todaysHoliday.description || 'Send Ethiopian holiday wishes to your contacts.',
-              {
-                category: 'holiday',
-                eventId: todaysHoliday.key,
-                muteKey,
-                wishText: buildHolidayWish(
-                  todaysHoliday.name,
-                  'friend',
-                  undefined,
-                  calendarPrefs.defaultLang,
-                ),
-                occasionType: 'holiday',
-                occasionKey: todaysHoliday.key,
-              },
-            );
-          }
-        }
-      }
-
-      // 3. Top Quiet Contact
+      // 2. Top Quiet Contact (Ethiopian holiday pop greetings & morning summary run in dedicated effects below)
       if (alertTypePrefs.quietContacts) {
         const quiet = quietContacts(calls, now, reminderPrefs.quietContactDays);
         const nowMs = now.getTime();
@@ -3257,10 +3564,48 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const syncNow = useCallback(async () => {
     const user = requireSignedInUser();
     if (!user) return;
-    await persistWorkspaceToCloud(user);
+    const synced = await persistWorkspaceToCloud(user);
+    if (!synced) {
+      showNotice('You are offline. Settings remain saved locally on this device.', 'warning');
+      return;
+    }
     await syncUserRegistry(user, stateRef.current.profileName || user.displayName || '');
     showNotice('Account settings synced. Calls & contacts stay local on this device.');
   }, [persistWorkspaceToCloud, requireSignedInUser, showNotice, syncUserRegistry]);
+
+  const mapRegisteredUserDoc = useCallback((id: string, raw: Record<string, unknown>): RegisteredUserRecord => {
+    const toMs = (val: unknown): number => {
+      if (val instanceof Timestamp) return val.toMillis();
+      if (val && typeof (val as { toMillis?: () => number }).toMillis === 'function') {
+        return (val as { toMillis: () => number }).toMillis();
+      }
+      return typeof val === 'number' ? val : Date.now();
+    };
+    return {
+      uid: String(raw.uid || id),
+      displayName: typeof raw.displayName === 'string' ? raw.displayName : '',
+      email: typeof raw.email === 'string' ? raw.email : '',
+      phone: typeof raw.phone === 'string' ? raw.phone : null,
+      authProvider:
+        raw.authProvider === 'google' || raw.authProvider === 'password'
+          ? (raw.authProvider as AuthProviderType)
+          : null,
+      photoURL: typeof raw.photoURL === 'string' ? raw.photoURL : null,
+      registeredAtMs: toMs(raw.registeredAt),
+      lastActiveAtMs: toMs(raw.lastActiveAt),
+      todayActiveSeconds:
+        typeof raw.todayActiveSeconds === 'number' && Number.isFinite(raw.todayActiveSeconds)
+          ? Math.max(0, Math.round(raw.todayActiveSeconds))
+          : 0,
+      totalActiveSeconds:
+        typeof raw.totalActiveSeconds === 'number' && Number.isFinite(raw.totalActiveSeconds)
+          ? Math.max(0, Math.round(raw.totalActiveSeconds))
+          : 0,
+      activeDateEat: typeof raw.activeDateEat === 'string' ? raw.activeDateEat : null,
+      appVersion: typeof raw.appVersion === 'string' ? raw.appVersion : null,
+      platform: raw.platform === 'android' || raw.platform === 'web' ? raw.platform : null,
+    };
+  }, []);
 
   const fetchRegisteredUsers = useCallback(async (): Promise<RegisteredUserRecord[]> => {
     const user = auth.currentUser;
@@ -3269,35 +3614,57 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     }
     const path = 'userRegistry';
     try {
-      const snap = await getDocs(collection(db, 'userRegistry'));
-      const toMs = (val: unknown): number => {
-        if (val instanceof Timestamp) return val.toMillis();
-        if (val && typeof (val as { toMillis?: () => number }).toMillis === 'function') {
-          return (val as { toMillis: () => number }).toMillis();
-        }
-        return typeof val === 'number' ? val : Date.now();
-      };
+      const snap = await getDocsFromServer(collection(db, 'userRegistry')).catch(() =>
+        getDocs(collection(db, 'userRegistry')),
+      );
       return snap.docs
-        .map((d) => {
-          const raw = d.data() as Record<string, unknown>;
-          return {
-            uid: String(raw.uid || d.id),
-            displayName: typeof raw.displayName === 'string' ? raw.displayName : '',
-            email: typeof raw.email === 'string' ? raw.email : '',
-            phone: typeof raw.phone === 'string' ? raw.phone : null,
-            authProvider:
-              raw.authProvider === 'google' || raw.authProvider === 'password'
-                ? (raw.authProvider as AuthProviderType)
-                : null,
-            photoURL: typeof raw.photoURL === 'string' ? raw.photoURL : null,
-            registeredAtMs: toMs(raw.registeredAt),
-            lastActiveAtMs: toMs(raw.lastActiveAt),
-          };
-        })
-        .sort((a, b) => b.registeredAtMs - a.registeredAtMs);
+        .map((d) => mapRegisteredUserDoc(d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => b.lastActiveAtMs - a.lastActiveAtMs || b.registeredAtMs - a.registeredAtMs);
     } catch (error) {
+      if (isFirestoreOfflineError(error)) {
+        throw new Error('Offline — connect to the internet to load registered users.');
+      }
       handleFirestoreError(error, OperationType.LIST, path);
     }
+  }, [mapRegisteredUserDoc]);
+
+  const subscribeRegisteredUsers = useCallback(
+    (onUsers: (users: RegisteredUserRecord[]) => void, onError?: (err: unknown) => void) => {
+      const user = auth.currentUser;
+      if (!user || !user.emailVerified || !isAdminRef.current) {
+        return () => {};
+      }
+      return onSnapshot(
+        collection(db, 'userRegistry'),
+        (snap) => {
+          const mapped = snap.docs
+            .map((d) => mapRegisteredUserDoc(d.id, d.data() as Record<string, unknown>))
+            .sort((a, b) => b.lastActiveAtMs - a.lastActiveAtMs || b.registeredAtMs - a.registeredAtMs);
+          onUsers(mapped);
+        },
+        (error) => {
+          if (isFirestoreOfflineError(error)) return;
+          onError?.(error);
+        },
+      );
+    },
+    [mapRegisteredUserDoc],
+  );
+
+  const mapDailyActiveDoc = useCallback((id: string, raw: Record<string, unknown>): DailyActiveRecord => {
+    const toMs = (val: unknown): number => {
+      if (val instanceof Timestamp) return val.toMillis();
+      if (val && typeof (val as { toMillis?: () => number }).toMillis === 'function') {
+        return (val as { toMillis: () => number }).toMillis();
+      }
+      return typeof val === 'number' ? val : 0;
+    };
+    return {
+      id,
+      uid: typeof raw.uid === 'string' ? raw.uid : '',
+      date: typeof raw.date === 'string' ? raw.date : '',
+      openedAtMs: toMs(raw.openedAt),
+    };
   }, []);
 
   const fetchDailyActiveRecords = useCallback(async (): Promise<DailyActiveRecord[]> => {
@@ -3307,34 +3674,48 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     }
     const path = 'dailyActive';
     try {
-      const snap = await getDocs(collection(db, 'dailyActive'));
-      const toMs = (val: unknown): number => {
-        if (val instanceof Timestamp) return val.toMillis();
-        if (val && typeof (val as { toMillis?: () => number }).toMillis === 'function') {
-          return (val as { toMillis: () => number }).toMillis();
-        }
-        return typeof val === 'number' ? val : 0;
-      };
+      const snap = await getDocsFromServer(collection(db, 'dailyActive')).catch(() =>
+        getDocs(collection(db, 'dailyActive')),
+      );
       return snap.docs
-        .map((d) => {
-          const raw = d.data() as Record<string, unknown>;
-          const date = typeof raw.date === 'string' ? raw.date : '';
-          const uid = typeof raw.uid === 'string' ? raw.uid : '';
-          return {
-            id: d.id,
-            uid,
-            date,
-            openedAtMs: toMs(raw.openedAt),
-          };
-        })
+        .map((d) => mapDailyActiveDoc(d.id, d.data() as Record<string, unknown>))
         .filter((item) => Boolean(item.uid) && /^\d{4}-\d{2}-\d{2}$/.test(item.date))
         .sort((a, b) => b.date.localeCompare(a.date) || b.openedAtMs - a.openedAtMs);
     } catch (error) {
+      if (isFirestoreOfflineError(error)) {
+        throw new Error('Offline — connect to the internet to load daily active stats.');
+      }
       handleFirestoreError(error, OperationType.LIST, path);
     }
-  }, []);
+  }, [mapDailyActiveDoc]);
+
+  const subscribeDailyActiveRecords = useCallback(
+    (onRecords: (records: DailyActiveRecord[]) => void, onError?: (err: unknown) => void) => {
+      const user = auth.currentUser;
+      if (!user || !user.emailVerified || !isAdminRef.current) {
+        return () => {};
+      }
+      return onSnapshot(
+        collection(db, 'dailyActive'),
+        (snap) => {
+          const mapped = snap.docs
+            .map((d) => mapDailyActiveDoc(d.id, d.data() as Record<string, unknown>))
+            .filter((item) => Boolean(item.uid) && /^\d{4}-\d{2}-\d{2}$/.test(item.date))
+            .sort((a, b) => b.date.localeCompare(a.date) || b.openedAtMs - a.openedAtMs);
+          onRecords(mapped);
+        },
+        (error) => {
+          if (isFirestoreOfflineError(error)) return;
+          onError?.(error);
+        },
+      );
+    },
+    [mapDailyActiveDoc],
+  );
 
   const [activeBroadcasts, setActiveBroadcasts] = useState<BroadcastMessage[]>([]);
+  const activeBroadcastsRef = useRef<BroadcastMessage[]>([]);
+  activeBroadcastsRef.current = activeBroadcasts;
   const [dismissedBroadcastIds, setDismissedBroadcastIds] = useState<string[]>([]);
   const dismissedBroadcastIdsRef = useRef<string[]>([]);
   dismissedBroadcastIdsRef.current = dismissedBroadcastIds;
@@ -3356,6 +3737,318 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const dismissPopNotification = useCallback((id: string) => {
     setPopNotifications((prev) => prev.filter((p) => p.id !== id));
   }, []);
+
+  // Sync Android native morning yesterday-call summary alarm settings
+  useEffect(() => {
+    if (!isNativeCapacitor() || !hasNativeNotificationsPlugin()) return;
+    if (!hydratedUid) return;
+
+    const enabled = notificationsEnabled && alertTypePrefs.morningSummary !== false;
+    const hour = clampMorningSummaryHour(alertTypePrefs.morningSummaryHour);
+    void updateNativeMorningSummarySettings({
+      enabled,
+      hour,
+      sim1RatePerMin: tariffs.sim1RatePerMin,
+      sim2RatePerMin: tariffs.sim2RatePerMin,
+      billingMode: tariffs.billingMode,
+      lang: calendarPrefs.defaultLang,
+    });
+  }, [
+    hydratedUid,
+    notificationsEnabled,
+    alertTypePrefs.morningSummary,
+    alertTypePrefs.morningSummaryHour,
+    tariffs.sim1RatePerMin,
+    tariffs.sim2RatePerMin,
+    tariffs.billingMode,
+    calendarPrefs.defaultLang,
+  ]);
+
+  // Pre-schedule upcoming Ethiopian holiday greetings (next 90 days) on Android AlarmManager
+  useEffect(() => {
+    if (!isNativeCapacitor() || !hasNativeNotificationsPlugin()) return;
+    if (!hydratedUid) return;
+
+    let cancelled = false;
+    const syncNativeHolidayAlarms = async () => {
+      const sigMap = nativeHolidaySigRef.current;
+      const activeIds = new Set<string>();
+      const now = new Date();
+      const nowMs = now.getTime();
+      const mutedSet = new Set(mutedAlertKeys);
+      const userName = profileName || authUser?.displayName || '';
+      const morningHour = clampMorningSummaryHour(alertTypePrefs.morningSummaryHour);
+
+      if (notificationsEnabled && alertTypePrefs.holidays) {
+        const upcomingHolidays = getHolidaysInGregorianYearOrUpcoming(
+          now,
+          90,
+          calendarPrefs.defaultLang,
+        );
+        for (const holiday of upcomingHolidays) {
+          const muteKey = `holiday:${holiday.key}`;
+          if (mutedSet.has(muteKey)) continue;
+          const triggerAtMs = computeHolidayMorningTriggerMs(holiday.gregorian, morningHour);
+          if (triggerAtMs <= nowMs + 5_000) continue;
+
+          const dateYmd = toLocalYmd(
+            new Date(holiday.gregorian.year, holiday.gregorian.month - 1, holiday.gregorian.day),
+          );
+          const idKey = `daily-holiday-${holiday.key}-${dateYmd}`;
+          activeIds.add(idKey);
+
+          const greeting = buildHolidayUserGreeting(holiday, userName, calendarPrefs.defaultLang);
+          const sig = `${triggerAtMs}|${greeting.title}|${greeting.body}`;
+          if (sigMap.get(idKey) === sig) continue;
+
+          const scheduled = await scheduleNativeNotification(
+            idKey,
+            greeting.title,
+            greeting.body,
+            triggerAtMs,
+            {
+              category: 'holiday',
+              eventId: holiday.key,
+              muteKey,
+              wishText: buildHolidayWish(
+                holiday.name,
+                'friend',
+                undefined,
+                calendarPrefs.defaultLang,
+              ),
+              occasionType: 'holiday',
+              occasionKey: holiday.key,
+            },
+          );
+          if (cancelled) return;
+          if (scheduled) {
+            sigMap.set(idKey, sig);
+          }
+        }
+      }
+
+      for (const idKey of Array.from(sigMap.keys())) {
+        if (!activeIds.has(idKey)) {
+          await cancelNativeNotification(idKey);
+          sigMap.delete(idKey);
+        }
+      }
+    };
+
+    void syncNativeHolidayAlarms();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    hydratedUid,
+    notificationsEnabled,
+    alertTypePrefs.holidays,
+    alertTypePrefs.morningSummaryHour,
+    calendarPrefs.defaultLang,
+    mutedAlertKeys,
+    profileName,
+    authUser?.displayName,
+  ]);
+
+  // Personalized Ethiopian Holiday pop greeting + Morning 8:00 AM yesterday call summary (Web & Android in-app)
+  useEffect(() => {
+    const scopeUid =
+      authUser?.emailVerified && hydratedUid === authUser.uid
+        ? authUser.uid
+        : isGuest && hydratedUid === 'guest'
+          ? 'guest'
+          : null;
+    if (!scopeUid) return;
+    if (!notificationsEnabled || isWithinQuietHours(reminderPrefs) || isAlertsSnoozedToday) return;
+
+    let effectCancelled = false;
+    let morningTimerId: number | null = null;
+    const now = new Date();
+    const todayDateEat = toEatDateString(now.getTime());
+    const todayLocal = toLocalYmd(now);
+    const dailySuffix = `dailyAlerts.${todayDateEat}`;
+    const cacheKey = `${scopeUid}:${todayDateEat}`;
+
+    const markIdsDelivered = async (existing: Set<string>, newlyAdded: string[]) => {
+      if (newlyAdded.length === 0) return;
+      const merged = Array.from(new Set([...existing, ...newlyAdded]));
+      dailyAlertCacheRef.current = { key: cacheKey, ids: new Set(merged) };
+      if (scopeUid === 'guest') {
+        try {
+          localStorage.setItem(`guest.${dailySuffix}`, JSON.stringify(merged));
+        } catch {
+          // ignore storage errors
+        }
+      } else {
+        await idbSetScoped(scopeUid, dailySuffix, merged);
+      }
+    };
+
+    const runHolidayAndMorningDigest = async () => {
+      let stored: string[] = [];
+      if (scopeUid === 'guest') {
+        try {
+          const raw = localStorage.getItem(`guest.${dailySuffix}`);
+          const parsed = raw ? JSON.parse(raw) : [];
+          stored = Array.isArray(parsed) ? parsed : [];
+        } catch {
+          stored = [];
+        }
+      } else {
+        stored = await getScopedWithLegacyMigration<string[]>(scopeUid, dailySuffix, []);
+      }
+      if (effectCancelled || hydratedUidRef.current !== scopeUid) return;
+
+      const cachedSet =
+        dailyAlertCacheRef.current?.key === cacheKey ? dailyAlertCacheRef.current.ids : null;
+      const alreadySent = new Set<string>([
+        ...(Array.isArray(stored) ? stored : []),
+        ...(cachedSet ? Array.from(cachedSet) : []),
+        ...Array.from(nativeDailyDeliveredRef.current),
+      ]);
+      const mutedSet = new Set(mutedAlertKeys);
+      const newlySent: string[] = [];
+      const userName = profileName || authUser?.displayName || '';
+
+      // 1. Personalized Ethiopian Holiday Wish Pop Greeting today
+      if (alertTypePrefs.holidays) {
+        const todaysHoliday = getHolidaysInGregorianYearOrUpcoming(
+          now,
+          0,
+          calendarPrefs.defaultLang,
+        ).find((h) => h.isToday);
+        if (todaysHoliday) {
+          const muteKey = `holiday:${todaysHoliday.key}`;
+          const eatIdKey = `daily-holiday-${todaysHoliday.key}-${todayDateEat}`;
+          const localIdKey = `daily-holiday-${todaysHoliday.key}-${todayLocal}`;
+          if (!mutedSet.has(muteKey) && !alreadySent.has(eatIdKey) && !alreadySent.has(localIdKey)) {
+            const greeting = buildHolidayUserGreeting(
+              todaysHoliday,
+              userName,
+              calendarPrefs.defaultLang,
+            );
+            newlySent.push(eatIdKey, localIdKey);
+            alreadySent.add(eatIdKey);
+            alreadySent.add(localIdKey);
+
+            pushPopNotification({
+              id: eatIdKey,
+              kind: 'holiday',
+              title: greeting.title,
+              body: greeting.body,
+              badgeLabel: greeting.badgeLabel,
+              actionLabel: greeting.actionLabel,
+              holidayKey: todaysHoliday.key,
+            });
+
+            void deliverSystemNotification(eatIdKey, greeting.title, greeting.body, {
+              category: 'holiday',
+              eventId: todaysHoliday.key,
+              muteKey,
+              wishText: buildHolidayWish(
+                todaysHoliday.name,
+                'friend',
+                undefined,
+                calendarPrefs.defaultLang,
+              ),
+              occasionType: 'holiday',
+              occasionKey: todaysHoliday.key,
+            });
+          }
+        }
+      }
+
+      if (newlySent.length > 0) {
+        await markIdsDelivered(alreadySent, newlySent);
+      }
+
+      // 2. Morning Yesterday Call Summary Pop Notification (default 8:00 AM, skips 0-call days)
+      if (alertTypePrefs.morningSummary !== false) {
+        const summaryIdKey = `morning-summary-${todayLocal}`;
+        if (!alreadySent.has(summaryIdKey)) {
+          const targetHour = clampMorningSummaryHour(alertTypePrefs.morningSummaryHour);
+          const targetMs = new Date(
+            now.getFullYear(),
+            now.getMonth(),
+            now.getDate(),
+            targetHour,
+            0,
+            0,
+            0,
+          ).getTime();
+
+          const triggerMorningSummary = async () => {
+            if (effectCancelled || hydratedUidRef.current !== scopeUid) return;
+            if (alreadySent.has(summaryIdKey) || nativeDailyDeliveredRef.current.has(summaryIdKey)) {
+              return;
+            }
+            if (isWithinQuietHours(stateRef.current.reminderPrefs)) return;
+
+            const summary = buildYesterdayCallSummary(
+              stateRef.current.calls,
+              stateRef.current.tariffs,
+              calendarPrefs.defaultLang,
+              new Date(),
+            );
+            if (!summary) return;
+
+            alreadySent.add(summaryIdKey);
+            pushPopNotification({
+              id: summaryIdKey,
+              kind: 'morning-summary',
+              title: summary.title,
+              body: summary.body,
+              badgeLabel: summary.badgeLabel,
+              actionLabel: summary.actionLabel,
+            });
+
+            // On web (or Android if the native 8:00 AM alarm didn't already fire), also deliver a system notification
+            if (!isNativeCapacitor()) {
+              void deliverSystemNotification(summaryIdKey, summary.title, summary.body, {
+                category: 'summary',
+              });
+            }
+
+            await markIdsDelivered(alreadySent, [summaryIdKey]);
+          };
+
+          const remainingMs = targetMs - Date.now();
+          if (remainingMs <= 0) {
+            await triggerMorningSummary();
+          } else {
+            morningTimerId = window.setTimeout(() => {
+              void triggerMorningSummary();
+            }, remainingMs);
+          }
+        }
+      }
+    };
+
+    void runHolidayAndMorningDigest();
+    return () => {
+      effectCancelled = true;
+      if (morningTimerId !== null) {
+        window.clearTimeout(morningTimerId);
+      }
+    };
+  }, [
+    authUser,
+    isGuest,
+    hydratedUid,
+    calls.length,
+    tariffs,
+    profileName,
+    calendarPrefs.defaultLang,
+    mutedAlertKeys,
+    notificationsEnabled,
+    reminderPrefs,
+    alertTypePrefs.holidays,
+    alertTypePrefs.morningSummary,
+    alertTypePrefs.morningSummaryHour,
+    isAlertsSnoozedToday,
+    deliverSystemNotification,
+    pushPopNotification,
+  ]);
 
   useEffect(() => {
     const scopeKey = `${DISMISSED_BROADCASTS_PREFIX}${authUser?.uid ?? 'guest'}`;
@@ -3498,28 +4191,31 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   );
 
   const applyBroadcastSnapshot = useCallback(
-    (uid: string, docs: Array<{ id: string; data: () => Record<string, unknown> }>) => {
+    (uid: string, docs: Array<{ id: string; data: () => Record<string, unknown> }>): BroadcastMessage[] => {
       const platform: BroadcastAudience = isNativeCapacitor() ? 'android' : 'web';
       const items = docs
         .map((d) => parseBroadcastDoc(d.id, d.data()))
         .filter((b) => b.active && (b.audience === 'all' || b.audience === platform))
         .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      activeBroadcastsRef.current = items;
       setActiveBroadcasts(items);
       notifyNewBroadcasts(uid, items);
+      return items;
     },
     [notifyNewBroadcasts, parseBroadcastDoc],
   );
 
-  const refreshActiveBroadcasts = useCallback(async () => {
+  const refreshActiveBroadcasts = useCallback(async (): Promise<BroadcastMessage[]> => {
     const user = auth.currentUser;
     if (!user || !user.emailVerified) {
+      activeBroadcastsRef.current = [];
       setActiveBroadcasts([]);
-      return;
+      return [];
     }
     try {
       const q = query(collection(db, 'broadcasts'), where('active', '==', true));
       const snap = await getDocs(q);
-      applyBroadcastSnapshot(
+      return applyBroadcastSnapshot(
         user.uid,
         snap.docs.map((d) => ({
           id: d.id,
@@ -3528,6 +4224,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       );
     } catch (err) {
       console.warn('Could not refresh broadcasts:', err);
+      return activeBroadcastsRef.current;
     }
   }, [applyBroadcastSnapshot]);
 
@@ -3585,6 +4282,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         .map((d) => parseBroadcastDoc(d.id, d.data() as Record<string, unknown>))
         .sort((a, b) => b.createdAtMs - a.createdAtMs);
     } catch (error) {
+      if (isFirestoreOfflineError(error)) {
+        throw new Error('Offline — connect to the internet to load broadcasts.');
+      }
       handleFirestoreError(error, OperationType.LIST, path);
     }
   }, [parseBroadcastDoc]);
@@ -3629,6 +4329,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           updatedAt: serverTimestamp(),
         });
       } catch (error) {
+        if (isFirestoreOfflineError(error)) {
+          throw new Error('You are offline. Reconnect to publish broadcasts.');
+        }
         handleFirestoreError(error, OperationType.CREATE, path);
       }
 
@@ -3686,6 +4389,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           updatedAt: serverTimestamp(),
         });
       } catch (error) {
+        if (isFirestoreOfflineError(error)) {
+          throw new Error('You are offline. Reconnect to update broadcasts.');
+        }
         handleFirestoreError(error, OperationType.UPDATE, path);
       }
       void refreshActiveBroadcasts();
@@ -3706,6 +4412,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           updatedAt: serverTimestamp(),
         });
       } catch (error) {
+        if (isFirestoreOfflineError(error)) {
+          throw new Error('You are offline. Reconnect to update broadcasts.');
+        }
         handleFirestoreError(error, OperationType.UPDATE, path);
       }
       void refreshActiveBroadcasts();
@@ -3723,6 +4432,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       try {
         await deleteDoc(doc(db, 'broadcasts', id));
       } catch (error) {
+        if (isFirestoreOfflineError(error)) {
+          throw new Error('You are offline. Reconnect to delete broadcasts.');
+        }
         handleFirestoreError(error, OperationType.DELETE, path);
       }
       void refreshActiveBroadcasts();
@@ -4800,6 +5512,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     },
     [authUser, hydratedUid, syncIncomingPhoneContactsDiff],
   );
+
+  const syncPhoneContacts = useCallback(async () => {
+    await runSilentPhoneContactSync(true);
+  }, [runSilentPhoneContactSync]);
 
   // Auto-sync real-time Android call logs & granted phone contacts on launch and resume
   useEffect(() => {
@@ -5999,6 +6715,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       }
 
       if (action === 'clear') {
+        if (event.category === 'summary') {
+          return;
+        }
         if (targetId && stateRef.current.scheduledCalls.some((s) => s.id === targetId)) {
           completeScheduledCall(targetId);
         } else if (targetId) {
@@ -6024,7 +6743,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       }
 
       // Default 'view' / 'open'
-      if (event.category === 'holiday') {
+      if (event.category === 'summary') {
+        setNotificationActionTarget({ tab: 'analytics' });
+      } else if (event.category === 'holiday') {
         setNotificationActionTarget({ openReminders: 'wishes' });
       } else if (number) {
         setNotificationActionTarget({ contactNumber: number });
@@ -6471,27 +7192,137 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     }
   }, [authUser, recordDailyActiveClient]);
 
-  // Record EAT daily usage streak + daily open points when hydrated user enters the app
+  // Record EAT daily usage streak + real foreground active time when hydrated user visits the app
   useEffect(() => {
-    if (!authUser?.emailVerified || !hydratedUid || hydratedUid !== authUser.uid || isGuest || isLocked) {
+    if (!authUser?.emailVerified || !hydratedUid || hydratedUid !== authUser.uid || isGuest) {
       return;
     }
+
+    // Even when the PIN/biometric screen lock is active, stamp online presence right away
+    // (without accruing foreground active seconds until unlocked).
+    if (isLocked) {
+      if (
+        (typeof document === 'undefined' || document.visibilityState === 'visible') &&
+        Date.now() - lastPresencePingAtRef.current >= 5_000
+      ) {
+        void flushUserPresence(authUser, 0);
+      }
+      let unsubLockNative: (() => void) | null = null;
+      let disposed = false;
+      if (isNativeCapacitor()) {
+        void subscribeNativeAppResume(() => {
+          if (disposed) return;
+          if (Date.now() - lastPresencePingAtRef.current >= 5_000) {
+            void flushUserPresence(authUser, 0);
+          }
+        }).then((unsub) => {
+          if (disposed) unsub();
+          else unsubLockNative = unsub;
+        });
+      }
+      return () => {
+        disposed = true;
+        unsubLockNative?.();
+      };
+    }
+
     recordDailyAppOpen();
+    let visibleSinceMs: number | null =
+      typeof document !== 'undefined' && document.visibilityState === 'hidden' ? null : Date.now();
+
+    if (visibleSinceMs !== null && Date.now() - lastPresencePingAtRef.current >= 5_000) {
+      void flushUserPresence(authUser, 0);
+    }
+
+    const flushVisibleElapsed = (forceFlush: boolean) => {
+      if (visibleSinceMs === null) return 0;
+      const now = Date.now();
+      const elapsedSec = Math.min(90, Math.max(0, Math.round((now - visibleSinceMs) / 1000)));
+      visibleSinceMs = now;
+      if (forceFlush && (elapsedSec > 0 || now - lastPresencePingAtRef.current >= 20_000)) {
+        void flushUserPresence(authUser, elapsedSec);
+      }
+      return elapsedSec;
+    };
+
+    const heartbeatId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        flushVisibleElapsed(true);
+      }
+    }, 25_000);
+
+    const handleResume = () => {
+      visibleSinceMs = Date.now();
+      recordDailyAppOpen();
+      if (Date.now() - lastPresencePingAtRef.current >= 5_000) {
+        void flushUserPresence(authUser, 0);
+      }
+    };
+
+    const handleBackground = () => {
+      const elapsed = flushVisibleElapsed(false);
+      visibleSinceMs = null;
+      if (elapsed >= 2 || pendingActiveSecRef.current >= 2) {
+        void flushUserPresence(authUser, elapsed);
+      }
+    };
+
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
-        recordDailyAppOpen();
+        handleResume();
+      } else {
+        handleBackground();
       }
     };
     const onFocus = () => {
+      if (visibleSinceMs === null && document.visibilityState === 'visible') {
+        visibleSinceMs = Date.now();
+      }
       recordDailyAppOpen();
+      if (Date.now() - lastPresencePingAtRef.current >= 5_000) {
+        void flushUserPresence(authUser, 0);
+      }
     };
+    const onPageHide = () => {
+      handleBackground();
+    };
+
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
+    window.addEventListener('pagehide', onPageHide);
+
+    let unsubNativeLifecycle: (() => void) | null = null;
+    let disposed = false;
+    if (isNativeCapacitor()) {
+      void subscribeNativeAppLifecycle({
+        onResume: () => {
+          if (disposed) return;
+          handleResume();
+        },
+        onPause: () => {
+          if (disposed) return;
+          handleBackground();
+        },
+      }).then((unsub) => {
+        if (disposed) unsub();
+        else unsubNativeLifecycle = unsub;
+      });
+    }
+
     return () => {
+      disposed = true;
+      unsubNativeLifecycle?.();
+      window.clearInterval(heartbeatId);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('pagehide', onPageHide);
+      const remaining = flushVisibleElapsed(false);
+      visibleSinceMs = null;
+      if (remaining >= 2) {
+        void flushUserPresence(authUser, remaining);
+      }
     };
-  }, [authUser, hydratedUid, isGuest, isLocked, recordDailyAppOpen]);
+  }, [authUser, flushUserPresence, hydratedUid, isGuest, isLocked, recordDailyAppOpen]);
 
   const contactStatuses = useMemo(
     () =>
@@ -6752,7 +7583,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setFontFamily,
       dateHeaderStyle,
       setDateHeaderStyle,
+      quickActionsStyle,
+      setQuickActionsStyle,
       activeBroadcasts,
+      refreshActiveBroadcasts,
       dismissedBroadcastIds,
       dismissBroadcast,
       popNotifications,
@@ -6806,6 +7640,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       enterGuestMode,
       exitGuestMode,
       isAdmin,
+      serverClockOffsetMs,
       syncStatus,
       lastSyncedAt,
       notice,
@@ -6822,8 +7657,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       syncNow,
       canSyncPhoneCalls,
       syncPhoneCalls,
+      syncPhoneContacts,
       fetchRegisteredUsers,
+      subscribeRegisteredUsers,
       fetchDailyActiveRecords,
+      subscribeDailyActiveRecords,
       fetchAllBroadcasts,
       createBroadcast,
       updateBroadcast,
@@ -6932,7 +7770,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setFontFamily,
       dateHeaderStyle,
       setDateHeaderStyle,
+      quickActionsStyle,
+      setQuickActionsStyle,
       activeBroadcasts,
+      refreshActiveBroadcasts,
       dismissedBroadcastIds,
       dismissBroadcast,
       popNotifications,
@@ -6976,6 +7817,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       enterGuestMode,
       exitGuestMode,
       isAdmin,
+      serverClockOffsetMs,
       syncStatus,
       lastSyncedAt,
       notice,
@@ -6992,8 +7834,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       syncNow,
       canSyncPhoneCalls,
       syncPhoneCalls,
+      syncPhoneContacts,
       fetchRegisteredUsers,
+      subscribeRegisteredUsers,
       fetchDailyActiveRecords,
+      subscribeDailyActiveRecords,
       fetchAllBroadcasts,
       createBroadcast,
       updateBroadcast,

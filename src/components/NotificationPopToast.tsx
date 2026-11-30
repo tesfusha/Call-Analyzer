@@ -1,8 +1,18 @@
 import { useEffect } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { AlertTriangle, Lightbulb, Megaphone, MessageSquare, ShieldCheck, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  BarChart3,
+  Lightbulb,
+  Megaphone,
+  MessageSquare,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
 import { triggerHaptic } from '@/src/lib/haptics';
+import { playUiSound } from '@/src/lib/uiSounds';
 import type { InAppNotificationPop } from '@/src/types/call';
 
 function PopLeadingBadge({ item }: { item: InAppNotificationPop }) {
@@ -29,6 +39,22 @@ function PopLeadingBadge({ item }: { item: InAppNotificationPop }) {
     return (
       <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] dark:bg-[#4FA3F7]/15 text-[#2563EB] dark:text-[#4FA3F7] flex items-center justify-center shrink-0">
         <MessageSquare size={18} />
+      </div>
+    );
+  }
+
+  if (item.kind === 'holiday') {
+    return (
+      <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] dark:bg-[#F59E0B]/15 text-[#D97706] dark:text-[#FBBF24] flex items-center justify-center shrink-0">
+        <Sparkles size={19} />
+      </div>
+    );
+  }
+
+  if (item.kind === 'morning-summary') {
+    return (
+      <div className="w-10 h-10 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+        <BarChart3 size={19} />
       </div>
     );
   }
@@ -77,6 +103,7 @@ export function NotificationPopToast({
 
   useEffect(() => {
     if (!item) return;
+    playUiSound(item.broadcastKind === 'urgent' ? 'warning' : 'pop');
     const timer = window.setTimeout(() => {
       onDismiss(item.id);
     }, 7500);
@@ -117,11 +144,11 @@ export function NotificationPopToast({
                 </button>
               </div>
 
-              <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+              <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words">
                 {item.title}
               </p>
 
-              <p className="text-xs leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)] line-clamp-2 break-words">
+              <p className="text-xs leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)] whitespace-pre-line break-words">
                 {item.body}
               </p>
 

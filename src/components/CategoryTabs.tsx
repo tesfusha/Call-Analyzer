@@ -92,7 +92,7 @@ export function CategoryTabs<T extends string>({
                   className={`shrink-0 ${isFiveTabs || isOverflowTabs ? 'inline-block' : 'hidden sm:inline-block'}`}
                 />
               ) : null)}
-            <span className="truncate">{item.label}</span>
+            <span>{item.label}</span>
             {typeof item.count === 'number' && (
               <span
                 className={`font-mono tabular-nums text-[10px] sm:text-[11px] shrink-0 ${

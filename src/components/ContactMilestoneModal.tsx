@@ -256,10 +256,10 @@ export function ContactMilestoneModal({
                   <Trophy size={21} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[11px] font-semibold text-[#FF6A00] tabular-nums truncate">
+                  <p className="text-[11px] font-semibold text-[#FF6A00] tabular-nums leading-snug break-words">
                     {milestone.days}-Day Streak{isStreakOnly ? '' : ' Milestone'} · {dateRangeLabel || milestone.reachedDate}
                   </p>
-                  <h2 className="text-base font-bold text-[#08246B] dark:text-white truncate">
+                  <h2 className="text-base font-bold text-[#08246B] dark:text-white leading-snug break-words">
                     You made {milestone.days} {milestone.days === 1 ? 'day' : 'days'}!
                   </h2>
                 </div>
@@ -279,10 +279,10 @@ export function ContactMilestoneModal({
               {/* Earned Points & Badge Summary */}
               <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#DDE4EA] dark:border-[var(--dark-border)]">
                 <div className="min-w-0 space-y-0.5">
-                  <p className="text-sm font-bold text-[#08246B] dark:text-white truncate">
+                  <p className="text-sm font-bold text-[#08246B] dark:text-white leading-snug break-words">
                     {milestone.badgeTitle}
                   </p>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                     Status with {headerContactLabel}
                   </p>
                 </div>

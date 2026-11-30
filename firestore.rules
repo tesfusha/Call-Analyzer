@@ -194,7 +194,12 @@ service cloud.firestore {
           'authProvider',
           'photoURL',
           'registeredAt',
-          'lastActiveAt'
+          'lastActiveAt',
+          'todayActiveSeconds',
+          'totalActiveSeconds',
+          'activeDateEat',
+          'appVersion',
+          'platform'
         ])
         && isValidId(data.uid)
         && data.uid == request.auth.uid
@@ -206,7 +211,12 @@ service cloud.firestore {
         && (!('authProvider' in data) || data.authProvider == null || data.authProvider in ['google', 'password'])
         && (!('photoURL' in data) || isNullableString(data.photoURL, 500))
         && data.registeredAt is timestamp
-        && data.lastActiveAt is timestamp;
+        && data.lastActiveAt is timestamp
+        && (!('todayActiveSeconds' in data) || (data.todayActiveSeconds is int && data.todayActiveSeconds >= 0 && data.todayActiveSeconds <= 86400))
+        && (!('totalActiveSeconds' in data) || (data.totalActiveSeconds is int && data.totalActiveSeconds >= 0 && data.totalActiveSeconds <= 315360000))
+        && (!('activeDateEat' in data) || (data.activeDateEat is string && data.activeDateEat.size() == 10 && data.activeDateEat.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('appVersion' in data) || isNullableString(data.appVersion, 24))
+        && (!('platform' in data) || data.platform == null || data.platform in ['android', 'web']);
     }
 
     function isValidDailyActive(data, activityId) {
@@ -495,7 +505,12 @@ service cloud.firestore {
           'phone',
           'authProvider',
           'photoURL',
-          'lastActiveAt'
+          'lastActiveAt',
+          'todayActiveSeconds',
+          'totalActiveSeconds',
+          'activeDateEat',
+          'appVersion',
+          'platform'
         ]);
       allow delete: if isValidId(userId) && isOwner(userId) && (!('uid' in existing()) || existing().uid == request.auth.uid);
     }

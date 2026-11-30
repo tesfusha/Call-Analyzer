@@ -151,6 +151,10 @@ export function sanitizeAlertTypePrefs(a: Partial<AlertTypePrefs> | undefined): 
   const longGapDays = Number.isFinite(rawGap)
     ? Math.max(7, Math.min(180, Math.round(rawGap)))
     : DEFAULT_ALERT_TYPE_PREFS.longGapDays ?? 30;
+  const rawMorningHour = Number(a?.morningSummaryHour);
+  const morningSummaryHour = Number.isFinite(rawMorningHour)
+    ? Math.max(5, Math.min(12, Math.round(rawMorningHour)))
+    : DEFAULT_ALERT_TYPE_PREFS.morningSummaryHour ?? 8;
   return {
     missedCalls:
       typeof a?.missedCalls === 'boolean' ? a.missedCalls : DEFAULT_ALERT_TYPE_PREFS.missedCalls,
@@ -171,6 +175,11 @@ export function sanitizeAlertTypePrefs(a: Partial<AlertTypePrefs> | undefined): 
         ? a.longGapCalls
         : DEFAULT_ALERT_TYPE_PREFS.longGapCalls ?? true,
     longGapDays,
+    morningSummary:
+      typeof a?.morningSummary === 'boolean'
+        ? a.morningSummary
+        : DEFAULT_ALERT_TYPE_PREFS.morningSummary ?? true,
+    morningSummaryHour,
   };
 }
 

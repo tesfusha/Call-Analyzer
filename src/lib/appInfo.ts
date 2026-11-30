@@ -1,8 +1,8 @@
 export const APP_NAME = 'Call Analyzer - ETH';
-export const APP_VERSION_NAME = '1.0.7';
-export const APP_VERSION_CODE = 15;
+export const APP_VERSION_NAME = '1.0.8';
+export const APP_VERSION_CODE = 16;
 export const APP_VERSION = APP_VERSION_NAME;
-export const APP_RELEASE_LABEL = 'Auto-Lock, 5 Fonts & Multi-Number Sync';
+export const APP_RELEASE_LABEL = 'Quick Actions, Collapsible UI & Offline Sync';
 export const APP_CONTACT_EMAIL = 'tesfutilahun33@gmail.com';
 export const APP_TELEGRAM_HANDLE = 't.me/callanalyzer_eth';
 export const APP_TELEGRAM_URL = 'https://t.me/callanalyzer_eth';
@@ -16,29 +16,32 @@ export const APP_PRIVACY_NOTE =
 
 export const LATEST_RELEASE_NOTES = [
   {
-    id: 'biometric-autolock',
-    title: 'Biometric & PIN Auto-Lock',
-    detail: 'Locks after 5 min idle with Fingerprint, PIN, and recovery.',
+    id: 'quick-action-styles',
+    title: 'Custom Quick Action Bar',
+    detail: 'Choose your preferred quick action launcher layout right in Settings.',
   },
   {
-    id: 'modern-fonts',
-    title: '5 Modern Fonts & Streak Cards',
-    detail: 'Switch between 5 fonts and compact Day & Contact Streak headers.',
+    id: 'collapsible-clean-ui',
+    title: 'Compact One-Row & Collapsible UI',
+    detail: 'Static single-row appearance controls, collapsible options, and clearer wording.',
   },
   {
-    id: 'interactive-faq-bot',
-    title: 'Interactive FAQ & Helper Bot',
-    detail: 'Live topic search, quick-start cards, and 1-tap Settings jumps.',
+    id: 'clearer-heatmap',
+    title: 'Clearer Activity Heatmap',
+    detail: 'Upgraded Analytics heatmap with clearer peak labels and easier daily reading.',
   },
   {
-    id: 'broadcast-samples-edit',
-    title: 'Auto Contact Sync & Clean Avatars',
-    detail: 'Multi-number contact sync, user icons for phone-only rows, plus broadcast edit.',
+    id: 'offline-sync-reliability',
+    title: 'Resilient Offline Sync',
+    detail: 'Seamless local-first offline fallback with automatic cloud sync recovery.',
   },
+] as const;
+
+export const ADMIN_RELEASE_NOTES = [
   {
-    id: 'startup-sync-reliability',
-    title: 'Animated Session Check & Sync Fix',
-    detail: 'Smoother launch loader and hardened cloud preference permissions.',
+    id: 'promo-studio-scenes',
+    title: 'Streamlined Promo Studio',
+    detail: 'Collapsible story hooks, script scenes, and cleaner optional auto-captions.',
   },
 ] as const;
 

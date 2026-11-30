@@ -1,3 +1,5 @@
+import { playUiSound } from '@/src/lib/uiSounds';
+
 const HAPTICS_ENABLED_KEY = 'callanalyzer.haptics.v1';
 
 export type HapticKind = 'tap' | 'success' | 'warning';
@@ -25,6 +27,7 @@ export function setHapticsEnabledStorage(enabled: boolean): void {
 }
 
 export function triggerHaptic(kind: HapticKind = 'tap'): void {
+  playUiSound(kind);
   if (!isHapticsEnabled()) return;
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {

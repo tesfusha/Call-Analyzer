@@ -159,6 +159,21 @@ class PhoneContactsPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun requestContactsPermission(call: PluginCall) {
+        if (hasReadContactsPermission() || getPermissionState("contacts") == PermissionState.GRANTED) {
+            call.resolve(JSObject().apply { put("granted", true) })
+            return
+        }
+        requestPermissionForAlias("contacts", call, "handleContactsPermissionOnlyResult")
+    }
+
+    @PermissionCallback
+    private fun handleContactsPermissionOnlyResult(call: PluginCall) {
+        val granted = hasReadContactsPermission() || getPermissionState("contacts") == PermissionState.GRANTED
+        call.resolve(JSObject().apply { put("granted", granted) })
+    }
+
+    @PluginMethod
     fun getAllContactsIfGranted(call: PluginCall) {
         if (hasReadContactsPermission() || getPermissionState("contacts") == PermissionState.GRANTED) {
             loadAllContactsAsync(call)

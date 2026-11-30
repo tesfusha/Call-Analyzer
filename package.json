@@ -1,7 +1,7 @@
 {
   "name": "call-analyzer-eth",
   "private": true,
-  "version": "1.0.7",
+  "version": "1.0.8",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -21,8 +21,10 @@
     "@capacitor/filesystem": "^8.1.5",
     "@capacitor/share": "^8.0.3",
     "@flaticon/flaticon-uicons": "^3.3.1",
+    "@google/genai": "^3.6.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/express": "^5.0.6",
+    "@types/qrcode": "^1.5.6",
     "@vitejs/plugin-react": "^6.1.1",
     "express": "^5.3.0",
     "firebase": "^13.4.0",
@@ -32,6 +34,7 @@
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "mp4-muxer": "^5.2.2",
+    "qrcode": "^1.5.4",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "react-is": "^19.3.1",
@@ -46,6 +49,7 @@
     "@types/react-dom": "^19.3.0",
     "eslint": "^10.15.0",
     "tailwindcss": "^4.3.3",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vite-plugin-pwa": "^2.0.0"
   }
 }

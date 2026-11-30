@@ -168,11 +168,11 @@ export function CallDetailModal({
                   className="flex items-center gap-3 min-w-0 text-left group"
                 >
                   <ContactAvatar name={call.name} number={call.number} size="lg" />
-                  <div className="min-w-0">
-                    <h2 className="text-base font-semibold text-[#08246B] dark:text-white truncate group-hover:text-[#FF6A00] transition-colors">
+                  <div className="min-w-0 space-y-0.5">
+                    <h2 className="text-base font-semibold text-[#08246B] dark:text-white leading-snug break-words group-hover:text-[#FF6A00] transition-colors">
                       {displayName}
                     </h2>
-                    <p className="text-xs font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                    <p className="text-xs font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all">
                       {call.number}
                     </p>
                   </div>

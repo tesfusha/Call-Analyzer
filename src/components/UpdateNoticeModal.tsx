@@ -82,7 +82,9 @@ export function UpdateNoticeModal({ update, onDismiss }: UpdateNoticeModalProps)
                     {mandatory ? 'Required Update Available' : 'New Update Available'}
                   </h2>
                   <p className="text-xs font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] mt-0.5">
-                    v{APP_VERSION_NAME} ({APP_VERSION_CODE}) → v{update.versionName} ({update.versionCode})
+                    {update.fromBroadcast
+                      ? update.broadcastTitle || `Current version: v${APP_VERSION_NAME} (${APP_VERSION_CODE})`
+                      : `v${APP_VERSION_NAME} (${APP_VERSION_CODE}) → v${update.versionName} (${update.versionCode})`}
                   </p>
                 </div>
               </div>
@@ -108,12 +110,14 @@ export function UpdateNoticeModal({ update, onDismiss }: UpdateNoticeModalProps)
               </p>
             </div>
 
-            <div className="rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/10 border border-[#FF6A00]/30 p-3 flex items-start gap-2.5 text-xs text-[#08246B] dark:text-white">
-              <Info size={16} className="text-[#FF6A00] shrink-0 mt-0.5" />
-              <p className="leading-relaxed">
-                Tapping below opens the download link in your browser. When installing the APK, Android will ask you to allow installs from this source.
-              </p>
-            </div>
+            {(!update.fromBroadcast || update.apkUrl.toLowerCase().includes('.apk')) && (
+              <div className="rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/10 border border-[#FF6A00]/30 p-3 flex items-start gap-2.5 text-xs text-[#08246B] dark:text-white">
+                <Info size={16} className="text-[#FF6A00] shrink-0 mt-0.5" />
+                <p className="leading-relaxed">
+                  Tapping below opens the download link in your browser. When installing the APK, Android will ask you to allow installs from this source.
+                </p>
+              </div>
+            )}
 
             <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
               <a
@@ -123,7 +127,7 @@ export function UpdateNoticeModal({ update, onDismiss }: UpdateNoticeModalProps)
                 className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-sm font-semibold text-white flex items-center justify-center gap-2 transition-colors"
               >
                 <Download size={16} />
-                <span>Download Update</span>
+                <span>{update.actionLabel || 'Download Update'}</span>
                 <ExternalLink size={14} className="opacity-80" />
               </a>
 

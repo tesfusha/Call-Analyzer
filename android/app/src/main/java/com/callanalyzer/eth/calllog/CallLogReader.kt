@@ -229,6 +229,108 @@ object CallLogReader {
         )
     }
 
+    fun queryCallsInTimeRange(
+        context: Context,
+        startMs: Long,
+        endMs: Long
+    ): List<NativeCallEntry> {
+        if (!hasReadCallLogPermission(context) || endMs <= startMs) {
+            return emptyList()
+        }
+
+        val simLookup = buildSimLookup(context)
+        val fullProjection = arrayOf(
+            CallLog.Calls._ID,
+            CallLog.Calls.NUMBER,
+            CallLog.Calls.CACHED_NAME,
+            CallLog.Calls.TYPE,
+            CallLog.Calls.DATE,
+            CallLog.Calls.DURATION,
+            CallLog.Calls.PHONE_ACCOUNT_ID
+        )
+        val baseProjection = arrayOf(
+            CallLog.Calls._ID,
+            CallLog.Calls.NUMBER,
+            CallLog.Calls.CACHED_NAME,
+            CallLog.Calls.TYPE,
+            CallLog.Calls.DATE,
+            CallLog.Calls.DURATION
+        )
+
+        val selection = "${CallLog.Calls.DATE} >= ? AND ${CallLog.Calls.DATE} < ?"
+        val selectionArgs = arrayOf(startMs.toString(), endMs.toString())
+        val sortOrder = "${CallLog.Calls.DATE} DESC"
+
+        val results = mutableListOf<NativeCallEntry>()
+        var cursor: Cursor? = null
+        try {
+            cursor = try {
+                context.contentResolver.query(
+                    CallLog.Calls.CONTENT_URI,
+                    fullProjection,
+                    selection,
+                    selectionArgs,
+                    sortOrder
+                )
+            } catch (_: IllegalArgumentException) {
+                context.contentResolver.query(
+                    CallLog.Calls.CONTENT_URI,
+                    baseProjection,
+                    selection,
+                    selectionArgs,
+                    sortOrder
+                )
+            }
+            if (cursor == null) return emptyList()
+
+            val idIdx = cursor.getColumnIndex(CallLog.Calls._ID)
+            val numIdx = cursor.getColumnIndex(CallLog.Calls.NUMBER)
+            val nameIdx = cursor.getColumnIndex(CallLog.Calls.CACHED_NAME)
+            val typeIdx = cursor.getColumnIndex(CallLog.Calls.TYPE)
+            val dateIdx = cursor.getColumnIndex(CallLog.Calls.DATE)
+            val durIdx = cursor.getColumnIndex(CallLog.Calls.DURATION)
+            val acctIdx = cursor.getColumnIndex(CallLog.Calls.PHONE_ACCOUNT_ID)
+
+            while (cursor.moveToNext()) {
+                val rawId = if (idIdx >= 0) cursor.getLong(idIdx) else continue
+                val number = (if (numIdx >= 0) cursor.getString(numIdx) else null)?.trim()
+                if (number.isNullOrEmpty()) continue
+
+                val cachedName = (if (nameIdx >= 0) cursor.getString(nameIdx) else null)
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+
+                val callType = if (typeIdx >= 0) cursor.getInt(typeIdx) else CallLog.Calls.INCOMING_TYPE
+                val direction = mapCallType(callType)
+                val timestamp = if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L
+                val duration = (if (durIdx >= 0) cursor.getLong(durIdx) else 0L).coerceAtLeast(0L)
+                val phoneAccountId = if (acctIdx >= 0) cursor.getString(acctIdx) else null
+                val sim = resolveSimSlot(phoneAccountId, simLookup)
+
+                results.add(
+                    NativeCallEntry(
+                        rawId = rawId,
+                        number = number,
+                        normalizedNumber = PhoneNormalizer.normalize(number),
+                        name = cachedName,
+                        direction = direction,
+                        sim = sim,
+                        timestamp = timestamp,
+                        duration = duration
+                    )
+                )
+            }
+        } catch (_: SecurityException) {
+            return emptyList()
+        } catch (_: Exception) {
+            return emptyList()
+        } finally {
+            cursor?.close()
+        }
+
+        return results
+    }
+
     private fun mapCallType(type: Int): String {
         return when (type) {
             CallLog.Calls.INCOMING_TYPE -> "incoming"

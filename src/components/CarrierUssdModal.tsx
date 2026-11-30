@@ -172,12 +172,12 @@ export function CarrierUssdModal({
                     {activeCategory === 'emergency' ? <ShieldAlert size={18} /> : <Hash size={18} />}
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base font-semibold text-[#08246B] dark:text-white truncate">
+                    <h2 className="text-base font-semibold text-[#08246B] dark:text-white leading-snug">
                       {activeCategory === 'emergency'
                         ? 'Ethiopian Emergency Hotlines'
                         : 'Carrier USSD & Hotlines'}
                     </h2>
-                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                       {activeMeta.description}
                     </p>
                   </div>
@@ -245,7 +245,7 @@ export function CarrierUssdModal({
                               {hotline.number}
                             </span>
                           </div>
-                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                             {hotline.description}
                           </p>
                         </div>
@@ -296,7 +296,7 @@ export function CarrierUssdModal({
                         {item.code}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                       {item.carrier} · {item.description}
                     </p>
                   </div>

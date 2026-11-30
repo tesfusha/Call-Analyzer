@@ -174,10 +174,10 @@ const LIST_PAGE_STEP = 12;
                     <Trophy size={20} />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-sm sm:text-base font-bold text-[#08246B] dark:text-white truncate">
+                    <h2 className="text-sm sm:text-base font-bold text-[#08246B] dark:text-white leading-snug break-words">
                       Score, Streaks &amp; Badges
                     </h2>
-                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                       General &amp; per-contact status · East Africa Time (UTC+3)
                     </p>
                   </div>
@@ -376,7 +376,7 @@ const LIST_PAGE_STEP = 12;
 
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="flex items-center justify-between gap-1.5">
-                                <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                                <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words">
                                   {def.title}
                                 </p>
                                 {isEarned ? (
@@ -430,7 +430,7 @@ const LIST_PAGE_STEP = 12;
                               className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"
                             >
                               <div className="min-w-0">
-                                <p className="font-medium text-[#08246B] dark:text-white truncate">
+                                <p className="font-medium text-[#08246B] dark:text-white leading-snug break-words">
                                   {formatHistoryLabel(entry)}
                                 </p>
                                 <p className="text-[11px] font-mono tabular-nums text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
@@ -543,7 +543,7 @@ const LIST_PAGE_STEP = 12;
                           How Per-Contact Streaks &amp; Badges Work
                         </h3>
                         {!howItWorksOpen && (
-                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                             Daily EAT calls · Milestones: {CONTACT_BADGE_DEFINITIONS.map((b) => `${b.days}d`).join(' · ')}
                           </p>
                         )}
@@ -641,20 +641,20 @@ const LIST_PAGE_STEP = 12;
                                 <div className="flex items-center gap-3 min-w-0 flex-1">
                                   <ContactAvatar name={shownName} number={status.number} size="md" />
                                   <div className="min-w-0 flex-1 space-y-0.5">
-                                    <div className="flex items-center gap-1.5 min-w-0">
-                                      <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                                      <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words">
                                         {shownName}
                                       </p>
                                       {status.tag && (
-                                        <span className="text-[10px] font-semibold text-[#FF6A00] shrink-0">
+                                        <span className="text-[10px] font-semibold text-[#FF6A00] break-words">
                                           · {status.tag}
                                         </span>
                                       )}
                                     </div>
-                                    <p className="text-[11px] font-medium text-[#FF6A00] truncate">
+                                    <p className="text-[11px] font-medium text-[#FF6A00] leading-snug break-words">
                                       {status.statusHeadline}
                                     </p>
-                                    <p className="text-[10px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                                    <p className="text-[10px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                                       {earnedBadges.length}/{status.badges.length} badges · {status.totalConnectedDays} connected day{status.totalConnectedDays === 1 ? '' : 's'}
                                     </p>
                                   </div>
@@ -700,7 +700,7 @@ const LIST_PAGE_STEP = 12;
                                         <span className="font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
                                           {shownNumber}
                                         </span>
-                                        <span className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                                        <span className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                                           {status.statusSubtext}
                                         </span>
                                       </div>
@@ -791,7 +791,7 @@ const LIST_PAGE_STEP = 12;
                                                   <Lock size={9} className="text-[#8A93A0] shrink-0" />
                                                 )}
                                               </div>
-                                              <p className="text-[9px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                                              <p className="text-[9px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-tight break-words">
                                                 {badge.title}
                                               </p>
                                             </button>

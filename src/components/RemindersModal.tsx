@@ -547,7 +547,7 @@ export function RemindersModal({
                 <h2 className="text-base font-semibold text-[#08246B] dark:text-white">
                   Wishes &amp; Alerts
                 </h2>
-                <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                   {activeMeta.description}
                 </p>
               </div>
@@ -656,7 +656,7 @@ export function RemindersModal({
                         className="min-w-0 text-left space-y-0.5"
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="text-sm font-semibold text-[#08246B] dark:text-white truncate">
+                          <p className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                             {display}
                           </p>
                           {evt.tag && (
@@ -837,7 +837,7 @@ export function RemindersModal({
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
                           <UserCheck size={13} className="text-[#FF6A00] shrink-0" />
-                          <span className="text-sm font-semibold text-[#08246B] dark:text-white truncate">
+                          <span className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                             {display}
                           </span>
                           {caller.tag && (
@@ -929,7 +929,7 @@ export function RemindersModal({
                         }}
                         className="min-w-0 text-left space-y-0.5 flex-1"
                       >
-                        <p className="text-sm font-semibold text-[#08246B] dark:text-white truncate flex items-center gap-1.5">
+                        <p className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug flex flex-wrap items-center gap-1.5">
                           {!readAlertSet.has(`longgap:${item.id}`) && (
                             <span
                               className="w-2 h-2 rounded-full bg-[#FF6A00] shrink-0"
@@ -941,12 +941,12 @@ export function RemindersModal({
                           ) : (
                             <PhoneIncoming size={13} className="text-[#10B981] shrink-0" />
                           )}
-                          <span className="truncate">{displayName}</span>
+                          <span className="break-words">{displayName}</span>
                           <span className="text-xs font-mono font-bold tabular-nums text-[#FF6A00] shrink-0">
                             · {item.gapDays}d gap
                           </span>
                         </p>
-                        <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums truncate">
+                        <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums leading-snug break-words">
                           {[
                             item.direction === 'missed'
                               ? 'Missed call'
@@ -1165,14 +1165,14 @@ export function RemindersModal({
                         }}
                         className="min-w-0 text-left space-y-0.5"
                       >
-                        <p className="text-sm font-semibold text-[#08246B] dark:text-white truncate flex items-center gap-1.5">
+                        <p className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug flex flex-wrap items-center gap-1.5">
                           {!readAlertSet.has(`sched:${item.id}:${item.scheduledFor}`) && (
                             <span
                               className="w-2 h-2 rounded-full bg-[#FF6A00] shrink-0"
                               aria-label="Unread alert"
                             />
                           )}
-                          <span className="truncate">{displayName}</span>
+                          <span className="break-words">{displayName}</span>
                         </p>
                         <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
                           <span className="font-semibold text-[#FF6A00]">
@@ -1181,7 +1181,7 @@ export function RemindersModal({
                           · {formatScheduledLabel(item)}
                         </p>
                         {item.note && (
-                          <p className="text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] truncate">
+                          <p className="text-[11px] leading-snug text-[#8A93A0] dark:text-[var(--dark-text-muted)] break-words">
                             {item.note}
                           </p>
                         )}
@@ -1272,14 +1272,14 @@ export function RemindersModal({
                         }}
                         className="min-w-0 text-left"
                       >
-                        <p className="text-sm font-semibold text-[#08246B] dark:text-white truncate flex items-center gap-1.5">
+                        <p className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug flex flex-wrap items-center gap-1.5">
                           {!readAlertSet.has(`missed:${missed.id}`) && (
                             <span
                               className="w-2 h-2 rounded-full bg-[#FF6A00] shrink-0"
                               aria-label="Unread alert"
                             />
                           )}
-                          <span className="truncate">{name}</span>
+                          <span className="break-words">{name}</span>
                         </p>
                         <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
                           Missed {formatDateTime(missed.timestamp)}
@@ -1407,13 +1407,13 @@ export function RemindersModal({
                       setQuietFilter(chip.id);
                       setShowAllQuiet(false);
                     }}
-                    className={`min-h-[36px] px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1 transition-colors ${
+                    className={`min-h-[36px] px-1.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1 transition-colors ${
                       active
                         ? 'bg-[#FF6A00] text-white shadow-sm'
                         : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
                     }`}
                   >
-                    <span className="truncate">{chip.label}</span>
+                    <span>{chip.label}</span>
                     <span
                       className={`text-[10px] font-mono tabular-nums ${
                         active ? 'text-white/90' : 'text-[#8A93A0] dark:text-[var(--dark-text-muted)]'
@@ -1428,7 +1428,7 @@ export function RemindersModal({
 
             {mutedUndo && (
               <div className="rounded-xl bg-[#08246B] dark:bg-[var(--dark-elevated)] text-white px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
-                <span className="truncate">
+                <span className="min-w-0 leading-snug break-words">
                   Muted reconnect reminders for <strong>{mutedUndo.label}</strong>.
                 </span>
                 <button
@@ -1550,10 +1550,10 @@ export function RemindersModal({
                             className="shadow-sm"
                           />
                           <div className="min-w-0 flex-1 space-y-0.5">
-                            <p className="text-sm font-bold text-[#08246B] dark:text-white truncate">
+                            <p className="text-sm font-bold text-[#08246B] dark:text-white leading-snug break-words">
                               {display}
                             </p>
-                            <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                            <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                               {metaParts.join(' · ')}
                             </p>
                           </div>
@@ -1705,7 +1705,7 @@ export function RemindersModal({
                             }}
                             className="min-w-0 text-left"
                           >
-                            <p className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                            <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                               {display}
                             </p>
                             <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
@@ -1744,8 +1744,8 @@ export function RemindersModal({
                       onClick={() => unmuteAlertKey(key)}
                       className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1.5"
                     >
-                      <span className="truncate max-w-[180px]">{key}</span>
-                      <span className="text-[#FF6A00]">Unmute</span>
+                      <span className="break-all text-left">{key}</span>
+                      <span className="text-[#FF6A00] shrink-0">Unmute</span>
                     </button>
                   ))}
                 </div>
@@ -1809,7 +1809,7 @@ export function RemindersModal({
                   </div>
 
                   {rep.topContactName && (
-                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] pt-1 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] truncate">
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] pt-1 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] leading-snug break-words">
                       Top caller: <span className="font-semibold text-[#08246B] dark:text-white">{rep.topContactName}</span>
                     </p>
                   )}

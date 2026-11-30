@@ -69,6 +69,15 @@ data class ScheduledNotificationRecord(
     }
 }
 
+data class MorningSummaryConfig(
+    val enabled: Boolean = true,
+    val hour: Int = 8,
+    val sim1RatePerMin: Double = 0.72,
+    val sim2RatePerMin: Double = 0.60,
+    val billingMode: String = "per-second",
+    val lang: String = "english"
+)
+
 class AppNotificationStore(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -188,10 +197,53 @@ class AppNotificationStore(context: Context) {
         }
     }
 
+    @Synchronized
+    fun getMorningSummaryConfig(): MorningSummaryConfig {
+        val raw = prefs.getString(KEY_MORNING_SUMMARY_CONFIG, null) ?: return MorningSummaryConfig()
+        return try {
+            val obj = JSONObject(raw)
+            MorningSummaryConfig(
+                enabled = obj.optBoolean("enabled", true),
+                hour = obj.optInt("hour", 8).coerceIn(5, 12),
+                sim1RatePerMin = obj.optDouble("sim1RatePerMin", 0.72).coerceIn(0.0, 1000.0),
+                sim2RatePerMin = obj.optDouble("sim2RatePerMin", 0.60).coerceIn(0.0, 1000.0),
+                billingMode = if (obj.optString("billingMode") == "per-minute") "per-minute" else "per-second",
+                lang = if (obj.optString("lang") == "amharic") "amharic" else "english"
+            )
+        } catch (_: Exception) {
+            MorningSummaryConfig()
+        }
+    }
+
+    @Synchronized
+    fun saveMorningSummaryConfig(config: MorningSummaryConfig) {
+        val obj = JSONObject().apply {
+            put("enabled", config.enabled)
+            put("hour", config.hour.coerceIn(5, 12))
+            put("sim1RatePerMin", config.sim1RatePerMin.coerceIn(0.0, 1000.0))
+            put("sim2RatePerMin", config.sim2RatePerMin.coerceIn(0.0, 1000.0))
+            put("billingMode", if (config.billingMode == "per-minute") "per-minute" else "per-second")
+            put("lang", if (config.lang == "amharic") "amharic" else "english")
+        }
+        prefs.edit().putString(KEY_MORNING_SUMMARY_CONFIG, obj.toString()).commit()
+    }
+
+    @Synchronized
+    fun getMorningSummaryLastSentDate(): String? {
+        return prefs.getString(KEY_MORNING_SUMMARY_LAST_SENT, null)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    @Synchronized
+    fun markMorningSummarySentDate(ymd: String) {
+        prefs.edit().putString(KEY_MORNING_SUMMARY_LAST_SENT, ymd.trim()).commit()
+    }
+
     companion object {
         private const val PREFS_NAME = "app_notifications_store"
         private const val KEY_SCHEDULED = "scheduled_notifications"
         private const val KEY_PENDING_ACTIONS = "pending_notification_actions"
         private const val KEY_DELIVERED_KEYS = "delivered_notification_keys"
+        private const val KEY_MORNING_SUMMARY_CONFIG = "morning_summary_config"
+        private const val KEY_MORNING_SUMMARY_LAST_SENT = "morning_summary_last_sent_date"
     }
 }

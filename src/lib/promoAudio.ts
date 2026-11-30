@@ -1,3 +1,18 @@
+import type { PromoSfxKind } from '@/src/lib/promoKit';
+import { decodeSoundCnToOfflineBuffer, type UiSoundKind } from '@/src/lib/uiSounds';
+import {
+  AMHARIC_EXPLAINER_SCENE_LINES,
+  ENGLISH_EXPLAINER_SCENE_LINES,
+} from '@/src/lib/promoExplainerRenderer';
+import {
+  AMHARIC_SHOTCRAFT_SCENE_LINES,
+  ENGLISH_SHOTCRAFT_SCENE_LINES,
+} from '@/src/lib/promoShotCraftRenderer';
+import {
+  AMHARIC_STORY_SCENE_LINES,
+  ENGLISH_STORY_SCENE_LINES,
+} from '@/src/lib/promoStories';
+
 export type PromoMusicPresetId = 'none' | 'ethio-groove' | 'upbeat-tech' | 'calm-lofi' | 'custom';
 
 export type AddisLanguageCode = 'am' | 'om' | 'ti' | 'sw' | 'ha' | 'sid' | 'wal';
@@ -30,22 +45,25 @@ export const PROMO_MUSIC_PRESETS: ReadonlyArray<{
   { id: 'calm-lofi', label: 'Calm Lo-Fi', hint: 'Soft warm chords · 86 BPM' },
 ];
 
-const AMHARIC_SCENE_LINES: Record<string, string> = {
-  hook: 'እያንዳንዱን ጥሪ እና ወጪ በግልጽ ይቆጣጠሩ። ኮል አናላይዘር ኢትዮጵያ።',
-  tariffs: 'የኢትዮ ቴሌኮም እና የሳፋሪኮም ሲሞችዎን የጥሪ ጊዜና የብር ወጪ በአንድ ቦታ ይከታተሉ።',
-  topCallers: 'በብዛት የሚደውሉልዎትን እና የሚያናግሯቸውን ሰዎች በቀላሉ ይለዩ።',
-  trends: 'የሳምንቱን እና የወሩን የጥሪ ጊዜ አዝማሚያ በግልጽ ግራፍ ይመልከቱ።',
-  ussd: 'የኢትዮ ቴሌኮም እና ሳፋሪኮም USSD ኮዶችን በአንድ ንክኪ ይጠቀሙ።',
-  hotlines: 'የአደጋ ጊዜ ቁጥሮችን 991 እና 907 በፍጥነት ያግኙ።',
-  streaks: 'የዕለት ተዕለት የጥሪ ልምድዎን እና ስኬቶችዎን ይከታተሉ።',
-  calendar: 'የኢትዮጵያ ካላንደር እና ዋና ዋና በዓላትን ሁልጊዜ ያስታውሱ።',
-  birthdayWish: 'ለቤተሰብ እና ለጓደኞች የልደት እና የበዓል መልካም ምኞት በአማርኛ ይላኩ።',
-  missedReminders: 'ያመለጡ ጥሪዎችን እና ረጅም ጊዜ ያላገኟቸውን ወዳጆች እንዳይረሱ ያስታውስዎታል።',
-  reports: 'የጥሪ ሪፖርትዎን በPDF እና CSV በቀላሉ ያውርዱ።',
-  privacy: 'መረጃዎ ሙሉ በሙሉ በስልክዎ ላይ በሚስጥር ይቀመጣል። አሁኑኑ ይጫኑት።',
+export const AMHARIC_SCENE_LINES: Record<string, string> = {
+  hook: 'እያንዳንዱን ጥሪ እና ወጪ፣ በግልጽ ይቆጣጠሩ! ኮል አናላይዘር ኢትዮጵያ።',
+  tariffs: 'የኢትዮ ቴሌኮም እና የሳፋሪኮም ሲሞችዎን፣ የጥሪ ጊዜና የብር ወጪ በአንድ ቦታ ይከታተሉ።',
+  topCallers: 'በብዛት የሚደውሉልዎትን እና የሚያናግሯቸውን ሰዎች፣ በቀላሉ ይለዩ።',
+  trends: 'የሳምንቱን እና የወሩን የጥሪ ጊዜ አዝማሚያ፣ በግልጽ ግራፍ ይመልከቱ።',
+  ussd: 'የኢትዮ ቴሌኮም እና ሳፋሪኮም፣ ዩ ኤስ ኤስ ዲ ኮዶችን በአንድ ንክኪ ይጠቀሙ!',
+  hotlines: 'የአደጋ ጊዜ ቁጥሮችን፣ ዘጠኝ መቶ ዘጠና አንድ እና ዘጠኝ መቶ ሰባትን በፍጥነት ያግኙ!',
+  streaks: 'የዕለት ተዕለት የጥሪ ልምድዎን እና ስኬቶችዎን፣ በደስታ ይከታተሉ።',
+  calendar: 'የኢትዮጵያ ካላንደር እና ዋና ዋና በዓላትን፣ ሁልጊዜ ያስታውሱ።',
+  birthdayWish: 'ለቤተሰብ እና ለጓደኞች፣ የልደት እና የበዓል መልካም ምኞት በአማርኛ ይላኩ!',
+  missedReminders: 'ያመለጡ ጥሪዎችን እና ረጅም ጊዜ ያላገኟቸውን ወዳጆች፣ እንዳይረሱ ያስታውስዎታል።',
+  reports: 'የጥሪ ሪፖርትዎን፣ በፒ ዲ ኤፍ እና በሲ ኤስ ቪ በቀላሉ ያውርዱ።',
+  privacy: 'መረጃዎ ሙሉ በሙሉ በስልክዎ ላይ በሚስጥር ይቀመጣል። አሁኑኑ ይጫኑት!',
+  ...AMHARIC_STORY_SCENE_LINES,
+  ...AMHARIC_SHOTCRAFT_SCENE_LINES,
+  ...AMHARIC_EXPLAINER_SCENE_LINES,
 };
 
-const ENGLISH_SCENE_LINES: Record<string, string> = {
+export const ENGLISH_SCENE_LINES: Record<string, string> = {
   hook: 'Understand every call and every Birr spent with Call Analyzer Ethiopia.',
   tariffs: 'Track Ethio Telecom and Safaricom talk time, airtime spend, and voice bundles in one view.',
   topCallers: 'See your most frequent callers and longest conversations at a glance.',
@@ -58,14 +76,333 @@ const ENGLISH_SCENE_LINES: Record<string, string> = {
   missedReminders: 'Never miss a callback or forget to reconnect with quiet contacts.',
   reports: 'Export clean PDF statements, CSV files, and private backups anytime.',
   privacy: 'Your call logs and contacts stay strictly on your device. Download today.',
+  ...ENGLISH_STORY_SCENE_LINES,
+  ...ENGLISH_SHOTCRAFT_SCENE_LINES,
+  ...ENGLISH_EXPLAINER_SCENE_LINES,
 };
+
+export type EnglishTtsProvider = 'elevenlabs' | 'easyvoice' | 'gemini';
+export type EnglishVoiceName = 'Kore' | 'Puck' | 'Zephyr' | 'Fenrir' | 'Charon';
+export type ElevenLabsModelId = 'eleven_flash_v2_5' | 'eleven_multilingual_v2';
+
+export interface ElevenLabsVoiceOption {
+  id: string;
+  name: string;
+  tone: string;
+}
+
+export const ELEVENLABS_MODELS: ReadonlyArray<{
+  id: ElevenLabsModelId;
+  label: string;
+  hint: string;
+}> = [
+  { id: 'eleven_flash_v2_5', label: 'Flash v2.5 (2× Quota)', hint: 'Fast, natural & stretches free credits 2×' },
+  { id: 'eleven_multilingual_v2', label: 'Multilingual v2 (Rich)', hint: 'Cinema-grade emotional narration' },
+];
+
+export const ELEVENLABS_FALLBACK_VOICES: ReadonlyArray<ElevenLabsVoiceOption> = [
+  { id: 'EXAVITQu4vr4xnSDxMaL', name: 'Sarah', tone: 'Warm & reassuring female' },
+  { id: 'JBFqnCBsd6RMkjVDRZzb', name: 'George', tone: 'Warm storyteller British male' },
+  { id: 'FGY2WhTYpPnrIDTdsKH5', name: 'Laura', tone: 'Upbeat & friendly female' },
+  { id: 'IKne3meq5aSn9XLyUdCD', name: 'Charlie', tone: 'Natural conversational male' },
+  { id: 'cgSgspJ2msm6clMCkdW9', name: 'Jessica', tone: 'Expressive & bright female' },
+  { id: 'iP95p4xoKVk53GoZ742B', name: 'Chris', tone: 'Casual & relatable male' },
+  { id: '9BWtsMINqrJLrRacOk9x', name: 'Aria', tone: 'Expressive social-media female' },
+  { id: 'nPczCjzI2devNBz1zQrb', name: 'Brian', tone: 'Deep & calm narrator male' },
+];
+
+export type EasyVoiceId =
+  | 'af_aoede'
+  | 'af_bella'
+  | 'af_heart'
+  | 'af_nova'
+  | 'af_sarah'
+  | 'am_adam'
+  | 'am_michael'
+  | 'am_echo'
+  | 'bf_emma'
+  | 'bm_george';
+export type EnglishNarrationMode = 'duo' | 'solo';
+export type EnglishNarrationStyleId = 'conversational' | 'energetic' | 'dramatic' | 'warm' | 'clear';
+
+export const EASYVOICE_VOICES: ReadonlyArray<{
+  id: EasyVoiceId;
+  name: string;
+  tone: string;
+}> = [
+  { id: 'af_aoede', name: 'Aoede', tone: 'Warm US female · Free default' },
+  { id: 'am_adam', name: 'Adam', tone: 'Confident US male' },
+  { id: 'af_bella', name: 'Bella', tone: 'Expressive US female' },
+  { id: 'am_michael', name: 'Michael', tone: 'Warm US male' },
+  { id: 'af_heart', name: 'Heart', tone: 'Friendly US female' },
+  { id: 'am_echo', name: 'Echo', tone: 'Lively US male' },
+  { id: 'af_nova', name: 'Nova', tone: 'Bright US female' },
+  { id: 'af_sarah', name: 'Sarah', tone: 'Clear US female' },
+  { id: 'bf_emma', name: 'Emma', tone: 'Crisp UK female' },
+  { id: 'bm_george', name: 'George', tone: 'Storyteller UK male' },
+];
+
+export const EASYVOICE_SPEEDS: ReadonlyArray<{
+  id: string;
+  value: number;
+  label: string;
+  hint: string;
+}> = [
+  { id: '0.9', value: 0.9, label: 'Calm (0.9×)', hint: 'Relaxed storytelling pace' },
+  { id: '1.0', value: 1.0, label: 'Natural (1.0×)', hint: 'Balanced conversational rhythm' },
+  { id: '1.1', value: 1.1, label: 'Upbeat (1.1×)', hint: 'Punchy promo tempo' },
+  { id: '1.2', value: 1.2, label: 'Fast Promo (1.2×)', hint: 'High-energy Reels & Shorts' },
+];
+
+export const ENGLISH_VOICES: ReadonlyArray<{
+  id: EnglishVoiceName;
+  name: string;
+  tone: string;
+}> = [
+  { id: 'Kore', name: 'Kore', tone: 'Warm & expressive female' },
+  { id: 'Puck', name: 'Puck', tone: 'Lively & friendly male' },
+  { id: 'Zephyr', name: 'Zephyr', tone: 'Bright & crisp female' },
+  { id: 'Fenrir', name: 'Fenrir', tone: 'Deep & bold male' },
+  { id: 'Charon', name: 'Charon', tone: 'Calm storyteller male' },
+];
+
+export const ENGLISH_NARRATION_STYLES: ReadonlyArray<{
+  id: EnglishNarrationStyleId;
+  label: string;
+  hint: string;
+}> = [
+  { id: 'conversational', label: 'Interactive Story', hint: 'Natural dialogue & reactions' },
+  { id: 'energetic', label: 'Energetic Promo', hint: 'Upbeat & punchy launch vibe' },
+  { id: 'dramatic', label: 'Dramatic & Urgent', hint: 'Cinematic tension & relief' },
+  { id: 'warm', label: 'Warm & Friendly', hint: 'Heartfelt personal moments' },
+  { id: 'clear', label: 'Studio Narrator', hint: 'Crisp product walkthrough' },
+];
+
+export const ENGLISH_INTERACTIVE_DUO_LINES: Record<string, string> = {
+  // Feature Tour (12 scenes)
+  hook: 'Host: Ever wonder where all your talk time and airtime go every month? || CoHost: |yeah| Call Analyzer Ethiopia shows every call and every Birr in one clean view.',
+  tariffs: 'Host: Running both Ethio Telecom and Safaricom SIMs? || CoHost: |mhm| Track SIM 1 and SIM 2 minutes, voice bundles, and exact Birr spend side by side.',
+  topCallers: 'Host: Want to know who actually fills up your phone day? || CoHost: Instant rankings reveal your top callers and longest conversations at a glance.',
+  trends: 'Host: Instead of guessing, look at your real calling rhythm. || CoHost: |yeah| Interactive daily and weekly charts spot every peak automatically.',
+  ussd: 'Host: No more memorizing *804# or *704# USSD codes! || CoHost: <laugh> Seriously, one tap launches Ethio Telecom and Safaricom balance and package menus.',
+  hotlines: 'Host: What if there is an emergency and zero mobile data? || CoHost: Police 991, Ambulance 907, and Fire 939 are ready completely offline in one tap.',
+  streaks: 'Host: Staying close with family actually feels rewarding here. || CoHost: |yeah| Build daily calling streaks and unlock relationship milestones naturally.',
+  calendar: 'Host: Ethiopian calendar dates sit right beside your call history. || CoHost: From Enkutatash to Genna and Pagume — zero manual date math needed.',
+  birthdayWish: 'Host: Never miss a friend’s birthday again! || CoHost: Get an 8 AM alert and send a heartfelt Amharic or English wish in seconds.',
+  missedReminders: 'Host: Missed an important call or let a close friend go quiet? || CoHost: Smart callback reminders and Quiet Contacts gently nudge you at the right time.',
+  reports: 'Host: Need a clean call statement for work or personal backup? || CoHost: Export polished PDF reports, CSV spreadsheets, and private JSON backups anytime.',
+  privacy: 'Host: Best part? Every single call log stays strictly private on your phone. || CoHost: Zero cloud tracking — download Call Analyzer Ethiopia today!',
+
+  // Story 1: Job Interview Saved
+  story_interview_call:
+    'Host: Monday at 2:15 PM — Ethio Tech HR just called to invite you for next Tuesday’s job interview! || CoHost: <gasp> Huge moment! With a crazy week ahead, how do you make sure you don’t forget?',
+  story_interview_schedule:
+    'Host: Right after hanging up, tap Schedule once inside Call Analyzer. || CoHost: |mhm| Pick next Tuesday at 10 AM, add a quick note, and lock a 15-minute early reminder.',
+  story_interview_saved:
+    'Host: Next Tuesday at 9:45 AM — your reminder pops right up! || CoHost: |yeah| One tap to dial in calm and prepared. That reminder literally saved the interview!',
+  story_interview_cta:
+    'Host: Never let a busy week cost you a career-changing callback. || CoHost: Download Call Analyzer Ethiopia and stay ready for every big moment.',
+
+  // Story 2: Friend's Birthday Reminder
+  story_birthday_alert:
+    'Host: Imagine waking up at 8 AM and your phone gently reminds you — it’s Dawit’s birthday today! || CoHost: <laugh> What a lifesaver! Usually I remember at midnight when it’s way too late.',
+  story_birthday_compose:
+    'Host: Tap Send Wish and a warm Amharic Melkam Lidet message is ready to personalize. || CoHost: |yeah| Straight to Telegram or SMS in literally two seconds.',
+  story_birthday_sent:
+    'Host: Delivered — and Dawit replies right away with a huge smile! || CoHost: Plus your Birthday Greeter streak climbs up. Real friendships stay strong like that.',
+  story_birthday_cta:
+    'Host: Be the friend who always remembers the days that matter. || CoHost: Try Call Analyzer Ethiopia — birthdays and one-tap wishes built right in.',
+
+  // Story 3: Urgent Emergency Call
+  story_emergency_panic:
+    'Host: 11:18 PM, someone urgently needs an ambulance, and there’s zero internet. || CoHost: <gasp> In that moment, searching contacts or guessing numbers wastes precious seconds.',
+  story_emergency_dial:
+    'Host: Open Call Analyzer — Ethiopia’s emergency directory works completely offline. || CoHost: |yeah| Police 991, Ambulance 907, Fire 939 — right under your thumb.',
+  story_emergency_connected:
+    'Host: One tap on 907 dials immediately, and help is dispatched in seconds. || CoHost: Having that speed ready when every second counts is truly priceless.',
+  story_emergency_cta:
+    'Host: Keep offline Ethiopian emergency hotlines one tap away on your phone. || CoHost: Call Analyzer Ethiopia — ready whenever you need it most.',
+
+  // Story 4: Quiet Contact — Selam & Meron
+  story_selam_quiet:
+    'Host: Selam and her university friend Meron used to talk every couple of weeks. || CoHost: |mhm| Then life got busy, and 45 quiet days slipped right past.',
+  story_selam_insight:
+    'Host: Call Analyzer’s Quiet Contacts spots it — Meron is way past their usual 14-day rhythm! || CoHost: |yeah| Just one tap on Call Meron Now brings them right back together.',
+  story_selam_reconnect:
+    'Host: Before they know it, they’re laughing through a 28-minute catch-up! || CoHost: <laugh> And Selam hits her weekly reconnect goal too. You love to see it!',
+  story_selam_cta:
+    'Host: Don’t let busy weeks quietly fade your favorite friendships. || CoHost: Let Call Analyzer Ethiopia remind you who’s gone quiet.',
+
+  // Story 5: Holiday Calendar Check & Wishes
+  story_holiday_calendar:
+    'Host: Wondering when Genna lands this year? Open the 13-month Ethiopian calendar right inside the app. || CoHost: |yeah| Tahsas 29 right beside January 7 — zero date conversion guesswork!',
+  story_holiday_detail:
+    'Host: Tap the holiday and see your family and close friends ready to greet. || CoHost: No endless scrolling through contacts one by one.',
+  story_holiday_wishes:
+    'Host: Pick a warm Amharic Genna greeting and send it out in one tap. || CoHost: <laugh> Five loved ones greeted before morning buna is even ready!',
+  story_holiday_cta:
+    'Host: Celebrate Enkutatash, Meskel, Genna, and Fasika right on time. || CoHost: Call Analyzer Ethiopia — crafted for every Ethiopian holiday.',
+};
+
+export function buildInteractiveEnglishSceneScripts(
+  sceneIds: string[],
+  mode: EnglishNarrationMode,
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const id of sceneIds) {
+    if (mode === 'duo') {
+      result[id] =
+        ENGLISH_INTERACTIVE_DUO_LINES[id] ??
+        `Host: ${ENGLISH_SCENE_LINES[id] ?? 'Discover Call Analyzer Ethiopia.'} || CoHost: |yeah| Simple, fast, and built for everyday Ethiopian mobile life.`;
+    } else {
+      result[id] = ENGLISH_SCENE_LINES[id] ?? 'Discover Call Analyzer Ethiopia.';
+    }
+  }
+  return result;
+}
+
+export function parseEnglishDuoTurns(
+  sceneScript: string,
+): Array<{ speaker: 'Host' | 'CoHost'; text: string }> {
+  const segments = sceneScript
+    .split(/\s*\|\|\s*|\r?\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const turns: Array<{ speaker: 'Host' | 'CoHost'; text: string }> = [];
+  let idx = 0;
+  for (const seg of segments) {
+    const hostMatch = /^(?:host|narrator|speaker\s*1|a)\s*:\s*(.+)$/i.exec(seg);
+    const coHostMatch = /^(?:co[\s-]?host|friend|partner|speaker\s*2|b)\s*:\s*(.+)$/i.exec(seg);
+    if (hostMatch) {
+      turns.push({ speaker: 'Host', text: hostMatch[1].trim() });
+    } else if (coHostMatch) {
+      turns.push({ speaker: 'CoHost', text: coHostMatch[1].trim() });
+    } else {
+      turns.push({ speaker: idx % 2 === 0 ? 'Host' : 'CoHost', text: seg });
+      idx += 1;
+    }
+  }
+  return turns;
+}
+
+export const PROMO_SCENE_VOICE_LEAD_IN_SEC = 0.2;
+export const PROMO_SCENE_VOICE_TAIL_PAD_SEC = 0.32;
+export const PROMO_MIN_SYNCED_SCENE_SEC = 2.6;
+export const PROMO_CONTINUOUS_VOICE_LEAD_IN_SEC = 0.25;
+export const PROMO_CONTINUOUS_VOICE_TAIL_PAD_SEC = 0.4;
+
+export interface ScheduledNarrationClip {
+  startSec: number;
+  buffer: AudioBuffer;
+}
 
 export function buildAutoPromoScript(sceneIds: string[], lang: 'am' | 'en'): string {
   const dict = lang === 'am' ? AMHARIC_SCENE_LINES : ENGLISH_SCENE_LINES;
   const lines = sceneIds
     .map((id) => dict[id])
     .filter((line): line is string => Boolean(line));
-  return lines.join(' ');
+  return lines.join('\n');
+}
+
+export function parseSceneScriptLines(rawText: string, sceneIds: string[]): string[] | null {
+  if (sceneIds.length === 0) return null;
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*(?:\d{1,2}[.)]\s*|[-•]\s*)/, '').trim())
+    .filter(Boolean);
+  if (lines.length !== sceneIds.length) return null;
+  return lines;
+}
+
+export function computeSyncedSceneDuration(clipDurationSec: number): number {
+  const raw = clipDurationSec + PROMO_SCENE_VOICE_LEAD_IN_SEC + PROMO_SCENE_VOICE_TAIL_PAD_SEC;
+  return Math.max(PROMO_MIN_SYNCED_SCENE_SEC, Number(raw.toFixed(2)));
+}
+
+/**
+ * Removes dead leading and trailing silence from generated TTS clips while keeping a
+ * soft margin so word attacks and endings never clip.
+ */
+export function trimAudioBufferSilence(
+  buffer: AudioBuffer,
+  threshold = 0.008,
+  marginSec = 0.04,
+): AudioBuffer {
+  const numChannels = buffer.numberOfChannels;
+  const totalSamples = buffer.length;
+  const sampleRate = buffer.sampleRate;
+  if (numChannels === 0 || totalSamples === 0 || sampleRate <= 0) return buffer;
+
+  const channelArrays: Float32Array[] = [];
+  for (let ch = 0; ch < numChannels; ch += 1) {
+    channelArrays.push(buffer.getChannelData(ch));
+  }
+
+  let firstActive = -1;
+  let lastActive = -1;
+  for (let i = 0; i < totalSamples; i += 1) {
+    let peak = 0;
+    for (let ch = 0; ch < numChannels; ch += 1) {
+      const v = Math.abs(channelArrays[ch][i]);
+      if (v > peak) peak = v;
+    }
+    if (peak >= threshold) {
+      if (firstActive === -1) firstActive = i;
+      lastActive = i;
+    }
+  }
+
+  if (firstActive === -1 || lastActive <= firstActive) return buffer;
+
+  const marginSamples = Math.floor(sampleRate * marginSec);
+  const start = Math.max(0, firstActive - marginSamples);
+  const end = Math.min(totalSamples, lastActive + marginSamples + 1);
+  const trimmedLen = end - start;
+
+  // Skip copy if trimming saves less than 60ms total
+  if (trimmedLen >= totalSamples - Math.floor(sampleRate * 0.06) || trimmedLen < Math.floor(sampleRate * 0.15)) {
+    return buffer;
+  }
+
+  const AudioBufCtor = typeof AudioBuffer !== 'undefined' ? AudioBuffer : null;
+  if (!AudioBufCtor) return buffer;
+
+  try {
+    const out = new AudioBufCtor({
+      length: trimmedLen,
+      numberOfChannels: numChannels,
+      sampleRate,
+    });
+    for (let ch = 0; ch < numChannels; ch += 1) {
+      out.getChannelData(ch).set(channelArrays[ch].subarray(start, end));
+    }
+    return out;
+  } catch {
+    return buffer;
+  }
+}
+
+export async function renderScheduledNarrationTrack(
+  clips: ScheduledNarrationClip[],
+  totalDurationSec: number,
+  sampleRate = 44100,
+): Promise<AudioBuffer> {
+  if (clips.length === 0) {
+    throw new Error('No narration clips to render.');
+  }
+  const numChannels = Math.min(2, Math.max(1, ...clips.map((c) => c.buffer.numberOfChannels)));
+  const maxClipEnd = clips.reduce((acc, c) => Math.max(acc, c.startSec + c.buffer.duration), 0);
+  const safeDuration = Math.max(0.5, totalDurationSec, maxClipEnd + 0.05);
+  const totalFrames = Math.max(1, Math.ceil(safeDuration * sampleRate));
+
+  const offline = new OfflineAudioContext(numChannels, totalFrames, sampleRate);
+  for (const clip of clips) {
+    const src = offline.createBufferSource();
+    src.buffer = clip.buffer;
+    src.connect(offline.destination);
+    src.start(Math.max(0, clip.startSec));
+  }
+  return offline.startRendering();
 }
 
 export async function decodeAudioBlobToBuffer(blob: Blob): Promise<AudioBuffer> {
@@ -82,6 +419,134 @@ export async function decodeAudioBlobToBuffer(blob: Blob): Promise<AudioBuffer> 
   } finally {
     await ctx.close().catch(() => undefined);
   }
+}
+
+export function splitScriptIntoTtsChunks(rawText: string, maxChars = 200): string[] {
+  const cleaned = rawText.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return [];
+  if (cleaned.length <= maxChars) return [cleaned];
+
+  // Split on Ethiopic full stop (።), ASCII sentence punctuation, or line breaks while keeping punctuation attached
+  const sentences = cleaned
+    .split(/(?<=[።.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const pieces: string[] = [];
+  for (const sentence of sentences) {
+    if (sentence.length <= maxChars) {
+      pieces.push(sentence);
+      continue;
+    }
+    // Further split very long sentences on commas/clauses, then spaces as last resort
+    const clauses = sentence.split(/(?<=[፣,;:])\s+/).filter(Boolean);
+    for (const clause of clauses) {
+      if (clause.length <= maxChars) {
+        pieces.push(clause);
+        continue;
+      }
+      let current = '';
+      for (const word of clause.split(/\s+/)) {
+        if (!word) continue;
+        if (current && current.length + 1 + word.length > maxChars) {
+          pieces.push(current);
+          current = word;
+        } else {
+          current = current ? `${current} ${word}` : word;
+        }
+      }
+      if (current) pieces.push(current);
+    }
+  }
+
+  const chunks: string[] = [];
+  let buffer = '';
+  for (const piece of pieces) {
+    if (!buffer) {
+      buffer = piece;
+    } else if (buffer.length + 1 + piece.length <= maxChars) {
+      buffer = `${buffer} ${piece}`;
+    } else {
+      chunks.push(buffer);
+      buffer = piece;
+    }
+  }
+  if (buffer) chunks.push(buffer);
+  return chunks;
+}
+
+export async function concatAudioBuffers(
+  buffers: AudioBuffer[],
+  pauseSec = 0.16,
+): Promise<AudioBuffer> {
+  if (buffers.length === 0) {
+    throw new Error('No audio buffers to combine.');
+  }
+  if (buffers.length === 1) return buffers[0];
+
+  const sampleRate = buffers[0].sampleRate || 44100;
+  const numChannels = Math.min(2, Math.max(1, ...buffers.map((b) => b.numberOfChannels)));
+  const totalDuration =
+    buffers.reduce((acc, b) => acc + b.duration, 0) + pauseSec * (buffers.length - 1);
+  const totalFrames = Math.max(1, Math.ceil(totalDuration * sampleRate));
+
+  const offline = new OfflineAudioContext(numChannels, totalFrames, sampleRate);
+  let cursor = 0;
+  for (const buf of buffers) {
+    const src = offline.createBufferSource();
+    src.buffer = buf;
+    src.connect(offline.destination);
+    src.start(cursor);
+    cursor += buf.duration + pauseSec;
+  }
+  return offline.startRendering();
+}
+
+export function audioBufferToWavBlob(buffer: AudioBuffer): Blob {
+  const numChannels = Math.min(2, Math.max(1, buffer.numberOfChannels));
+  const sampleRate = buffer.sampleRate;
+  const numFrames = buffer.length;
+  const bytesPerSample = 2;
+  const blockAlign = numChannels * bytesPerSample;
+  const dataSize = numFrames * blockAlign;
+  const arrayBuffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(arrayBuffer);
+
+  const writeStr = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i += 1) {
+      view.setUint8(offset + i, value.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true); // 16-bit
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  const channels: Float32Array[] = [];
+  for (let ch = 0; ch < numChannels; ch += 1) {
+    channels.push(buffer.getChannelData(ch));
+  }
+
+  let offset = 44;
+  for (let i = 0; i < numFrames; i += 1) {
+    for (let ch = 0; ch < numChannels; ch += 1) {
+      const sample = Math.max(-1, Math.min(1, channels[ch][i] ?? 0));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
+    }
+  }
+
+  return new Blob([arrayBuffer], { type: 'audio/wav' });
 }
 
 function schedulePluck(
@@ -272,14 +737,478 @@ export async function synthesizeMusicBed(
   return ctx.startRendering();
 }
 
+const CC0_SFX_URLS: Partial<Record<PromoSfxKind, string>> = {
+  tap: '/sfx/promo/click.ogg',
+  tick: '/sfx/promo/tick.ogg',
+  smsPop: '/sfx/promo/pop.ogg',
+  whoosh: '/sfx/promo/whoosh.ogg',
+  impact: '/sfx/promo/impact.ogg',
+  riser: '/sfx/promo/riser.ogg',
+  chime: '/sfx/promo/ding.ogg',
+  success: '/sfx/promo/success.ogg',
+  alert: '/sfx/promo/alert.ogg',
+  typing: '/sfx/promo/typing.ogg',
+};
+
+const CC0_SFX_DEFAULT_GAIN: Partial<Record<PromoSfxKind, number>> = {
+  tap: 0.24,
+  tick: 0.2,
+  smsPop: 0.26,
+  whoosh: 0.24,
+  impact: 0.34,
+  riser: 0.22,
+  chime: 0.26,
+  success: 0.28,
+  alert: 0.22,
+  typing: 0.2,
+};
+
+const SOUND_CN_PROMO_FALLBACK: Partial<Record<PromoSfxKind, UiSoundKind>> = {
+  tap: 'tap',
+  tick: 'tick',
+  smsPop: 'pop',
+  chime: 'chime',
+  success: 'success',
+  alert: 'warning',
+};
+
+let cc0SfxCachePromise: Promise<Partial<Record<PromoSfxKind, AudioBuffer>>> | null = null;
+let cc0SfxCacheRate = 0;
+
+export async function preloadPromoSfxSamples(
+  sampleRate = 48000,
+): Promise<Partial<Record<PromoSfxKind, AudioBuffer>>> {
+  if (typeof window === 'undefined' || typeof OfflineAudioContext === 'undefined') {
+    return {};
+  }
+  if (cc0SfxCachePromise && cc0SfxCacheRate === sampleRate) {
+    return cc0SfxCachePromise;
+  }
+
+  cc0SfxCacheRate = sampleRate;
+  cc0SfxCachePromise = (async () => {
+    const decodeCtx = new OfflineAudioContext(1, Math.max(1, Math.floor(sampleRate * 0.1)), sampleRate);
+    const out: Partial<Record<PromoSfxKind, AudioBuffer>> = {};
+    const entries = Object.entries(CC0_SFX_URLS) as Array<[PromoSfxKind, string]>;
+
+    await Promise.all(
+      entries.map(async ([kind, url]) => {
+        if (typeof fetch === 'function') {
+          try {
+            const resp = await fetch(url);
+            if (resp.ok) {
+              const arr = await resp.arrayBuffer();
+              const decoded = await decodeCtx.decodeAudioData(arr.slice(0));
+              if (decoded && decoded.length > 0) {
+                out[kind] = decoded;
+                return;
+              }
+            }
+          } catch {
+            // Fall through to inline soundcn CC0 MP3 fallback
+          }
+        }
+        const soundCnKind = SOUND_CN_PROMO_FALLBACK[kind];
+        if (soundCnKind) {
+          const mp3Buf = await decodeSoundCnToOfflineBuffer(decodeCtx, soundCnKind);
+          if (mp3Buf) {
+            out[kind] = mp3Buf;
+          }
+        }
+      }),
+    );
+
+    return out;
+  })();
+
+  return cc0SfxCachePromise;
+}
+
+function scheduleUiSfxCue(
+  ctx: OfflineAudioContext,
+  dest: AudioNode,
+  timeSec: number,
+  kind: PromoSfxKind,
+  gainScale = 1,
+  cc0Samples?: Partial<Record<PromoSfxKind, AudioBuffer>>,
+) {
+  const safeScale = Math.max(0.05, Math.min(1.2, gainScale));
+  const sampleBuf = cc0Samples?.[kind];
+  if (sampleBuf) {
+    // Normalize buffer peak so CC0 studio samples never clip or overpower voice narration
+    let peak = 0;
+    const ch0 = sampleBuf.getChannelData(0);
+    for (let i = 0; i < ch0.length; i += 4) {
+      const v = Math.abs(ch0[i]);
+      if (v > peak) peak = v;
+    }
+    const normFactor = peak > 0.01 ? 1 / peak : 1;
+    const baseTarget = CC0_SFX_DEFAULT_GAIN[kind] ?? 0.24;
+
+    const src = ctx.createBufferSource();
+    src.buffer = sampleBuf;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(Math.min(0.9, baseTarget * safeScale * normFactor), timeSec);
+    src.connect(g);
+    g.connect(dest);
+    src.start(timeSec);
+    return;
+  }
+
+  if (kind === 'tick') {
+    // Crisp high-frequency counter/scroll tick fallback
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(2400, timeSec);
+    osc.frequency.exponentialRampToValueAtTime(920, timeSec + 0.018);
+    gain.gain.setValueAtTime(0.0001, timeSec);
+    gain.gain.linearRampToValueAtTime(0.13 * safeScale, timeSec + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, timeSec + 0.025);
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start(timeSec);
+    osc.stop(timeSec + 0.03);
+    return;
+  }
+
+  if (kind === 'riser') {
+    // Filtered upward noise/tone swell fallback before scene impacts
+    const dur = 0.6;
+    const bufLen = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const ch = noiseBuf.getChannelData(0);
+    let seed = 4242;
+    for (let i = 0; i < bufLen; i++) {
+      seed = (seed * 16807) % 2147483647;
+      ch[i] = (seed / 1073741823.5) - 1;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(240, timeSec);
+    filter.frequency.exponentialRampToValueAtTime(2200, timeSec + dur);
+    filter.Q.setValueAtTime(2.2, timeSec);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, timeSec);
+    gain.gain.exponentialRampToValueAtTime(0.16 * safeScale, timeSec + dur * 0.9);
+    gain.gain.linearRampToValueAtTime(0.0001, timeSec + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    src.start(timeSec);
+    return;
+  }
+
+  if (kind === 'typing') {
+    // Rapid 5-key mechanical keyboard burst fallback
+    for (let k = 0; k < 5; k++) {
+      const t = timeSec + k * 0.095;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1600 + (k % 3) * 260, t);
+      osc.frequency.exponentialRampToValueAtTime(480, t + 0.022);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.11 * safeScale, t + 0.002);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.028);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(t);
+      osc.stop(t + 0.032);
+    }
+    return;
+  }
+
+  if (kind === 'tap') {
+    // Crisp tactile glass touch click (~1850Hz -> 620Hz transient)
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1850, timeSec);
+    osc.frequency.exponentialRampToValueAtTime(520, timeSec + 0.032);
+    gain.gain.setValueAtTime(0.0001, timeSec);
+    gain.gain.linearRampToValueAtTime(0.16 * safeScale, timeSec + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0001, timeSec + 0.042);
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start(timeSec);
+    osc.stop(timeSec + 0.05);
+    return;
+  }
+
+  if (kind === 'vibrate') {
+    // Realistic smartphone double haptic buzz (142Hz + 284Hz modulated motor hum)
+    const bursts = [0, 0.16];
+    for (const offset of bursts) {
+      const start = timeSec + offset;
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc1.type = 'sawtooth';
+      osc2.type = 'triangle';
+      osc1.frequency.setValueAtTime(142, start);
+      osc2.frequency.setValueAtTime(284, start);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(360, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.11 * safeScale, start + 0.012);
+      gain.gain.setValueAtTime(0.10 * safeScale, start + 0.095);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.125);
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(dest);
+      osc1.start(start);
+      osc2.start(start);
+      osc1.stop(start + 0.135);
+      osc2.stop(start + 0.135);
+    }
+    return;
+  }
+
+  if (kind === 'dtmf') {
+    // Authentic dual-tone smartphone keypad dial tone (deterministic tone variety by timestamp)
+    const pairs: ReadonlyArray<[number, number]> = [
+      [697, 1209],
+      [770, 1336],
+      [852, 1477],
+      [941, 1336],
+    ];
+    const [lowF, highF] = pairs[Math.floor(timeSec * 10) % pairs.length];
+    for (const freq of [lowF, highF]) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, timeSec);
+      gain.gain.setValueAtTime(0.0001, timeSec);
+      gain.gain.linearRampToValueAtTime(0.085 * safeScale, timeSec + 0.006);
+      gain.gain.setValueAtTime(0.08 * safeScale, timeSec + 0.062);
+      gain.gain.exponentialRampToValueAtTime(0.0001, timeSec + 0.085);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(timeSec);
+      osc.stop(timeSec + 0.095);
+    }
+    return;
+  }
+
+  if (kind === 'callConnect') {
+    // Crisp phone pickup / call connected confirmation chirp (523Hz -> 784Hz)
+    const notes = [
+      { freq: 523.25, offset: 0, dur: 0.09 },
+      { freq: 783.99, offset: 0.075, dur: 0.19 },
+    ];
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, timeSec + n.offset);
+      gain.gain.setValueAtTime(0.0001, timeSec + n.offset);
+      gain.gain.linearRampToValueAtTime(0.13 * safeScale, timeSec + n.offset + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, timeSec + n.offset + n.dur);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(timeSec + n.offset);
+      osc.stop(timeSec + n.offset + n.dur + 0.02);
+    }
+    return;
+  }
+
+  if (kind === 'smsPop') {
+    // Modern smartphone notification bubble pop (fast upward pitch bend + soft sparkle)
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(360, timeSec);
+    osc.frequency.exponentialRampToValueAtTime(980, timeSec + 0.065);
+    gain.gain.setValueAtTime(0.0001, timeSec);
+    gain.gain.linearRampToValueAtTime(0.17 * safeScale, timeSec + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, timeSec + 0.14);
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start(timeSec);
+    osc.stop(timeSec + 0.16);
+    return;
+  }
+
+  if (kind === 'cameraShutter') {
+    // Crisp smartphone screenshot / camera shutter snap (bandpass noise burst + mechanical click)
+    const bufLen = Math.max(1, Math.floor(ctx.sampleRate * 0.07));
+    const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const ch = noiseBuf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      ch[i] = (Math.sin(i * 12.9898) * 43758.5453) % 1;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2400, timeSec);
+    filter.Q.setValueAtTime(1.4, timeSec);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, timeSec);
+    gain.gain.linearRampToValueAtTime(0.18 * safeScale, timeSec + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, timeSec + 0.065);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    src.start(timeSec);
+    return;
+  }
+
+  if (kind === 'whoosh') {
+    // Smooth cinema air whoosh for ShotCraft camera glides & card deals
+    const dur = 0.28;
+    const bufLen = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const ch = noiseBuf.getChannelData(0);
+    let seed = 1337;
+    for (let i = 0; i < bufLen; i++) {
+      seed = (seed * 16807) % 2147483647;
+      ch[i] = (seed / 1073741823.5) - 1;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(280, timeSec);
+    filter.frequency.exponentialRampToValueAtTime(1650, timeSec + dur * 0.65);
+    filter.frequency.exponentialRampToValueAtTime(420, timeSec + dur);
+    filter.Q.setValueAtTime(1.8, timeSec);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, timeSec);
+    gain.gain.linearRampToValueAtTime(0.14 * safeScale, timeSec + dur * 0.45);
+    gain.gain.exponentialRampToValueAtTime(0.0001, timeSec + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    src.start(timeSec);
+    return;
+  }
+
+  if (kind === 'impact') {
+    // Tight cinema sub-bass thump for ShotCraft crash-zoom punches
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(135, timeSec);
+    osc.frequency.exponentialRampToValueAtTime(38, timeSec + 0.22);
+    gain.gain.setValueAtTime(0.0001, timeSec);
+    gain.gain.linearRampToValueAtTime(0.24 * safeScale, timeSec + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, timeSec + 0.28);
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start(timeSec);
+    osc.stop(timeSec + 0.3);
+    return;
+  }
+
+  if (kind === 'chime') {
+    // Warm modern notification chime (G5 -> C6)
+    const notes = [
+      { freq: 783.99, offset: 0, dur: 0.22 },
+      { freq: 1046.5, offset: 0.09, dur: 0.34 },
+    ];
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, timeSec + n.offset);
+      gain.gain.setValueAtTime(0.0001, timeSec + n.offset);
+      gain.gain.linearRampToValueAtTime(0.14 * safeScale, timeSec + n.offset + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, timeSec + n.offset + n.dur);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(timeSec + n.offset);
+      osc.stop(timeSec + n.offset + n.dur + 0.02);
+    }
+    return;
+  }
+
+  if (kind === 'ring') {
+    // Subtle dual-pulse incoming phone ringtone (gentle harmonic double burst)
+    const pulses = [0, 0.24];
+    for (const pOffset of pulses) {
+      for (const freq of [659.25, 880.0]) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, timeSec + pOffset);
+        gain.gain.setValueAtTime(0.0001, timeSec + pOffset);
+        gain.gain.linearRampToValueAtTime(0.08 * safeScale, timeSec + pOffset + 0.015);
+        gain.gain.setValueAtTime(0.075 * safeScale, timeSec + pOffset + 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.0001, timeSec + pOffset + 0.18);
+        osc.connect(gain);
+        gain.connect(dest);
+        osc.start(timeSec + pOffset);
+        osc.stop(timeSec + pOffset + 0.2);
+      }
+    }
+    return;
+  }
+
+  if (kind === 'alert') {
+    // Crisp subtle attention double-ping for emergency shortcut scene
+    const pings = [
+      { freq: 987.77, offset: 0 },
+      { freq: 1174.66, offset: 0.13 },
+    ];
+    for (const p of pings) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(p.freq, timeSec + p.offset);
+      gain.gain.setValueAtTime(0.0001, timeSec + p.offset);
+      gain.gain.linearRampToValueAtTime(0.11 * safeScale, timeSec + p.offset + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, timeSec + p.offset + 0.14);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(timeSec + p.offset);
+      osc.stop(timeSec + p.offset + 0.16);
+    }
+    return;
+  }
+
+  // 'success': uplifting 3-note brand finish chime (C5 -> E5 -> G5 -> C6)
+  const arpeggio = [
+    { freq: 523.25, offset: 0, dur: 0.24 },
+    { freq: 659.25, offset: 0.065, dur: 0.26 },
+    { freq: 783.99, offset: 0.13, dur: 0.3 },
+    { freq: 1046.5, offset: 0.195, dur: 0.42 },
+  ];
+  for (const note of arpeggio) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(note.freq, timeSec + note.offset);
+    gain.gain.setValueAtTime(0.0001, timeSec + note.offset);
+    gain.gain.linearRampToValueAtTime(0.095 * safeScale, timeSec + note.offset + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, timeSec + note.offset + note.dur);
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start(timeSec + note.offset);
+    osc.stop(timeSec + note.offset + note.dur + 0.03);
+  }
+}
+
 export interface MixPromoAudioOptions {
   durationSec: number;
   musicPreset: PromoMusicPresetId;
   customMusicBuffer: AudioBuffer | null;
   musicVolume: number; // 0..1
   narrationBuffer: AudioBuffer | null;
+  scheduledNarrationClips?: ScheduledNarrationClip[] | null;
   narrationVolume: number; // 0..1
   autoDuck: boolean;
+  sfxEvents?: ReadonlyArray<{
+    timeSec: number;
+    kind: PromoSfxKind;
+    gain?: number;
+  }>;
+  sfxVolume?: number; // 0..1
   sampleRate?: number;
 }
 
@@ -290,17 +1219,23 @@ export async function mixPromoAudioToBuffer(options: MixPromoAudioOptions): Prom
     customMusicBuffer,
     musicVolume,
     narrationBuffer,
+    scheduledNarrationClips,
     narrationVolume,
     autoDuck,
+    sfxEvents,
+    sfxVolume = 0.52,
     sampleRate = 48000,
   } = options;
 
+  const activeClips =
+    scheduledNarrationClips && scheduledNarrationClips.length > 0 ? scheduledNarrationClips : null;
   const hasMusic =
     musicVolume > 0.005 &&
     (musicPreset === 'custom' ? Boolean(customMusicBuffer) : musicPreset !== 'none');
-  const hasNarration = narrationVolume > 0.005 && Boolean(narrationBuffer);
+  const hasNarration = narrationVolume > 0.005 && (Boolean(activeClips) || Boolean(narrationBuffer));
+  const hasSfx = Boolean(sfxEvents && sfxEvents.length > 0 && sfxVolume > 0.005);
 
-  if (!hasMusic && !hasNarration) return null;
+  if (!hasMusic && !hasNarration && !hasSfx) return null;
 
   const safeDuration = Math.max(0.5, durationSec);
   const totalSamples = Math.ceil(safeDuration * sampleRate);
@@ -316,7 +1251,14 @@ export async function mixPromoAudioToBuffer(options: MixPromoAudioOptions): Prom
 
   const offline = new OfflineAudioContext(2, totalSamples, sampleRate);
 
-  // Schedule music with loop, fade-in/out, and automatic ducking under narration
+  // Build normalized clip list for both narration playback and exact RMS auto-ducking
+  const narrationPlacements: ScheduledNarrationClip[] = activeClips
+    ? activeClips
+    : narrationBuffer
+      ? [{ startSec: PROMO_CONTINUOUS_VOICE_LEAD_IN_SEC, buffer: narrationBuffer }]
+      : [];
+
+  // Schedule music with loop, fade-in/out, and automatic ducking aligned to exact narration timestamps
   if (musicBuffer && musicVolume > 0.005) {
     const musicGain = offline.createGain();
     const fadeIn = Math.min(0.6, safeDuration * 0.15);
@@ -326,26 +1268,30 @@ export async function mixPromoAudioToBuffer(options: MixPromoAudioOptions): Prom
     musicGain.gain.setValueAtTime(0.0001, 0);
     musicGain.gain.linearRampToValueAtTime(baseGain, fadeIn);
 
-    if (autoDuck && narrationBuffer && hasNarration) {
-      const ch0 = narrationBuffer.getChannelData(0);
+    if (autoDuck && hasNarration && narrationPlacements.length > 0) {
       const winSec = 0.08;
-      const winSamples = Math.max(1, Math.floor(narrationBuffer.sampleRate * winSec));
-      const narLenSec = Math.min(safeDuration, narrationBuffer.duration);
       const duckedGain = Math.max(0.0001, baseGain * 0.28);
+      const fadeOutStart = Math.max(fadeIn, safeDuration - fadeOut);
 
-      for (let t = fadeIn; t < narLenSec; t += winSec) {
-        const startIdx = Math.floor(t * narrationBuffer.sampleRate);
-        const endIdx = Math.min(ch0.length, startIdx + winSamples);
-        let sumSq = 0;
-        for (let s = startIdx; s < endIdx; s += 1) {
-          sumSq += ch0[s] * ch0[s];
+      for (let t = fadeIn; t < fadeOutStart; t += winSec) {
+        let rms = 0;
+        for (const item of narrationPlacements) {
+          const localSec = t - item.startSec;
+          if (localSec < 0 || localSec >= item.buffer.duration) continue;
+          const ch0 = item.buffer.getChannelData(0);
+          const winSamples = Math.max(1, Math.floor(item.buffer.sampleRate * winSec));
+          const startIdx = Math.floor(localSec * item.buffer.sampleRate);
+          const endIdx = Math.min(ch0.length, startIdx + winSamples);
+          if (endIdx <= startIdx) continue;
+          let sumSq = 0;
+          for (let s = startIdx; s < endIdx; s += 1) {
+            sumSq += ch0[s] * ch0[s];
+          }
+          const clipRms = Math.sqrt(sumSq / (endIdx - startIdx));
+          if (clipRms > rms) rms = clipRms;
         }
-        const rms = Math.sqrt(sumSq / Math.max(1, endIdx - startIdx));
         const target = rms > 0.018 ? duckedGain : baseGain;
-        musicGain.gain.setTargetAtTime(target, t, 0.09);
-      }
-      if (narLenSec < safeDuration - fadeOut) {
-        musicGain.gain.setTargetAtTime(baseGain, narLenSec + 0.05, 0.18);
+        musicGain.gain.setTargetAtTime(target, t, 0.08);
       }
     }
 
@@ -365,16 +1311,38 @@ export async function mixPromoAudioToBuffer(options: MixPromoAudioOptions): Prom
     }
   }
 
-  // Schedule narration starting at 0.25s so the opening frame breathes cleanly
-  if (narrationBuffer && hasNarration) {
+  // Schedule narration clips at their exact synced timestamps
+  if (hasNarration && narrationPlacements.length > 0) {
     const narGain = offline.createGain();
     narGain.gain.setValueAtTime(Math.max(0.0001, Math.min(1.25, narrationVolume)), 0);
     narGain.connect(offline.destination);
 
-    const src = offline.createBufferSource();
-    src.buffer = narrationBuffer;
-    src.connect(narGain);
-    src.start(0.25);
+    for (const item of narrationPlacements) {
+      if (item.startSec >= safeDuration) continue;
+      const src = offline.createBufferSource();
+      src.buffer = item.buffer;
+      src.connect(narGain);
+      src.start(Math.max(0, item.startSec));
+    }
+  }
+
+  let cc0Samples: Partial<Record<PromoSfxKind, AudioBuffer>> = {};
+  if (hasSfx) {
+    cc0Samples = await preloadPromoSfxSamples(sampleRate);
+  }
+
+  // Schedule CC0 studio + phone UI SFX cues (impacts, whooshes, ticks, rings, alerts & finish chimes)
+  if (hasSfx && sfxEvents) {
+    const sfxMaster = offline.createGain();
+    // Gently keep SFX below narration so voice remains crystal clear
+    const sfxLevel = Math.max(0.0001, Math.min(0.85, sfxVolume * (hasNarration ? 0.68 : 0.92)));
+    sfxMaster.gain.setValueAtTime(sfxLevel, 0);
+    sfxMaster.connect(offline.destination);
+
+    for (const ev of sfxEvents) {
+      if (ev.timeSec < 0 || ev.timeSec >= safeDuration - 0.05) continue;
+      scheduleUiSfxCue(offline, sfxMaster, ev.timeSec, ev.kind, ev.gain ?? 1, cc0Samples);
+    }
   }
 
   return offline.startRendering();

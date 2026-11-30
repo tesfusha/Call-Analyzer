@@ -41,16 +41,21 @@ import {
 import { AchievementsModal } from '@/src/components/AchievementsModal';
 import { CarrierUssdModal, type UssdCategory } from '@/src/components/CarrierUssdModal';
 import { CategoryPanel } from '@/src/components/CategoryTabs';
+import { AutoScrollText } from '@/src/components/AutoScrollText';
 import { ContactAvatar } from '@/src/components/ContactAvatar';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
 import { ImportPreviewModal, type PendingImportState } from '@/src/components/ImportPreviewModal';
+import {
+  QuickActionsMenu,
+  QuickActionsTopStrip,
+  type QuickActionsHandlers,
+} from '@/src/components/QuickActionsMenu';
 import { QuickScheduleModal } from '@/src/components/QuickScheduleModal';
 import { WelcomeHero } from '@/src/components/WelcomeHero';
 import { BADGE_DEFINITIONS } from '@/src/lib/gamificationConstants';
 import { clusterConsecutiveCalls, filterCalls, groupCalls } from '@/src/lib/calls';
 import {
-  formatShortTag,
   getContactKey,
   getUpcomingContactEvents,
   readUploadedTextFile,
@@ -85,19 +90,19 @@ const CALLS_PAGE_SIZE = 100;
 const CALLS_META: Record<CallsCategory, { title: string; description: string }> = {
   log: {
     title: 'All Calls History',
-    description: 'Search, filter, and review your recent call history',
+    description: 'Search, filter & review your calls',
   },
   action: {
     title: 'Follow-ups & Budget Alerts',
-    description: 'Missed callbacks, scheduled calls, budget alerts, and upcoming events',
+    description: 'Missed callbacks, schedules & budget alerts',
   },
   vip: {
     title: 'VIP Priority Contacts',
-    description: 'Starred priority contacts with one-tap calling and quick profile access',
+    description: 'Starred contacts for 1-tap calling',
   },
   tools: {
     title: 'Quick Tools, USSD & Schedules',
-    description: 'Import history, schedule callbacks, carrier USSD, and emergency hotlines',
+    description: 'Import calls, schedule callbacks & USSD',
   },
 };
 
@@ -184,6 +189,7 @@ export const CallsTab = memo(function CallsTab({
     topContactStatuses,
     sessionNewCallIds,
     markCallSeen,
+    quickActionsStyle,
     showNotice,
   } = useCalls();
 
@@ -293,6 +299,12 @@ export const CallsTab = memo(function CallsTab({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (quickActionsStyle === 'top-strip' && quickActionsOpen) {
+      setQuickActionsOpen(false);
+    }
+  }, [quickActionsOpen, quickActionsStyle]);
 
   useEffect(() => {
     if (!quickActionsOpen) return;
@@ -864,10 +876,10 @@ export const CallsTab = memo(function CallsTab({
                   <Flame size={17} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#08246B] dark:text-white tabular-nums truncate">
+                  <p className="text-xs font-bold text-[#08246B] dark:text-white tabular-nums leading-snug break-words">
                     {effectiveStreaks.currentStreak}d daily streak
                   </p>
-                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums truncate">
+                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums leading-snug break-words">
                     Best {effectiveStreaks.longestStreak}d · EAT (UTC+3)
                   </p>
                 </div>
@@ -878,12 +890,12 @@ export const CallsTab = memo(function CallsTab({
                   <Trophy size={16} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#08246B] dark:text-white font-mono tabular-nums truncate">
+                  <p className="text-xs font-bold text-[#08246B] dark:text-white font-mono tabular-nums leading-snug break-words">
                     General: {score} pts
                   </p>
-                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums flex items-center gap-1 truncate">
+                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums flex items-center gap-1 leading-snug">
                     <Award size={11} className="text-[#FF6A00] shrink-0" />
-                    <span className="truncate">
+                    <span className="break-words">
                       {badges.length}/{BADGE_DEFINITIONS.length} general badges
                     </span>
                   </p>
@@ -906,11 +918,12 @@ export const CallsTab = memo(function CallsTab({
                     <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
                       <Users size={16} />
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
-                        Status with {topContactName}
-                      </p>
-                      <p className="text-[11px] font-semibold text-[#FF6A00] truncate">
+                    <div className="min-w-0 flex-1">
+                      <AutoScrollText
+                        text={`Status with ${topContactName}`}
+                        className="text-xs font-bold text-[#08246B] dark:text-white leading-snug"
+                      />
+                      <p className="text-[11px] font-semibold text-[#FF6A00] leading-snug break-words">
                         {topContact.statusHeadline}
                       </p>
                     </div>
@@ -921,10 +934,10 @@ export const CallsTab = memo(function CallsTab({
                       <TrendingUp size={16} />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#08246B] dark:text-white font-mono tabular-nums truncate">
+                      <p className="text-xs font-bold text-[#08246B] dark:text-white font-mono tabular-nums leading-snug break-words">
                         {topContact.contactScore} pts
                       </p>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums truncate">
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums leading-snug break-words">
                         {activeContactStreaksCount} active ·{' '}
                         {topContact.currentStreak > 0
                           ? `${topContact.currentStreak}d streak`
@@ -940,10 +953,10 @@ export const CallsTab = memo(function CallsTab({
                       <Users size={16} />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                      <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words">
                         Status with Contacts
                       </p>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                         Connect across days
                       </p>
                     </div>
@@ -954,10 +967,10 @@ export const CallsTab = memo(function CallsTab({
                       <TrendingUp size={16} />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#08246B] dark:text-white font-mono tabular-nums truncate">
+                      <p className="text-xs font-bold text-[#08246B] dark:text-white font-mono tabular-nums leading-snug break-words">
                         0 pts
                       </p>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                         3d–365d milestones
                       </p>
                     </div>
@@ -1055,9 +1068,21 @@ export const CallsTab = memo(function CallsTab({
         </p>
       </div>
 
+      {quickActionsStyle === 'top-strip' && (
+        <QuickActionsTopStrip
+          handlers={{
+            onScheduleCall: () => setQuickScheduleOpen(true),
+            onOpenAnalytics,
+            onOpenReminders,
+            onOpenEmergency: () => openUssdModal('emergency'),
+            onOpenUssd: () => openUssdModal('all'),
+          }}
+        />
+      )}
+
       <CategoryPanel activeKey={activeCategory} label={activeMeta.title}>
         <div className="flex items-center justify-between gap-2 px-1">
-          <h2 className="text-sm font-bold text-[#08246B] dark:text-white truncate">
+          <h2 className="text-sm font-bold text-[#08246B] dark:text-white leading-snug break-words">
             {activeMeta.title}
           </h2>
 
@@ -1265,7 +1290,7 @@ export const CallsTab = memo(function CallsTab({
                         <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
                           Call Type
                         </span>
-                        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                        <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                           {(
                             [
                               { value: 'all', label: 'All' },
@@ -1293,7 +1318,7 @@ export const CallsTab = memo(function CallsTab({
                                   triggerHaptic('tap');
                                   setDirFilter(opt.value);
                                 }}
-                                className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors ${
+                                className={`min-h-[34px] px-1 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors ${
                                   active
                                     ? 'bg-[#FF6A00] text-white shadow-sm'
                                     : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
@@ -1379,8 +1404,8 @@ export const CallsTab = memo(function CallsTab({
                   </h2>
                   <p className="text-sm text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
                     {canSyncPhoneCalls
-                      ? 'Tap Sync Phone to fetch all call logs from your device, or import a CSV, JSON, or TXT backup file.'
-                      : 'Automatic call-log syncing works on Android. On Web and iOS, import a CSV, JSON, or TXT call file to get started.'}
+                      ? 'Tap Sync Phone to load device calls, or import a CSV, JSON, or TXT file.'
+                      : 'Phone sync runs on Android. Here, import a CSV, JSON, or TXT call file to start.'}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-2">
@@ -1460,12 +1485,17 @@ export const CallsTab = memo(function CallsTab({
                         const isGrouped = cluster.calls.length > 1;
                         const isExpanded = Boolean(expandedClusters[cluster.id]);
                         const contactProfile = contacts[getContactKey(call.number)];
-                        const displayName = formatDisplayNameOrPhone(
-                          call.name?.trim() || contactProfile?.name?.trim(),
-                          call.number,
-                        );
+                        const candidateName =
+                          call.name?.trim() || contactProfile?.name?.trim() || '';
+                        const hasSavedName = !isPhoneLikeName(candidateName, call.number);
+                        const savedName = hasSavedName ? candidateName : '';
                         const resolvedTag = resolveCallTag(call);
-                        const shortTag = resolvedTag ? formatShortTag(resolvedTag) : '';
+                        const hasUnsavedTag = !hasSavedName && Boolean(resolvedTag);
+                        const displayName = hasSavedName
+                          ? savedName
+                          : hasUnsavedTag
+                            ? resolvedTag
+                            : formatDisplayNameOrPhone('', call.number);
                         const compactSim = call.sim ? formatSimCompact(call.sim, simLabels) : '';
                         const hasUnreturned = cluster.calls.some((item) =>
                           unreturnedIds.has(item.id),
@@ -1484,7 +1514,7 @@ export const CallsTab = memo(function CallsTab({
                                 className="rounded-full shrink-0 hover:ring-2 hover:ring-[#FF6A00] transition-all"
                               >
                                 <ContactAvatar
-                                  name={!isPhoneLikeName(call.name, call.number) ? call.name : contactProfile?.name}
+                                  name={hasSavedName ? savedName : undefined}
                                   number={call.number}
                                   size="md"
                                 />
@@ -1508,30 +1538,29 @@ export const CallsTab = memo(function CallsTab({
                                 className="flex-1 min-w-0 text-left space-y-1 py-0.5"
                               >
                                 <div className="flex items-center gap-1.5 min-w-0">
-                                  <span className="text-sm font-semibold text-[#08246B] dark:text-white truncate">
-                                    {displayName}
-                                  </span>
+                                  {hasSavedName ? (
+                                    <AutoScrollText
+                                      text={savedName}
+                                      className="text-sm font-semibold text-[#08246B] dark:text-white leading-tight"
+                                    />
+                                  ) : hasUnsavedTag ? (
+                                    <>
+                                      <Tag size={12} className="text-[#FF6A00] shrink-0" />
+                                      <AutoScrollText
+                                        text={resolvedTag}
+                                        className="text-sm font-semibold text-[#08246B] dark:text-white leading-tight"
+                                      />
+                                    </>
+                                  ) : (
+                                    <AutoScrollText
+                                      text={displayName}
+                                      className="text-sm font-semibold text-[#08246B] dark:text-white leading-tight tabular-nums"
+                                    />
+                                  )}
                                   {hasNewCall && (
                                     <span className="px-1.5 py-0.5 rounded bg-[#FF6A00] text-white text-[10px] font-bold uppercase tracking-wider leading-none shrink-0">
                                       NEW
                                     </span>
-                                  )}
-                                  {shortTag && (
-                                    <>
-                                      <span
-                                        aria-hidden="true"
-                                        className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)] shrink-0"
-                                      >
-                                        ·
-                                      </span>
-                                      <span
-                                        title={resolvedTag}
-                                        className="inline-flex items-center gap-1 text-xs text-[#FF6A00] font-medium truncate max-w-[96px] shrink-0"
-                                      >
-                                        <Tag size={11} className="shrink-0" />
-                                        <span className="truncate">{shortTag}</span>
-                                      </span>
-                                    </>
                                   )}
                                   {compactSim && (
                                     <>
@@ -1548,19 +1577,19 @@ export const CallsTab = memo(function CallsTab({
                                   )}
                                 </div>
 
-                                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                                <div className="flex items-center gap-1.5 min-w-0 whitespace-nowrap overflow-hidden text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
                                   <DirectionIcon direction={call.direction} />
-                                  <span className={callStatusTextClass(call.direction)}>
+                                  <span className={`${callStatusTextClass(call.direction)} shrink-0`}>
                                     {formatCallStatus(call.direction)}
                                   </span>
-                                  <span aria-hidden="true">·</span>
-                                  <span>
+                                  <span aria-hidden="true" className="shrink-0">·</span>
+                                  <span className="shrink-0">
                                     {cluster.totalDuration > 0
                                       ? formatDuration(cluster.totalDuration)
                                       : '0s'}
                                   </span>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="font-mono text-[11px]">
+                                  <span aria-hidden="true" className="shrink-0">·</span>
+                                  <span className="font-mono text-[11px] shrink-0">
                                     {formatTime(call.timestamp)}
                                   </span>
                                 </div>
@@ -1924,20 +1953,23 @@ export const CallsTab = memo(function CallsTab({
                         key={missed.id}
                         className="py-2.5 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2.5"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           <div className="w-8 h-8 rounded-xl bg-[#EF4444]/15 text-[#EF4444] flex items-center justify-center shrink-0">
                             <PhoneMissed size={15} />
                           </div>
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
                               {isVip && (
-                                <span className="inline-flex items-center gap-1 mr-1.5 text-[#FF6A00] font-bold">
+                                <span className="inline-flex items-center gap-1 text-xs text-[#FF6A00] font-bold shrink-0">
                                   <Star size={11} className="fill-[#FF6A00]" />
                                   VIP
                                 </span>
                               )}
-                              {label}
-                            </p>
+                              <AutoScrollText
+                                text={label}
+                                className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug"
+                              />
+                            </div>
                             <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
                               Missed {formatTime(missed.timestamp)} · {formatEthiopianShort(missed.timestamp)} EC
                             </p>
@@ -2021,14 +2053,15 @@ export const CallsTab = memo(function CallsTab({
                       key={item.id}
                       className="py-2.5 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2.5"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <div className="w-8 h-8 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
                           <Clock size={15} />
                         </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
-                            {formatDisplayNameOrPhone(item.name, item.number)}
-                          </p>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <AutoScrollText
+                            text={formatDisplayNameOrPhone(item.name, item.number)}
+                            className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug"
+                          />
                           <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
                             <span className="font-semibold text-[#FF6A00]">
                               {formatScheduledCountdown(item.scheduledFor)}
@@ -2123,7 +2156,7 @@ export const CallsTab = memo(function CallsTab({
                     vip.name,
                     vip.number,
                   );
-                  const shortVipTag = vip.tag ? formatShortTag(vip.tag) : '';
+                  const fullVipTag = vip.tag?.trim() || '';
                   return (
                     <div
                       key={vip.key}
@@ -2135,22 +2168,23 @@ export const CallsTab = memo(function CallsTab({
                         className="flex items-center gap-3 min-w-0 text-left flex-1"
                       >
                         <ContactAvatar name={vip.name || null} number={vip.number} size="md" />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-semibold text-[#08246B] dark:text-white truncate">
-                              {displayName}
-                            </span>
-                            {shortVipTag && (
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <AutoScrollText
+                              text={displayName}
+                              className="text-sm font-semibold text-[#08246B] dark:text-white leading-tight"
+                            />
+                            {fullVipTag && (
                               <span
-                                title={vip.tag}
+                                title={fullVipTag}
                                 className="inline-flex items-center gap-1 text-xs font-medium text-[#FF6A00] shrink-0"
                               >
                                 <Tag size={11} className="shrink-0" />
-                                {shortVipTag}
+                                <span>{fullVipTag}</span>
                               </span>
                             )}
                           </div>
-                          <p className="text-xs font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                          <p className="text-xs font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-words">
                             {vip.number}
                             {vip.lastTimestamp > 0
                               ? ` · Last ${formatTime(vip.lastTimestamp)}`
@@ -2209,7 +2243,7 @@ export const CallsTab = memo(function CallsTab({
                 <span className="w-8 h-8 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
                   <Clock size={16} />
                 </span>
-                <span className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white leading-tight break-words">
                   Schedule Call
                 </span>
               </button>
@@ -2225,7 +2259,7 @@ export const CallsTab = memo(function CallsTab({
                 <span className="w-8 h-8 rounded-xl bg-[#8B5CF6]/15 text-[#8B5CF6] flex items-center justify-center shrink-0">
                   <Hash size={16} />
                 </span>
-                <span className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white leading-tight break-words">
                   Carrier USSD
                 </span>
               </button>
@@ -2241,7 +2275,7 @@ export const CallsTab = memo(function CallsTab({
                 <span className="w-8 h-8 rounded-xl bg-[#EF4444]/15 text-[#EF4444] flex items-center justify-center shrink-0">
                   <ShieldAlert size={16} />
                 </span>
-                <span className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white leading-tight break-words">
                   Emergency Hotlines
                 </span>
               </button>
@@ -2257,7 +2291,7 @@ export const CallsTab = memo(function CallsTab({
                 <span className="w-8 h-8 rounded-xl bg-[#10B981]/15 text-[#10B981] flex items-center justify-center shrink-0">
                   <Upload size={16} />
                 </span>
-                <span className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white leading-tight break-words">
                   Import CSV/JSON/TXT
                 </span>
               </button>
@@ -2318,10 +2352,10 @@ export const CallsTab = memo(function CallsTab({
                           )}
                         </span>
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                          <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                             {hotline.label}
                           </p>
-                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                             {hotline.amharicLabel}
                           </p>
                         </div>
@@ -2343,166 +2377,25 @@ export const CallsTab = memo(function CallsTab({
       </CategoryPanel>
       </motion.div>
 
-      <AnimatePresence>
-        {quickActionsOpen && (
-          <motion.div
-            key="quick-actions-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0.1 : 0.16 }}
-            className="fixed inset-0 z-30 bg-black/25 dark:bg-black/45 touch-none overscroll-contain"
-            aria-hidden="true"
-            onClick={() => setQuickActionsOpen(false)}
-          />
-        )}
-      </AnimatePresence>
-
-      <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40 flex flex-col items-end gap-2.5">
-        <AnimatePresence>
-          {quickActionsOpen && (
-            <motion.div
-              key="quick-actions-menu"
-              role="menu"
-              aria-label="Quick actions"
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.96 }}
-              animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
-              transition={{ duration: prefersReducedMotion ? 0.1 : 0.18, ease: [0.22, 1, 0.36, 1] }}
-              className="w-60 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-xl p-1.5 space-y-1 origin-bottom-right"
-            >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setQuickActionsOpen(false);
-                  setQuickScheduleOpen(true);
-                }}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl flex items-center gap-3 text-left text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
-              >
-                <span className="w-8 h-8 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                  <Clock size={15} />
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate">Schedule New Call</span>
-                  <span className="block text-[11px] font-normal text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
-                    Set a callback reminder
-                  </span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setQuickActionsOpen(false);
-                  onOpenAnalytics();
-                }}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl flex items-center gap-3 text-left text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
-              >
-                <span className="w-8 h-8 rounded-lg bg-[#4FA3F7]/15 text-[#4FA3F7] flex items-center justify-center shrink-0">
-                  <TrendingUp size={15} />
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate">View Analytics</span>
-                  <span className="block text-[11px] font-normal text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
-                    Call stats &amp; trends
-                  </span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setQuickActionsOpen(false);
-                  onOpenReminders();
-                }}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl flex items-center gap-3 text-left text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
-              >
-                <span className="w-8 h-8 rounded-lg bg-[#F59E0B]/15 text-[#F59E0B] flex items-center justify-center shrink-0">
-                  <FlaticonIcon name="fi-rr-gift" className="text-[15px]" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate">Wishes &amp; Alerts</span>
-                  <span className="block text-[11px] font-normal text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
-                    Holidays &amp; follow-ups
-                  </span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setQuickActionsOpen(false);
-                  openUssdModal('emergency');
-                }}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl flex items-center gap-3 text-left text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
-              >
-                <span className="w-8 h-8 rounded-lg bg-[#EF4444]/15 text-[#EF4444] flex items-center justify-center shrink-0">
-                  <ShieldAlert size={15} />
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate">Emergency Hotlines</span>
-                  <span className="block text-[11px] font-normal text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
-                    991 Police · 939 Fire · 907 Ambulance
-                  </span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setQuickActionsOpen(false);
-                  openUssdModal('all');
-                }}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl flex items-center gap-3 text-left text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
-              >
-                <span className="w-8 h-8 rounded-lg bg-[#8B5CF6]/15 text-[#8B5CF6] flex items-center justify-center shrink-0">
-                  <Hash size={15} />
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate">Carrier USSD</span>
-                  <span className="block text-[11px] font-normal text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
-                    ETC &amp; SFC codes
-                  </span>
-                </span>
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <motion.button
-          type="button"
-          onClick={() => {
-            triggerHaptic('tap');
-            setIsScrolling(false);
-            setQuickActionsOpen((prev) => !prev);
-          }}
-          onMouseEnter={() => setIsScrolling(false)}
-          onFocus={() => setIsScrolling(false)}
-          animate={
-            isScrolling && !quickActionsOpen
-              ? prefersReducedMotion
-                ? { opacity: 0.35 }
-                : { opacity: 0.3, scale: 0.88, y: 6 }
-              : { opacity: 1, scale: 1, y: 0 }
+      {quickActionsStyle !== 'top-strip' && (
+        <QuickActionsMenu
+          style={quickActionsStyle}
+          open={quickActionsOpen}
+          isScrolling={isScrolling}
+          onToggle={() => setQuickActionsOpen((prev) => !prev)}
+          onClose={() => setQuickActionsOpen(false)}
+          onClearScrolling={() => setIsScrolling(false)}
+          handlers={
+            {
+              onScheduleCall: () => setQuickScheduleOpen(true),
+              onOpenAnalytics,
+              onOpenReminders,
+              onOpenEmergency: () => openUssdModal('emergency'),
+              onOpenUssd: () => openUssdModal('all'),
+            } satisfies QuickActionsHandlers
           }
-          transition={{
-            duration: prefersReducedMotion ? 0.12 : 0.22,
-            ease: [0.22, 1, 0.36, 1],
-          }}
-          aria-expanded={quickActionsOpen}
-          aria-haspopup="menu"
-          aria-label={quickActionsOpen ? 'Close Quick Actions' : 'Open Quick Actions'}
-          title="Quick Actions"
-          className="w-12 h-12 rounded-full bg-[#FF6A00] hover:bg-[#E65F00] text-white shadow-lg shadow-[#FF6A00]/25 flex items-center justify-center transition-colors"
-        >
-          {quickActionsOpen ? <X size={18} /> : <Zap size={18} />}
-        </motion.button>
-      </div>
+        />
+      )}
 
       <QuickScheduleModal
         contact={null}

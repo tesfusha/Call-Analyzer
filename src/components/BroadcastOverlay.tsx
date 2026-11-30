@@ -75,12 +75,12 @@ export function BroadcastBanners() {
           b.displayMode === 'ribbon') &&
         !dismissedBroadcastIds.includes(b.id),
     )
-    .slice(0, 3);
+    .slice(0, 2);
 
   if (items.length === 0) return null;
 
   return (
-    <div className="mb-4 space-y-2.5" role="region" aria-label="Updates and announcements">
+    <div className="mb-3 space-y-1.5" role="region" aria-label="Updates and announcements">
       {items.map((item) => {
         const handleDismiss = () => {
           triggerHaptic('tap');
@@ -213,7 +213,7 @@ export function BroadcastRibbonCard({
             Icon && <Icon size={16} />
           )}
         </span>
-        <p className="min-w-0 flex-1 text-xs text-[#08246B] dark:text-white truncate">
+        <p className="min-w-0 flex-1 text-xs leading-snug text-[#08246B] dark:text-white break-words">
           <span className={`font-bold uppercase tracking-wider text-[10px] mr-1.5 ${meta.accentText}`}>
             {meta.label}
           </span>
@@ -264,58 +264,54 @@ export function BroadcastBannerCard({
 
   return (
     <div
-      className={`rounded-2xl border ${meta.accentBorder} ${meta.accentBg} px-4 py-3 flex items-start justify-between gap-3`}
+      className={`rounded-xl border ${meta.accentBorder} ${meta.accentBg} px-3 py-2 flex items-start gap-2.5`}
     >
-      <div className="flex items-start gap-3 min-w-0 flex-1">
-        <div
-          className={`w-9 h-9 rounded-xl bg-white dark:bg-[var(--dark-surface)] border ${meta.accentBorder} flex items-center justify-center shrink-0 ${meta.accentText} shadow-xs`}
-        >
-          {meta.flaticon ? (
-            <FlaticonIcon name={meta.flaticon} className="text-[18px]" />
-          ) : (
-            Icon && <Icon size={18} />
+      <div
+        className={`w-7 h-7 rounded-lg bg-white dark:bg-[var(--dark-surface)] border ${meta.accentBorder} flex items-center justify-center shrink-0 mt-0.5 ${meta.accentText}`}
+      >
+        {meta.flaticon ? (
+          <FlaticonIcon name={meta.flaticon} className="text-[15px]" />
+        ) : (
+          Icon && <Icon size={15} />
+        )}
+      </div>
+
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-bold text-[#08246B] dark:text-white leading-tight truncate">
+            {item.title}
+          </p>
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={onDismiss}
+              aria-label={`Dismiss ${item.title}`}
+              className="w-6 h-6 -mr-1 -my-0.5 rounded-md text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center shrink-0 transition-colors"
+            >
+              <X size={13} />
+            </button>
           )}
         </div>
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span
-              className={`text-[10px] font-bold uppercase tracking-wider ${meta.accentText}`}
-            >
-              {meta.label}
-            </span>
-            <span className="text-xs font-bold text-[#08246B] dark:text-white break-words">
-              {item.title}
-            </span>
-          </div>
-          <p className="text-xs leading-relaxed text-[#374151] dark:text-[var(--dark-text-secondary)] whitespace-pre-line break-words">
-            {item.message}
-          </p>
-          {safeUrl && (
-            <div className="pt-1">
+
+        {(item.message.trim() || safeUrl) && (
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] leading-snug text-[#374151] dark:text-[var(--dark-text-secondary)] line-clamp-2 min-w-0 flex-1 break-words">
+              {item.message}
+            </p>
+            {safeUrl && (
               <a
                 href={safeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold text-white transition-colors ${meta.buttonBg}`}
+                className={`inline-flex items-center gap-1 min-h-[28px] px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white whitespace-nowrap shrink-0 transition-colors ${meta.buttonBg}`}
               >
-                <span>{item.actionLabel?.trim() || 'Open link'}</span>
-                <ExternalLink size={12} />
+                <span>{item.actionLabel?.trim() || 'Open'}</span>
+                <ExternalLink size={11} />
               </a>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
-
-      {onDismiss && (
-        <button
-          type="button"
-          onClick={onDismiss}
-          aria-label={`Dismiss ${item.title}`}
-          className="w-8 h-8 rounded-lg text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center shrink-0 transition-colors"
-        >
-          <X size={15} />
-        </button>
-      )}
     </div>
   );
 }

@@ -695,103 +695,243 @@ export function CarrierUsageChart({
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const BLOCKS = ['12a–6a', '6a–12p', '12p–6p', '6p–12a'];
+const TIME_WINDOWS = [
+  { label: 'Night', hours: '12a–6a' },
+  { label: 'Morning', hours: '6a–12p' },
+  { label: 'Afternoon', hours: '12p–6p' },
+  { label: 'Evening', hours: '6p–12a' },
+] as const;
+
+function formatCompactMinutes(seconds: number): string {
+  if (seconds <= 0) return '·';
+  const mins = Math.round(seconds / 60);
+  if (mins === 0) return '<1m';
+  if (mins >= 60) {
+    const hrs = Math.floor(mins / 60);
+    const rem = mins % 60;
+    return rem > 0 ? `${hrs}h${rem}m` : `${hrs}h`;
+  }
+  return `${mins}m`;
+}
 
 export function PeakHoursHeatmap({ cells }: { cells: HeatmapCell[] }) {
   const [selectedCell, setSelectedCell] = useState<{ day: number; block: number } | null>(null);
+  const [mode, setMode] = useState<'count' | 'duration'>('count');
   const prefersReducedMotion = useReducedMotion();
-  const maxCount = Math.max(1, ...cells.map((c) => c.count));
+
+  const totalCalls = cells.reduce((sum, c) => sum + c.count, 0);
+  const totalDuration = cells.reduce((sum, c) => sum + (c.duration ?? 0), 0);
+
+  const maxVal = Math.max(
+    1,
+    ...cells.map((c) => (mode === 'count' ? c.count : c.duration ?? 0)),
+  );
+
+  const peakCell = cells.reduce<HeatmapCell | null>((best, cell) => {
+    const curVal = mode === 'count' ? cell.count : cell.duration ?? 0;
+    const bestVal = best ? (mode === 'count' ? best.count : best.duration ?? 0) : 0;
+    if (curVal > bestVal) return cell;
+    return best;
+  }, null);
 
   const activeCell = selectedCell
     ? cells.find((c) => c.day === selectedCell.day && c.block === selectedCell.block) ?? null
     : null;
 
+  const activeSharePct =
+    activeCell && (mode === 'count' ? totalCalls > 0 : totalDuration > 0)
+      ? Math.round(
+          ((mode === 'count' ? activeCell.count : activeCell.duration ?? 0) /
+            (mode === 'count' ? totalCalls : totalDuration)) *
+            100,
+        )
+      : 0;
+
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto">
-        <div className="min-w-[320px] space-y-2">
-          <div className="grid grid-cols-[44px_repeat(4,1fr)] gap-1.5 text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
-            <div />
-            {BLOCKS.map((block) => (
-              <div key={block} className="text-center font-mono tabular-nums">
-                {block}
-              </div>
-            ))}
-          </div>
-          {DAYS.map((dayName, dayIdx) => (
-            <div key={dayName} className="grid grid-cols-[44px_repeat(4,1fr)] gap-1.5 items-center">
-              <span className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                {dayName}
+      {/* Top takeaway + static 1-row mode toggle */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          {peakCell && (mode === 'count' ? peakCell.count > 0 : (peakCell.duration ?? 0) > 0) ? (
+            <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
+              Busiest:{' '}
+              <span className="font-semibold text-[#08246B] dark:text-white">
+                {DAYS[peakCell.day]} {TIME_WINDOWS[peakCell.block].label}
+              </span>{' '}
+              <span className="font-mono tabular-nums text-[#FF6A00] font-semibold">
+                · {mode === 'count' ? `${peakCell.count} calls` : formatDuration(peakCell.duration ?? 0)}
               </span>
-              {[0, 1, 2, 3].map((blockIdx) => {
-                const cell = cells.find((c) => c.day === dayIdx && c.block === blockIdx);
-                const count = cell?.count ?? 0;
-                const ratio = count / maxCount;
-                const opacity = count === 0 ? 0.08 : 0.25 + ratio * 0.75;
-                const isSelected =
-                  selectedCell?.day === dayIdx && selectedCell?.block === blockIdx;
+            </p>
+          ) : (
+            <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
+              No call activity in this range
+            </p>
+          )}
+        </div>
 
-                return (
-                  <motion.button
-                    key={blockIdx}
-                    type="button"
-                    whileTap={prefersReducedMotion ? undefined : { scale: 0.93 }}
-                    animate={
-                      isSelected && !prefersReducedMotion ? { scale: 1.04 } : { scale: 1 }
-                    }
-                    transition={{ duration: 0.15 }}
-                    onClick={() =>
-                      setSelectedCell((prev) =>
-                        prev?.day === dayIdx && prev?.block === blockIdx
-                          ? null
-                          : { day: dayIdx, block: blockIdx },
-                      )
-                    }
-                    className={`h-8 rounded-lg flex items-center justify-center text-xs font-mono tabular-nums transition-shadow ${
-                      isSelected ? 'ring-2 ring-[#FF6A00]' : ''
-                    }`}
-                    style={{
-                      backgroundColor:
-                        count === 0 ? 'rgba(122, 139, 168, 0.14)' : `rgba(255, 106, 0, ${opacity})`,
-                      color: ratio > 0.55 ? '#FFFFFF' : undefined,
-                    }}
-                    title={`${dayName} ${BLOCKS[blockIdx]}: ${count} calls`}
-                    aria-pressed={isSelected}
-                  >
-                    {count > 0 ? count : '–'}
-                  </motion.button>
-                );
-              })}
-            </div>
+        <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] shrink-0">
+          {(
+            [
+              { id: 'count', label: 'Calls' },
+              { id: 'duration', label: 'Talk Time' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setMode(opt.id)}
+              className={`min-h-[28px] px-2 py-0.5 rounded-md text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                mode === opt.id
+                  ? 'bg-[#FF6A00] text-white'
+                  : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+              }`}
+            >
+              {opt.label}
+            </button>
           ))}
         </div>
       </div>
 
-      {selectedCell && (
-          <motion.div
-            key={`${selectedCell.day}-${selectedCell.block}`}
-            initial={prefersReducedMotion ? false : { opacity: 0.6, y: -3 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0.05 : 0.1 }}
-            className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 flex items-center justify-between gap-2 text-xs"
-          >
-            <span className="font-mono tabular-nums text-[#08246B] dark:text-white">
-              <strong className="font-sans">{DAYS[selectedCell.day]}</strong>{' '}
-              {BLOCKS[selectedCell.block]} ·{' '}
-              <span className="text-[#FF6A00] font-semibold">
-                {activeCell?.count ?? 0} {(activeCell?.count ?? 0) === 1 ? 'call' : 'calls'}
+      {/* Static 4-column time-of-day grid (no horizontal scroll) */}
+      <div className="space-y-1.5">
+        <div className="grid grid-cols-[34px_repeat(4,minmax(0,1fr))] gap-1.5 items-end">
+          <div />
+          {TIME_WINDOWS.map((win) => (
+            <div key={win.label} className="text-center leading-tight min-w-0">
+              <span className="block text-[10px] sm:text-[11px] font-semibold text-[#08246B] dark:text-white whitespace-nowrap">
+                {win.label}
               </span>
+              <span className="block text-[9.5px] font-mono tabular-nums text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
+                {win.hours}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {DAYS.map((dayName, dayIdx) => (
+          <div
+            key={dayName}
+            className="grid grid-cols-[34px_repeat(4,minmax(0,1fr))] gap-1.5 items-center"
+          >
+            <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+              {dayName}
             </span>
-            <button
-              type="button"
-              onClick={() => setSelectedCell(null)}
-              aria-label="Clear heatmap selection"
-              className="p-1 rounded-lg text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white"
-            >
-              <X size={14} />
-            </button>
-          </motion.div>
-        )}
+            {[0, 1, 2, 3].map((blockIdx) => {
+              const cell = cells.find((c) => c.day === dayIdx && c.block === blockIdx);
+              const count = cell?.count ?? 0;
+              const duration = cell?.duration ?? 0;
+              const val = mode === 'count' ? count : duration;
+              const ratio = val / maxVal;
+              const opacity = val === 0 ? 0 : 0.22 + ratio * 0.78;
+              const isSelected =
+                selectedCell?.day === dayIdx && selectedCell?.block === blockIdx;
+              const isPeak =
+                peakCell &&
+                val > 0 &&
+                peakCell.day === dayIdx &&
+                peakCell.block === blockIdx;
+
+              return (
+                <motion.button
+                  key={blockIdx}
+                  type="button"
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
+                  animate={
+                    isSelected && !prefersReducedMotion ? { scale: 1.03 } : { scale: 1 }
+                  }
+                  transition={{ duration: 0.15 }}
+                  onClick={() =>
+                    setSelectedCell((prev) =>
+                      prev?.day === dayIdx && prev?.block === blockIdx
+                        ? null
+                        : { day: dayIdx, block: blockIdx },
+                    )
+                  }
+                  className={`h-8 rounded-lg flex items-center justify-center text-[11px] font-mono tabular-nums transition-shadow ${
+                    isSelected
+                      ? 'ring-2 ring-[#08246B] dark:ring-white'
+                      : isPeak
+                        ? 'ring-1 ring-[#FF6A00]'
+                        : ''
+                  } ${
+                    val === 0
+                      ? 'border border-dashed border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#8A93A0] dark:text-[var(--dark-text-muted)]'
+                      : ratio > 0.55
+                        ? 'text-white font-semibold'
+                        : 'text-[#08246B] dark:text-white font-medium'
+                  }`}
+                  style={
+                    val > 0
+                      ? { backgroundColor: `rgba(255, 106, 0, ${opacity})` }
+                      : undefined
+                  }
+                  title={`${dayName} ${TIME_WINDOWS[blockIdx].label} (${TIME_WINDOWS[blockIdx].hours}): ${count} calls, ${formatDuration(duration)}`}
+                  aria-pressed={isSelected}
+                >
+                  {mode === 'count'
+                    ? count > 0
+                      ? count
+                      : '·'
+                    : formatCompactMinutes(duration)}
+                </motion.button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+
+      {/* Low -> Peak color legend */}
+      <div className="flex items-center justify-between gap-2 pt-0.5 text-[10.5px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+        <span>Tap any box for details</span>
+        <div className="flex items-center gap-1 shrink-0">
+          <span>Low</span>
+          <span className="w-3 h-3 rounded border border-dashed border-[#DDE4EA] dark:border-[var(--dark-border)]" />
+          {[0.25, 0.5, 0.75, 1].map((op) => (
+            <span
+              key={op}
+              className="w-3 h-3 rounded"
+              style={{ backgroundColor: `rgba(255, 106, 0, ${op})` }}
+            />
+          ))}
+          <span>Peak</span>
+        </div>
+      </div>
+
+      {selectedCell && (
+        <motion.div
+          key={`${selectedCell.day}-${selectedCell.block}`}
+          initial={prefersReducedMotion ? false : { opacity: 0.6, y: -3 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: prefersReducedMotion ? 0.05 : 0.1 }}
+          className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 flex items-center justify-between gap-2 text-xs"
+        >
+          <div className="min-w-0 text-[#08246B] dark:text-white">
+            <span className="font-semibold">
+              {DAYS[selectedCell.day]} {TIME_WINDOWS[selectedCell.block].label}
+            </span>{' '}
+            <span className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] font-mono tabular-nums text-[11px]">
+              ({TIME_WINDOWS[selectedCell.block].hours})
+            </span>{' '}
+            ·{' '}
+            <span className="font-mono tabular-nums text-[#FF6A00] font-semibold">
+              {activeCell?.count ?? 0} {(activeCell?.count ?? 0) === 1 ? 'call' : 'calls'}
+            </span>
+            {(activeCell?.count ?? 0) > 0 && (
+              <span className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] font-mono tabular-nums">
+                {' '}· {activeSharePct}% · {formatDuration(activeCell?.duration ?? 0)}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedCell(null)}
+            aria-label="Clear heatmap selection"
+            className="p-1 rounded-lg text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white shrink-0"
+          >
+            <X size={14} />
+          </button>
+        </motion.div>
+      )}
     </div>
   );
 }

@@ -17,6 +17,7 @@ import {
   clampStr,
   db,
   handleFirestoreError,
+  isFirestoreOfflineError,
 } from '@/src/lib/firebase';
 import type {
   SupportMessage,
@@ -205,6 +206,9 @@ export async function sendUserSupportMessage(input: {
 
     await batch.commit();
   } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      throw new Error('You are offline. Reconnect to send a support message.');
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
@@ -253,6 +257,9 @@ export async function sendAdminSupportReply(input: {
     });
     await batch.commit();
   } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      throw new Error('You are offline. Reconnect to send a reply.');
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
@@ -277,6 +284,9 @@ export async function markThreadReadByAdmin(threadUid: string): Promise<void> {
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      return;
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -293,6 +303,9 @@ export async function setSupportThreadStatus(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      throw new Error('You are offline. Reconnect to update thread status.');
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

@@ -3,40 +3,56 @@ import { createPortal } from 'react-dom';
 import {
   BatteryCharging,
   BellRing,
-  CheckCircle2,
-  Clock,
+  Check,
+  ChevronRight,
   PhoneCall,
-  ShieldAlert,
   ShieldCheck,
-  Smartphone,
+  Users,
   X,
 } from 'lucide-react';
 import {
   type NativeCallLogSyncPermissionStatus,
   type NativeDeviceBrandInfo,
   getCallLogSyncPermissionStatus,
+  getNativeContactsPermission,
   getNativeDeviceBrandInfo,
+  hasNativeBulkContactsSync,
+  hasNativeCallLogSyncPlugin,
+  isNativeCapacitor,
   openAutostartSettings,
   openBatteryOptimizationSettings,
   openExactAlarmSettings,
   requestCallLogSyncPermissions,
+  requestNativeContactsPermission,
 } from '@/src/lib/capacitor';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
+import { useCalls } from '@/src/store/CallsContext';
 
 type SetupStep = 'permissions' | 'battery';
+type SimplePermState = 'granted' | 'denied' | 'prompt' | 'unsupported';
 
-function StatusBadge({ granted, label }: { granted: boolean; label?: string }) {
+function StatusText({
+  granted,
+  grantedLabel = 'Allowed',
+  pendingLabel = 'Allow',
+}: {
+  granted: boolean;
+  grantedLabel?: string;
+  pendingLabel?: string;
+}) {
+  if (granted) {
+    return (
+      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap shrink-0">
+        <Check size={13} strokeWidth={2.5} aria-hidden="true" />
+        {grantedLabel}
+      </span>
+    );
+  }
   return (
-    <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold shrink-0 ${
-        granted
-          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-          : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-      }`}
-    >
-      {granted ? <CheckCircle2 size={12} /> : <ShieldAlert size={12} />}
-      {label ?? (granted ? 'Allowed' : 'Needed')}
+    <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#FF6A00] whitespace-nowrap shrink-0">
+      {pendingLabel}
+      <ChevronRight size={13} aria-hidden="true" />
     </span>
   );
 }
@@ -53,42 +69,50 @@ export function AndroidPermissionsModal({
   onCompleted: () => void;
 }) {
   useLockBodyScroll(open);
+  const { notificationPermission, requestAlertPermissions } = useCalls();
 
-  const [step, setStep] = useState<SetupStep>(initialStep);
   const [status, setStatus] = useState<NativeCallLogSyncPermissionStatus | null>(null);
+  const [contactsPerm, setContactsPerm] = useState<SimplePermState>('prompt');
   const [brandInfo, setBrandInfo] = useState<NativeDeviceBrandInfo | null>(null);
   const [requesting, setRequesting] = useState(false);
+  const [showAutostartHint, setShowAutostartHint] = useState(initialStep === 'battery');
+
+  const isNative = isNativeCapacitor();
+  const hasCallSync = hasNativeCallLogSyncPlugin();
+  const hasContactsSync = hasNativeBulkContactsSync();
 
   useBackHandler({
     id: 'android-permissions-modal',
     active: open,
     priority: 65,
-    onBack: () => {
-      if (step === 'battery') setStep('permissions');
-      else onClose();
-    },
+    onBack: onClose,
   });
 
   const refreshStatus = useCallback(async () => {
-    const [permStatus, brand] = await Promise.all([
-      getCallLogSyncPermissionStatus(),
-      getNativeDeviceBrandInfo(),
+    const [permStatus, contactStatus, brand] = await Promise.all([
+      hasCallSync ? getCallLogSyncPermissionStatus() : Promise.resolve(null),
+      hasContactsSync ? getNativeContactsPermission() : Promise.resolve('unsupported' as const),
+      hasCallSync ? getNativeDeviceBrandInfo() : Promise.resolve(null),
     ]);
     if (permStatus) setStatus(permStatus);
-    if (brand) setBrandInfo(brand);
-  }, []);
+    setContactsPerm(contactStatus);
+    if (brand) {
+      setBrandInfo(brand);
+      if (brand.isAggressiveOem) {
+        setShowAutostartHint(true);
+      }
+    }
+  }, [hasCallSync, hasContactsSync]);
 
   useEffect(() => {
     if (!open) return;
-    setStep(initialStep);
+    setShowAutostartHint(initialStep === 'battery');
     void refreshStatus();
   }, [open, initialStep, refreshStatus]);
 
   useEffect(() => {
     if (!open) return;
-    const onFocus = () => {
-      void refreshStatus();
-    };
+    const onFocus = () => void refreshStatus();
     const onVis = () => {
       if (document.visibilityState === 'visible') {
         void refreshStatus();
@@ -104,19 +128,86 @@ export function AndroidPermissionsModal({
 
   if (!open) return null;
 
-  const handleRequestPermissions = async () => {
+  const callsGranted = hasCallSync
+    ? status?.callLog === 'granted' && status?.phoneState === 'granted'
+    : true;
+  const contactsGranted = hasContactsSync ? contactsPerm === 'granted' : true;
+  const notificationsGranted = hasCallSync
+    ? status?.notifications === 'granted'
+    : notificationPermission === 'granted';
+  const exactAlarmGranted = hasCallSync ? status?.exactAlarm === 'granted' : true;
+  const batteryExempt = hasCallSync ? Boolean(status?.batteryOptimizationIgnored) : true;
+
+  const coreReady = callsGranted && notificationsGranted && contactsGranted;
+  const allReady = coreReady && exactAlarmGranted && batteryExempt;
+
+  const handleRequestAll = async () => {
+    setRequesting(true);
+    try {
+      let nextCallStatus = status;
+      let nextWebNotif = notificationPermission;
+      if (hasCallSync && (!callsGranted || !notificationsGranted)) {
+        nextCallStatus = await requestCallLogSyncPermissions();
+        if (nextCallStatus) setStatus(nextCallStatus);
+      } else if (!hasCallSync && !notificationsGranted) {
+        nextWebNotif = await requestAlertPermissions();
+      }
+
+      let nextContacts = contactsPerm;
+      if (hasContactsSync && contactsPerm !== 'granted') {
+        nextContacts = await requestNativeContactsPermission();
+        setContactsPerm(nextContacts);
+      }
+
+      await refreshStatus();
+
+      const coreNowReady =
+        (!hasCallSync || Boolean(nextCallStatus?.allCoreGranted)) &&
+        (!hasContactsSync || nextContacts === 'granted') &&
+        (hasCallSync || nextWebNotif === 'granted');
+
+      if (coreNowReady && (!hasCallSync || nextCallStatus?.exactAlarm === 'granted')) {
+        onCompleted();
+        if (!hasCallSync || nextCallStatus?.batteryOptimizationIgnored) {
+          onClose();
+        }
+      }
+    } finally {
+      setRequesting(false);
+    }
+  };
+
+  const handleRequestCallsRow = async () => {
+    if (!hasCallSync || callsGranted || requesting) return;
     setRequesting(true);
     try {
       const next = await requestCallLogSyncPermissions();
-      if (next) {
-        setStatus(next);
-        if (next.allCoreGranted) {
-          if (next.exactAlarm !== 'granted') {
-            await openExactAlarmSettings();
-          } else {
-            setStep('battery');
-          }
-        }
+      if (next) setStatus(next);
+    } finally {
+      setRequesting(false);
+    }
+  };
+
+  const handleRequestContactsRow = async () => {
+    if (!hasContactsSync || contactsGranted || requesting) return;
+    setRequesting(true);
+    try {
+      const next = await requestNativeContactsPermission();
+      setContactsPerm(next);
+    } finally {
+      setRequesting(false);
+    }
+  };
+
+  const handleRequestNotificationsRow = async () => {
+    if (notificationsGranted || requesting) return;
+    setRequesting(true);
+    try {
+      if (hasCallSync) {
+        const next = await requestCallLogSyncPermissions();
+        if (next) setStatus(next);
+      } else {
+        await requestAlertPermissions();
       }
     } finally {
       setRequesting(false);
@@ -125,18 +216,12 @@ export function AndroidPermissionsModal({
 
   const handleOpenExactAlarm = async () => {
     await openExactAlarmSettings();
-    await refreshStatus();
+    setTimeout(() => void refreshStatus(), 500);
   };
 
   const handleBatteryExemption = async () => {
     await openBatteryOptimizationSettings();
-    setTimeout(() => {
-      void refreshStatus();
-    }, 600);
-  };
-
-  const handleAutostart = async () => {
-    await openAutostartSettings();
+    setTimeout(() => void refreshStatus(), 600);
   };
 
   const handleFinish = () => {
@@ -146,7 +231,7 @@ export function AndroidPermissionsModal({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain"
       onClick={onClose}
     >
       <div
@@ -154,215 +239,200 @@ export function AndroidPermissionsModal({
         aria-modal="true"
         aria-labelledby="android-setup-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 sm:p-6 space-y-5 shadow-xl my-auto max-h-[90dvh] overflow-y-auto overscroll-contain"
+        className="w-full max-w-[380px] rounded-3xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-3.5 shadow-2xl my-auto"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-              {step === 'permissions' ? <ShieldCheck size={20} /> : <BatteryCharging size={20} />}
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+              <ShieldCheck size={18} aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#FF6A00]">
-                {step === 'permissions' ? 'Step 1 of 2 · Permissions' : 'Step 2 of 2 · Background Sync'}
-              </p>
               <h2
                 id="android-setup-title"
-                className="text-base font-bold text-[#08246B] dark:text-white leading-snug"
+                className="text-sm font-bold text-[#08246B] dark:text-white leading-tight"
               >
-                {step === 'permissions'
-                  ? 'Allow Call Log & Reminder Access'
-                  : 'Keep Reminders Reliable in Background'}
+                App Permissions
               </h2>
+              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                Private on-device access for sync &amp; alerts.
+              </p>
             </div>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close setup"
-            className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]"
+            aria-label="Close permissions"
+            className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors shrink-0"
           >
-            <X size={18} />
+            <X size={17} />
           </button>
         </div>
 
-        {step === 'permissions' ? (
-          <>
-            <p className="text-xs leading-relaxed text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-              Call Analyzer - ETH syncs your dual-SIM call history privately on your phone and reminds you when a missed call hasn&apos;t been returned — even when the app is closed.
-            </p>
-
-            <div className="space-y-2.5">
-              <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] p-3 flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <PhoneCall size={16} className="text-[#FF6A00] mt-0.5 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                      Call Log (READ_CALL_LOG)
-                    </p>
-                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      Reads incoming, outgoing, missed &amp; rejected calls and checks if you already called back.
-                    </p>
-                  </div>
+        <div className="rounded-2xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] divide-y divide-[#DDE4EA]/80 dark:divide-[var(--dark-border)] overflow-hidden">
+          {hasCallSync && (
+            <button
+              type="button"
+              disabled={callsGranted || requesting}
+              onClick={() => void handleRequestCallsRow()}
+              className="w-full min-h-[52px] px-3 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-white/70 dark:hover:bg-[var(--dark-surface)]/70 disabled:hover:bg-transparent transition-colors"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA]/80 dark:border-[var(--dark-border)] flex items-center justify-center text-[#FF6A00] shrink-0">
+                  <PhoneCall size={15} aria-hidden="true" />
                 </div>
-                <StatusBadge granted={status?.callLog === 'granted'} />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-tight">
+                    Calls &amp; SIM
+                  </p>
+                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                    Sync dual-SIM call history
+                  </p>
+                </div>
               </div>
+              <StatusText granted={callsGranted} />
+            </button>
+          )}
 
-              <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] p-3 flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <Smartphone size={16} className="text-[#FF6A00] mt-0.5 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                      Phone State &amp; SIM Info (READ_PHONE_STATE)
-                    </p>
-                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      Detects when a call ends and identifies SIM 1 (ETC) vs SIM 2 (SFC).
-                    </p>
-                  </div>
-                </div>
-                <StatusBadge granted={status?.phoneState === 'granted'} />
+          <button
+            type="button"
+            disabled={!hasContactsSync || contactsGranted || requesting}
+            onClick={() => void handleRequestContactsRow()}
+            className="w-full min-h-[52px] px-3 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-white/70 dark:hover:bg-[var(--dark-surface)]/70 disabled:hover:bg-transparent transition-colors"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA]/80 dark:border-[var(--dark-border)] flex items-center justify-center text-[#FF6A00] shrink-0">
+                <Users size={15} aria-hidden="true" />
               </div>
-
-              <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] p-3 flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <BellRing size={16} className="text-[#FF6A00] mt-0.5 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                      Notifications (POST_NOTIFICATIONS)
-                    </p>
-                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      Shows missed-call callback reminders with one-tap Call back &amp; Dismiss actions.
-                    </p>
-                  </div>
-                </div>
-                <StatusBadge granted={status?.notifications === 'granted'} />
-              </div>
-
-              <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] p-3 flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <Clock size={16} className="text-[#FF6A00] mt-0.5 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                      Exact Alarms (SCHEDULE_EXACT_ALARM)
-                    </p>
-                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      Fires missed-call reminders accurately after your 5 or 10 minute delay.
-                    </p>
-                  </div>
-                </div>
-                <StatusBadge granted={status?.exactAlarm === 'granted'} />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-tight">
+                  Contacts
+                </p>
+                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                  Match caller names &amp; birthdays
+                </p>
               </div>
             </div>
+            <StatusText
+              granted={hasContactsSync ? contactsGranted : true}
+              grantedLabel={hasContactsSync ? 'Allowed' : 'On pick'}
+            />
+          </button>
 
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setStep('battery')}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white transition-colors"
-              >
-                Next: Battery Setup
-              </button>
+          <button
+            type="button"
+            disabled={notificationsGranted || requesting}
+            onClick={() => void handleRequestNotificationsRow()}
+            className="w-full min-h-[52px] px-3 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-white/70 dark:hover:bg-[var(--dark-surface)]/70 disabled:hover:bg-transparent transition-colors"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA]/80 dark:border-[var(--dark-border)] flex items-center justify-center text-[#FF6A00] shrink-0">
+                <BellRing size={15} aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-tight">
+                  Notifications
+                </p>
+                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                  Missed-call &amp; holiday alerts
+                </p>
+              </div>
+            </div>
+            <StatusText granted={notificationsGranted} />
+          </button>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {status && status.exactAlarm !== 'granted' && (
+          {(isNative || hasCallSync) && (
+            <div className="px-3 py-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA]/80 dark:border-[var(--dark-border)] flex items-center justify-center text-[#FF6A00] shrink-0">
+                    <BatteryCharging size={15} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-tight">
+                      Alarms &amp; Battery
+                    </p>
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                      {brandInfo?.oemFamily
+                        ? `Keep alerts on time · ${brandInfo.oemFamily}`
+                        : 'Keep background alerts on time'}
+                    </p>
+                  </div>
+                </div>
+                {exactAlarmGranted && batteryExempt ? (
+                  <StatusText granted />
+                ) : (
                   <button
                     type="button"
-                    onClick={() => void handleOpenExactAlarm()}
-                    className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#FF6A00] text-xs font-semibold text-[#FF6A00] hover:bg-[#FFF0E6] dark:hover:bg-[#FF6A00]/15 transition-colors"
+                    onClick={() => setShowAutostartHint((v) => !v)}
+                    className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap shrink-0"
                   >
-                    Allow Exact Alarms
+                    {showAutostartHint ? 'Hide' : 'Configure'}
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={requesting}
-                  onClick={() => void handleRequestPermissions()}
-                  className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white transition-colors"
-                >
-                  {requesting
-                    ? 'Requesting...'
-                    : status?.allCoreGranted
-                      ? 'Continue'
-                      : 'Allow Permissions'}
-                </button>
               </div>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="rounded-xl border border-[#FF6A00]/30 bg-[#FFF0E6]/70 dark:bg-[#FF6A00]/12 p-3.5 space-y-1.5">
-              <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                {brandInfo
-                  ? `Detected phone: ${brandInfo.oemFamily}${brandInfo.model ? ` (${brandInfo.model})` : ''}`
-                  : 'Important on Tecno, Infinix, itel, Xiaomi & Samsung'}
-              </p>
-              <p className="text-xs leading-relaxed text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Phones from <strong>Tecno, Infinix, itel, Xiaomi, and Samsung</strong> aggressively stop background listeners and alarms when an app is swiped away. Exempt Call Analyzer - ETH from battery optimization and enable Autostart / Unrestricted background activity so missed-call reminders still fire on time.
-              </p>
-            </div>
 
-            <div className="space-y-2.5">
-              <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] p-3.5 flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                    1. Battery Optimization Exemption
-                  </p>
-                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Allow &quot;Unrestricted&quot; or &quot;Don&apos;t optimize&quot; battery usage.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <StatusBadge
-                    granted={Boolean(status?.batteryOptimizationIgnored)}
-                    label={status?.batteryOptimizationIgnored ? 'Exempt' : 'Restricted'}
-                  />
+              {(!exactAlarmGranted || !batteryExempt || showAutostartHint) && (
+                <div className="pl-[42px] flex flex-wrap items-center gap-1.5">
+                  {!exactAlarmGranted && (
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenExactAlarm()}
+                      className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] text-[11px] font-semibold text-[#08246B] dark:text-white whitespace-nowrap transition-colors"
+                    >
+                      Exact Alarms
+                    </button>
+                  )}
+                  {!batteryExempt && (
+                    <button
+                      type="button"
+                      onClick={() => void handleBatteryExemption()}
+                      className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] text-[11px] font-semibold text-[#08246B] dark:text-white whitespace-nowrap transition-colors"
+                    >
+                      Unrestricted Battery
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => void handleBatteryExemption()}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap transition-colors"
+                    onClick={() => void openAutostartSettings()}
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap transition-colors"
                   >
-                    Allow Exemption
+                    Autostart
                   </button>
                 </div>
-              </div>
-
-              <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] p-3.5 flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                    2. Autostart &amp; Background Protection
-                  </p>
-                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Turn on Autostart (HiOS/XOS/MIUI) or remove from Samsung Sleeping apps.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleAutostart()}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white whitespace-nowrap transition-colors"
-                >
-                  Open Autostart
-                </button>
-              </div>
+              )}
             </div>
+          )}
+        </div>
 
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setStep('permissions')}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white transition-colors"
-              >
-                Back
-              </button>
-              <button
-                type="button"
-                onClick={handleFinish}
-                className="min-h-[42px] px-5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white transition-colors"
-              >
-                Done
-              </button>
-            </div>
-          </>
-        )}
+        <div className="flex items-center gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] px-3.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap shrink-0 transition-colors"
+          >
+            Later
+          </button>
+
+          {coreReady ? (
+            <button
+              type="button"
+              onClick={handleFinish}
+              className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap active:scale-[0.98] transition-all"
+            >
+              {allReady ? 'Done' : 'Continue'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={requesting}
+              onClick={() => void handleRequestAll()}
+              className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-55 text-xs font-semibold text-white whitespace-nowrap active:scale-[0.98] transition-all"
+            >
+              {requesting ? 'Requesting...' : 'Allow All'}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

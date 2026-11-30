@@ -69,7 +69,7 @@ export function DarkModeToggle({
           ) : (
             <Sun size={15} className="text-[#FF6A00] shrink-0" />
           )}
-          <span className="truncate">{label}</span>
+          <span className="leading-snug">{label}</span>
         </span>
         <span
           className={`relative inline-flex h-5.5 w-10 items-center rounded-full border transition-colors duration-100 shrink-0 ${

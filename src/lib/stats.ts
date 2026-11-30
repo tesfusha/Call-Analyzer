@@ -217,13 +217,13 @@ export function topByDuration(calls: CallRecord[]): ContactStat | null {
   return stats.reduce((best, stat) => (stat.duration > best.duration ? stat : best));
 }
 
-export type HeatmapCell = { day: number; block: number; count: number };
+export type HeatmapCell = { day: number; block: number; count: number; duration: number };
 
 export function heatmapBuckets(calls: CallRecord[]): HeatmapCell[] {
   const cells: HeatmapCell[] = [];
   for (let day = 0; day < 7; day += 1) {
     for (let block = 0; block < 4; block += 1) {
-      cells.push({ day, block, count: 0 });
+      cells.push({ day, block, count: 0, duration: 0 });
     }
   }
   calls.forEach((call) => {
@@ -231,7 +231,10 @@ export function heatmapBuckets(calls: CallRecord[]): HeatmapCell[] {
     const day = d.getDay();
     const block = Math.floor(d.getHours() / 6);
     const cell = cells.find((c) => c.day === day && c.block === block);
-    if (cell) cell.count += 1;
+    if (cell) {
+      cell.count += 1;
+      cell.duration += call.duration;
+    }
   });
   return cells;
 }

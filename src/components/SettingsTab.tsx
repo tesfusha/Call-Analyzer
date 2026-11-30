@@ -40,11 +40,11 @@ import {
   UserPlus,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import { AchievementsModal } from '@/src/components/AchievementsModal';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { CustomSelect } from '@/src/components/CustomSelect';
-import { DarkModeToggle } from '@/src/components/DarkModeToggle';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
 import { ImportPreviewModal, type PendingImportState } from '@/src/components/ImportPreviewModal';
 import { PrivacyPolicyModal } from '@/src/components/PrivacyPolicyModal';
@@ -80,6 +80,7 @@ import {
 } from '@/src/lib/export';
 import { formatTime } from '@/src/lib/format';
 import { isHapticsEnabled, setHapticsEnabledStorage, triggerHaptic } from '@/src/lib/haptics';
+import { isUiSoundsEnabled, playUiSound, setUiSoundsEnabledStorage } from '@/src/lib/uiSounds';
 import { hasNativeCallLogSyncPlugin, isNativeCapacitor } from '@/src/lib/capacitor';
 import { buildImportPreview, parseBackupImport } from '@/src/lib/import';
 import { exportCallHistoryPdfReport } from '@/src/lib/pdfExport';
@@ -95,12 +96,14 @@ const WEEKLY_GOAL_PRESETS = [3, 5, 7] as const;
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 const LONG_GAP_DAY_OPTIONS = [14, 30, 60, 90] as const;
+const MORNING_SUMMARY_HOUR_OPTIONS = [6, 7, 8, 9, 10] as const;
 
 type AlertTypeToggleKey =
   | 'missedCalls'
   | 'scheduledCalls'
   | 'birthdays'
   | 'holidays'
+  | 'morningSummary'
   | 'quietContacts'
   | 'longGapCalls';
 
@@ -112,32 +115,37 @@ const ALERT_TYPE_OPTIONS: Array<{
   {
     key: 'missedCalls',
     label: 'Missed calls',
-    description: 'Count in Bell badge and send unreturned missed-call alerts',
+    description: 'Notify & count unreturned missed calls',
   },
   {
     key: 'longGapCalls',
     label: 'Calls after 30+ days',
-    description: 'Notify with a Back in Touch card when someone calls after a long silence',
+    description: 'Alert when someone calls after 30+ days',
   },
   {
     key: 'scheduledCalls',
     label: 'Scheduled calls',
-    description: 'Count in Bell badge and send scheduled callback alerts',
+    description: 'Notify & count scheduled callbacks',
   },
   {
     key: 'birthdays',
     label: 'Birthdays',
-    description: 'Send daily wish alerts for contact birthdays & special events',
+    description: 'Daily alerts for birthdays & events',
   },
   {
     key: 'holidays',
-    label: 'Holidays',
-    description: 'Send daily wish alerts for Ethiopian holidays',
+    label: 'Holiday wishes',
+    description: 'Festive pop greetings on Ethiopian holidays',
+  },
+  {
+    key: 'morningSummary',
+    label: 'Morning call summary',
+    description: "Daily morning recap of yesterday's call activity",
   },
   {
     key: 'quietContacts',
     label: 'Quiet contacts',
-    description: 'Surface people to reconnect with inside the Quiet tab',
+    description: 'Surface quiet contacts to reconnect with',
   },
 ];
 
@@ -153,7 +161,8 @@ const ACCORDION_SECTIONS: AccordionSectionMeta[] = [
     id: 'appearance',
     title: 'Appearance, Theme & Font Size',
     icon: Palette,
-    keywords: 'appearance theme dark bright auto light font size text scale vibration haptics date header banner strip placement',
+    keywords:
+      'appearance theme dark bright auto light font size text scale vibration haptics date header banner strip placement quick actions fab bottom sheet morph card top strip speed dial',
   },
   {
     id: 'security',
@@ -234,13 +243,14 @@ export function SettingsTab({
     themePreference,
     systemIsDark,
     setThemeMode,
-    toggleTheme,
     fontSizeScale,
     setFontSizeScale,
     fontFamily,
     setFontFamily,
     dateHeaderStyle,
     setDateHeaderStyle,
+    quickActionsStyle,
+    setQuickActionsStyle,
     notificationsEnabled,
     setNotificationsEnabled,
     notificationPermission,
@@ -317,6 +327,7 @@ export function SettingsTab({
   const [achievementsTab, setAchievementsTab] = useState<'general' | 'contacts'>('general');
   const [pendingImport, setPendingImport] = useState<PendingImportState | null>(null);
   const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(() => isHapticsEnabled());
+  const [uiSoundsEnabled, setUiSoundsEnabled] = useState<boolean>(() => isUiSoundsEnabled());
   const [biometricBusy, setBiometricBusy] = useState(false);
   const [showBiometricPwdPrompt, setShowBiometricPwdPrompt] = useState(false);
   const [biometricPwd, setBiometricPwd] = useState('');
@@ -329,6 +340,16 @@ export function SettingsTab({
   const [deleteAccountPassword, setDeleteAccountPassword] = useState('');
   const [deleteAccountBusy, setDeleteAccountBusy] = useState(false);
   const [deleteAccountError, setDeleteAccountError] = useState('');
+
+  // Sub-drawers kept collapsed by default to keep Settings scannable
+  const [pinEditorOpen, setPinEditorOpen] = useState(false);
+  const [biometricDrawerOpen, setBiometricDrawerOpen] = useState(false);
+  const [simPresetsOpen, setSimPresetsOpen] = useState(false);
+  const [alertTypesOpen, setAlertTypesOpen] = useState(false);
+  const [quietHoursOpen, setQuietHoursOpen] = useState(false);
+  const [backupDangerOpen, setBackupDangerOpen] = useState(false);
+  const [aboutFeaturesOpen, setAboutFeaturesOpen] = useState(false);
+  const [aboutPrivacyOpen, setAboutPrivacyOpen] = useState(false);
 
   useEffect(() => {
     setSim1Label(simLabels.sim1Label);
@@ -646,332 +667,225 @@ export function SettingsTab({
 
   const renderSectionBody = (id: SettingsSectionId) => {
     switch (id) {
-      case 'appearance':
+      case 'appearance': {
+        const fontStyleOptions = [
+          {
+            key: 'jakarta',
+            shortLabel: 'Jakarta',
+            fullLabel: 'Plus Jakarta',
+            familyCss: "'Plus Jakarta Sans', 'Noto Sans Ethiopic', sans-serif",
+          },
+          {
+            key: 'outfit',
+            shortLabel: 'Outfit',
+            fullLabel: 'Outfit',
+            familyCss: "'Outfit', 'Noto Sans Ethiopic', sans-serif",
+          },
+          {
+            key: 'manrope',
+            shortLabel: 'Manrope',
+            fullLabel: 'Manrope',
+            familyCss: "'Manrope', 'Noto Sans Ethiopic', sans-serif",
+          },
+          {
+            key: 'space',
+            shortLabel: 'Space',
+            fullLabel: 'Space Grotesk',
+            familyCss: "'Space Grotesk', 'Noto Sans Ethiopic', sans-serif",
+          },
+          {
+            key: 'dm',
+            shortLabel: 'DM Sans',
+            fullLabel: 'DM Sans',
+            familyCss: "'DM Sans', 'Noto Sans Ethiopic', sans-serif",
+          },
+        ] as const;
+
+        const dateHeaderOptions = [
+          {
+            key: 'calls-strip',
+            label: 'Calls',
+            desc: 'Tappable Ethiopian date strip at the top of Calls.',
+          },
+          {
+            key: 'sub-bar',
+            label: 'Sub-Bar',
+            desc: 'Slim date bar tucked right below the top bar.',
+          },
+          {
+            key: 'header',
+            label: 'Header',
+            desc: 'Stack Ethiopian & Gregorian dates under the app name.',
+          },
+          {
+            key: 'hidden',
+            label: 'Hidden',
+            desc: 'Clean top bar only; view dates inside Calendar.',
+          },
+        ] as const;
+
+        const quickActionOptions = [
+          {
+            key: 'sheet',
+            label: 'Sheet',
+            desc: 'Swipe-to-dismiss bottom sheet with 2×2 tiles & 991 bar.',
+          },
+          {
+            key: 'morph',
+            label: 'Card',
+            desc: 'Floating button expands into a compact 2-column card.',
+          },
+          {
+            key: 'top-strip',
+            label: 'Top Bar',
+            desc: 'No floating button; 1-tap shortcut bar above Calls.',
+          },
+          {
+            key: 'speed-dial',
+            label: 'Dial',
+            desc: 'Fans out labeled floating shortcuts upward from FAB.',
+          },
+        ] as const;
+
+        const activeDateHint =
+          dateHeaderOptions.find((o) => o.key === dateHeaderStyle)?.desc ?? '';
+        const activeQuickHint =
+          quickActionOptions.find((o) => o.key === quickActionsStyle)?.desc ?? '';
+
         return (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="text-sm font-semibold text-[#08246B] dark:text-white">Theme</h3>
-                <div className="flex items-center gap-1.5" aria-label="Brand and theme colors">
-                  <span className="w-4 h-4 rounded-full bg-[#111214] border border-[#DDE4EA] dark:border-white/30" title="Dark #111214" />
-                  <span className="w-4 h-4 rounded-full bg-[#08246B] border border-[#DDE4EA] dark:border-white/30" title="Navy #08246B" />
-                  <span className="w-4 h-4 rounded-full bg-[#FF6A00]" title="Orange #FF6A00" />
-                  <span className="w-4 h-4 rounded-full bg-white border border-[#DDE4EA]" title="White #FFFFFF" />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 pb-2 border-b border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                <BrandLogo size={36} />
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[#08246B] dark:text-white truncate">
-                    Call Analyzer - ETH
-                  </p>
-                  <p className="text-xs font-mono text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                    #111214 · #08246B · #FF6A00 · #FFFFFF
-                  </p>
-                </div>
-              </div>
-
-              <DarkModeToggle
-                isDark={isDark}
-                mode={themePreference}
-                onToggle={toggleTheme}
-                onSelectAuto={() => setThemeMode('system')}
-                label={
-                  themePreference === 'system'
-                    ? systemIsDark
-                      ? 'Auto · Dark'
-                      : 'Auto · Bright'
+          <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]">
+            {/* Theme */}
+            <div className="pb-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white inline-flex items-center gap-1.5">
+                  <Palette size={13} className="text-[#FF6A00]" />
+                  Theme
+                </span>
+                <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  {themePreference === 'system'
+                    ? `Auto (${systemIsDark ? 'Dark' : 'Bright'})`
                     : isDark
-                      ? 'Dark Active'
-                      : 'Bright Active'
-                }
-              />
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Theme Style
-                  </span>
-                  <span className="text-[11px] font-medium text-[#FF6A00]">
-                    {themePreference === 'system'
-                      ? `Following device (${systemIsDark ? 'Dark' : 'Bright'})`
-                      : `Manual (${isDark ? 'Dark' : 'Bright'})`}
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 items-center gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                  {(
-                    [
-                      { key: 'system', label: 'Auto' },
-                      { key: 'light', label: 'Bright' },
-                      { key: 'dark-gray', label: 'Dark' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      onClick={() => setThemeMode(opt.key)}
-                      className={`min-h-[38px] px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                        themePreference === opt.key
-                          ? 'bg-[#FF6A00] text-white'
-                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Use Auto to match your device or tap Bright / Dark anytime to switch manually.
-                </p>
+                      ? 'Dark'
+                      : 'Bright'}
+                </span>
               </div>
-
-              <div className="pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                    Vibration Feedback
-                  </p>
-                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Subtle haptic pulse when toggling, syncing, or saving changes
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={hapticsEnabled}
-                  onClick={() => {
-                    const next = !hapticsEnabled;
-                    setHapticsEnabled(next);
-                    setHapticsEnabledStorage(next);
-                    if (next) {
-                      triggerHaptic('success');
-                      showNotice('Vibration feedback enabled.', false);
-                    } else {
-                      showNotice('Vibration feedback muted.', false);
-                    }
-                  }}
-                  className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                    hapticsEnabled
-                      ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
-                      : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white bg-white dark:bg-[var(--dark-surface)]'
-                  }`}
-                >
-                  {hapticsEnabled ? 'On' : 'Off'}
-                </button>
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                  <Type size={18} />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                    Font Size
-                  </h3>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Adjust reading size across lists, stats, and dialogs
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 items-center gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                 {(
                   [
-                    { key: 'default', label: 'Default', hint: 'Standard' },
-                    { key: 'large', label: 'Larger', hint: 'Medium+' },
-                    { key: 'xlarge', label: 'Biggest', hint: 'Large' },
+                    { key: 'system', label: 'Auto' },
+                    { key: 'light', label: 'Bright' },
+                    { key: 'dark-gray', label: 'Dark' },
                   ] as const
                 ).map((opt) => (
                   <button
                     key={opt.key}
                     type="button"
+                    aria-pressed={themePreference === opt.key}
+                    onClick={() => setThemeMode(opt.key)}
+                    className={`min-h-[34px] px-1 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                      themePreference === opt.key
+                        ? 'bg-[#FF6A00] text-white'
+                        : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Font Size */}
+            <div className="py-3 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white inline-flex items-center gap-1.5">
+                  <Type size={13} className="text-[#FF6A00]" />
+                  Font Size
+                </span>
+                <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  Abebe · አበበ <span className="font-mono tabular-nums text-[#FF6A00]">12m</span>
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                {(
+                  [
+                    { key: 'default', label: 'Default' },
+                    { key: 'large', label: 'Larger' },
+                    { key: 'xlarge', label: 'Biggest' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    aria-pressed={fontSizeScale === opt.key}
                     onClick={() => {
                       triggerHaptic('tap');
                       setFontSizeScale(opt.key);
                     }}
-                    className={`min-h-[46px] px-2 py-1.5 rounded-lg text-center transition-colors ${
+                    className={`min-h-[34px] px-1 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors ${
                       fontSizeScale === opt.key
                         ? 'bg-[#FF6A00] text-white'
                         : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
                     }`}
                   >
-                    <span className="block text-xs font-semibold whitespace-nowrap">
-                      {opt.label}
-                    </span>
-                    <span
-                      className={`block text-[10px] whitespace-nowrap ${
-                        fontSizeScale === opt.key
-                          ? 'text-white/85'
-                          : 'text-[#8A93A0] dark:text-[var(--dark-text-muted)]'
-                      }`}
-                    >
-                      {opt.hint}
-                    </span>
+                    {opt.label}
                   </button>
                 ))}
               </div>
-
-              <div className="rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
-                    Abebe Kebede · አበበ ከበደ
-                  </span>
-                  <span className="text-xs font-mono tabular-nums text-[#FF6A00] shrink-0">
-                    12m 40s
-                  </span>
-                </div>
-                <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Preview text &amp; Ethiopian dates scale smoothly while keeping icons crisp.
-                </p>
-              </div>
             </div>
 
-            <div className="lg:col-span-2 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-3.5">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                  <Type size={18} />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                    Modern Font Style
-                  </h3>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Choose from 5 clean modern typefaces (all paired with crisp Ethiopic &amp; numeric support)
-                  </p>
-                </div>
+            {/* Font Style (all 5 in one static horizontal row, zero scroll) */}
+            <div className="py-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white inline-flex items-center gap-1.5">
+                  <Type size={13} className="text-[#FF6A00]" />
+                  Font Style
+                </span>
+                <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  {fontStyleOptions.find((f) => f.key === fontFamily)?.fullLabel ?? 'Plus Jakarta'}
+                </span>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-                {(
-                  [
-                    {
-                      key: 'jakarta',
-                      label: 'Plus Jakarta',
-                      tag: 'Default',
-                      desc: 'Clean geometric',
-                      familyCss: "'Plus Jakarta Sans', 'Noto Sans Ethiopic', sans-serif",
-                    },
-                    {
-                      key: 'outfit',
-                      label: 'Outfit',
-                      tag: 'Rounded',
-                      desc: 'Smooth & friendly',
-                      familyCss: "'Outfit', 'Noto Sans Ethiopic', sans-serif",
-                    },
-                    {
-                      key: 'manrope',
-                      label: 'Manrope',
-                      tag: 'Minimal',
-                      desc: 'Sharp & balanced',
-                      familyCss: "'Manrope', 'Noto Sans Ethiopic', sans-serif",
-                    },
-                    {
-                      key: 'space',
-                      label: 'Space Grotesk',
-                      tag: 'Editorial',
-                      desc: 'Bold modern tech',
-                      familyCss: "'Space Grotesk', 'Noto Sans Ethiopic', sans-serif",
-                    },
-                    {
-                      key: 'dm',
-                      label: 'DM Sans',
-                      tag: 'Sleek',
-                      desc: 'Effortless reading',
-                      familyCss: "'DM Sans', 'Noto Sans Ethiopic', sans-serif",
-                    },
-                  ] as const
-                ).map((opt) => {
+              <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                {fontStyleOptions.map((opt) => {
                   const active = fontFamily === opt.key;
                   return (
                     <button
                       key={opt.key}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => {
                         setFontFamily(opt.key);
-                        showNotice(`Font switched to ${opt.label}.`, false);
+                        showNotice(`Font switched to ${opt.fullLabel}.`, false);
                       }}
-                      aria-pressed={active}
                       style={{ fontFamily: opt.familyCss }}
-                      className={`min-h-[78px] px-3 py-2.5 rounded-xl border text-left transition-colors flex flex-col justify-between gap-1.5 ${
+                      className={`min-h-[36px] px-1 py-1 rounded-lg text-center transition-colors flex flex-col items-center justify-center leading-tight ${
                         active
-                          ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#08246B] dark:text-white'
-                          : 'bg-white dark:bg-[var(--dark-surface)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]/60'
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
                       }`}
                     >
-                      <div className="flex items-baseline justify-between gap-1.5">
-                        <span className="text-lg font-bold leading-none text-[#FF6A00]">
-                          Aa
-                        </span>
-                        <span
-                          className={`text-[10px] font-semibold ${
-                            active
-                              ? 'text-[#FF6A00]'
-                              : 'text-[#8A93A0] dark:text-[var(--dark-text-muted)]'
-                          }`}
-                        >
-                          {opt.tag}
-                        </span>
-                      </div>
-                      <div className="min-w-0">
-                        <span className="block text-xs font-bold truncate">
-                          {opt.label}
-                        </span>
-                        <span className="block text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
-                          {opt.desc}
-                        </span>
-                      </div>
+                      <span className="text-[11px] font-bold leading-none">Aa</span>
+                      <span className="mt-0.5 text-[9px] sm:text-[9.5px] font-semibold leading-tight max-w-full">
+                        {opt.shortLabel}
+                      </span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div className="lg:col-span-2 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-3.5">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                  <Calendar size={18} />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                    Header &amp; Date Placement
-                  </h3>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Keep the top bar clean with Logo + Name or choose where today&apos;s Ethiopian date appears
-                  </p>
-                </div>
+            {/* Header & Date Placement (all 4 in one static horizontal row) */}
+            <div className="py-3 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white inline-flex items-center gap-1.5">
+                  <Calendar size={13} className="text-[#FF6A00]" />
+                  Header Date
+                </span>
+                <span className="text-[10.5px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                  {activeDateHint}
+                </span>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {(
-                  [
-                    {
-                      key: 'calls-strip',
-                      label: 'Calls Strip',
-                      tag: 'Default',
-                      desc: 'Clean Logo + Name in top bar; tappable date strip at top of Calls.',
-                    },
-                    {
-                      key: 'sub-bar',
-                      label: 'Header Sub-Bar',
-                      tag: 'Compact',
-                      desc: 'Clean Logo + Name in top bar; slim date bar tucked right below.',
-                    },
-                    {
-                      key: 'header',
-                      label: 'In Top Header',
-                      tag: 'Classic',
-                      desc: 'Stack Ethiopian & Gregorian dates right below the app name.',
-                    },
-                    {
-                      key: 'hidden',
-                      label: 'Hidden',
-                      tag: 'Minimal',
-                      desc: 'Logo + Name only; view dates anytime inside the Calendar tab.',
-                    },
-                  ] as const
-                ).map((opt) => {
+              <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                {dateHeaderOptions.map((opt) => {
                   const selected = dateHeaderStyle === opt.key;
                   return (
                     <button
@@ -979,36 +893,128 @@ export function SettingsTab({
                       type="button"
                       aria-pressed={selected}
                       onClick={() => setDateHeaderStyle(opt.key)}
-                      className={`rounded-xl border p-3 text-left transition-colors ${
+                      className={`min-h-[34px] px-0.5 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors ${
                         selected
-                          ? 'border-[#FF6A00] bg-white dark:bg-[var(--dark-surface)] ring-1 ring-[#FF6A00]/30'
-                          : 'border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white/70 dark:bg-[var(--dark-surface)]/60 hover:border-[#FF6A00]/50'
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#08246B] dark:text-white">
-                          {opt.label}
-                        </span>
-                        <span
-                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${
-                            selected
-                              ? 'bg-[#FF6A00] text-white'
-                              : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                          }`}
-                        >
-                          {selected ? 'Active' : opt.tag}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                        {opt.desc}
-                      </p>
+                      {opt.label}
                     </button>
                   );
                 })}
               </div>
             </div>
+
+            {/* Quick Actions Style (all 4 in one static horizontal row) */}
+            <div className="py-3 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white inline-flex items-center gap-1.5">
+                  <Zap size={13} className="text-[#FF6A00]" />
+                  Quick Actions
+                </span>
+                <span className="text-[10.5px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                  {activeQuickHint}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                {quickActionOptions.map((opt) => {
+                  const selected = quickActionsStyle === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setQuickActionsStyle(opt.key)}
+                      className={`min-h-[34px] px-0.5 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                        selected
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Vibration Feedback (compact 1-row toggle) */}
+            <div className="pt-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
+                  Vibration Feedback
+                </span>
+                <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                  Subtle haptic pulse on taps and saves
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hapticsEnabled}
+                onClick={() => {
+                  const next = !hapticsEnabled;
+                  setHapticsEnabled(next);
+                  setHapticsEnabledStorage(next);
+                  if (next) {
+                    triggerHaptic('success');
+                    showNotice('Vibration feedback enabled.', false);
+                  } else {
+                    showNotice('Vibration feedback muted.', false);
+                  }
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                  hapticsEnabled ? 'bg-[#FF6A00]' : 'bg-[#CBD5E1] dark:bg-[var(--dark-border)]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    hapticsEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* UI Sound Effects (soundcn CC0 tactile clicks & confirmations) */}
+            <div className="pt-3 flex items-center justify-between gap-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)]">
+              <div className="min-w-0">
+                <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
+                  UI Sound Effects
+                </span>
+                <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                  Crisp tactile clicks, notifications, and chimes
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={uiSoundsEnabled}
+                onClick={() => {
+                  const next = !uiSoundsEnabled;
+                  setUiSoundsEnabled(next);
+                  setUiSoundsEnabledStorage(next);
+                  if (next) {
+                    playUiSound('switchOn');
+                    showNotice('UI sound effects enabled.', false);
+                  } else {
+                    showNotice('UI sound effects muted.', false);
+                  }
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                  uiSoundsEnabled ? 'bg-[#FF6A00]' : 'bg-[#CBD5E1] dark:bg-[var(--dark-border)]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    uiSoundsEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
           </div>
         );
+      }
 
       case 'security': {
         const isBiometricLoginForThisAccount = Boolean(
@@ -1057,85 +1063,109 @@ export function SettingsTab({
         };
 
         return (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                  4-Digit Screen Lock PIN · {pinEnabled ? 'Active on this device' : 'Optional backup'}
-                </p>
-                <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Quick numeric PIN lock on this device (also works as a backup if you turn on Fingerprint App Lock)
-                </p>
-              </div>
-              {(pinEnabled || biometricUnlockEnabled) && (
-                <div className="flex items-center gap-2">
+          <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]">
+            {/* Collapsible 4-Digit Screen Lock PIN */}
+            <div className="pb-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  aria-expanded={pinEditorOpen}
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    setPinEditorOpen((v) => !v);
+                  }}
+                  className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
+                      4-Digit Screen Lock PIN
+                    </span>
+                    <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                      {pinEnabled ? 'Active on this device' : 'Not set · optional backup'}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    size={15}
+                    className={`shrink-0 text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform ${
+                      pinEditorOpen ? 'rotate-180 text-[#FF6A00]' : ''
+                    }`}
+                  />
+                </button>
+                {(pinEnabled || biometricUnlockEnabled) && (
                   <button
                     type="button"
                     onClick={lockApp}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                    className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-[11px] font-semibold text-white flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
                   >
-                    <Lock size={13} />
-                    Lock screen
+                    <Lock size={12} />
+                    Lock
                   </button>
-                  {pinEnabled && (
+                )}
+              </div>
+
+              {pinEditorOpen && (
+                <div className="pt-1 space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={newPin}
+                      onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder={pinEnabled ? 'New PIN' : '4-digit PIN'}
+                      aria-label="New 4-digit screen lock PIN"
+                      className="rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs font-mono tracking-widest text-[#08246B] dark:text-white placeholder:text-[#8A93A0] placeholder:tracking-normal focus:outline-none focus:border-[#FF6A00]"
+                    />
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={confirmPin}
+                      onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder="Confirm PIN"
+                      aria-label="Confirm 4-digit screen lock PIN"
+                      className="rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs font-mono tracking-widest text-[#08246B] dark:text-white placeholder:text-[#8A93A0] placeholder:tracking-normal focus:outline-none focus:border-[#FF6A00]"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={clearAppPin}
-                      className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 whitespace-nowrap shrink-0 transition-colors"
+                      onClick={() => void handleSavePin()}
+                      className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#08246B] hover:bg-[#0B308E] text-xs font-semibold text-white whitespace-nowrap transition-colors"
                     >
-                      Remove PIN
+                      {pinEnabled ? 'Update PIN' : 'Enable PIN'}
                     </button>
-                  )}
+                    {pinEnabled && (
+                      <button
+                        type="button"
+                        onClick={clearAppPin}
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 whitespace-nowrap transition-colors"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2.5">
-              <input
-                type="password"
-                inputMode="numeric"
-                maxLength={4}
-                value={newPin}
-                onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                placeholder={pinEnabled ? 'New 4-digit PIN' : 'Enter 4-digit PIN'}
-                aria-label="New 4-digit screen lock PIN"
-                className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2.5 text-sm font-mono tracking-widest text-[#08246B] dark:text-white placeholder:text-[#8A93A0] placeholder:tracking-normal focus:outline-none focus:border-[#FF6A00]"
-              />
-              <input
-                type="password"
-                inputMode="numeric"
-                maxLength={4}
-                value={confirmPin}
-                onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                placeholder="Confirm PIN"
-                aria-label="Confirm 4-digit screen lock PIN"
-                className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2.5 text-sm font-mono tracking-widest text-[#08246B] dark:text-white placeholder:text-[#8A93A0] placeholder:tracking-normal focus:outline-none focus:border-[#FF6A00]"
-              />
-              <button
-                type="button"
-                onClick={() => void handleSavePin()}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap shrink-0 transition-colors"
-              >
-                {pinEnabled ? 'Update PIN' : 'Enable screen lock'}
-              </button>
-            </div>
-
-            <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 space-y-2.5">
-              <div className="space-y-0.5">
-                <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                  Auto-Lock After Inactivity
-                </p>
-                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Automatically locks the app after idle time or leaving so you unlock with Fingerprint or PIN (default: 5 minutes).
-                </p>
+            {/* Auto-Lock (static 1-row horizontal) */}
+            <div className="py-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                  Auto-Lock
+                </span>
+                <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  Lock after idle time
+                </span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                 {(
                   [
-                    { value: 0, label: 'Immediately' },
-                    { value: 1, label: '1 minute' },
-                    { value: 5, label: '5 min (Default)' },
-                    { value: 15, label: '15 minutes' },
+                    { value: 0, label: 'Now' },
+                    { value: 1, label: '1m' },
+                    { value: 5, label: '5m' },
+                    { value: 15, label: '15m' },
                   ] as const
                 ).map((opt) => {
                   const active = autoLockMinutes === opt.value;
@@ -1145,10 +1175,10 @@ export function SettingsTab({
                       type="button"
                       onClick={() => setAutoLockMinutes(opt.value)}
                       aria-pressed={active}
-                      className={`min-h-[40px] px-2.5 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                      className={`min-h-[34px] px-1 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
                         active
-                          ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
-                          : 'bg-white dark:bg-[var(--dark-surface)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]/60'
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
                       }`}
                     >
                       {opt.label}
@@ -1158,143 +1188,164 @@ export function SettingsTab({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-3.5">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                  <Fingerprint size={19} />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                    Fingerprint Unlock &amp; Sign-In
-                  </h3>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Protected by Android Keystore hardware encryption
-                  </p>
-                </div>
-              </div>
-
-              {!isNativeCapacitor() ? (
-                <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Fingerprint unlock &amp; sign-in are available when running the Android APK.
-                </p>
-              ) : !biometricAvailable ? (
-                <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  No fingerprint is enrolled on this phone yet. Add a fingerprint in Android Settings → Security, then return here.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {/* Option 1: Standalone Fingerprint App Lock */}
-                  <div className="flex items-center justify-between gap-3 pt-1">
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                        Fingerprint App Lock
-                      </p>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                        {biometricUnlockEnabled && pinEnabled
-                          ? 'Locks app on launch & after leaving (4-digit PIN works as backup)'
-                          : biometricUnlockEnabled
-                            ? 'Locks app on launch & after leaving using your fingerprint'
-                            : 'Require your fingerprint to open the app — works with or without a PIN'}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={biometricUnlockEnabled}
-                      disabled={biometricBusy}
-                      onClick={() => void toggleBiometricUnlock(!biometricUnlockEnabled)}
-                      className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                        biometricUnlockEnabled
-                          ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
-                          : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white bg-white dark:bg-[var(--dark-surface)]'
-                      }`}
-                    >
-                      {biometricUnlockEnabled ? 'On' : 'Off'}
-                    </button>
+            {/* Collapsible Fingerprint Unlock & Sign-In */}
+            <div className="pt-3 space-y-2.5">
+              <button
+                type="button"
+                aria-expanded={biometricDrawerOpen}
+                onClick={() => {
+                  triggerHaptic('tap');
+                  setBiometricDrawerOpen((v) => !v);
+                }}
+                className="w-full flex items-center justify-between gap-2.5 text-left"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                    <Fingerprint size={16} />
                   </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                      Fingerprint Unlock &amp; Sign-In
+                    </p>
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                      {!isNativeCapacitor()
+                        ? 'Available on Android APK'
+                        : !biometricAvailable
+                          ? 'No fingerprint enrolled on phone'
+                          : biometricUnlockEnabled || isBiometricLoginForThisAccount
+                            ? 'Hardware biometric active'
+                            : 'Off · tap to configure'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronDown
+                  size={15}
+                  className={`shrink-0 text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform ${
+                    biometricDrawerOpen ? 'rotate-180 text-[#FF6A00]' : ''
+                  }`}
+                />
+              </button>
 
-                  {/* Option 2: Sign in with Fingerprint */}
-                  {authUser && !isGuest && (
-                    <div className="pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="min-w-0 flex-1">
+              {biometricDrawerOpen && (
+                <div className="pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3">
+                  {!isNativeCapacitor() ? (
+                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      Fingerprint unlock works in the Android APK.
+                    </p>
+                  ) : !biometricAvailable ? (
+                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      Add a fingerprint in Android Settings → Security first.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
                           <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                            Sign in with Fingerprint
+                            Fingerprint App Lock
                           </p>
-                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-words">
-                            {isBiometricLoginForThisAccount
-                              ? `Enabled for ${authUser.email}`
-                              : biometricSavedLogin
-                                ? `Currently linked to ${biometricSavedLogin.email} on this device`
-                                : 'Sign back in after logging out with a single fingerprint touch'}
+                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                            Require fingerprint to open app
                           </p>
                         </div>
-                        {isBiometricLoginForThisAccount ? (
-                          <button
-                            type="button"
-                            disabled={biometricBusy}
-                            onClick={() => void disableBiometricLogin()}
-                            className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 whitespace-nowrap shrink-0 transition-colors"
-                          >
-                            Remove
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={biometricBusy}
-                            onClick={() => void handleEnableBiometricLoginClick()}
-                            className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#08246B] hover:bg-[#0B308E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
-                          >
-                            {biometricBusy ? 'Verifying...' : 'Enable Fingerprint Sign-In'}
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={biometricUnlockEnabled}
+                          disabled={biometricBusy}
+                          onClick={() => void toggleBiometricUnlock(!biometricUnlockEnabled)}
+                          className={`min-h-[34px] px-3 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                            biometricUnlockEnabled
+                              ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
+                              : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white bg-white dark:bg-[var(--dark-surface)]'
+                          }`}
+                        >
+                          {biometricUnlockEnabled ? 'On' : 'Off'}
+                        </button>
                       </div>
 
-                      {showBiometricPwdPrompt && !isBiometricLoginForThisAccount && (
-                        <form
-                          onSubmit={(e) => void handleConfirmBiometricPassword(e)}
-                          className="rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-2.5"
-                        >
-                          <p className="text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                            Confirm your account password once to seal it with Android Keystore fingerprint protection:
-                          </p>
-                          <div className="flex flex-col sm:flex-row gap-2">
-                            <input
-                              type="password"
-                              autoComplete="current-password"
-                              value={biometricPwd}
-                              onChange={(e) => setBiometricPwd(e.target.value)}
-                              placeholder="Current account password"
-                              className="flex-1 min-h-[40px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                            />
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="submit"
-                                disabled={biometricBusy}
-                                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white disabled:opacity-50"
-                              >
-                                {biometricBusy ? 'Saving...' : 'Confirm'}
-                              </button>
+                      {authUser && !isGuest && (
+                        <div className="pt-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                                Sign in with Fingerprint
+                              </p>
+                              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all leading-snug">
+                                {isBiometricLoginForThisAccount
+                                  ? `Linked to ${authUser.email}`
+                                  : biometricSavedLogin
+                                    ? `Linked to ${biometricSavedLogin.email}`
+                                    : 'Sign back in with one touch'}
+                              </p>
+                            </div>
+                            {isBiometricLoginForThisAccount ? (
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setShowBiometricPwdPrompt(false);
-                                  setBiometricPwd('');
-                                  setBiometricPwdError('');
-                                }}
-                                className="min-h-[40px] px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]"
+                                disabled={biometricBusy}
+                                onClick={() => void disableBiometricLogin()}
+                                className="min-h-[34px] px-3 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 whitespace-nowrap shrink-0 transition-colors"
                               >
-                                Cancel
+                                Remove
                               </button>
-                            </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={biometricBusy}
+                                onClick={() => void handleEnableBiometricLoginClick()}
+                                className="min-h-[34px] px-3 py-1 rounded-lg bg-[#08246B] hover:bg-[#0B308E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+                              >
+                                {biometricBusy ? 'Verifying...' : 'Enable'}
+                              </button>
+                            )}
                           </div>
-                        </form>
-                      )}
 
-                      {biometricPwdError && (
-                        <p className="text-[11px] font-medium text-[#DC2626] dark:text-[#F28B82]">
-                          {biometricPwdError}
-                        </p>
+                          {showBiometricPwdPrompt && !isBiometricLoginForThisAccount && (
+                            <form
+                              onSubmit={(e) => void handleConfirmBiometricPassword(e)}
+                              className="rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-2"
+                            >
+                              <p className="text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                                Enter your password once to lock it with fingerprint:
+                              </p>
+                              <div className="flex flex-col sm:flex-row gap-2">
+                                <input
+                                  type="password"
+                                  autoComplete="current-password"
+                                  value={biometricPwd}
+                                  onChange={(e) => setBiometricPwd(e.target.value)}
+                                  placeholder="Current account password"
+                                  className="flex-1 min-h-[38px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-1.5 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                                />
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <button
+                                    type="submit"
+                                    disabled={biometricBusy}
+                                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white disabled:opacity-50"
+                                  >
+                                    {biometricBusy ? 'Saving...' : 'Confirm'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setShowBiometricPwdPrompt(false);
+                                      setBiometricPwd('');
+                                      setBiometricPwdError('');
+                                    }}
+                                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            </form>
+                          )}
+
+                          {biometricPwdError && (
+                            <p className="text-[11px] font-medium text-[#DC2626] dark:text-[#F28B82]">
+                              {biometricPwdError}
+                            </p>
+                          )}
+                        </div>
                       )}
                     </div>
                   )}
@@ -1307,12 +1358,12 @@ export function SettingsTab({
 
       case 'sim_tariffs':
         return (
-          <div className="space-y-4">
+          <div className="space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Name your SIM slots, apply Ethiopian carrier presets, and track your 30-day ETB budget
+              <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                SIM labels, rates &amp; 30-day budget
               </p>
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                 {(['per-second', 'per-minute'] as const).map((mode) => (
                   <button
                     key={mode}
@@ -1321,103 +1372,136 @@ export function SettingsTab({
                       triggerHaptic('tap');
                       setBillingMode(mode);
                     }}
-                    className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-semibold capitalize whitespace-nowrap shrink-0 transition-colors ${
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
                       billingMode === mode
                         ? 'bg-[#FF6A00] text-white'
                         : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
                     }`}
                   >
-                    {mode}
+                    {mode === 'per-second' ? 'Per sec' : 'Per min'}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {CARRIER_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => {
-                    setSim1Label(preset.simLabels.sim1Label);
-                    setSim2Label(preset.simLabels.sim2Label);
-                    setSim1Rate(String(preset.tariffs.sim1RatePerMin));
-                    setSim2Rate(String(preset.tariffs.sim2RatePerMin));
-                    setBillingMode(preset.tariffs.billingMode);
-                    setBudgetEtb(String(preset.tariffs.monthlyBudgetEtb));
-                    setSimLabels(preset.simLabels);
-                    setTariffs(preset.tariffs);
-                    showNotice(`Applied ${preset.name} preset.`);
-                  }}
-                  className="min-h-[48px] px-3.5 py-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] bg-[#EEF2F6]/60 dark:bg-[var(--dark-canvas)] text-left transition-colors"
-                >
-                  <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                    {preset.name}
-                  </p>
-                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                    {preset.description}
-                  </p>
-                </button>
-              ))}
+            <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={simPresetsOpen}
+                onClick={() => {
+                  triggerHaptic('tap');
+                  setSimPresetsOpen((v) => !v);
+                }}
+                className="w-full min-h-[40px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
+                    Carrier Presets
+                  </span>
+                  {!simPresetsOpen && (
+                    <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                      Ethio Telecom &amp; Safaricom quick setup
+                    </span>
+                  )}
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  <span>{simPresetsOpen ? 'Hide' : 'Pick'}</span>
+                  <ChevronDown
+                    size={14}
+                    className={`transition-transform ${simPresetsOpen ? 'rotate-180' : ''}`}
+                  />
+                </span>
+              </button>
+
+              {simPresetsOpen && (
+                <div className="p-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {CARRIER_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setSim1Label(preset.simLabels.sim1Label);
+                        setSim2Label(preset.simLabels.sim2Label);
+                        setSim1Rate(String(preset.tariffs.sim1RatePerMin));
+                        setSim2Rate(String(preset.tariffs.sim2RatePerMin));
+                        setBillingMode(preset.tariffs.billingMode);
+                        setBudgetEtb(String(preset.tariffs.monthlyBudgetEtb));
+                        setSimLabels(preset.simLabels);
+                        setTariffs(preset.tariffs);
+                        setSimPresetsOpen(false);
+                        showNotice(`Applied ${preset.name} preset.`);
+                      }}
+                      className="min-h-[44px] px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] bg-[#EEF2F6]/60 dark:bg-[var(--dark-canvas)] text-left transition-colors"
+                    >
+                      <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                        {preset.name}
+                      </p>
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums leading-snug">
+                        {preset.description}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2.5">
               <label className="block space-y-1">
-                <span className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">SIM 1 Name</span>
+                <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">SIM 1 Name</span>
                 <input
                   type="text"
                   maxLength={40}
                   value={sim1Label}
                   onChange={(e) => setSim1Label(e.target.value)}
                   placeholder="ETC"
-                  className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                  className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">SIM 2 Name</span>
+                <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">SIM 2 Name</span>
                 <input
                   type="text"
                   maxLength={40}
                   value={sim2Label}
                   onChange={(e) => setSim2Label(e.target.value)}
                   placeholder="SFC"
-                  className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                  className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
                 />
               </label>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 gap-2">
               <label className="block space-y-1">
-                <span className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">SIM 1 (ETB/min)</span>
+                <span className="text-[10.5px] sm:text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] block leading-snug">SIM 1 ETB/m</span>
                 <input
                   type="number"
                   min={0}
                   step="0.05"
                   value={sim1Rate}
                   onChange={(e) => setSim1Rate(e.target.value)}
-                  className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-sm font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                  className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">SIM 2 (ETB/min)</span>
+                <span className="text-[10.5px] sm:text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] block leading-snug">SIM 2 ETB/m</span>
                 <input
                   type="number"
                   min={0}
                   step="0.05"
                   value={sim2Rate}
                   onChange={(e) => setSim2Rate(e.target.value)}
-                  className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-sm font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                  className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">30-day budget (ETB)</span>
+                <span className="text-[10.5px] sm:text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] block leading-snug">30d Budget</span>
                 <input
                   type="number"
                   min={0}
                   step="10"
                   value={budgetEtb}
                   onChange={(e) => setBudgetEtb(e.target.value)}
-                  className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-sm font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                  className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
                 />
               </label>
             </div>
@@ -1434,66 +1518,82 @@ export function SettingsTab({
                     monthlyBudgetEtb: Math.max(0, Number(budgetEtb) || 0),
                   });
                 }}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
               >
-                Save SIM &amp; tariff settings
+                Save SIM &amp; tariffs
               </button>
             </div>
           </div>
         );
 
-      case 'reminders':
+      case 'reminders': {
+        const activeAlertTypesCount = ALERT_TYPE_OPTIONS.filter((item) =>
+          item.key === 'longGapCalls'
+            ? alertTypePrefs.longGapCalls !== false
+            : item.key === 'morningSummary'
+              ? alertTypePrefs.morningSummary !== false
+              : Boolean(alertTypePrefs[item.key]),
+        ).length;
+
         return (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Permission:{' '}
-                <span className="font-semibold text-[#08246B] dark:text-white">
-                  {notificationPermission === 'granted'
-                    ? 'Allowed'
-                    : notificationPermission === 'denied'
-                      ? 'Blocked — enable in Phone Settings → Apps → Call Analyzer → Notifications'
-                      : notificationPermission === 'unsupported'
-                        ? 'Update APK native plugin or browser unavailable'
-                        : 'Not requested yet'}
-                </span>
-              </p>
-
-              <div className="w-full sm:w-auto min-w-0 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleAlertSetup()}
-                  className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap shrink-0 transition-colors"
-                >
-                  {notificationPermission === 'granted' ? 'Send test alert' : 'Allow Notifications'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDelayedTestNotification()}
-                  className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] whitespace-nowrap shrink-0 transition-colors"
-                >
-                  Test notification (10s)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNotificationsEnabled(!notificationsEnabled)}
-                  className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                    notificationsEnabled
-                      ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
-                      : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white'
-                  }`}
-                >
-                  Alerts: {notificationsEnabled ? 'On' : 'Off'}
-                </button>
+          <div className="space-y-3">
+            {/* Master permission & 1-row test strip */}
+            <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]">
+              <div className="pb-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                    Notifications
+                  </span>
+                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    {notificationPermission === 'granted'
+                      ? 'Allowed'
+                      : notificationPermission === 'denied'
+                        ? 'Blocked in phone settings'
+                        : notificationPermission === 'unsupported'
+                          ? 'Unavailable here'
+                          : 'Not requested'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                  <button
+                    type="button"
+                    onClick={() => void handleAlertSetup()}
+                    className="min-h-[34px] px-1 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap transition-colors"
+                  >
+                    {notificationPermission === 'granted' ? 'Test now' : 'Allow'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDelayedTestNotification()}
+                    className="min-h-[34px] px-1 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap transition-colors"
+                  >
+                    Test 10s
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNotificationsEnabled(!notificationsEnabled)}
+                    className={`min-h-[34px] px-1 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                      notificationsEnabled
+                        ? 'bg-[#FF6A00] text-white'
+                        : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                    }`}
+                  >
+                    {notificationsEnabled ? 'Alerts: On' : 'Alerts: Off'}
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="space-y-1.5">
-                <span className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Quick Callback Delay
-                </span>
-                <div className="flex flex-wrap gap-1">
+              {/* Callback Delay (1 row static) */}
+              <div className="py-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                    Callback Snooze
+                  </span>
+                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Default quick delay
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                   {CALLBACK_DELAY_OPTIONS.map((mins) => (
                     <button
                       key={mins}
@@ -1501,10 +1601,10 @@ export function SettingsTab({
                       onClick={() =>
                         setReminderPrefs({ ...reminderPrefs, callbackDelayMinutes: mins })
                       }
-                      className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-mono tabular-nums font-semibold transition-colors ${
+                      className={`min-h-[34px] px-1 py-1 rounded-lg text-[11px] font-mono tabular-nums font-semibold whitespace-nowrap transition-colors ${
                         reminderPrefs.callbackDelayMinutes === mins
                           ? 'bg-[#FF6A00] text-white'
-                          : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
                       }`}
                     >
                       {mins >= 60 ? `${mins / 60}h` : `${mins}m`}
@@ -1513,33 +1613,45 @@ export function SettingsTab({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <span className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Birthday &amp; Holiday Notice
-                </span>
-                <div className="flex flex-wrap gap-1">
+              {/* Birthday & Holiday Notice (1 row static) */}
+              <div className="py-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                    Birthday &amp; Holiday Notice
+                  </span>
+                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Lead time
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                   {EVENT_LEAD_OPTIONS.map((days) => (
                     <button
                       key={days}
                       type="button"
                       onClick={() => setReminderPrefs({ ...reminderPrefs, eventLeadDays: days })}
-                      className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-mono tabular-nums font-semibold transition-colors ${
+                      className={`min-h-[34px] px-1 py-1 rounded-lg text-[11px] font-mono tabular-nums font-semibold whitespace-nowrap transition-colors ${
                         reminderPrefs.eventLeadDays === days
                           ? 'bg-[#FF6A00] text-white'
-                          : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
                       }`}
                     >
-                      {days === 0 ? 'Same day' : `${days}d`}
+                      {days === 0 ? 'Today' : `${days}d`}
                     </button>
                   ))}
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <span className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Quiet Contact Threshold
-                </span>
-                <div className="flex flex-wrap gap-1">
+              {/* Quiet Contact Threshold (1 row static) */}
+              <div className="py-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                    Quiet Contact Threshold
+                  </span>
+                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Days without calls
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                   {QUIET_DAYS_OPTIONS.map((days) => (
                     <button
                       key={days}
@@ -1547,10 +1659,10 @@ export function SettingsTab({
                       onClick={() =>
                         setReminderPrefs({ ...reminderPrefs, quietContactDays: days })
                       }
-                      className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-mono tabular-nums font-semibold transition-colors ${
+                      className={`min-h-[34px] px-1 py-1 rounded-lg text-[11px] font-mono tabular-nums font-semibold whitespace-nowrap transition-colors ${
                         reminderPrefs.quietContactDays === days
                           ? 'bg-[#FF6A00] text-white'
-                          : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
                       }`}
                     >
                       {days}d
@@ -1558,19 +1670,18 @@ export function SettingsTab({
                   ))}
                 </div>
               </div>
-            </div>
 
-            <div className="pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                    Missed-Call Reminder Notification
-                  </p>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Exact alert after 5, 7 or 10 minutes if a missed call isn&apos;t returned (works when app is closed)
-                  </p>
-                </div>
-                <div className="w-full sm:w-auto min-w-0 flex flex-wrap items-center gap-2">
+              {/* Missed-Call Reminder Delay */}
+              <div className="py-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
+                      Missed-Call Alert
+                    </span>
+                    <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                      Alert if missed call isn&apos;t returned
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() =>
@@ -1579,47 +1690,47 @@ export function SettingsTab({
                         missedCallReminderEnabled: !reminderPrefs.missedCallReminderEnabled,
                       })
                     }
-                    className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap transition-colors ${
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
                       reminderPrefs.missedCallReminderEnabled
                         ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
-                        : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white'
+                        : 'bg-white dark:bg-[var(--dark-surface)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white'
                     }`}
                   >
-                    {reminderPrefs.missedCallReminderEnabled ? 'Missed Alerts: On' : 'Missed Alerts: Off'}
+                    {reminderPrefs.missedCallReminderEnabled ? 'On' : 'Off'}
                   </button>
-
-                  <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                    {MISSED_CALL_REMINDER_DELAYS.map((mins) => (
-                      <button
-                        key={mins}
-                        type="button"
-                        disabled={!reminderPrefs.missedCallReminderEnabled}
-                        onClick={() =>
-                          setReminderPrefs({
-                            ...reminderPrefs,
-                            missedCallReminderDelayMinutes: mins,
-                          })
-                        }
-                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-mono tabular-nums font-semibold transition-colors disabled:opacity-50 ${
-                          reminderPrefs.missedCallReminderDelayMinutes === mins
-                            ? 'bg-[#FF6A00] text-white'
-                            : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                        }`}
-                      >
-                        {mins} min
-                      </button>
-                    ))}
-                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                  {MISSED_CALL_REMINDER_DELAYS.map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      disabled={!reminderPrefs.missedCallReminderEnabled}
+                      onClick={() =>
+                        setReminderPrefs({
+                          ...reminderPrefs,
+                          missedCallReminderDelayMinutes: mins,
+                        })
+                      }
+                      className={`min-h-[34px] px-1 py-1 rounded-lg text-[11px] font-mono tabular-nums font-semibold whitespace-nowrap transition-colors disabled:opacity-50 ${
+                        reminderPrefs.missedCallReminderDelayMinutes === mins
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                      }`}
+                    >
+                      {mins} min
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/70 dark:bg-[var(--dark-canvas)] px-3.5 py-2.5">
+              {/* Saved contacts filter */}
+              <div className="py-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-[#08246B] dark:text-white">
                     Only remind for saved contacts
                   </p>
-                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Skip missed-call reminder notifications for unknown numbers not in your saved contacts
+                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                    Skip alerts for unknown numbers
                   </p>
                 </div>
                 <button
@@ -1647,17 +1758,18 @@ export function SettingsTab({
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/70 dark:bg-[var(--dark-canvas)] px-3.5 py-2.5">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                    Weekly reconnect goal
-                  </p>
-                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    How many quiet contacts to catch up with each week (1–14)
-                  </p>
+              {/* Weekly reconnect goal */}
+              <div className="pt-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                    Weekly Reconnect Goal
+                  </span>
+                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Catch-ups per week
+                  </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1">
+                <div className="grid grid-cols-[1fr_auto] items-center gap-2">
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                     {WEEKLY_GOAL_PRESETS.map((goal) => (
                       <button
                         key={goal}
@@ -1665,10 +1777,10 @@ export function SettingsTab({
                         onClick={() =>
                           setReminderPrefs({ ...reminderPrefs, weeklyReconnectGoal: goal })
                         }
-                        className={`min-h-[32px] px-2.5 rounded-lg text-xs font-mono font-semibold tabular-nums transition-colors ${
+                        className={`min-h-[32px] px-1.5 rounded-lg text-[11px] font-mono font-semibold tabular-nums whitespace-nowrap transition-colors ${
                           weeklyGoal === goal
                             ? 'bg-[#FF6A00] text-white'
-                            : 'bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                            : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
                         }`}
                       >
                         {goal}/wk
@@ -1686,11 +1798,11 @@ export function SettingsTab({
                         })
                       }
                       aria-label="Decrease weekly reconnect goal"
-                      className="min-h-[34px] min-w-[34px] flex items-center justify-center text-[#08246B] dark:text-white disabled:opacity-40"
+                      className="min-h-[34px] min-w-[32px] flex items-center justify-center text-[#08246B] dark:text-white disabled:opacity-40"
                     >
                       <Minus size={13} />
                     </button>
-                    <span className="px-2 text-xs font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
+                    <span className="px-1.5 text-xs font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
                       {weeklyGoal}
                     </span>
                     <button
@@ -1703,29 +1815,57 @@ export function SettingsTab({
                         })
                       }
                       aria-label="Increase weekly reconnect goal"
-                      className="min-h-[34px] min-w-[34px] flex items-center justify-center text-[#08246B] dark:text-white disabled:opacity-40"
+                      className="min-h-[34px] min-w-[32px] flex items-center justify-center text-[#08246B] dark:text-white disabled:opacity-40"
                     >
                       <Plus size={13} />
                     </button>
                   </div>
                 </div>
               </div>
+            </div>
 
-              <div className="pt-2 space-y-2.5">
-                <div>
-                  <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+            {/* Collapsible Alert Types & Bell Badge */}
+            <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={alertTypesOpen}
+                onClick={() => {
+                  triggerHaptic('tap');
+                  setAlertTypesOpen((v) => !v);
+                }}
+                className="w-full min-h-[42px] px-3.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
                     Alert Types &amp; Bell Badge
-                  </p>
-                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Choose which alerts trigger notifications. Only Missed calls and Scheduled calls show in the main Bell badge.
-                  </p>
-                </div>
-                <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/70 dark:bg-[var(--dark-canvas)] overflow-hidden">
+                  </span>
+                  {!alertTypesOpen && (
+                    <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug tabular-nums">
+                      {activeAlertTypesCount}/{ALERT_TYPE_OPTIONS.length} active ·{' '}
+                      {alertTypePrefs.morningSummary !== false
+                        ? `${alertTypePrefs.morningSummaryHour ?? 8}:00 AM recap`
+                        : `${alertTypePrefs.longGapDays ?? 30}d gap`}
+                    </span>
+                  )}
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  <span>{alertTypesOpen ? 'Hide' : 'Edit'}</span>
+                  <ChevronDown
+                    size={14}
+                    className={`transition-transform ${alertTypesOpen ? 'rotate-180' : ''}`}
+                  />
+                </span>
+              </button>
+
+              {alertTypesOpen && (
+                <div className="border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]">
                   {ALERT_TYPE_OPTIONS.map((item) => {
                     const enabled =
                       item.key === 'longGapCalls'
                         ? alertTypePrefs.longGapCalls !== false
-                        : Boolean(alertTypePrefs[item.key]);
+                        : item.key === 'morningSummary'
+                          ? alertTypePrefs.morningSummary !== false
+                          : Boolean(alertTypePrefs[item.key]);
                     return (
                       <div
                         key={item.key}
@@ -1765,17 +1905,53 @@ export function SettingsTab({
                       </div>
                     );
                   })}
-                  {alertTypePrefs.longGapCalls !== false && (
-                    <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-white/60 dark:bg-[var(--dark-surface)]/40">
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                          Long-gap call threshold
-                        </p>
-                        <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                          Trigger Back in Touch alerts when someone calls after this many days
-                        </p>
+                  {alertTypePrefs.morningSummary !== false && (
+                    <div className="px-3.5 py-2.5 space-y-1.5 bg-[#F8FAFC]/60 dark:bg-[var(--dark-canvas)]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                          Morning summary time
+                        </span>
+                        <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                          Skips quiet days
+                        </span>
                       </div>
-                      <div className="flex items-center gap-1">
+                      <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                        {MORNING_SUMMARY_HOUR_OPTIONS.map((hour) => {
+                          const activeHour = alertTypePrefs.morningSummaryHour ?? 8;
+                          return (
+                            <button
+                              key={hour}
+                              type="button"
+                              onClick={() =>
+                                setAlertTypePrefs({
+                                  ...alertTypePrefs,
+                                  morningSummaryHour: hour,
+                                })
+                              }
+                              className={`min-h-[32px] px-1 py-1 rounded-lg text-[11px] font-mono tabular-nums font-semibold whitespace-nowrap transition-colors ${
+                                activeHour === hour
+                                  ? 'bg-[#FF6A00] text-white'
+                                  : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                              }`}
+                            >
+                              {hour} AM
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                  {alertTypePrefs.longGapCalls !== false && (
+                    <div className="px-3.5 py-2.5 space-y-1.5 bg-[#F8FAFC]/60 dark:bg-[var(--dark-canvas)]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                          Long-gap call threshold
+                        </span>
+                        <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                          Silence days
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                         {LONG_GAP_DAY_OPTIONS.map((days) => {
                           const activeDays = alertTypePrefs.longGapDays ?? 30;
                           return (
@@ -1788,10 +1964,10 @@ export function SettingsTab({
                                   longGapDays: days,
                                 })
                               }
-                              className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-mono tabular-nums font-semibold transition-colors ${
+                              className={`min-h-[32px] px-1.5 py-1 rounded-lg text-[11px] font-mono tabular-nums font-semibold whitespace-nowrap transition-colors ${
                                 activeDays === days
                                   ? 'bg-[#FF6A00] text-white'
-                                  : 'bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                                  : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
                               }`}
                             >
                               {days}d
@@ -1802,173 +1978,212 @@ export function SettingsTab({
                     </div>
                   )}
                 </div>
-              </div>
+              )}
+            </div>
 
-              {onOpenAndroidSetup && (isNativeCapacitor() || hasNativeCallLogSyncPlugin()) && (
-                <div className="pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                      Android Permissions &amp; Battery Optimization
-                    </p>
-                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      Manage Call Log access, Exact Alarms, and Tecno/Infinix/itel/Xiaomi/Samsung Autostart settings
-                    </p>
-                  </div>
+            {/* Collapsible Overnight Quiet Hours */}
+            <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={quietHoursOpen}
+                onClick={() => {
+                  triggerHaptic('tap');
+                  setQuietHoursOpen((v) => !v);
+                }}
+                className="w-full min-h-[42px] px-3.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
+                    Overnight Quiet Hours
+                  </span>
+                  {!quietHoursOpen && (
+                    <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug tabular-nums">
+                      {reminderPrefs.quietHoursEnabled
+                        ? `On · ${String(reminderPrefs.quietStartHour).padStart(2, '0')}:00–${String(reminderPrefs.quietEndHour).padStart(2, '0')}:00`
+                        : 'Off · silence popups during sleep'}
+                    </span>
+                  )}
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  <span>{quietHoursOpen ? 'Hide' : 'Edit'}</span>
+                  <ChevronDown
+                    size={14}
+                    className={`transition-transform ${quietHoursOpen ? 'rotate-180' : ''}`}
+                  />
+                </span>
+              </button>
+
+              {quietHoursOpen && (
+                <div className="p-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
-                    onClick={onOpenAndroidSetup}
-                    className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white whitespace-nowrap shrink-0 transition-colors"
+                    onClick={() =>
+                      setReminderPrefs({
+                        ...reminderPrefs,
+                        quietHoursEnabled: !reminderPrefs.quietHoursEnabled,
+                      })
+                    }
+                    className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap transition-colors ${
+                      reminderPrefs.quietHoursEnabled
+                        ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
+                        : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white'
+                    }`}
                   >
-                    Permissions &amp; Battery Setup
+                    {reminderPrefs.quietHoursEnabled ? 'Quiet Hours: On' : 'Quiet Hours: Off'}
                   </button>
+                  {reminderPrefs.quietHoursEnabled && (
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <CustomSelect
+                        ariaLabel="Quiet hours start"
+                        value={String(reminderPrefs.quietStartHour)}
+                        variant="inset"
+                        compact
+                        options={HOURS.map((h) => ({
+                          value: String(h),
+                          label: `${String(h).padStart(2, '0')}:00`,
+                        }))}
+                        onChange={(val) =>
+                          setReminderPrefs({
+                            ...reminderPrefs,
+                            quietStartHour: Number(val),
+                          })
+                        }
+                      />
+                      <span className="text-[#4B5563] dark:text-[var(--dark-text-secondary)]">to</span>
+                      <CustomSelect
+                        ariaLabel="Quiet hours end"
+                        value={String(reminderPrefs.quietEndHour)}
+                        variant="inset"
+                        compact
+                        options={HOURS.map((h) => ({
+                          value: String(h),
+                          label: `${String(h).padStart(2, '0')}:00`,
+                        }))}
+                        onChange={(val) =>
+                          setReminderPrefs({
+                            ...reminderPrefs,
+                            quietEndHour: Number(val),
+                          })
+                        }
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
-            <div className="pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                  Overnight Quiet Hours
-                </p>
-                <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Silence device notification popups during sleep hours
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
+            {onOpenAndroidSetup && (isNativeCapacitor() || hasNativeCallLogSyncPlugin()) && (
+              <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug">
+                    App Permissions
+                  </p>
+                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                    Calls, contacts, alerts &amp; battery
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={() =>
-                    setReminderPrefs({
-                      ...reminderPrefs,
-                      quietHoursEnabled: !reminderPrefs.quietHoursEnabled,
-                    })
-                  }
-                  className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap transition-colors ${
-                    reminderPrefs.quietHoursEnabled
-                      ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
-                      : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white'
-                  }`}
+                  onClick={onOpenAndroidSetup}
+                  className="min-h-[36px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white whitespace-nowrap shrink-0 transition-colors"
                 >
-                  {reminderPrefs.quietHoursEnabled ? 'Quiet Hours: On' : 'Quiet Hours: Off'}
+                  Manage
                 </button>
-                {reminderPrefs.quietHoursEnabled && (
-                  <div className="flex items-center gap-1.5 text-xs">
-                    <CustomSelect
-                      ariaLabel="Quiet hours start"
-                      value={String(reminderPrefs.quietStartHour)}
-                      variant="inset"
-                      compact
-                      options={HOURS.map((h) => ({
-                        value: String(h),
-                        label: `${String(h).padStart(2, '0')}:00`,
-                      }))}
-                      onChange={(val) =>
-                        setReminderPrefs({
-                          ...reminderPrefs,
-                          quietStartHour: Number(val),
-                        })
-                      }
-                    />
-                    <span className="text-[#4B5563] dark:text-[var(--dark-text-secondary)]">to</span>
-                    <CustomSelect
-                      ariaLabel="Quiet hours end"
-                      value={String(reminderPrefs.quietEndHour)}
-                      variant="inset"
-                      compact
-                      options={HOURS.map((h) => ({
-                        value: String(h),
-                        label: `${String(h).padStart(2, '0')}:00`,
-                      }))}
-                      onChange={(val) =>
-                        setReminderPrefs({
-                          ...reminderPrefs,
-                          quietEndHour: Number(val),
-                        })
-                      }
-                    />
-                  </div>
-                )}
               </div>
-            </div>
+            )}
           </div>
         );
+      }
 
       case 'calendar':
         return (
-          <div className="space-y-3">
-            <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-              Choose default calendar language, Ge&apos;ez numerals, and header date style
-            </p>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="space-y-1.5">
-                <span className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+          <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]">
+            <div className="pb-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white">
                   Calendar Language
                 </span>
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                  {(['english', 'amharic'] as const).map((lang) => (
-                    <button
-                      key={lang}
-                      type="button"
-                      onClick={() => setCalendarPrefs({ ...calendarPrefs, defaultLang: lang })}
-                      className={`flex-1 min-h-[38px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                        calendarPrefs.defaultLang === lang
-                          ? 'bg-[#FF6A00] text-white'
-                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                      }`}
-                    >
-                      {lang === 'english' ? 'English' : 'አማርኛ'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Day Numerals
+                <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  Default month &amp; holiday labels
                 </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setCalendarPrefs({
-                      ...calendarPrefs,
-                      defaultGeezNumerals: !calendarPrefs.defaultGeezNumerals,
-                    })
-                  }
-                  className={`w-full min-h-[48px] px-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition-colors ${
-                    calendarPrefs.defaultGeezNumerals
-                      ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
-                      : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white bg-[#EEF2F6]/60 dark:bg-[var(--dark-canvas)]'
-                  }`}
-                >
-                  <span>Ge&apos;ez Numerals (፩፪፫)</span>
-                  <span>{calendarPrefs.defaultGeezNumerals ? 'On' : 'Off'}</span>
-                </button>
               </div>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                {(['english', 'amharic'] as const).map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => setCalendarPrefs({ ...calendarPrefs, defaultLang: lang })}
+                    className={`min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                      calendarPrefs.defaultLang === lang
+                        ? 'bg-[#FF6A00] text-white'
+                        : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                    }`}
+                  >
+                    {lang === 'english' ? 'English' : 'አማርኛ'}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-              <div className="space-y-1.5">
-                <span className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+            <div className="py-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                  Ge&apos;ez Numerals (፩፪፫)
+                </span>
+                <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  Day numbers
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                {([false, true] as const).map((enabled) => (
+                  <button
+                    key={String(enabled)}
+                    type="button"
+                    onClick={() =>
+                      setCalendarPrefs({
+                        ...calendarPrefs,
+                        defaultGeezNumerals: enabled,
+                      })
+                    }
+                    className={`min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                      calendarPrefs.defaultGeezNumerals === enabled
+                        ? 'bg-[#FF6A00] text-white'
+                        : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                    }`}
+                  >
+                    {enabled ? 'On (፩፪፫)' : 'Off (123)'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white">
                   Header Date Format
                 </span>
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                  {([
-                    { key: 'ec-first', label: 'EC only' },
-                    { key: 'both', label: 'EC + GC' },
-                  ] as const).map((opt) => (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      onClick={() => setCalendarPrefs({ ...calendarPrefs, dateDisplay: opt.key })}
-                      className={`flex-1 min-h-[38px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                        calendarPrefs.dateDisplay === opt.key
-                          ? 'bg-[#FF6A00] text-white'
-                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+                <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  Top date bar
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                {([
+                  { key: 'ec-first', label: 'EC only' },
+                  { key: 'both', label: 'EC + GC' },
+                ] as const).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setCalendarPrefs({ ...calendarPrefs, dateDisplay: opt.key })}
+                    className={`min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                      calendarPrefs.dateDisplay === opt.key
+                        ? 'bg-[#FF6A00] text-white'
+                        : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
@@ -1976,20 +2191,20 @@ export function SettingsTab({
 
       case 'backup':
         return (
-          <div className="space-y-5">
+          <div className="space-y-4">
             {/* Phone Contacts & Birthdays */}
-            <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                    <Contact size={18} />
+            <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                    <Contact size={16} />
                   </div>
-                  <div>
-                    <h3 className="text-sm font-semibold text-[#08246B] dark:text-white">
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug">
                       Phone Contacts &amp; Birthdays
                     </h3>
-                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                      {contactCount} saved contacts · {birthdayCount} birthdays tracked
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums leading-snug">
+                      {contactCount} saved · {birthdayCount} birthdays · stored on device
                     </p>
                   </div>
                 </div>
@@ -1997,27 +2212,23 @@ export function SettingsTab({
                 <button
                   type="button"
                   onClick={onOpenReminders}
-                  className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
                 >
-                  <Bell size={14} className="text-[#FF6A00]" />
-                  Wishes &amp; Alerts
+                  <Bell size={12} className="text-[#FF6A00]" />
+                  Wishes
                 </button>
               </div>
 
-              <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Once Contacts permission is granted on Android, your phonebook syncs automatically on launch and resume (including multiple numbers under one contact). You can also refresh immediately, pick individual contacts, or import .vcf / CSV files — stored strictly on your device.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 {canSyncAllPhoneContacts() && (
                   <button
                     type="button"
                     disabled={syncingPhoneContacts}
                     onClick={() => void handleLoadAllPhoneContacts()}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-60 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-60 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                   >
-                    <RefreshCw size={15} className={syncingPhoneContacts ? 'animate-spin' : ''} />
-                    {syncingPhoneContacts ? 'Loading phone contacts...' : 'Load all phone contacts'}
+                    <RefreshCw size={14} className={syncingPhoneContacts ? 'animate-spin' : ''} />
+                    {syncingPhoneContacts ? 'Loading...' : 'Sync contacts'}
                   </button>
                 )}
 
@@ -2027,63 +2238,48 @@ export function SettingsTab({
                   onClick={() => void handlePhoneContactsPick()}
                   className={
                     canSyncAllPhoneContacts()
-                      ? 'min-h-[44px] px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-60 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors'
-                      : 'min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-60 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors'
+                      ? 'min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-60 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors'
+                      : 'min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-60 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors'
                   }
                 >
-                  <Contact size={15} />
-                  {isContactPickerSupported() ? 'Pick from phone contacts' : 'Phone contact picker'}
+                  <Contact size={14} />
+                  {isContactPickerSupported() ? 'Pick contacts' : 'Contact picker'}
                 </button>
 
                 <button
                   type="button"
                   onClick={triggerContactsFileImport}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                 >
-                  <Upload size={15} />
-                  Import Contacts (.vcf / .csv)
+                  <Upload size={14} />
+                  Import .vcf / .csv
                 </button>
               </div>
             </div>
 
             {/* Import & Export */}
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-3">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                    Import &amp; Export Call History &amp; Backups
+                  <h3 className="text-xs font-semibold text-[#08246B] dark:text-white">
+                    Call History &amp; Backup Files
                   </h3>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                    {calls.length} call{calls.length === 1 ? '' : 's'} currently stored
+                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                    {calls.length} call{calls.length === 1 ? '' : 's'} on device
+                    {!canSyncPhoneCalls ? ' · Web/iOS uses file import' : ''}
                   </p>
                 </div>
-                <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                  <Smartphone size={18} />
-                </div>
-              </div>
-
-              {!canSyncPhoneCalls && (
-                <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  <Smartphone size={15} className="text-[#FF6A00] mt-0.5 shrink-0" />
-                  <span>
-                    <span className="font-semibold text-[#08246B] dark:text-white">
-                      Android-only auto-sync:
-                    </span>{' '}
-                    Automatic call-log fetching works on Android only. Use CSV, JSON, or TXT import on Web and iOS.
-                  </span>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={triggerCallImport}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                 >
-                  <Upload size={15} />
-                  Import CSV / JSON / TXT
+                  <Upload size={14} />
+                  Import File
                 </button>
+              </div>
 
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 <button
                   type="button"
                   disabled={calls.length === 0}
@@ -2104,10 +2300,10 @@ export function SettingsTab({
                       showNotice('Could not export CSV report.');
                     }
                   }}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  className="min-h-[38px] px-2.5 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-40 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
                 >
-                  <Download size={15} />
-                  Export CSV
+                  <Download size={13} />
+                  CSV
                 </button>
 
                 <button
@@ -2170,10 +2366,10 @@ export function SettingsTab({
                       showNotice('Could not export JSON backup.');
                     }
                   }}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  className="min-h-[38px] px-2.5 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-40 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
                 >
-                  <Download size={15} />
-                  Export Backup (.json)
+                  <Download size={13} />
+                  Backup .json
                 </button>
 
                 <button
@@ -2198,10 +2394,10 @@ export function SettingsTab({
                       setExportingPdf(false);
                     }
                   }}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#08246B] hover:bg-[#0D328E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] disabled:opacity-40 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#08246B] hover:bg-[#0D328E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] disabled:opacity-40 text-xs font-semibold text-white flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
                 >
-                  <FileDown size={15} />
-                  {exportingPdf ? 'Generating PDF...' : 'Export PDF Report'}
+                  <FileDown size={13} />
+                  {exportingPdf ? 'PDF...' : 'PDF Report'}
                 </button>
 
                 <button
@@ -2224,213 +2420,250 @@ export function SettingsTab({
                       showNotice('Could not export HTML statement.');
                     }
                   }}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  className="min-h-[38px] px-2.5 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-40 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
                 >
-                  <FileText size={15} className="text-[#FF6A00]" />
-                  Export Statement (.html)
+                  <FileText size={13} className="text-[#FF6A00]" />
+                  Statement
                 </button>
               </div>
+            </div>
 
-              {calls.length > 0 && (
-                <div className="pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Remove all call records belonging to this account
+            {/* Collapsible Danger Zone */}
+            {(calls.length > 0 || authUser) && (
+              <div className="rounded-xl border border-[#EF4444]/30 bg-[#FEF2F2]/60 dark:bg-[#EF4444]/5 overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={backupDangerOpen}
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    setBackupDangerOpen((v) => !v);
+                  }}
+                  className="w-full min-h-[42px] px-3.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#FEE2E2]/50 dark:hover:bg-[#EF4444]/10 transition-colors"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-semibold text-[#DC2626] dark:text-[#F28B82]">
+                      Danger Zone
+                    </span>
+                    {!backupDangerOpen && (
+                      <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                        Clear history, reset device data, or delete account
+                      </span>
+                    )}
                   </span>
-                  {!confirmClear ? (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmClear(true)}
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                    >
-                      <Trash2 size={15} />
-                      Clear history
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setConfirmClear(false)}
-                        className="min-h-[40px] px-3 rounded-xl text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          clearCalls();
-                          setConfirmClear(false);
-                        }}
-                        className="min-h-[40px] px-3.5 rounded-xl bg-[#DC2626] text-xs font-semibold text-white whitespace-nowrap shrink-0"
-                      >
-                        Confirm clear
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
+                  <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#DC2626] dark:text-[#F28B82]">
+                    <span>{backupDangerOpen ? 'Hide' : 'Open'}</span>
+                    <ChevronDown
+                      size={14}
+                      className={`transition-transform ${backupDangerOpen ? 'rotate-180' : ''}`}
+                    />
+                  </span>
+                </button>
 
-              {authUser && (
-                <div className="pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-0.5 min-w-[200px] flex-1">
-                    <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                      Delete all my data on this device
-                    </p>
-                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      Permanently erases your calls, contacts, schedules, streaks, score, badges, wishes, and PIN from this device. Signing out keeps your local data intact.
-                    </p>
-                  </div>
-                  {!confirmDeleteAll ? (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteAll(true)}
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DC2626]/40 text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-                    >
-                      <Trash2 size={15} />
-                      Delete all my data on this device
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteAll(false)}
-                        className="min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await deleteAllLocalData();
-                          setConfirmDeleteAll(false);
-                        }}
-                        className="min-h-[44px] px-3.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
-                      >
-                        Yes, delete all local data
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
+                {backupDangerOpen && (
+                  <div className="p-3.5 border-t border-[#EF4444]/25 bg-white dark:bg-[var(--dark-surface)] divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] space-y-3">
+                    {calls.length > 0 && (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                          Clear call records on this device
+                        </span>
+                        {!confirmClear ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmClear(true)}
+                            className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                          >
+                            <Trash2 size={14} />
+                            Clear history
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmClear(false)}
+                              className="min-h-[34px] px-2.5 rounded-lg text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                clearCalls();
+                                setConfirmClear(false);
+                              }}
+                              className="min-h-[34px] px-3 rounded-lg bg-[#DC2626] text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                            >
+                              Confirm clear
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
-              {authUser && (
-                <div className="pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="space-y-0.5 min-w-[200px] flex-1">
-                      <p className="text-xs font-semibold text-[#DC2626] dark:text-[#F28B82]">
-                        Delete my account permanently
-                      </p>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                        Permanently removes your Firebase account, cloud preferences, and all local data on this device. This cannot be undone.
-                      </p>
-                    </div>
-                    {!confirmDeleteAccount && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setConfirmDeleteAccount(true);
-                          setDeleteAccountPassword('');
-                          setDeleteAccountError('');
-                        }}
-                        className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DC2626]/50 text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-                      >
-                        <Trash2 size={15} />
-                        Delete account
-                      </button>
+                    {authUser && (
+                      <div className="pt-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                            Delete all device data
+                          </p>
+                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                            Erases local calls, contacts, streaks, and PIN
+                          </p>
+                        </div>
+                        {!confirmDeleteAll ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteAll(true)}
+                            className="min-h-[36px] px-3 py-1.5 rounded-xl border border-[#DC2626]/40 text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            <Trash2 size={14} />
+                            Reset device
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteAll(false)}
+                              className="min-h-[34px] px-2.5 rounded-lg text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await deleteAllLocalData();
+                                setConfirmDeleteAll(false);
+                              }}
+                              className="min-h-[34px] px-3 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
+                            >
+                              Yes, erase all
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {authUser && (
+                      <div className="pt-3 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold text-[#DC2626] dark:text-[#F28B82]">
+                              Delete account permanently
+                            </p>
+                            <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                              Removes account, cloud settings, and device data
+                            </p>
+                          </div>
+                          {!confirmDeleteAccount && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteAccount(true);
+                                setDeleteAccountPassword('');
+                                setDeleteAccountError('');
+                              }}
+                              className="min-h-[36px] px-3 py-1.5 rounded-xl border border-[#DC2626]/50 text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                            >
+                              <Trash2 size={14} />
+                              Delete account
+                            </button>
+                          )}
+                        </div>
+
+                        {confirmDeleteAccount && (
+                          <div className="rounded-xl bg-[#FEE2E2]/60 dark:bg-[#EF4444]/10 border border-[#FCA5A5] dark:border-[#EF4444]/35 p-3 space-y-2">
+                            <p className="text-xs font-semibold text-[#991B1B] dark:text-[#FCA5A5]">
+                              {authProvider === 'google'
+                                ? 'Confirm with Google before deleting permanently.'
+                                : 'Enter your password to confirm deletion:'}
+                            </p>
+                            {authProvider !== 'google' && (
+                              <input
+                                type="password"
+                                autoComplete="current-password"
+                                value={deleteAccountPassword}
+                                onChange={(e) => setDeleteAccountPassword(e.target.value)}
+                                placeholder="Current account password"
+                                className="w-full min-h-[38px] rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-1.5 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#DC2626]"
+                              />
+                            )}
+                            {deleteAccountError && (
+                              <p className="text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]">
+                                {deleteAccountError}
+                              </p>
+                            )}
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                disabled={deleteAccountBusy}
+                                onClick={() => {
+                                  setConfirmDeleteAccount(false);
+                                  setDeleteAccountPassword('');
+                                  setDeleteAccountError('');
+                                }}
+                                className="min-h-[36px] px-3 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deleteAccountBusy}
+                                onClick={async () => {
+                                  setDeleteAccountError('');
+                                  setDeleteAccountBusy(true);
+                                  try {
+                                    const res = await deleteUserAccount(
+                                      authProvider === 'google' ? undefined : deleteAccountPassword,
+                                    );
+                                    if (!res.ok) {
+                                      setDeleteAccountError(
+                                        res.error || 'Could not delete account right now.',
+                                      );
+                                      return;
+                                    }
+                                    setConfirmDeleteAccount(false);
+                                    setDeleteAccountPassword('');
+                                  } finally {
+                                    setDeleteAccountBusy(false);
+                                  }
+                                }}
+                                className="min-h-[36px] px-3.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-xs font-semibold text-white whitespace-nowrap transition-colors"
+                              >
+                                {deleteAccountBusy ? 'Deleting...' : 'Delete permanently'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
-
-                  {confirmDeleteAccount && (
-                    <div className="rounded-xl bg-[#FEE2E2]/60 dark:bg-[#EF4444]/10 border border-[#FCA5A5] dark:border-[#EF4444]/35 p-3.5 space-y-2.5">
-                      <p className="text-xs font-semibold text-[#991B1B] dark:text-[#FCA5A5]">
-                        {authProvider === 'google'
-                          ? 'You will be asked to confirm your Google account before permanent deletion.'
-                          : 'Enter your account password to confirm permanent account deletion:'}
-                      </p>
-                      {authProvider !== 'google' && (
-                        <input
-                          type="password"
-                          autoComplete="current-password"
-                          value={deleteAccountPassword}
-                          onChange={(e) => setDeleteAccountPassword(e.target.value)}
-                          placeholder="Current account password"
-                          className="w-full min-h-[42px] rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#DC2626]"
-                        />
-                      )}
-                      {deleteAccountError && (
-                        <p className="text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]">
-                          {deleteAccountError}
-                        </p>
-                      )}
-                      <div className="flex flex-wrap items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          disabled={deleteAccountBusy}
-                          onClick={() => {
-                            setConfirmDeleteAccount(false);
-                            setDeleteAccountPassword('');
-                            setDeleteAccountError('');
-                          }}
-                          className="min-h-[42px] px-3.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deleteAccountBusy}
-                          onClick={async () => {
-                            setDeleteAccountError('');
-                            setDeleteAccountBusy(true);
-                            try {
-                              const res = await deleteUserAccount(
-                                authProvider === 'google' ? undefined : deleteAccountPassword,
-                              );
-                              if (!res.ok) {
-                                setDeleteAccountError(
-                                  res.error || 'Could not delete account right now.',
-                                );
-                                return;
-                              }
-                              setConfirmDeleteAccount(false);
-                              setDeleteAccountPassword('');
-                            } finally {
-                              setDeleteAccountBusy(false);
-                            }
-                          }}
-                          className="min-h-[42px] px-4 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-xs font-semibold text-white whitespace-nowrap transition-colors"
-                        >
-                          {deleteAccountBusy ? 'Deleting account...' : 'Permanently delete account'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         );
 
       case 'about':
         return (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-full sm:basis-auto">
-                <BrandLogo size={36} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <h3 className="text-xs font-bold text-[#08246B] dark:text-white">
-                      {APP_NAME}
-                    </h3>
-                    <span className="text-[10px] font-mono tabular-nums font-semibold px-1.5 py-0.5 rounded bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00]">
-                      v{APP_VERSION} · build {APP_VERSION_CODE}
-                    </span>
-                  </div>
-                  <p className="text-[10px] leading-tight text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    {APP_RELEASE_LABEL}
-                  </p>
+            <div className="flex items-center gap-2.5">
+              <BrandLogo size={36} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h3 className="text-xs font-bold text-[#08246B] dark:text-white">
+                    {APP_NAME}
+                  </h3>
+                  <span className="text-[10px] font-mono tabular-nums font-semibold px-1.5 py-0.5 rounded bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00]">
+                    v{APP_VERSION} · build {APP_VERSION_CODE}
+                  </span>
                 </div>
+                <p className="text-[10px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-words">
+                  {APP_RELEASE_LABEL}
+                </p>
               </div>
+            </div>
 
-              <div className="w-full sm:w-auto min-w-0 flex flex-wrap items-center gap-2">
+            {(onCheckForUpdates || onOpenWhatsNew || onOpenGuide) && (
+              <div className="grid grid-cols-3 gap-1.5">
                 {onCheckForUpdates && (
                   <button
                     type="button"
@@ -2443,19 +2676,19 @@ export function SettingsTab({
                         setCheckingUpdate(false);
                       }
                     }}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] disabled:opacity-50 text-xs font-semibold text-[#08246B] dark:text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                    className="min-h-[36px] px-1.5 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] disabled:opacity-50 text-[10.5px] sm:text-[11px] font-semibold text-[#08246B] dark:text-white flex items-center justify-center gap-1 whitespace-nowrap transition-colors"
                   >
-                    <RefreshCw size={14} className={`text-[#FF6A00] ${checkingUpdate ? 'animate-spin' : ''}`} />
-                    {checkingUpdate ? 'Checking...' : 'Check Updates'}
+                    <RefreshCw size={12} className={`text-[#FF6A00] shrink-0 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                    {checkingUpdate ? 'Checking' : 'Updates'}
                   </button>
                 )}
                 {onOpenWhatsNew && (
                   <button
                     type="button"
                     onClick={onOpenWhatsNew}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                    className="min-h-[36px] px-1.5 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] text-[10.5px] sm:text-[11px] font-semibold text-[#08246B] dark:text-white flex items-center justify-center gap-1 whitespace-nowrap transition-colors"
                   >
-                    <FlaticonIcon name="fi-rr-rocket-lunch" className="text-[14px] text-[#FF6A00]" />
+                    <FlaticonIcon name="fi-rr-rocket-lunch" className="text-[12px] text-[#FF6A00] shrink-0" />
                     What&apos;s New
                   </button>
                 )}
@@ -2463,177 +2696,196 @@ export function SettingsTab({
                   <button
                     type="button"
                     onClick={onOpenGuide}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                    className="min-h-[36px] px-1.5 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-[10.5px] sm:text-[11px] font-semibold text-white flex items-center justify-center gap-1 whitespace-nowrap transition-colors"
                   >
-                    <PlayCircle size={14} />
-                    Launch App Guide
+                    <PlayCircle size={12} className="shrink-0" />
+                    Guide
                   </button>
                 )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {APP_FEATURES.map((feat) => (
-                <div
-                  key={feat.title}
-                  className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-2.5 space-y-0.5"
-                >
-                  <p className="text-[11px] font-semibold text-[#08246B] dark:text-white flex items-center gap-1.5 leading-tight">
-                    <CheckCircle2 size={12} className="text-[#FF6A00] shrink-0" />
-                    <span>{feat.title}</span>
-                  </p>
-                  <p className="text-[10px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    {feat.detail}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            {onOpenHelpSupport && (
-              <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-semibold text-[#08246B] dark:text-white">
-                    Help Bot &amp; Admin Support
-                  </p>
-                  <span className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Offline guide or direct chat
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onOpenHelpSupport('bot')}
-                    className="min-h-[46px] rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] px-3 py-2 flex items-center gap-2.5 text-left transition-colors group"
-                  >
-                    <span className="w-8 h-8 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                      <FlaticonIcon name="fi-rr-chatbot-speech-bubble" className="text-[16px]" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-bold text-[#08246B] dark:text-white group-hover:text-[#FF6A00] transition-colors">
-                        App Helper Bot
-                      </p>
-                      <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
-                        Interactive FAQ &amp; quick guide
-                      </p>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onOpenHelpSupport('admin')}
-                    className="min-h-[46px] rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] px-3 py-2 flex items-center gap-2.5 text-left transition-colors group"
-                  >
-                    <span className="w-8 h-8 rounded-lg bg-[#EEF2F6] dark:bg-[#08246B]/35 text-[#08246B] dark:text-[#7FA6FF] flex items-center justify-center shrink-0">
-                      <FlaticonIcon name="fi-rr-user-headset" className="text-[16px]" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-bold text-[#08246B] dark:text-white group-hover:text-[#FF6A00] transition-colors">
-                        Chat with Admin
-                      </p>
-                      <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
-                        Direct support chat
-                      </p>
-                    </div>
-                  </button>
-                </div>
               </div>
             )}
 
-            <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-semibold text-[#08246B] dark:text-white">
-                  Contact &amp; Community
-                </p>
-                <span className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Support &amp; APK updates
+            {/* Collapsible App Highlights */}
+            <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={aboutFeaturesOpen}
+                onClick={() => {
+                  triggerHaptic('tap');
+                  setAboutFeaturesOpen((v) => !v);
+                }}
+                className="w-full min-h-[40px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-white/60 dark:hover:bg-[var(--dark-elevated)] transition-colors"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
+                    App Highlights
+                  </span>
+                  {!aboutFeaturesOpen && (
+                    <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                      {APP_FEATURES.length} key capabilities
+                    </span>
+                  )}
                 </span>
-              </div>
+                <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  <span>{aboutFeaturesOpen ? 'Hide' : 'View'}</span>
+                  <ChevronDown
+                    size={14}
+                    className={`transition-transform ${aboutFeaturesOpen ? 'rotate-180' : ''}`}
+                  />
+                </span>
+              </button>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <a
-                  href={`mailto:${APP_CONTACT_EMAIL}`}
-                  className="min-h-[44px] rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] px-3 py-2 flex items-center justify-between gap-2 transition-colors group"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-7 h-7 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                      <Mail size={14} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                        Email
+              {aboutFeaturesOpen && (
+                <div className="p-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {APP_FEATURES.map((feat) => (
+                    <div
+                      key={feat.title}
+                      className="rounded-lg bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-2.5 space-y-0.5"
+                    >
+                      <p className="text-[11px] font-semibold text-[#08246B] dark:text-white flex items-center gap-1.5 leading-tight">
+                        <CheckCircle2 size={12} className="text-[#FF6A00] shrink-0" />
+                        <span>{feat.title}</span>
                       </p>
-                      <p className="text-[11px] font-semibold text-[#08246B] dark:text-white truncate">
-                        {APP_CONTACT_EMAIL}
+                      <p className="text-[10px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                        {feat.detail}
                       </p>
                     </div>
-                  </div>
-                  <ExternalLink
-                    size={13}
-                    className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] group-hover:text-[#FF6A00] shrink-0 transition-colors"
-                  />
-                </a>
-
-                <a
-                  href={APP_TELEGRAM_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-h-[44px] rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] px-3 py-2 flex items-center justify-between gap-2 transition-colors group"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-7 h-7 rounded-lg bg-[#EEF2F6] dark:bg-[#08246B]/35 text-[#08246B] dark:text-[#7FA6FF] flex items-center justify-center shrink-0">
-                      <Send size={14} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                        Telegram Channel
-                      </p>
-                      <p className="text-[11px] font-semibold text-[#08246B] dark:text-white truncate">
-                        {APP_TELEGRAM_HANDLE}
-                      </p>
-                    </div>
-                  </div>
-                  <ExternalLink
-                    size={13}
-                    className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] group-hover:text-[#FF6A00] shrink-0 transition-colors"
-                  />
-                </a>
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <div className="rounded-xl bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-2.5 flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-start gap-2 min-w-[200px] flex-1">
-                <Info size={14} className="text-[#FF6A00] mt-0.5 shrink-0" />
-                <div className="space-y-0.5 min-w-0 flex-1">
-                  <p className="text-[11px] font-semibold text-[#08246B] dark:text-white leading-tight">
-                    Privacy &amp; Device Storage
-                  </p>
-                  <p className="text-[10px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    {APP_PRIVACY_NOTE}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onOpenHelpSupport && (
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setPrivacyPolicyOpen(true)}
-                  className="min-h-[36px] px-2.5 py-1 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  onClick={() => onOpenHelpSupport('bot')}
+                  className="min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] px-3 py-2 flex items-center gap-2 text-left transition-colors group"
                 >
-                  <ShieldCheck size={13} className="text-[#10B981]" />
-                  Privacy Policy
+                  <span className="w-7 h-7 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                    <FlaticonIcon name="fi-rr-chatbot-speech-bubble" className="text-[14px]" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-bold text-[#08246B] dark:text-white group-hover:text-[#FF6A00] transition-colors leading-snug">
+                      Helper Bot
+                    </p>
+                    <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                      Quick FAQ
+                    </p>
+                  </div>
                 </button>
-                {onOpenGuide && (
-                  <button
-                    type="button"
-                    onClick={onOpenGuide}
-                    className="min-h-[36px] px-2.5 py-1 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-                  >
-                    <HelpCircle size={13} className="text-[#FF6A00]" />
-                    How it works
-                  </button>
-                )}
+
+                <button
+                  type="button"
+                  onClick={() => onOpenHelpSupport('admin')}
+                  className="min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] px-3 py-2 flex items-center gap-2 text-left transition-colors group"
+                >
+                  <span className="w-7 h-7 rounded-lg bg-white dark:bg-[#08246B]/35 text-[#08246B] dark:text-[#7FA6FF] flex items-center justify-center shrink-0">
+                    <FlaticonIcon name="fi-rr-user-headset" className="text-[14px]" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-bold text-[#08246B] dark:text-white group-hover:text-[#FF6A00] transition-colors leading-snug">
+                      Chat Admin
+                    </p>
+                    <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                      Direct help
+                    </p>
+                  </div>
+                </button>
               </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2">
+              <a
+                href={`mailto:${APP_CONTACT_EMAIL}`}
+                className="min-h-[42px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] px-2.5 py-2 flex items-center justify-between gap-1.5 transition-colors group"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-6 h-6 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                    <Mail size={12} />
+                  </span>
+                  <span className="text-[11px] font-semibold text-[#08246B] dark:text-white leading-snug">
+                    Email
+                  </span>
+                </div>
+                <ExternalLink size={12} className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0" />
+              </a>
+
+              <a
+                href={APP_TELEGRAM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[42px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] px-2.5 py-2 flex items-center justify-between gap-1.5 transition-colors group"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-6 h-6 rounded-lg bg-white dark:bg-[#08246B]/35 text-[#08246B] dark:text-[#7FA6FF] flex items-center justify-center shrink-0">
+                    <Send size={12} />
+                  </span>
+                  <span className="text-[11px] font-semibold text-[#08246B] dark:text-white leading-snug break-all">
+                    {APP_TELEGRAM_HANDLE}
+                  </span>
+                </div>
+                <ExternalLink size={12} className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0" />
+              </a>
+            </div>
+
+            {/* Collapsible Privacy & Policies */}
+            <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={aboutPrivacyOpen}
+                onClick={() => {
+                  triggerHaptic('tap');
+                  setAboutPrivacyOpen((v) => !v);
+                }}
+                className="w-full min-h-[40px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
+                    Privacy &amp; Policies
+                  </span>
+                  {!aboutPrivacyOpen && (
+                    <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                      On-device privacy note &amp; policy
+                    </span>
+                  )}
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  <span>{aboutPrivacyOpen ? 'Hide' : 'Open'}</span>
+                  <ChevronDown
+                    size={14}
+                    className={`transition-transform ${aboutPrivacyOpen ? 'rotate-180' : ''}`}
+                  />
+                </span>
+              </button>
+
+              {aboutPrivacyOpen && (
+                <div className="p-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] space-y-2.5">
+                  <p className="text-[11px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    {APP_PRIVACY_NOTE}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPrivacyPolicyOpen(true)}
+                      className="min-h-[36px] px-2.5 py-1 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                    >
+                      <ShieldCheck size={13} className="text-[#10B981]" />
+                      Privacy Policy
+                    </button>
+                    {onOpenGuide && (
+                      <button
+                        type="button"
+                        onClick={onOpenGuide}
+                        className="min-h-[36px] px-2.5 py-1 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                      >
+                        <HelpCircle size={13} className="text-[#FF6A00]" />
+                        How it works
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         );
@@ -2682,7 +2934,7 @@ export function SettingsTab({
             </div>
           )}
           <div className="flex-1 min-w-0 space-y-1">
-            <h2 className="text-base font-semibold text-[#08246B] dark:text-white truncate">
+            <h2 className="text-base font-semibold text-[#08246B] dark:text-white leading-snug break-words">
               {authLoading
                 ? 'Checking account...'
                 : authUser
@@ -2702,17 +2954,19 @@ export function SettingsTab({
                   {' · '}
                   {syncStatus === 'syncing'
                     ? 'Syncing...'
-                    : syncStatus === 'error'
-                      ? 'Sync attention needed'
-                      : lastSyncedAt
-                        ? `Synced ${formatTime(lastSyncedAt)}`
-                        : 'Preferences cloud sync active'}
-                  {' · Calls & contacts stay local on this device'}
+                    : syncStatus === 'offline'
+                      ? 'Offline · Saved on device'
+                      : syncStatus === 'error'
+                        ? 'Sync attention needed'
+                        : lastSyncedAt
+                          ? `Synced ${formatTime(lastSyncedAt)}`
+                          : 'Preferences cloud sync active'}
+                  {' · Calls stay on this device'}
                 </>
               ) : isGuest ? (
-                'Viewing sample calls & contacts. Login or create an account to import your own data and sync preferences.'
+                'Preview mode. Sign in to import calls & sync settings.'
               ) : (
-                'Sign in or create an account to access your private calls, contacts, schedules, and settings.'
+                'Sign in to access your private calls and settings.'
               )}
             </p>
           </div>
@@ -2834,10 +3088,10 @@ export function SettingsTab({
                   <Trophy size={18} />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-sm font-semibold text-[#08246B] dark:text-white truncate">
+                  <h2 className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                     General Score &amp; Badges
                   </h2>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate tabular-nums">
+                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words tabular-nums">
                     {sectionSummaries.score_badges}
                   </p>
                 </div>
@@ -2943,8 +3197,8 @@ export function SettingsTab({
                               <Lock size={13} className="text-[#8A93A0] shrink-0" />
                             )}
                             <div className="min-w-0">
-                              <p className="text-xs font-semibold truncate">{def.title}</p>
-                              <p className="text-[10px] truncate opacity-80">{def.requirementLabel}</p>
+                              <p className="text-xs font-semibold leading-snug break-words">{def.title}</p>
+                              <p className="text-[10px] leading-snug break-words opacity-80">{def.requirementLabel}</p>
                             </div>
                           </div>
                         );
@@ -2961,7 +3215,7 @@ export function SettingsTab({
                             Contact Streaks &amp; Badges
                           </p>
                           {topContact ? (
-                            <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums truncate">
+                            <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums leading-snug break-words">
                               Status with {topContactName}:{' '}
                               <span className="font-semibold text-[#FF6A00]">
                                 {topContact.statusHeadline}
@@ -2991,7 +3245,7 @@ export function SettingsTab({
                     </div>
 
                     <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      Points: +{POINTS_CONFIG.DAILY_FIRST_OPEN} daily open · +{POINTS_CONFIG.QUICK_MISSED_CALLBACK} quick callback (&le;{reminderPrefs.missedCallReminderDelayMinutes}m) · +{POINTS_CONFIG.CALL_TAG_OR_NOTE} tag/note · +{POINTS_CONFIG.STREAK_MILESTONE_BONUS} at 7/30/100d streaks + contact 3d–365d milestones.
+                      +{POINTS_CONFIG.DAILY_FIRST_OPEN} daily open · +{POINTS_CONFIG.QUICK_MISSED_CALLBACK} quick callback · +{POINTS_CONFIG.CALL_TAG_OR_NOTE} tag/note · +{POINTS_CONFIG.STREAK_MILESTONE_BONUS} streaks
                     </p>
                   </div>
                 </motion.div>
@@ -3084,10 +3338,10 @@ export function SettingsTab({
                       <Icon size={17} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h2 className="text-sm font-semibold text-[#08246B] dark:text-white truncate">
+                      <h2 className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                         {sec.title}
                       </h2>
-                      <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate tabular-nums">
+                      <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words tabular-nums">
                         {sectionSummaries[sec.id]}
                       </p>
                     </div>

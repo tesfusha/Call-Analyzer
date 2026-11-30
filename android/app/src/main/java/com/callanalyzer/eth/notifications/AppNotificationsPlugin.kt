@@ -178,6 +178,39 @@ class AppNotificationsPlugin : Plugin() {
         call.resolve(JSObject().put("keys", out))
     }
 
+    @PluginMethod
+    fun updateMorningSummarySettings(call: PluginCall) {
+        val enabled = call.getBoolean("enabled") ?: true
+        val hour = (call.getInt("hour") ?: 8).coerceIn(5, 12)
+        val sim1RatePerMin = (call.getDouble("sim1RatePerMin") ?: 0.72).coerceIn(0.0, 1000.0)
+        val sim2RatePerMin = (call.getDouble("sim2RatePerMin") ?: 0.60).coerceIn(0.0, 1000.0)
+        val billingMode = if (call.getString("billingMode") == "per-minute") "per-minute" else "per-second"
+        val lang = if (call.getString("lang") == "amharic") "amharic" else "english"
+
+        val store = AppNotificationStore(context)
+        store.saveMorningSummaryConfig(
+            MorningSummaryConfig(
+                enabled = enabled,
+                hour = hour,
+                sim1RatePerMin = sim1RatePerMin,
+                sim2RatePerMin = sim2RatePerMin,
+                billingMode = billingMode,
+                lang = lang
+            )
+        )
+        val mode = if (enabled) {
+            AppNotificationDisplay.scheduleNextMorningSummary(context)
+        } else {
+            AppNotificationDisplay.cancelMorningSummary(context)
+            "disabled"
+        }
+        call.resolve(
+            JSObject()
+                .put("saved", true)
+                .put("mode", mode)
+        )
+    }
+
     private fun resolvePermissionState(): String {
         val enabledInOs = NotificationManagerCompat.from(context).areNotificationsEnabled()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

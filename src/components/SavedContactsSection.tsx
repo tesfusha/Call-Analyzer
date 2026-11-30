@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowUpDown,
   Cake,
+  ChevronDown,
   Clock,
   RefreshCw,
   Search,
@@ -65,12 +67,15 @@ export function SavedContactsSection({
 
   const [search, setSearch] = useState('');
   const [tagFilter, setTagFilter] = useState<TagFilter>('all');
+  const [tagsOpen, setTagsOpen] = useState(false);
   const [sortBy, setSortBy] = useState<ContactSort>('name');
   const [visibleCount, setVisibleCount] = useState(CONTACTS_PAGE_SIZE);
   const [addOpen, setAddOpen] = useState(false);
   const [scheduleTarget, setScheduleTarget] = useState<ContactProfile | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const prefersReducedMotion = useReducedMotion();
+  const tagDrawerId = useId();
 
   const pickerAvailable = useMemo(() => isContactPickerSupported(), []);
   const bulkSyncAvailable = useMemo(() => canSyncAllPhoneContacts(), []);
@@ -331,32 +336,39 @@ export function SavedContactsSection({
             )}
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] sm:flex-1">
-              {(
-                [
-                  { value: 'all', label: 'All' },
-                  ...filterTags.map((t) => ({ value: t, label: t })),
-                  { value: 'events', label: 'Birthdays' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('tap');
-                    setTagFilter(opt.value);
-                  }}
-                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                    tagFilter === opt.value
-                      ? 'bg-[#FF6A00] text-white'
-                      : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+            <button
+              type="button"
+              aria-expanded={tagsOpen}
+              aria-controls={tagDrawerId}
+              onClick={() => {
+                triggerHaptic('tap');
+                setTagsOpen((prev) => !prev);
+              }}
+              className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-1.5 whitespace-nowrap transition-colors ${
+                tagsOpen || tagFilter !== 'all'
+                  ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#08246B] dark:text-white'
+                  : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00]/50 text-[#08246B] dark:text-white'
+              }`}
+            >
+              <span className="flex items-center gap-1.5 min-w-0">
+                <Tag size={13} className="text-[#FF6A00] shrink-0" />
+                <span className="truncate">
+                  Tag:{' '}
+                  {tagFilter === 'all'
+                    ? 'All'
+                    : tagFilter === 'events'
+                      ? 'Birthdays'
+                      : tagFilter}
+                </span>
+              </span>
+              <ChevronDown
+                size={14}
+                className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-200 ${
+                  tagsOpen ? 'rotate-180 text-[#FF6A00]' : ''
+                }`}
+              />
+            </button>
 
             <CustomSelect
               value={sortBy}
@@ -379,6 +391,48 @@ export function SavedContactsSection({
             />
           </div>
         </div>
+
+        <AnimatePresence initial={false}>
+          {tagsOpen && (
+            <motion.div
+              id={tagDrawerId}
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+              animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+              transition={{
+                duration: prefersReducedMotion ? 0.1 : 0.2,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              className="overflow-hidden"
+            >
+              <div className="flex flex-wrap items-center gap-1 p-1.5 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                {(
+                  [
+                    { value: 'all', label: 'All' },
+                    ...filterTags.map((t) => ({ value: t, label: t })),
+                    { value: 'events', label: 'Birthdays' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      setTagFilter(opt.value);
+                    }}
+                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                      tagFilter === opt.value
+                        ? 'bg-[#FF6A00] text-white'
+                        : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Contact List / Empty State */}
@@ -522,7 +576,7 @@ export function SavedContactsSection({
                       </div>
 
                       {profile.notes && (
-                        <p className="text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] truncate">
+                        <p className="text-[11px] leading-relaxed text-[#8A93A0] dark:text-[var(--dark-text-muted)] break-words">
                           {profile.notes}
                         </p>
                       )}

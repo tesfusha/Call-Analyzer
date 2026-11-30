@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
+import { AutoScrollText } from '@/src/components/AutoScrollText';
 import { useBackHandler } from '@/src/lib/backNavigation';
 
 export type CustomSelectOption = {
@@ -36,6 +37,7 @@ export function CustomSelect({
   compact = false,
   searchable = false,
   searchPlaceholder = 'Search...',
+  disabled = false,
   className = '',
 }: {
   value: string;
@@ -51,6 +53,7 @@ export function CustomSelect({
   compact?: boolean;
   searchable?: boolean;
   searchPlaceholder?: string;
+  disabled?: boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -88,6 +91,10 @@ export function CustomSelect({
   useEffect(() => {
     if (!open) setSearchQuery('');
   }, [open]);
+
+  useEffect(() => {
+    if (disabled && open) setOpen(false);
+  }, [disabled, open]);
 
   const updateCoords = useCallback(() => {
     const rect = triggerRef.current?.getBoundingClientRect();
@@ -274,8 +281,8 @@ export function CustomSelect({
                       }`}
                     >
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-2 min-w-0">
-                          <span className="truncate">{opt.label}</span>
+                        <span className="flex items-start gap-2 min-w-0">
+                          <span className="leading-snug break-words">{opt.label}</span>
                           {typeof opt.count === 'number' && (
                             <span
                               className={`text-[11px] font-mono tabular-nums shrink-0 ${
@@ -289,7 +296,7 @@ export function CustomSelect({
                           )}
                         </span>
                         {opt.sublabel && (
-                          <span className="block text-[11px] font-normal text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                          <span className="block text-[11px] font-normal text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words mt-0.5">
                             {opt.sublabel}
                           </span>
                         )}
@@ -310,12 +317,15 @@ export function CustomSelect({
       <button
         ref={triggerRef}
         type="button"
+        disabled={disabled}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
-        onClick={() => setOpen((prev) => !prev)}
-        className={`${triggerSizingClass} ${triggerWidthClass} rounded-xl border font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+        onClick={() => {
+          if (!disabled) setOpen((prev) => !prev);
+        }}
+        className={`${triggerSizingClass} ${triggerWidthClass} rounded-xl border font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
           activeHighlight || open
             ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#08246B] dark:text-white'
             : `${inactiveSurface} ${
@@ -325,13 +335,13 @@ export function CustomSelect({
               }`
         }`}
       >
-        <span className="flex items-center gap-1.5 min-w-0">
+        <span className="flex items-center gap-1.5 min-w-0 flex-1">
           {flaticon ? (
             <FlaticonIcon name={flaticon} className="text-[13px] text-[#FF6A00] shrink-0" />
           ) : (
             Icon && <Icon size={13} className="text-[#FF6A00] shrink-0" />
           )}
-          <span className="truncate">{displayLabel}</span>
+          <AutoScrollText text={displayLabel} className="flex-1" />
           {typeof selected?.count === 'number' && (
             <span className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0">
               ({selected.count})

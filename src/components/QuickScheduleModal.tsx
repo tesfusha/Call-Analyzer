@@ -140,7 +140,7 @@ export function QuickScheduleModal({
                   <Clock size={18} />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-base font-semibold text-[#08246B] dark:text-white truncate">
+                  <h2 className="text-base font-semibold text-[#08246B] dark:text-white leading-snug">
                     Schedule Call
                   </h2>
                   <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
@@ -174,10 +174,10 @@ export function QuickScheduleModal({
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                        <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                           {formatDisplayNameOrPhone(activeContact.name, activeContact.number)}
                         </p>
-                        <p className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                        <p className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all">
                           {activeContact.number}
                         </p>
                       </div>
@@ -232,7 +232,7 @@ export function QuickScheduleModal({
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               <ContactAvatar name={c.name} number={c.number} size="xs" />
-                              <span className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                              <span className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                                 {c.name}
                               </span>
                             </div>

@@ -11,8 +11,10 @@ import com.callanalyzer.eth.MainActivity
 import com.callanalyzer.eth.R
 import com.callanalyzer.eth.calllog.NotificationHelper
 import org.json.JSONObject
+import java.util.Calendar
 
 object AppNotificationDisplay {
+    const val MORNING_SUMMARY_ALARM_ID = 980_800
     const val EXTRA_NOTIFICATION_ID = "app_notif_id"
     const val EXTRA_ID_KEY = "app_notif_id_key"
     const val EXTRA_TITLE = "app_notif_title"
@@ -48,12 +50,13 @@ object AppNotificationDisplay {
 
         val isSchedule = category == "schedule"
         val isWishCategory = category == "birthday" || category == "holiday"
+        val isSummary = category == "summary"
         val channelId = when {
             isSchedule -> NotificationHelper.CHANNEL_MISSED_CALL_REMINDERS
             isWishCategory -> NotificationHelper.CHANNEL_WISHES_AND_BIRTHDAYS
             else -> NotificationHelper.CHANNEL_GENERAL_ALERTS
         }
-        val priority = if (isSchedule || isWishCategory) {
+        val priority = if (isSchedule || isWishCategory || isSummary) {
             NotificationCompat.PRIORITY_HIGH
         } else {
             NotificationCompat.PRIORITY_DEFAULT
@@ -62,6 +65,7 @@ object AppNotificationDisplay {
             isSchedule -> 0xFFE11D48.toInt()
             category == "birthday" -> 0xFFDB2777.toInt()
             category == "holiday" -> 0xFFD97706.toInt()
+            isSummary -> 0xFFFF6A00.toInt()
             else -> 0xFF059669.toInt()
         }
 
@@ -163,6 +167,20 @@ object AppNotificationDisplay {
                     buildBroadcastActionPendingIntent(
                         appContext,
                         requestCodeFor(id, 7),
+                        "clear",
+                        id, idKey, title, body, category, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
+                    )
+                )
+            }
+
+            "summary" -> {
+                builder.addAction(0, "Open Analytics", viewPendingIntent)
+                builder.addAction(
+                    0,
+                    "Dismiss",
+                    buildBroadcastActionPendingIntent(
+                        appContext,
+                        requestCodeFor(id, 9),
                         "clear",
                         id, idKey, title, body, category, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
                     )
@@ -287,6 +305,90 @@ object AppNotificationDisplay {
         }
     }
 
+    fun scheduleNextMorningSummary(context: Context): String {
+        val appContext = context.applicationContext
+        val store = AppNotificationStore(appContext)
+        val config = store.getMorningSummaryConfig()
+        if (!config.enabled) {
+            cancelMorningSummary(appContext)
+            return "disabled"
+        }
+
+        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return "unavailable"
+        val nowMs = System.currentTimeMillis()
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            set(Calendar.HOUR_OF_DAY, config.hour.coerceIn(5, 12))
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= nowMs + 5_000L) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+        val triggerAt = cal.timeInMillis
+
+        val intent = Intent(appContext, AppNotificationAlarmReceiver::class.java).apply {
+            putExtrasFromPayload(
+                actionId = "alarm",
+                id = MORNING_SUMMARY_ALARM_ID,
+                idKey = "morning-summary",
+                title = "Yesterday's Call Summary",
+                body = "",
+                category = "summary",
+                number = null,
+                contactKey = null,
+                eventId = null,
+                muteKey = null,
+                wishText = null,
+                occasionType = null,
+                occasionKey = null
+            )
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            appContext,
+            alarmRequestCode(MORNING_SUMMARY_ALARM_ID),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            alarmManager.canScheduleExactAlarms()
+        } else {
+            true
+        }
+
+        return try {
+            if (canExact) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                "exact"
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                "inexact"
+            }
+        } catch (_: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+            "inexact"
+        }
+    }
+
+    fun cancelMorningSummary(context: Context) {
+        val appContext = context.applicationContext
+        NotificationHelper.cancelNotification(appContext, MORNING_SUMMARY_ALARM_ID)
+        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(appContext, AppNotificationAlarmReceiver::class.java)
+        val pendingIntent = PendingIntent.getBroadcast(
+            appContext,
+            alarmRequestCode(MORNING_SUMMARY_ALARM_ID),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pendingIntent != null) {
+            alarmManager.cancel(pendingIntent)
+            pendingIntent.cancel()
+        }
+    }
+
     fun rescheduleAll(context: Context) {
         val appContext = context.applicationContext
         val store = AppNotificationStore(appContext)
@@ -299,6 +401,7 @@ object AppNotificationDisplay {
             }
             scheduleAlarm(appContext, record)
         }
+        scheduleNextMorningSummary(appContext)
     }
 
     fun buildActionEventJson(

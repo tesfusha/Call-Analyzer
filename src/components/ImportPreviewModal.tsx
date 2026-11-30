@@ -132,10 +132,10 @@ export function ImportPreviewModal({
                   <FileSpreadsheet size={19} />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-sm sm:text-base font-bold text-[#08246B] dark:text-white truncate">
+                  <h2 className="text-sm sm:text-base font-bold text-[#08246B] dark:text-white leading-snug">
                     Preview Before Import
                   </h2>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-all">
                     {preview.filename} · {preview.formatLabel}
                   </p>
                 </div>
@@ -228,10 +228,10 @@ export function ImportPreviewModal({
                         >
                           <Icon size={14} className="text-[#FF6A00] shrink-0" />
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                            <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                               {item.label}
                             </p>
-                            <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                            <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                               {item.detail}
                             </p>
                           </div>

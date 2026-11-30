@@ -472,11 +472,11 @@ export function HelpSupportModal({
                   <div className="min-w-0">
                     <h2
                       id="help-support-title"
-                      className="text-sm font-bold text-[#08246B] dark:text-white truncate"
+                      className="text-sm font-bold text-[#08246B] dark:text-white leading-snug"
                     >
                       {tab === 'bot' ? 'App Helper & FAQ Bot' : 'Chat with Admin'}
                     </h2>
-                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                       {tab === 'bot'
                         ? 'Instant offline answers & one-tap shortcuts'
                         : 'Direct support from the Call Analyzer - ETH team'}
@@ -742,15 +742,15 @@ export function HelpSupportModal({
                                   <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug">
                                     {entry.title}
                                   </p>
-                                  <p className="mt-1 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] line-clamp-2 leading-relaxed">
+                                  <p className="mt-1 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-relaxed break-words">
                                     {entry.answer}
                                   </p>
                                 </div>
                               </button>
-                              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#EEF2F6] dark:border-[var(--dark-border)]">
-                                <span className="text-[10px] text-[#8A93A0] truncate flex items-center gap-1 min-w-0">
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#EEF2F6] dark:border-[var(--dark-border)]">
+                                <span className="text-[10px] text-[#8A93A0] flex items-center gap-1 min-w-0 leading-snug break-words">
                                   <MapPin size={10} className="text-[#FF6A00] shrink-0" />
-                                  <span className="truncate">{entry.whereToFind}</span>
+                                  <span>{entry.whereToFind}</span>
                                 </span>
                                 <div className="flex items-center gap-1.5 shrink-0">
                                   {entry.action && onNavigate && (
@@ -835,10 +835,10 @@ export function HelpSupportModal({
                                         <Icon size={15} />
                                       </div>
                                       <div className="min-w-0">
-                                        <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                                        <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words">
                                           {card.title}
                                         </p>
-                                        <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                                        <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                                           {card.subtitle}
                                         </p>
                                       </div>
@@ -874,7 +874,7 @@ export function HelpSupportModal({
                                         key={fid}
                                         type="button"
                                         onClick={() => pushFaqReply(target, target.shortLabel)}
-                                        className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] text-[11px] font-semibold text-[#08246B] dark:text-white text-left truncate transition-colors"
+                                        className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] text-[11px] font-semibold text-[#08246B] dark:text-white text-left leading-snug break-words transition-colors"
                                       >
                                         {target.shortLabel}
                                       </button>

@@ -33,15 +33,15 @@ type CalendarCategory = 'month' | 'holidays' | 'prefs';
 const CALENDAR_META: Record<CalendarCategory, { title: string; description: string }> = {
   month: {
     title: 'Ethiopian Month & Events',
-    description: '13-month Ethiopian calendar grid with birthdays, holidays, and scheduled calls',
+    description: '13-month EC grid, birthdays & schedules',
   },
   holidays: {
     title: 'Upcoming Ethiopian Holidays',
-    description: 'Upcoming Ethiopian holidays with EC & GC dates and wish templates',
+    description: 'Holiday dates & quick wish templates',
   },
   prefs: {
     title: 'Calendar Language & Numerals',
-    description: 'Switch calendar language (English / አማርኛ), Geez numerals, and date jump',
+    description: 'Language, Ge’ez numerals & date jump',
   },
 };
 
@@ -288,7 +288,7 @@ export function EthiopianCalendarView({
           {/* Weekday Headers */}
           <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
             {grid.headers.map((head) => (
-              <div key={head} className="py-1 truncate">
+              <div key={head} className="py-1 whitespace-nowrap">
                 {head}
               </div>
             ))}
@@ -461,7 +461,7 @@ export function EthiopianCalendarView({
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <Cake size={14} className="text-[#FF6A00] shrink-0" />
-                          <span className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                          <span className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                             {evt.label}
                           </span>
                         </div>
@@ -492,7 +492,7 @@ export function EthiopianCalendarView({
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <Clock size={14} className="text-[#10B981] shrink-0" />
-                          <span className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                          <span className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                             {formatDisplayNameOrPhone(item.name, item.number)}
                           </span>
                         </div>
@@ -544,7 +544,7 @@ export function EthiopianCalendarView({
               className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 text-left space-y-1 hover:border-[#FF6A00] transition-colors"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                <span className="text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words">
                   {h.name}
                 </span>
                 <span className="text-[11px] font-mono font-semibold text-[#FF6A00] tabular-nums shrink-0">

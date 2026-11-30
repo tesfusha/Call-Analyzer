@@ -102,10 +102,10 @@ function StepPreview({ stepIndex }: { stepIndex: number }) {
             className="rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-2 flex items-center justify-between gap-2"
           >
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-[#08246B] dark:text-white truncate">
+              <p className="text-[11px] font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                 {row.name}
               </p>
-              <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums truncate">
+              <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums leading-snug">
                 {row.meta}
               </p>
             </div>
@@ -227,10 +227,10 @@ function StepPreview({ stepIndex }: { stepIndex: number }) {
             <FlaticonIcon name="fi-rr-book-open-cover" className="text-[14px]" />
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-[#08246B] dark:text-white truncate">
+            <p className="text-[11px] font-semibold text-[#08246B] dark:text-white leading-snug">
               Ethiopian Calendar &amp; Wishes
             </p>
-            <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+            <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
               Birthdays &amp; Amharic/English greetings
             </p>
           </div>
@@ -323,15 +323,15 @@ export function AppGuideModal({
               <div className="flex items-center gap-2 min-w-0">
                 <BrandLogo size={30} />
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <h2 className="text-sm font-bold text-[#08246B] dark:text-white truncate">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <h2 className="text-sm font-bold text-[#08246B] dark:text-white leading-snug">
                       {APP_NAME}
                     </h2>
                     <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] shrink-0">
                       v{APP_VERSION}
                     </span>
                   </div>
-                  <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                  <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
                     Quick walkthrough
                   </p>
                 </div>

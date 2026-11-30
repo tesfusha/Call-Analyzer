@@ -3,6 +3,7 @@ import '@flaticon/flaticon-uicons/css/regular/rounded.css';
 import App from './App.tsx';
 import './index.css';
 import {initDesignVersion} from './preview/designVersion';
+import {isNativeCapacitor} from './lib/capacitor';
 
 declare global {
   interface Window {
@@ -20,4 +21,17 @@ try {
 } catch (err) {
   window.__reportBootError?.(err);
   throw err;
+}
+
+if (
+  typeof window !== 'undefined' &&
+  !isNativeCapacitor() &&
+  (window.location.protocol === 'https:' || window.location.protocol === 'http:') &&
+  'serviceWorker' in navigator
+) {
+  void import('virtual:pwa-register')
+    .then(({registerSW}) => {
+      registerSW({immediate: false});
+    })
+    .catch(() => {});
 }

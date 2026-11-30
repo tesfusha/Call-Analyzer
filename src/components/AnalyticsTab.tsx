@@ -36,16 +36,16 @@ type SubTab = 'overview' | 'summary' | 'contacts';
 
 const SUB_TAB_META: Record<SubTab, { title: string; description: string }> = {
   overview: {
-    title: 'Usage Overview & Charts',
-    description: 'Call volume, airtime spend, carrier split, and interactive charts',
+    title: 'Overview & Charts',
+    description: 'Calls, spend, carriers & busy hours',
   },
   summary: {
-    title: 'Talk-Time Trends & Highlights',
-    description: 'Talk-time highlights and 7-day / 30-day duration trends',
+    title: 'Talk-Time Trends',
+    description: 'Daily averages & longest calls',
   },
   contacts: {
-    title: 'Most Frequent & Longest Callers',
-    description: 'Most frequent callers and longest total conversations',
+    title: 'Top Callers',
+    description: 'People you call and talk with most',
   },
 };
 
@@ -144,7 +144,7 @@ export function AnalyticsTab({
             Nothing to analyse yet
           </h2>
           <p className="text-sm text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-            Sync your phone call log on Android or import a CSV, JSON, or TXT call file in the Calls tab to inspect talk-time splits, frequency trends, and peak hours.
+            Sync calls on Android or import a file in Calls to see your charts and busy hours.
           </p>
         </div>
       </div>
@@ -287,7 +287,7 @@ export function AnalyticsTab({
                 className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-1"
               >
                 <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">{stat.label}</p>
-                <p className="text-xl sm:text-2xl font-bold tabular-nums text-[#08246B] dark:text-white truncate">
+                <p className="text-lg sm:text-2xl font-bold tabular-nums text-[#08246B] dark:text-white leading-tight break-words">
                   {stat.value}
                 </p>
               </div>

@@ -110,6 +110,32 @@
         "lastActiveAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "todayActiveSeconds": {
+          "type": "integer",
+          "description": "Active foreground seconds spent in the app today (EAT)."
+        },
+        "totalActiveSeconds": {
+          "type": "integer",
+          "description": "Cumulative active foreground seconds spent in the app."
+        },
+        "activeDateEat": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "EAT calendar date (YYYY-MM-DD) corresponding to todayActiveSeconds."
+        },
+        "appVersion": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Client app version name (e.g., 1.0.8) reported on sign-in or presence ping."
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["android", "web"],
+          "maxLength": 16,
+          "description": "Runtime platform (android or web) where the user last visited."
         }
       },
       "required": [

@@ -1,5 +1,3 @@
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import {
   estimateCallCostEtb,
   formatEtb,
@@ -529,6 +527,11 @@ export async function exportCallHistoryPdfReport({
   const dailyChartUrl = renderDailyStackedBarChart(buckets);
   const carrierChartUrl = renderCarrierBarChart(carriers);
   const heatmapChartUrl = renderPeakHoursHeatmap(heatmap);
+
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ]);
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();

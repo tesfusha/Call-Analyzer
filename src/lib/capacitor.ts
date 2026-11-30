@@ -167,7 +167,7 @@ type NativeCallLogPlugin = {
   ) => Promise<CapacitorPluginHandle> | CapacitorPluginHandle;
 };
 
-export type NotificationCategory = 'schedule' | 'birthday' | 'holiday' | 'other';
+export type NotificationCategory = 'schedule' | 'birthday' | 'holiday' | 'summary' | 'other';
 
 export type NotificationActionId =
   | 'call'
@@ -230,6 +230,14 @@ type NativeAppNotificationsPlugin = {
   cancelNotification?: (opts: { id: number }) => Promise<void>;
   getPendingActions?: () => Promise<{ actions?: NotificationActionEvent[] }>;
   getDeliveredKeys?: () => Promise<{ keys?: string[] }>;
+  updateMorningSummarySettings?: (opts: {
+    enabled: boolean;
+    hour: number;
+    sim1RatePerMin: number;
+    sim2RatePerMin: number;
+    billingMode: 'per-second' | 'per-minute';
+    lang: 'english' | 'amharic';
+  }) => Promise<{ saved?: boolean; mode?: string }>;
   addListener?: (
     eventName: 'notificationAction',
     listener: (event: NotificationActionEvent) => void,
@@ -261,6 +269,7 @@ type NativePhoneContactsPlugin = {
     contacts?: Array<{ name?: string; number?: string }>;
   }>;
   hasContactsPermission?: () => Promise<{ granted?: boolean }>;
+  requestContactsPermission?: () => Promise<{ granted?: boolean }>;
   getAllContactsIfGranted?: () => Promise<{
     granted?: boolean;
     contacts?: Array<{ name?: string; number?: string; birthday?: string | null }>;
@@ -1113,6 +1122,24 @@ export async function consumeDeliveredNativeNotificationKeys(): Promise<string[]
   }
 }
 
+export async function updateNativeMorningSummarySettings(opts: {
+  enabled: boolean;
+  hour: number;
+  sim1RatePerMin: number;
+  sim2RatePerMin: number;
+  billingMode: 'per-second' | 'per-minute';
+  lang: 'english' | 'amharic';
+}): Promise<boolean> {
+  const plugin = getCapacitor()?.Plugins?.AppNotifications;
+  if (!plugin || typeof plugin.updateMorningSummarySettings !== 'function') return false;
+  try {
+    const res = await plugin.updateMorningSummarySettings(opts);
+    return Boolean(res?.saved);
+  } catch {
+    return false;
+  }
+}
+
 export async function consumePendingNotificationActions(): Promise<NotificationActionEvent[]> {
   const plugin = getCapacitor()?.Plugins?.AppNotifications;
   if (!plugin || typeof plugin.getPendingActions !== 'function') return [];
@@ -1348,3 +1375,39 @@ export async function syncAllNativePhoneContactsIfGranted(): Promise<{
   }
   return { granted: false, contacts: [] };
 }
+
+export async function getNativeContactsPermission(): Promise<
+  'granted' | 'denied' | 'prompt' | 'unsupported'
+> {
+  const plugin = getCapacitor()?.Plugins?.PhoneContacts;
+  if (!plugin || typeof plugin.hasContactsPermission !== 'function') {
+    return 'unsupported';
+  }
+  try {
+    const res = await plugin.hasContactsPermission();
+    return res?.granted ? 'granted' : 'prompt';
+  } catch {
+    return 'unsupported';
+  }
+}
+
+export async function requestNativeContactsPermission(): Promise<
+  'granted' | 'denied' | 'prompt' | 'unsupported'
+> {
+  const plugin = getCapacitor()?.Plugins?.PhoneContacts;
+  if (!plugin) return 'unsupported';
+  try {
+    if (typeof plugin.requestContactsPermission === 'function') {
+      const res = await plugin.requestContactsPermission();
+      return res?.granted ? 'granted' : 'denied';
+    }
+    if (typeof plugin.getAllContacts === 'function') {
+      const res = await plugin.getAllContacts();
+      return res?.granted ? 'granted' : 'denied';
+    }
+    return 'unsupported';
+  } catch {
+    return 'denied';
+  }
+}
+

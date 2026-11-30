@@ -4,9 +4,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import {
+  buildAmharicSsml,
+  convertAmharicNumbersAndAcronymsToFidel,
+  numberToAmharicWords,
+  polishAmharicForExpressiveTts,
+} from '@/src/lib/amharicTtsPolish';
+import {
+  ADMIN_RELEASE_NOTES,
   APP_TELEGRAM_URL,
   APP_VERSION_CODE,
   APP_VERSION_NAME,
+  LATEST_RELEASE_NOTES,
 } from '@/src/lib/appInfo';
 import { clusterConsecutiveCalls, filterCalls, groupCalls } from '@/src/lib/calls';
 import {
@@ -43,6 +51,27 @@ import {
   parseBackupImport,
   parseCallImport,
 } from '@/src/lib/import';
+import {
+  PROMO_MIN_SYNCED_SCENE_SEC,
+  buildAutoPromoScript,
+  buildInteractiveEnglishSceneScripts,
+  computeSyncedSceneDuration,
+  parseEnglishDuoTurns,
+  parseSceneScriptLines,
+} from '@/src/lib/promoAudio';
+import {
+  buildPromoQrMatrix,
+  buildPromoSfxTimeline,
+  buildSocialPostCaption,
+  formatPromoQrDisplayLabel,
+  getActiveCaptionCue,
+  sanitizePromoQrUrl,
+  stripNarrationCueTags,
+} from '@/src/lib/promoKit';
+import {
+  PROMO_STORIES,
+  getStoryScenePromoCopy,
+} from '@/src/lib/promoStories';
 import { quietContactsAnalysis, typicalIntervalDays } from '@/src/lib/reminders';
 import {
   getPinLockoutDelayMs,
@@ -304,38 +333,38 @@ test('help bot FAQ matcher resolves key topics, greetings, and search results', 
 test('update manifest validator rejects insecure HTTP URLs and accepts valid HTTPS manifest', () => {
   assert.equal(
     parseUpdateManifest({
-      versionCode: 15,
-      versionName: '1.0.7',
+      versionCode: 16,
+      versionName: '1.0.8',
       apkUrl: 'http://example.com/app.apk',
       notes: 'insecure',
     }),
     null,
   );
   const valid = parseUpdateManifest({
-    versionCode: 15,
-    versionName: '1.0.7',
-    apkUrl: 'https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.7.apk',
-    notes: 'Release 1.0.7',
+    versionCode: 16,
+    versionName: '1.0.8',
+    apkUrl: 'https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.8.apk',
+    notes: 'Release 1.0.8',
     mandatory: false,
   });
   assert.ok(valid);
-  assert.equal(valid.versionCode, 15);
-  assert.equal(valid.versionName, '1.0.7');
+  assert.equal(valid.versionCode, 16);
+  assert.equal(valid.versionName, '1.0.8');
 });
 
-test('release v1.0.7 Build 15 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
-  assert.equal(APP_VERSION_NAME, '1.0.7');
-  assert.equal(APP_VERSION_CODE, 15);
+test('release v1.0.8 Build 16 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
+  assert.equal(APP_VERSION_NAME, '1.0.8');
+  assert.equal(APP_VERSION_CODE, 16);
   assert.equal(APP_TELEGRAM_URL, 'https://t.me/callanalyzer_eth');
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
     version: string;
   };
-  assert.equal(pkg.version, '1.0.7');
+  assert.equal(pkg.version, '1.0.8');
 
   const gradle = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
-  assert.match(gradle, /\bversionCode\s+15\b/);
-  assert.match(gradle, /\bversionName\s+"1\.0\.7"/);
+  assert.match(gradle, /\bversionCode\s+16\b/);
+  assert.match(gradle, /\bversionName\s+"1\.0\.8"/);
 
   const versionJson = JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public/version.json'), 'utf8'),
@@ -343,10 +372,17 @@ test('release v1.0.7 Build 15 versions and Telegram URL stay synchronized across
     versionCode: number;
     versionName: string;
     apkUrl: string;
+    notes: string;
   };
-  assert.equal(versionJson.versionCode, 15);
-  assert.equal(versionJson.versionName, '1.0.7');
-  assert.match(versionJson.apkUrl, /^https:\/\/.*1\.0\.7\.apk$/);
+  assert.equal(versionJson.versionCode, 16);
+  assert.equal(versionJson.versionName, '1.0.8');
+  assert.match(versionJson.apkUrl, /^https:\/\/.*1\.0\.8\.apk$/);
+  assert.equal(/promo/i.test(versionJson.notes), false);
+
+  for (const note of LATEST_RELEASE_NOTES) {
+    assert.equal(/promo/i.test(`${note.id} ${note.title} ${note.detail}`), false);
+  }
+  assert.ok(ADMIN_RELEASE_NOTES.some((note) => /promo/i.test(note.title)));
 });
 
 test('contact avatar initials handle named contacts and suppress +2 / digits for phone-only numbers', () => {
@@ -436,3 +472,152 @@ test('Android App Shortcuts XML, manifest registration, labels, and vector icons
     );
   }
 });
+
+test('promo voice-to-video sync maps one script line per scene and calculates padded scene durations', () => {
+  const scenes = ['hook', 'tariffs', 'calendar', 'privacy'];
+  const amScript = buildAutoPromoScript(scenes, 'am');
+  const parsed = parseSceneScriptLines(amScript, scenes);
+  assert.ok(parsed);
+  assert.equal(parsed.length, 4);
+
+  // Supports optional numbering and ignores blank lines
+  const numbered = parsed.map((line, i) => `${i + 1}. ${line}`).join('\n\n');
+  const parsedNumbered = parseSceneScriptLines(numbered, scenes);
+  assert.deepEqual(parsedNumbered, parsed);
+
+  // Freeform paragraph falls back cleanly to null (duration-synced mode)
+  assert.equal(parseSceneScriptLines('Single paragraph narration without line breaks.', scenes), null);
+
+  // Short clips respect minimum scene duration; longer clips expand with lead-in + tail breath
+  assert.equal(computeSyncedSceneDuration(1.2), PROMO_MIN_SYNCED_SCENE_SEC);
+  assert.equal(computeSyncedSceneDuration(4.5), 5.02);
+});
+
+test('storytelling scenarios expose 5 4-act stories with synced Amharic and English narration scripts', () => {
+  assert.deepEqual(
+    PROMO_STORIES.map((story) => story.id),
+    ['interview', 'birthday', 'emergency', 'quietSelam', 'holiday'],
+  );
+
+  for (const story of PROMO_STORIES) {
+    assert.equal(story.scenes.length, 4);
+    const sceneIds = story.scenes.map((scene) => scene.id);
+
+    for (const scene of story.scenes) {
+      const copy = getStoryScenePromoCopy(scene.id, '');
+      assert.ok(copy.kicker.length > 0);
+      assert.ok(copy.title.length > 0);
+      assert.ok(copy.subtitle.length > 0);
+      assert.ok(copy.bullet1.length > 0);
+      assert.ok(copy.bullet2.length > 0);
+    }
+
+    const amLines = parseSceneScriptLines(buildAutoPromoScript(sceneIds, 'am'), sceneIds);
+    const enLines = parseSceneScriptLines(buildAutoPromoScript(sceneIds, 'en'), sceneIds);
+    assert.ok(amLines);
+    assert.ok(enLines);
+    assert.equal(amLines.length, 4);
+    assert.equal(enLines.length, 4);
+
+    // Verify Free Interactive English Duo & Solo scripts map every act with 2-speaker Host/CoHost dialogue
+    const duoScripts = buildInteractiveEnglishSceneScripts(sceneIds, 'duo');
+    const soloScripts = buildInteractiveEnglishSceneScripts(sceneIds, 'solo');
+    for (const sid of sceneIds) {
+      assert.ok(soloScripts[sid].length > 10);
+      const turns = parseEnglishDuoTurns(duoScripts[sid]);
+      assert.equal(turns.length, 2);
+      assert.equal(turns[0].speaker, 'Host');
+      assert.equal(turns[1].speaker, 'CoHost');
+    }
+  }
+});
+
+test('promo kit builds clean synced captions, UI SFX timelines, scannable QR matrices, and social post captions', () => {
+  // 1. Burned-in caption tag stripping & duo chunk timing
+  assert.equal(
+    stripNarrationCueTags('CoHost: <laugh> |yeah| One tap dials 907 immediately!'),
+    'One tap dials 907 immediately!',
+  );
+  const duoLine =
+    'Host: Monday at 2:15 PM — Ethio Tech HR called! || CoHost: <gasp> |yeah| Tap Schedule right away.';
+  const firstCue = getActiveCaptionCue(duoLine, 0.18);
+  const secondCue = getActiveCaptionCue(duoLine, 0.82);
+  assert.ok(firstCue && secondCue);
+  assert.equal(firstCue.speaker, 'Host');
+  assert.equal(secondCue.speaker, 'CoHost');
+  assert.ok(!secondCue.text.includes('<gasp>') && !secondCue.text.includes('|yeah|'));
+
+  // 2. Subtle phone UI SFX timeline alignment
+  const sfx = buildPromoSfxTimeline([
+    { id: 'story_interview_call', startSec: 0, durationSec: 4 },
+    { id: 'story_interview_cta', startSec: 4, durationSec: 4 },
+    { id: 'privacy', startSec: 8, durationSec: 4 },
+  ]);
+  assert.ok(sfx.some((ev) => ev.kind === 'ring' && ev.timeSec < 4));
+  assert.ok(sfx.some((ev) => ev.kind === 'success' && ev.timeSec >= 4 && ev.timeSec < 8));
+  assert.ok(sfx.filter((ev) => ev.kind === 'tap' && ev.timeSec >= 8).length >= 4);
+
+  // 3. Strict https-only QR sanitization & synchronous scannable matrix generation
+  assert.equal(sanitizePromoQrUrl('javascript:alert(1)'), null);
+  assert.equal(sanitizePromoQrUrl('http://insecure.example.com'), null);
+  assert.equal(sanitizePromoQrUrl('t.me/callanalyzer_eth'), 'https://t.me/callanalyzer_eth');
+  assert.equal(formatPromoQrDisplayLabel('https://t.me/callanalyzer_eth/'), 't.me/callanalyzer_eth');
+  const qr = buildPromoQrMatrix(APP_TELEGRAM_URL);
+  assert.ok(qr && qr.size >= 21 && qr.data.length === qr.size * qr.size);
+  assert.ok(qr.data.some((v) => v === 1));
+
+  // 4. Ready-to-post social captions & Ethiopian hashtags for all stories + feature tour
+  for (const story of PROMO_STORIES) {
+    const captionBoth = buildSocialPostCaption({
+      contentType: 'story',
+      storyId: story.id,
+      ctaText: 'Download Free for Android',
+      downloadUrl: APP_TELEGRAM_URL,
+      socialHandle: '@callanalyzer_eth',
+      lang: 'both',
+    });
+    assert.match(captionBoth, /#CallAnalyzerETH/);
+    assert.match(captionBoth, /https:\/\/t\.me\/callanalyzer_eth/);
+  }
+  const featureCaptionEn = buildSocialPostCaption({
+    contentType: 'features',
+    storyId: 'interview',
+    ctaText: 'Download Now',
+    downloadUrl: APP_TELEGRAM_URL,
+    socialHandle: '@callanalyzer_eth',
+    lang: 'en',
+  });
+  assert.match(featureCaptionEn, /Ethio Telecom/);
+  assert.match(featureCaptionEn, /#EthioTelecom/);
+});
+
+test('Amharic TTS expressiveness engine converts numbers/acronyms to pure Fidel, adds pacing punctuation, and builds SSML', () => {
+  assert.equal(numberToAmharicWords(991), 'ዘጠኝ መቶ ዘጠና አንድ');
+  assert.equal(numberToAmharicWords(2018), 'ሁለት ሺህ አሥራ ስምንት');
+  assert.equal(numberToAmharicWords(50), 'ሃምሳ');
+
+  const fidel = convertAmharicNumbersAndAcronymsToFidel('በPDF እና USSD 907 በ50%');
+  assert.ok(!/[A-Za-z0-9]/.test(fidel));
+  assert.match(fidel, /ፒ ዲ ኤፍ/);
+  assert.match(fidel, /ዩ ኤስ ኤስ ዲ/);
+  assert.match(fidel, /ዘጠኝ መቶ ሰባት/);
+  assert.match(fidel, /ሃምሳ በመቶ/);
+
+  const polished = polishAmharicForExpressiveTts(
+    'ይህ ታሪክ በጣም ጥሩ ነው ግን እንዴት ሊሆን ቻለ፧',
+    'expressive',
+  );
+  assert.match(polished, /በጣኣም/);
+  assert.match(polished, /፣ ግን\.\.\./);
+  assert.ok(polished.endsWith('?'));
+
+  const ssml = buildAmharicSsml('መስመር አንድ\nመስመር ሁለት', 'dramatic');
+  assert.match(ssml, /^<speak>/);
+  assert.match(ssml, /<prosody rate="-8%" pitch="-2st">/);
+  assert.match(ssml, /<break time="650ms"\/>/);
+  assert.match(ssml, /<\/speak>$/);
+});
+
+
+
+

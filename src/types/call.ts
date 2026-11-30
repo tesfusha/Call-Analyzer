@@ -88,6 +88,7 @@ export type CalendarPrefs = {
 };
 
 export type DateHeaderStyle = 'calls-strip' | 'sub-bar' | 'header' | 'hidden';
+export type QuickActionsStyle = 'sheet' | 'morph' | 'top-strip' | 'speed-dial';
 
 export type BroadcastKind = 'update' | 'announcement' | 'tip' | 'urgent';
 export type BroadcastDisplayMode = 'banner' | 'ticker' | 'ribbon' | 'popup';
@@ -185,6 +186,11 @@ export type RegisteredUserRecord = {
   photoURL: string | null;
   registeredAtMs: number;
   lastActiveAtMs: number;
+  todayActiveSeconds?: number;
+  totalActiveSeconds?: number;
+  activeDateEat?: string | null;
+  appVersion?: string | null;
+  platform?: 'android' | 'web' | null;
 };
 
 export type StreakRecord = {
@@ -286,6 +292,8 @@ export type AlertTypePrefs = {
   quietContacts: boolean;
   longGapCalls?: boolean;
   longGapDays?: number;
+  morningSummary?: boolean;
+  morningSummaryHour?: number;
 };
 
 export type WishChannel = 'sms' | 'whatsapp' | 'telegram' | 'instagram' | 'copy';
@@ -364,11 +372,14 @@ export type AppUpdateNotice = {
   apkUrl: string;
   notes: string;
   mandatory: boolean;
+  fromBroadcast?: boolean;
+  broadcastTitle?: string;
+  actionLabel?: string | null;
 };
 
 export type InAppNotificationPop = {
   id: string;
-  kind: 'inbox-user' | 'inbox-admin' | 'broadcast';
+  kind: 'inbox-user' | 'inbox-admin' | 'broadcast' | 'holiday' | 'morning-summary';
   title: string;
   body: string;
   badgeLabel: string;
@@ -377,5 +388,6 @@ export type InAppNotificationPop = {
   threadUid?: string;
   broadcastId?: string;
   broadcastKind?: BroadcastKind;
+  holidayKey?: string;
   createdAtMs: number;
 };

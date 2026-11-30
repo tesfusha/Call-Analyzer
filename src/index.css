@@ -469,6 +469,56 @@ html[data-design-version="v1.0.5"]:not(.dark) .shadow-sm {
   }
 }
 
+/* --- Call Log Name & Tag Overflow Ticker --- */
+@keyframes ca-name-marquee {
+  0%,
+  14% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.ca-name-ticker-mask {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000000 3%,
+    #000000 90%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000000 3%,
+    #000000 90%,
+    transparent 100%
+  );
+}
+
+.ca-name-ticker-track {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  will-change: transform;
+  animation: ca-name-marquee var(--ca-ticker-duration, 10s) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-name-ticker-mask {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .ca-name-ticker-track {
+    animation: none;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 /* ============================================================================
    V1.1.0 CRAFT PREVIEW (Emil Kowalski Design Engineering)
    Strictly scoped to data-design-version="v1.1.0"

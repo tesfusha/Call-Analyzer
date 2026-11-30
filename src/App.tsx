@@ -17,29 +17,19 @@ import {
   Smartphone,
   UserPlus,
 } from 'lucide-react';
-import { AndroidPermissionsModal } from '@/src/components/AndroidPermissionsModal';
-import { AppGuideModal } from '@/src/components/AppGuideModal';
 import { AppLockOverlay } from '@/src/components/AppLockOverlay';
 import { AuthForm } from '@/src/components/AuthForm';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { BroadcastBanners, BroadcastPopupModal } from '@/src/components/BroadcastOverlay';
-import { CallDetailModal } from '@/src/components/CallDetailModal';
 import { CallsTab } from '@/src/components/CallsTab';
-import { ContactDetailModal } from '@/src/components/ContactDetailModal';
-import { ContactMilestoneModal } from '@/src/components/ContactMilestoneModal';
 import { DarkModeToggle } from '@/src/components/DarkModeToggle';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
-import {
-  HelpSupportModal,
-  type HelpSupportInitialTab,
-} from '@/src/components/HelpSupportModal';
+import type { HelpSupportInitialTab } from '@/src/components/HelpSupportModal';
 import { LandingHero } from '@/src/components/LandingHero';
 import { NotificationPopToast } from '@/src/components/NotificationPopToast';
-import { RemindersModal } from '@/src/components/RemindersModal';
-import { UpdateNoticeModal } from '@/src/components/UpdateNoticeModal';
-import { WhatsNewModal } from '@/src/components/WhatsNewModal';
-import { WishComposerModal } from '@/src/components/WishComposerModal';
+import { OfflineIndicator } from '@/src/components/OfflineIndicator';
+import { PWAInstallButton } from '@/src/components/PWAInstallButton';
 import { useDesignVersion } from '@/src/preview/designVersion';
 import { VersionSwitcherBar } from '@/src/preview/VersionSwitcherBar';
 import { App as CapacitorApp } from '@capacitor/app';
@@ -73,9 +63,51 @@ const AppShellV107 = lazy(() =>
 const AppShellV110 = lazy(() =>
   import('@/src/preview/v110/AppShellV110').then((m) => ({ default: m.AppShellV110 })),
 );
+const AndroidPermissionsModal = lazy(() =>
+  import('@/src/components/AndroidPermissionsModal').then((m) => ({
+    default: m.AndroidPermissionsModal,
+  })),
+);
+const AppGuideModal = lazy(() =>
+  import('@/src/components/AppGuideModal').then((m) => ({ default: m.AppGuideModal })),
+);
+const CallDetailModal = lazy(() =>
+  import('@/src/components/CallDetailModal').then((m) => ({ default: m.CallDetailModal })),
+);
+const ContactDetailModal = lazy(() =>
+  import('@/src/components/ContactDetailModal').then((m) => ({
+    default: m.ContactDetailModal,
+  })),
+);
+const ContactMilestoneModal = lazy(() =>
+  import('@/src/components/ContactMilestoneModal').then((m) => ({
+    default: m.ContactMilestoneModal,
+  })),
+);
+const HelpSupportModal = lazy(() =>
+  import('@/src/components/HelpSupportModal').then((m) => ({ default: m.HelpSupportModal })),
+);
+const RemindersModal = lazy(() =>
+  import('@/src/components/RemindersModal').then((m) => ({ default: m.RemindersModal })),
+);
+const UpdateNoticeModal = lazy(() =>
+  import('@/src/components/UpdateNoticeModal').then((m) => ({
+    default: m.UpdateNoticeModal,
+  })),
+);
+const WhatsNewModal = lazy(() =>
+  import('@/src/components/WhatsNewModal').then((m) => ({ default: m.WhatsNewModal })),
+);
+const WishComposerModal = lazy(() =>
+  import('@/src/components/WishComposerModal').then((m) => ({
+    default: m.WishComposerModal,
+  })),
+);
 import { DiscardChangesModal } from '@/src/components/DiscardChangesModal';
 import {
+  APP_TELEGRAM_URL,
   APP_VERSION,
+  APP_VERSION_CODE,
   UPDATE_CHECK_INTERVAL_MS,
 } from '@/src/lib/appInfo';
 import {
@@ -190,6 +222,7 @@ function AppShell() {
     dismissPopNotification,
     setPendingAdminChatThreadUid,
     syncPhoneCalls,
+    syncPhoneContacts,
     toggleFavorite,
     patchCall,
     removeCall,
@@ -198,6 +231,8 @@ function AppShell() {
     clearSessionNewCalls,
     pendingMilestoneCelebration,
     markContactMilestoneCelebrated,
+    activeBroadcasts,
+    refreshActiveBroadcasts,
     notice,
     showNotice,
   } = useCalls();
@@ -284,20 +319,41 @@ function AppShell() {
   }, []);
 
   const handleManualUpdateCheck = useCallback(async () => {
+    const refreshed = await refreshActiveBroadcasts();
+    const runningBroadcasts = refreshed.length > 0 ? refreshed : activeBroadcasts;
+    const updateBroadcast =
+      runningBroadcasts.find((b) => b.kind === 'update') ?? runningBroadcasts[0] ?? null;
+
+    if (updateBroadcast) {
+      const safeActionUrl =
+        updateBroadcast.actionUrl && /^https:\/\/[^\s]+$/i.test(updateBroadcast.actionUrl.trim())
+          ? updateBroadcast.actionUrl.trim()
+          : APP_TELEGRAM_URL;
+      setUpdateNotice({
+        versionCode: APP_VERSION_CODE,
+        versionName: APP_VERSION,
+        apkUrl: safeActionUrl,
+        notes: updateBroadcast.message,
+        mandatory: false,
+        fromBroadcast: true,
+        broadcastTitle: updateBroadcast.title,
+        actionLabel:
+          updateBroadcast.actionLabel?.trim() ||
+          (updateBroadcast.actionUrl ? 'Open Update' : 'Open Telegram'),
+      });
+      showNotice('New update available.', 'success');
+      return;
+    }
+
     const result = await checkForAppUpdateDetailed({ force: true, ignoreDismissed: true });
     if (result.status === 'update-available') {
       setUpdateNotice(result.notice);
-    } else if (result.status === 'up-to-date') {
-      showNotice(`You are on the latest version (v${APP_VERSION}).`, 'tap');
     } else if (result.status === 'offline') {
       showNotice('You are offline. Connect to the internet to check for updates.', 'warning');
     } else {
-      showNotice(
-        'Update check unavailable — host version.json at your update URL or use Admin Broadcasts.',
-        'warning',
-      );
+      showNotice(`App is updated (v${APP_VERSION}).`, 'success');
     }
-  }, [showNotice]);
+  }, [activeBroadcasts, refreshActiveBroadcasts, showNotice]);
 
   const visibleTabs = useMemo(
     () =>
@@ -1061,7 +1117,7 @@ function AppShell() {
         <header className="px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <BrandLogo size={34} />
-            <span className="text-base font-bold tracking-tight text-[#08246B] dark:text-white truncate">
+            <span className="text-base font-bold tracking-tight text-[#08246B] dark:text-white leading-snug">
               Call Analyzer - ETH
             </span>
           </div>
@@ -1078,7 +1134,7 @@ function AppShell() {
                 <h1 className="text-lg font-bold text-[#08246B] dark:text-white">
                   Verify your email
                 </h1>
-                <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all">
                   {authUser.email}
                 </p>
               </div>
@@ -1146,10 +1202,10 @@ function AppShell() {
             >
               <div
                 data-unslop-toast="true"
-                className="inline-flex items-center gap-2 rounded-full bg-white dark:bg-[var(--dark-elevated)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-1.5 text-xs font-medium text-[#08246B] dark:text-white shadow-md"
+                className="inline-flex items-center gap-2 rounded-2xl bg-white dark:bg-[var(--dark-elevated)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 text-xs font-medium text-[#08246B] dark:text-white shadow-md"
               >
                 <span data-unslop-toast-dot="true" className="w-1.5 h-1.5 rounded-full bg-[#FF6A00] shrink-0" />
-                <span className="truncate">{notice}</span>
+                <span className="leading-snug break-words">{notice}</span>
               </div>
             </motion.div>
           )}
@@ -1164,11 +1220,12 @@ function AppShell() {
         <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <BrandLogo size={34} />
-            <span className="text-base font-bold tracking-tight text-[#08246B] dark:text-white whitespace-nowrap truncate">
+            <span className="text-[15px] sm:text-base font-bold tracking-tight text-[#08246B] dark:text-white leading-tight">
               Call Analyzer - ETH
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton compact />
             <button
               type="button"
               onClick={() => setGuideOpen(true)}
@@ -1195,8 +1252,11 @@ function AppShell() {
           )}
         </main>
 
-        <AppGuideModal open={guideOpen} onClose={handleCloseGuide} />
-        <UpdateNoticeModal update={updateNotice} onDismiss={handleDismissUpdate} />
+        <Suspense fallback={null}>
+          {guideOpen && <AppGuideModal open={guideOpen} onClose={handleCloseGuide} />}
+          {updateNotice && <UpdateNoticeModal update={updateNotice} onDismiss={handleDismissUpdate} />}
+        </Suspense>
+        <OfflineIndicator />
 
         <AnimatePresence>
           {notice && (
@@ -1210,10 +1270,10 @@ function AppShell() {
             >
               <div
                 data-unslop-toast="true"
-                className="inline-flex items-center gap-2 rounded-full bg-white dark:bg-[var(--dark-elevated)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-1.5 text-xs font-medium text-[#08246B] dark:text-white shadow-md"
+                className="inline-flex items-center gap-2 rounded-2xl bg-white dark:bg-[var(--dark-elevated)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 text-xs font-medium text-[#08246B] dark:text-white shadow-md"
               >
                 <span data-unslop-toast-dot="true" className="w-1.5 h-1.5 rounded-full bg-[#FF6A00] shrink-0" />
-                <span className="truncate">{notice}</span>
+                <span className="leading-snug break-words">{notice}</span>
               </div>
             </motion.div>
           )}
@@ -1303,7 +1363,7 @@ function AppShell() {
           <div className="px-1 pt-1 space-y-1">
             <div className="flex items-center gap-2.5">
               <BrandLogo size={34} />
-              <span className="text-base font-bold tracking-tight text-[#08246B] dark:text-white whitespace-nowrap truncate">
+              <span className="text-base font-bold tracking-tight text-[#08246B] dark:text-white leading-tight">
                 Call Analyzer - ETH
               </span>
             </div>
@@ -1452,10 +1512,10 @@ function AppShell() {
                 </span>
               )}
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                   {profileName || authUser.displayName || authUser.email?.split('@')[0] || 'Account'}
                 </p>
-                <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all leading-snug">
                   {authUser.email}
                 </p>
               </div>
@@ -1493,16 +1553,16 @@ function AppShell() {
           <div className="flex items-center gap-2 min-w-0">
             <BrandLogo size={32} />
             <div className="min-w-0">
-              <span className="block text-[14.5px] font-bold tracking-tight text-[#08246B] dark:text-white whitespace-nowrap truncate leading-tight">
+              <span className="block text-[14px] font-bold tracking-tight text-[#08246B] dark:text-white leading-tight">
                 Call Analyzer - ETH
               </span>
               {dateHeaderStyle === 'header' && (
                 <>
-                  <span className="block text-[11px] font-mono font-semibold tabular-nums text-[#FF6A00] leading-tight truncate">
+                  <span className="block text-[10.5px] font-mono font-semibold tabular-nums text-[#FF6A00] leading-tight break-words">
                     {headerDates.ec}
                   </span>
                   {headerDates.gc && (
-                    <span className="block text-[10px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-tight truncate">
+                    <span className="block text-[10px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-tight break-words">
                       {headerDates.gc}
                     </span>
                   )}
@@ -1572,15 +1632,15 @@ function AppShell() {
             aria-label="Open Ethiopian Calendar"
             className="w-full px-4 py-1.5 border-t border-[#EEF2F6] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)]/70 flex items-center justify-between gap-2 text-left active:opacity-80 transition-opacity"
           >
-            <span className="flex items-center gap-2 min-w-0">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
               <Calendar size={13} className="text-[#FF6A00] shrink-0" />
-              <span className="text-[11px] font-mono font-semibold tabular-nums text-[#FF6A00] truncate">
+              <span className="text-[11px] font-mono font-semibold tabular-nums text-[#FF6A00]">
                 {headerDates.ec}
               </span>
               {headerDates.gc && (
                 <>
                   <span className="text-[#CBD5E1] dark:text-[var(--dark-border)] text-[10px]">•</span>
-                  <span className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                  <span className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
                     {headerDates.gc}
                   </span>
                 </>
@@ -1639,15 +1699,15 @@ function AppShell() {
                   aria-label="Open Ethiopian Calendar"
                   className="md:hidden mb-3 w-full px-3.5 py-2 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00]/60 flex items-center justify-between gap-2 text-left transition-colors"
                 >
-                  <span className="flex items-center gap-2 min-w-0">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                     <Calendar size={14} className="text-[#FF6A00] shrink-0" />
-                    <span className="text-xs font-mono font-semibold tabular-nums text-[#08246B] dark:text-white truncate">
+                    <span className="text-xs font-mono font-semibold tabular-nums text-[#08246B] dark:text-white">
                       {headerDates.ec}
                     </span>
                     {headerDates.gc && (
                       <>
                         <span className="text-[#CBD5E1] dark:text-[var(--dark-border)] text-xs">·</span>
-                        <span className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                        <span className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
                           {headerDates.gc}
                         </span>
                       </>
@@ -1766,8 +1826,8 @@ function AppShell() {
                 <Icon size={18} className="shrink-0" />
                 <span
                   className={`${
-                    visibleTabs.length === 6 ? 'text-[9.5px] tracking-tight' : 'text-[10px]'
-                  } font-semibold leading-none whitespace-nowrap truncate max-w-full`}
+                    visibleTabs.length === 6 ? 'text-[9px] tracking-tight' : 'text-[10px]'
+                  } font-semibold leading-none whitespace-nowrap max-w-full`}
                 >
                   {tab.label}
                 </span>
@@ -1780,87 +1840,109 @@ function AppShell() {
       )}
 
       {/* Modals */}
-      <CallDetailModal
-        call={detailCall}
-        isFavorite={detailCall ? favorites.has(detailCall.number) : false}
-        onToggleFavorite={() => detailCall && toggleFavorite(detailCall.number)}
-        onClose={() => setDetailId(null)}
-        onSave={(patch, options) => {
-          if (!detailCall) return;
-          patchCall(detailCall.id, patch, options);
-          showNotice('Saved.');
-        }}
-        onDelete={() => {
-          if (!detailCall) return;
-          removeCall(detailCall.id);
-          setDetailId(null);
-          showNotice('Call deleted.');
-        }}
-        onCallBack={() => detailCall && handleCallBack(detailCall.number)}
-        onOpenContact={handleSelectContact}
-      />
+      <Suspense fallback={null}>
+        {detailCall && (
+          <CallDetailModal
+            call={detailCall}
+            isFavorite={favorites.has(detailCall.number)}
+            onToggleFavorite={() => toggleFavorite(detailCall.number)}
+            onClose={() => setDetailId(null)}
+            onSave={(patch, options) => {
+              patchCall(detailCall.id, patch, options);
+              showNotice('Saved.');
+            }}
+            onDelete={() => {
+              removeCall(detailCall.id);
+              setDetailId(null);
+              showNotice('Call deleted.');
+            }}
+            onCallBack={() => handleCallBack(detailCall.number)}
+            onOpenContact={handleSelectContact}
+          />
+        )}
 
-      <ContactDetailModal
-        contactNumber={selectedContactNumber}
-        onClose={() => setSelectedContactNumber(null)}
-        onSelectCall={(call) => {
-          setSelectedContactNumber(null);
-          handleSelectCall(call);
-        }}
-        onCallBack={handleCallBack}
-        onOpenContact={handleSelectContact}
-        onShareMilestone={(m) => {
-          setSelectedContactNumber(null);
-          setManualMilestone(m);
-        }}
-      />
+        {selectedContactNumber && (
+          <ContactDetailModal
+            contactNumber={selectedContactNumber}
+            onClose={() => setSelectedContactNumber(null)}
+            onSelectCall={(call) => {
+              setSelectedContactNumber(null);
+              handleSelectCall(call);
+            }}
+            onCallBack={handleCallBack}
+            onOpenContact={handleSelectContact}
+            onShareMilestone={(m) => {
+              setSelectedContactNumber(null);
+              setManualMilestone(m);
+            }}
+          />
+        )}
 
-      <ContactMilestoneModal
-        milestone={manualMilestone ?? pendingMilestoneCelebration}
-        onClose={() => {
-          if (manualMilestone) {
-            setManualMilestone(null);
-          } else if (pendingMilestoneCelebration) {
-            markContactMilestoneCelebrated(pendingMilestoneCelebration.id);
-          }
-        }}
-      />
+        {(manualMilestone || pendingMilestoneCelebration) && (
+          <ContactMilestoneModal
+            milestone={manualMilestone ?? pendingMilestoneCelebration}
+            onClose={() => {
+              if (manualMilestone) {
+                setManualMilestone(null);
+              } else if (pendingMilestoneCelebration) {
+                markContactMilestoneCelebrated(pendingMilestoneCelebration.id);
+              }
+            }}
+          />
+        )}
 
-      <RemindersModal
-        open={remindersOpen}
-        onClose={() => setRemindersOpen(false)}
-        onCallBack={(number) => {
-          setRemindersOpen(false);
-          handleCallBack(number);
-        }}
-        onSelectContact={handleSelectContact}
-        initialCategory={remindersInitialCategory}
-      />
+        {remindersOpen && (
+          <RemindersModal
+            open={remindersOpen}
+            onClose={() => setRemindersOpen(false)}
+            onCallBack={(number) => {
+              setRemindersOpen(false);
+              handleCallBack(number);
+            }}
+            onSelectContact={handleSelectContact}
+            initialCategory={remindersInitialCategory}
+          />
+        )}
 
-      <WishComposerModal />
+        <WishComposerModal />
 
-      <AppGuideModal open={guideOpen} onClose={handleCloseGuide} />
+        {guideOpen && <AppGuideModal open={guideOpen} onClose={handleCloseGuide} />}
 
-      <WhatsNewModal
-        open={whatsNewOpen}
-        onClose={handleCloseWhatsNew}
-        onOpenGuide={handleOpenGuide}
-      />
+        {whatsNewOpen && (
+          <WhatsNewModal
+            open={whatsNewOpen}
+            onClose={handleCloseWhatsNew}
+            onOpenGuide={handleOpenGuide}
+          />
+        )}
 
-      <AndroidPermissionsModal
-        open={androidSetupOpen}
-        onClose={() => setAndroidSetupOpen(false)}
-        onCompleted={() => {
-          try {
-            localStorage.setItem(ANDROID_SETUP_SEEN_KEY, '1');
-          } catch {
-            // ignore storage errors
-          }
-          void syncPhoneCalls({ fullResync: false });
-        }}
-      />
+        {androidSetupOpen && (
+          <AndroidPermissionsModal
+            open={androidSetupOpen}
+            onClose={() => setAndroidSetupOpen(false)}
+            onCompleted={() => {
+              try {
+                localStorage.setItem(ANDROID_SETUP_SEEN_KEY, '1');
+              } catch {
+                // ignore storage errors
+              }
+              void syncPhoneCalls({ fullResync: false });
+              void syncPhoneContacts();
+            }}
+          />
+        )}
 
-      <UpdateNoticeModal update={updateNotice} onDismiss={handleDismissUpdate} />
+        {updateNotice && <UpdateNoticeModal update={updateNotice} onDismiss={handleDismissUpdate} />}
+
+        {helpSupportOpen && (
+          <HelpSupportModal
+            open={helpSupportOpen}
+            initialTab={helpSupportTab}
+            onClose={() => setHelpSupportOpen(false)}
+            onNavigate={handleHelpNavigate}
+          />
+        )}
+      </Suspense>
 
       <BroadcastPopupModal />
 
@@ -1874,16 +1956,21 @@ function AppShell() {
           } else if (item.kind === 'inbox-admin') {
             setPendingAdminChatThreadUid(item.threadUid ?? null);
             handleSwitchTab('admin');
+          } else if (item.kind === 'holiday') {
+            setDetailId(null);
+            setSelectedContactNumber(null);
+            setRemindersInitialCategory('wishes');
+            setRemindersOpen(true);
+          } else if (item.kind === 'morning-summary') {
+            setDetailId(null);
+            setSelectedContactNumber(null);
+            setRemindersOpen(false);
+            handleSwitchTab('analytics');
           }
         }}
       />
 
-      <HelpSupportModal
-        open={helpSupportOpen}
-        initialTab={helpSupportTab}
-        onClose={() => setHelpSupportOpen(false)}
-        onNavigate={handleHelpNavigate}
-      />
+      <OfflineIndicator />
 
       <AnimatePresence>
         {authPromptMode !== 'closed' && (
@@ -1933,10 +2020,10 @@ function AppShell() {
           >
             <div
               data-unslop-toast="true"
-              className="inline-flex items-center gap-2 rounded-full bg-white dark:bg-[var(--dark-elevated)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-1.5 text-xs font-medium text-[#08246B] dark:text-white shadow-md"
+              className="inline-flex items-center gap-2 rounded-2xl bg-white dark:bg-[var(--dark-elevated)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 text-xs font-medium text-[#08246B] dark:text-white shadow-md"
             >
               <span data-unslop-toast-dot="true" className="w-1.5 h-1.5 rounded-full bg-[#FF6A00] shrink-0" />
-              <span className="truncate">{notice}</span>
+              <span className="leading-snug break-words">{notice}</span>
             </div>
           </motion.div>
         )}

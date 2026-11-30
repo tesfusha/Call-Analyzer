@@ -608,7 +608,7 @@ export function WishComposerModal() {
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-base font-bold text-[#08246B] dark:text-white truncate">
+                    <h2 className="text-base font-bold text-[#08246B] dark:text-white leading-snug break-words">
                       {wishComposerRequest.contactName}
                     </h2>
                     {existingWishThisYear && (
@@ -618,7 +618,7 @@ export function WishComposerModal() {
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                     <span className="font-mono tabular-nums">{wishComposerRequest.contactNumber}</span>
                     {resolvedTag ? ` · ${resolvedTag}` : ''}
                     {` · ${effectiveOccasionName}`}
@@ -841,7 +841,7 @@ export function WishComposerModal() {
                   Choose how to send (+5 pts once per occasion/year)
                 </p>
                 {(telegramUsername || instagramUsername) && (
-                  <p className="text-[10px] font-mono text-[#8A93A0] dark:text-[var(--dark-text-muted)] truncate">
+                  <p className="text-[10px] font-mono text-[#8A93A0] dark:text-[var(--dark-text-muted)] break-all leading-snug">
                     {[
                       telegramUsername ? `TG @${telegramUsername}` : '',
                       instagramUsername ? `IG @${instagramUsername}` : '',
@@ -858,10 +858,10 @@ export function WishComposerModal() {
                   disabled={!message.trim()}
                   title="Send via SMS"
                   aria-label="Send via SMS"
-                  className="flex-1 sm:flex-none sm:w-[70px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-[9.5px] sm:text-[10px] font-semibold flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
+                  className="flex-1 sm:flex-none sm:w-[74px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-[9.5px] sm:text-[10px] font-semibold flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
                 >
                   <MessageSquare size={15} className="shrink-0" />
-                  <span className="truncate max-w-full leading-none">SMS</span>
+                  <span className="leading-none whitespace-nowrap">SMS</span>
                 </button>
 
                 {installedApps.whatsapp && waDigits && (
@@ -871,10 +871,10 @@ export function WishComposerModal() {
                     disabled={!message.trim()}
                     title="Send via WhatsApp"
                     aria-label="Send via WhatsApp"
-                    className="flex-1 sm:flex-none sm:w-[70px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 text-[9.5px] sm:text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
+                    className="flex-1 sm:flex-none sm:w-[74px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 text-[9.5px] sm:text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
                   >
                     <MessageCircle size={15} className="shrink-0" />
-                    <span className="truncate max-w-full leading-none">WhatsApp</span>
+                    <span className="leading-none whitespace-nowrap">WhatsApp</span>
                   </button>
                 )}
 
@@ -885,10 +885,10 @@ export function WishComposerModal() {
                     disabled={!message.trim()}
                     title={telegramUsername ? `Telegram (@${telegramUsername})` : 'Send via Telegram'}
                     aria-label={telegramUsername ? `Telegram (@${telegramUsername})` : 'Send via Telegram'}
-                    className="flex-1 sm:flex-none sm:w-[70px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-[9.5px] sm:text-[10px] font-semibold text-sky-700 dark:text-sky-300 flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
+                    className="flex-1 sm:flex-none sm:w-[74px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-[9.5px] sm:text-[10px] font-semibold text-sky-700 dark:text-sky-300 flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
                   >
                     <Send size={15} className="shrink-0" />
-                    <span className="truncate max-w-full leading-none">Telegram</span>
+                    <span className="leading-none whitespace-nowrap">Telegram</span>
                   </button>
                 )}
 
@@ -899,10 +899,10 @@ export function WishComposerModal() {
                     disabled={!message.trim()}
                     title={instagramUsername ? `Instagram (@${instagramUsername})` : 'Send via Instagram'}
                     aria-label={instagramUsername ? `Instagram (@${instagramUsername})` : 'Send via Instagram'}
-                    className="flex-1 sm:flex-none sm:w-[70px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg border border-pink-500/40 bg-pink-500/10 hover:bg-pink-500/20 text-[9.5px] sm:text-[10px] font-semibold text-pink-700 dark:text-pink-300 flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
+                    className="flex-1 sm:flex-none sm:w-[74px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg border border-pink-500/40 bg-pink-500/10 hover:bg-pink-500/20 text-[9.5px] sm:text-[10px] font-semibold text-pink-700 dark:text-pink-300 flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
                   >
                     <Instagram size={15} className="shrink-0" />
-                    <span className="truncate max-w-full leading-none">Instagram</span>
+                    <span className="leading-none whitespace-nowrap">Instagram</span>
                   </button>
                 )}
 
@@ -912,10 +912,10 @@ export function WishComposerModal() {
                   disabled={!message.trim()}
                   title="Copy wish text"
                   aria-label="Copy wish text"
-                  className="flex-1 sm:flex-none sm:w-[70px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] text-[9.5px] sm:text-[10px] font-semibold text-[#08246B] dark:text-white flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
+                  className="flex-1 sm:flex-none sm:w-[74px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] text-[9.5px] sm:text-[10px] font-semibold text-[#08246B] dark:text-white flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
                 >
                   <Copy size={15} className="shrink-0" />
-                  <span className="truncate max-w-full leading-none">Copy</span>
+                  <span className="leading-none whitespace-nowrap">Copy</span>
                 </button>
               </div>
             </div>

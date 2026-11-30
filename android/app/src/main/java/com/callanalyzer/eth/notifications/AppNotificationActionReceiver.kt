@@ -84,7 +84,7 @@ class AppNotificationActionReceiver : BroadcastReceiver() {
             }
 
             "clear", "mute" -> {
-                if (id >= 0) {
+                if (id >= 0 && !(actionId == "clear" && (id == AppNotificationDisplay.MORNING_SUMMARY_ALARM_ID || category == "summary"))) {
                     AppNotificationDisplay.cancel(appContext, id)
                 }
             }
