@@ -22,6 +22,7 @@ import { AuthForm } from '@/src/components/AuthForm';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { BroadcastBanners, BroadcastPopupModal } from '@/src/components/BroadcastOverlay';
 import { CallsTab } from '@/src/components/CallsTab';
+import { ContactDetailModal } from '@/src/components/ContactDetailModal';
 import { DarkModeToggle } from '@/src/components/DarkModeToggle';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
@@ -29,6 +30,8 @@ import type { HelpSupportInitialTab } from '@/src/components/HelpSupportModal';
 import { LandingHero } from '@/src/components/LandingHero';
 import { NotificationPopToast } from '@/src/components/NotificationPopToast';
 import { OfflineIndicator } from '@/src/components/OfflineIndicator';
+import { ProfileEditModal } from '@/src/components/ProfileEditModal';
+import { ProfileSetupModal } from '@/src/components/ProfileSetupModal';
 import { PWAInstallButton } from '@/src/components/PWAInstallButton';
 import { useDesignVersion } from '@/src/preview/designVersion';
 import { VersionSwitcherBar } from '@/src/preview/VersionSwitcherBar';
@@ -73,11 +76,6 @@ const AppGuideModal = lazy(() =>
 );
 const CallDetailModal = lazy(() =>
   import('@/src/components/CallDetailModal').then((m) => ({ default: m.CallDetailModal })),
-);
-const ContactDetailModal = lazy(() =>
-  import('@/src/components/ContactDetailModal').then((m) => ({
-    default: m.ContactDetailModal,
-  })),
 );
 const ContactMilestoneModal = lazy(() =>
   import('@/src/components/ContactMilestoneModal').then((m) => ({
@@ -142,6 +140,7 @@ import { CallsProvider, useCalls } from '@/src/store/CallsContext';
 import type { AppUpdateNotice, CallRecord, ContactMilestoneRecord, TabKey } from '@/src/types/call';
 
 const ANDROID_SETUP_SEEN_KEY = 'callanalyzer.androidSetupSeen.v1';
+const PROFILE_SETUP_DONE_PREFIX = 'callanalyzer.profileSetupDone.v1.';
 
 const TABS: Array<{ key: TabKey; label: string; icon: typeof Phone }> = [
   { key: 'calls', label: 'Calls', icon: Phone },
@@ -203,6 +202,8 @@ function AppShell() {
     isGuest,
     profileName,
     userPhotoUrl,
+    userBio,
+    userPhone,
     needsEmailVerification,
     notificationActionTarget,
     clearNotificationActionTarget,
@@ -262,6 +263,8 @@ function AppShell() {
   const [hasUnreadAdminReply, setHasUnreadAdminReply] = useState(false);
   const [unreadAdminSupportCount, setUnreadAdminSupportCount] = useState(0);
   const [androidSetupOpen, setAndroidSetupOpen] = useState(false);
+  const [profileEditOpen, setProfileEditOpen] = useState(false);
+  const [profileSetupOpen, setProfileSetupOpen] = useState(false);
   const [updateNotice, setUpdateNotice] = useState<AppUpdateNotice | null>(null);
   const [checkingVerify, setCheckingVerify] = useState(false);
   const [resendingVerify, setResendingVerify] = useState(false);
@@ -369,6 +372,8 @@ function AppShell() {
     setSelectedContactNumber(null);
     setManualMilestone(null);
     setRemindersOpen(false);
+    setProfileEditOpen(false);
+    setProfileSetupOpen(false);
     setActiveTab('calls');
     setVisitedTabs(new Set(['calls']));
     tabHistoryRef.current = ['calls'];
@@ -595,6 +600,66 @@ function AppShell() {
     };
   }, [authLoading, needsEmailVerification, isLocked, authUser]);
 
+  const handleCompleteProfileSetup = useCallback(() => {
+    setProfileSetupOpen(false);
+    if (authUser?.uid) {
+      try {
+        localStorage.setItem(`${PROFILE_SETUP_DONE_PREFIX}${authUser.uid}`, '1');
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [authUser?.uid]);
+
+  useEffect(() => {
+    if (
+      !seenMetaReady ||
+      authLoading ||
+      needsEmailVerification ||
+      isLocked ||
+      !authUser ||
+      isGuest ||
+      guideOpen ||
+      whatsNewOpen ||
+      androidSetupOpen ||
+      profileEditOpen
+    ) {
+      return;
+    }
+    const uid = authUser.uid;
+    try {
+      if (localStorage.getItem(`${PROFILE_SETUP_DONE_PREFIX}${uid}`) === '1') return;
+    } catch {
+      // ignore storage errors
+    }
+    const missingProfileInfo = !userPhone?.trim() || !userBio?.trim();
+    if (!missingProfileInfo) {
+      try {
+        localStorage.setItem(`${PROFILE_SETUP_DONE_PREFIX}${uid}`, '1');
+      } catch {
+        // ignore storage errors
+      }
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setProfileSetupOpen(true);
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [
+    seenMetaReady,
+    authLoading,
+    needsEmailVerification,
+    isLocked,
+    authUser,
+    isGuest,
+    guideOpen,
+    whatsNewOpen,
+    androidSetupOpen,
+    profileEditOpen,
+    userPhone,
+    userBio,
+  ]);
+
   useEffect(() => {
     if (authPromptMode === 'closed') return;
     const onKey = (e: KeyboardEvent) => {
@@ -779,6 +844,8 @@ function AppShell() {
       remindersOpen ||
       guideOpen ||
       whatsNewOpen ||
+      profileEditOpen ||
+      profileSetupOpen ||
       authPromptMode !== 'closed';
     if (modalOpen) return;
 
@@ -824,7 +891,7 @@ function AppShell() {
     };
 
     const isOverlayActive = (target?: EventTarget | null) => {
-      if (document.body.style.position === 'fixed') return true;
+      if (document.body.style.overflow === 'hidden' || document.body.style.position === 'fixed') return true;
       if (target instanceof Element && target.closest('[role="dialog"], [aria-modal="true"]')) {
         return true;
       }
@@ -929,6 +996,8 @@ function AppShell() {
     remindersOpen,
     guideOpen,
     whatsNewOpen,
+    profileEditOpen,
+    profileSetupOpen,
     authPromptMode,
   ]);
 
@@ -966,6 +1035,10 @@ function AppShell() {
   const handleOpenWhatsNew = useCallback(() => {
     triggerHaptic('tap');
     setWhatsNewOpen(true);
+  }, []);
+
+  const handleOpenProfileEdit = useCallback(() => {
+    setProfileEditOpen(true);
   }, []);
 
   const pendingFollowUps = useMemo(() => {
@@ -1499,11 +1572,12 @@ function AppShell() {
               onClick={() => handleSwitchTab('settings')}
               className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center gap-2.5 text-left hover:border-[#FF6A00] transition-colors"
             >
-              {(userPhotoUrl || authUser.photoURL) ? (
+              {userPhotoUrl ? (
                 <img
-                  src={userPhotoUrl || authUser.photoURL || ''}
+                  src={userPhotoUrl}
                   alt={profileName || authUser.displayName || 'Account'}
                   referrerPolicy="no-referrer"
+                  decoding="async"
                   className="w-7 h-7 rounded-full object-cover shrink-0"
                 />
               ) : (
@@ -1587,15 +1661,20 @@ function AppShell() {
               aria-label={authUser ? 'Account settings' : 'Sign in or open settings'}
               className="min-h-[44px] min-w-[38px] flex items-center justify-center rounded-xl text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]"
             >
-              {(userPhotoUrl || authUser?.photoURL) ? (
+              {userPhotoUrl ? (
                 <img
-                  src={userPhotoUrl || authUser?.photoURL || ''}
+                  src={userPhotoUrl}
                   alt={profileName || authUser?.displayName || 'Account'}
                   referrerPolicy="no-referrer"
+                  decoding="async"
                   className="w-6 h-6 rounded-full object-cover border border-[#DDE4EA] dark:border-[var(--dark-border)]"
                 />
+              ) : authUser ? (
+                <span className="w-6 h-6 rounded-full bg-[#FF6A00] text-white text-[11px] font-bold flex items-center justify-center">
+                  {firstGraphemes(profileName || authUser.displayName || authUser.email || 'U', 1).toLocaleUpperCase()}
+                </span>
               ) : (
-                <LogIn size={17} className={authUser ? 'text-[#10B981]' : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'} />
+                <LogIn size={17} className="text-[#4B5563] dark:text-[var(--dark-text-secondary)]" />
               )}
             </button>
             <button
@@ -1762,6 +1841,7 @@ function AppShell() {
                   onOpenWhatsNew={handleOpenWhatsNew}
                   onOpenHelpSupport={handleOpenHelpSupport}
                   onOpenAndroidSetup={() => setAndroidSetupOpen(true)}
+                  onOpenProfileEdit={handleOpenProfileEdit}
                   onSelectContact={handleSelectContact}
                   onCheckForUpdates={handleManualUpdateCheck}
                 />
@@ -1861,23 +1941,6 @@ function AppShell() {
           />
         )}
 
-        {selectedContactNumber && (
-          <ContactDetailModal
-            contactNumber={selectedContactNumber}
-            onClose={() => setSelectedContactNumber(null)}
-            onSelectCall={(call) => {
-              setSelectedContactNumber(null);
-              handleSelectCall(call);
-            }}
-            onCallBack={handleCallBack}
-            onOpenContact={handleSelectContact}
-            onShareMilestone={(m) => {
-              setSelectedContactNumber(null);
-              setManualMilestone(m);
-            }}
-          />
-        )}
-
         {(manualMilestone || pendingMilestoneCelebration) && (
           <ContactMilestoneModal
             milestone={manualMilestone ?? pendingMilestoneCelebration}
@@ -1943,6 +2006,31 @@ function AppShell() {
           />
         )}
       </Suspense>
+
+      <ContactDetailModal
+        contactNumber={selectedContactNumber}
+        onClose={() => setSelectedContactNumber(null)}
+        onSelectCall={(call) => {
+          setSelectedContactNumber(null);
+          handleSelectCall(call);
+        }}
+        onCallBack={handleCallBack}
+        onOpenContact={handleSelectContact}
+        onShareMilestone={(m) => {
+          setSelectedContactNumber(null);
+          setManualMilestone(m);
+        }}
+      />
+
+      <ProfileEditModal
+        open={profileEditOpen}
+        onClose={() => setProfileEditOpen(false)}
+      />
+
+      <ProfileSetupModal
+        open={profileSetupOpen}
+        onComplete={handleCompleteProfileSetup}
+      />
 
       <BroadcastPopupModal />
 

@@ -1,7 +1,7 @@
 import { a as __toESM } from "./rolldown-runtime-DQp2zzRu.js";
 import { En as require_react } from "./vendor-icons-B_cDp4zM.js";
 import { A as signInWithCredential, C as getAuth, D as reauthenticateWithPopup, E as reauthenticateWithCredential, F as updateProfile, I as initializeApp, M as signInWithPopup, N as signOut, O as sendEmailVerification, P as updatePassword, S as deleteUser, T as onAuthStateChanged, _ as serverTimestamp, a as getDocsFromServer, b as GoogleAuthProvider, c as setDoc, f as Timestamp, g as initializeFirestore, h as getFirestore, i as getDocs, j as signInWithEmailAndPassword, k as sendPasswordResetEmail, l as updateDoc, m as doc, n as getDoc, o as onSnapshot, p as collection, r as getDocFromServer, s as query, t as deleteDoc, u as where, w as getRedirectResult, x as createUserWithEmailAndPassword, y as EmailAuthProvider } from "./vendor-firebase-Cs1PGeTO.js";
-import { h as GUIDE_SEEN_KEY, m as APP_VERSION_NAME, y as WHATS_NEW_SEEN_KEY } from "./backNavigation-ChKrJuNw.js";
+import { h as GUIDE_SEEN_KEY, m as APP_VERSION_NAME, y as WHATS_NEW_SEEN_KEY } from "./backNavigation-lj1lO847.js";
 import { f as require_jsx_runtime } from "./vendor-motion-B5ZiYs55.js";
 // src/lib/soundcnAssets.ts
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
@@ -35,9 +35,9 @@ var inflightDecode = /* @__PURE__ */ new Map();
 var lastPlayedAtMs = {};
 function isUiSoundsEnabled() {
 	try {
-		return localStorage.getItem(UI_SOUNDS_ENABLED_KEY) !== "0";
+		return localStorage.getItem(UI_SOUNDS_ENABLED_KEY) === "1";
 	} catch {
-		return true;
+		return false;
 	}
 }
 function setUiSoundsEnabledStorage(enabled) {
@@ -9318,9 +9318,23 @@ var FONT_SCALE_KEY = "callanalyzer.fontSize.v1";
 var FONT_FAMILY_KEY = "callanalyzer.fontFamily.v1";
 var DATE_HEADER_STYLE_KEY = "callanalyzer.dateHeaderStyle.v1";
 var QUICK_ACTIONS_STYLE_KEY = "callanalyzer.quickActionsStyle.v1";
+var DEFAULTS_MIGRATION_V109_KEY = "callanalyzer.defaults_migration.v109";
+var PHOTO_CLEARED_SENTINEL = "__none__";
 var DISMISSED_BROADCASTS_PREFIX = "callanalyzer.dismissedBroadcasts.v1.";
 var SEEN_BROADCAST_POPS_PREFIX = "callanalyzer.seenBroadcastPops.v1.";
 var CUSTOM_TAGS_KEY = "callanalyzer.customTags.v1";
+function applyOneTimeDefaultsMigration() {
+	try {
+		if (typeof localStorage === "undefined") return;
+		if (localStorage.getItem(DEFAULTS_MIGRATION_V109_KEY) === "1") return;
+		localStorage.setItem(FONT_SCALE_KEY, "large");
+		localStorage.setItem(FONT_FAMILY_KEY, "outfit");
+		localStorage.setItem(DATE_HEADER_STYLE_KEY, "calls-strip");
+		localStorage.setItem("callanalyzer.ui_sounds.v1", "0");
+		localStorage.setItem(QUICK_ACTIONS_STYLE_KEY, "speed-dial");
+		localStorage.setItem(DEFAULTS_MIGRATION_V109_KEY, "1");
+	} catch {}
+}
 var LEGACY_UNSCOPED_KEYS = [
 	"callanalyzer.calls.v1",
 	"callanalyzer.favorites.v1",
@@ -9351,7 +9365,10 @@ var SCOPED_SUFFIXES = [
 	"reminderPrefs",
 	"voiceBundles",
 	"profile",
+	"userPhone",
 	"photoUrl",
+	"userBio",
+	"profileUpdatedAt",
 	"notifications",
 	"privacyMode",
 	"pinHash",
@@ -9441,7 +9458,12 @@ function createEmptySnapshot() {
 		readAlertKeys: [],
 		voiceBundles: sanitizeVoiceBundles(DEFAULT_VOICE_BUNDLES),
 		profileName: "",
+		userPhone: null,
+		userPhoneExplicitlySet: false,
 		userPhotoUrl: null,
+		userPhotoExplicitlySet: false,
+		userBio: "",
+		profileUpdatedAt: 0,
 		notificationsEnabled: true,
 		pinHash: "",
 		autoLockMinutes: DEFAULT_AUTO_LOCK_MINUTES,
@@ -9482,7 +9504,10 @@ async function readScopedUserStateAsync(uid) {
 	const rawDismissed = pick("dismissedMissed", []);
 	const rawMuted = pick("mutedAlerts", []);
 	const rawProfile = pick("profile", "");
-	const rawPhoto = pick("photoUrl", null);
+	const rawPhone = pick("userPhone", void 0);
+	const rawPhoto = pick("photoUrl", void 0);
+	const rawBio = pick("userBio", "");
+	const rawProfileUpdatedAt = pick("profileUpdatedAt", 0);
 	const rawPinHash = pick("pinHash", "");
 	const rawAutoLockMinutes = pick("autoLockMinutes", DEFAULT_AUTO_LOCK_MINUTES);
 	const rawStreaks = pick("streaks", DEFAULT_STREAKS);
@@ -9562,7 +9587,12 @@ async function readScopedUserStateAsync(uid) {
 			readAlertKeys: Array.isArray(rawReadAlertKeys) ? Array.from(new Set(rawReadAlertKeys.filter((k) => typeof k === "string" && k.trim().length > 0))).slice(0, 600) : [],
 			voiceBundles: sanitizeVoiceBundles(pick("voiceBundles", DEFAULT_VOICE_BUNDLES)),
 			profileName: typeof rawProfile === "string" ? rawProfile : "",
-			userPhotoUrl: typeof rawPhoto === "string" ? rawPhoto : null,
+			userPhone: typeof rawPhone === "string" && rawPhone !== PHOTO_CLEARED_SENTINEL && rawPhone.trim().length > 0 ? rawPhone.trim() : null,
+			userPhoneExplicitlySet: rawPhone === PHOTO_CLEARED_SENTINEL || typeof rawPhone === "string" && rawPhone.trim().length > 0,
+			userPhotoUrl: typeof rawPhoto === "string" && rawPhoto !== PHOTO_CLEARED_SENTINEL && rawPhoto.trim().length > 0 ? rawPhoto.trim() : null,
+			userPhotoExplicitlySet: rawPhoto === PHOTO_CLEARED_SENTINEL || typeof rawPhoto === "string" && rawPhoto.trim().length > 0,
+			userBio: typeof rawBio === "string" ? rawBio : "",
+			profileUpdatedAt: typeof rawProfileUpdatedAt === "number" && Number.isFinite(rawProfileUpdatedAt) && rawProfileUpdatedAt > 0 ? Math.round(rawProfileUpdatedAt) : 0,
 			notificationsEnabled: Boolean(pick("notifications", true)),
 			pinHash: typeof rawPinHash === "string" ? rawPinHash : "",
 			autoLockMinutes: sanitizeAutoLockMinutes(rawAutoLockMinutes),
@@ -9631,11 +9661,12 @@ function CallsProvider({ children }) {
 		return "system";
 	});
 	const [fontSizeScale, setFontSizeScaleState] = (0, import_react.useState)(() => {
+		applyOneTimeDefaultsMigration();
 		try {
 			const saved = localStorage.getItem(FONT_SCALE_KEY);
 			if (saved === "large" || saved === "xlarge" || saved === "default") return saved;
 		} catch {}
-		return "default";
+		return "large";
 	});
 	(0, import_react.useEffect)(() => {
 		if (typeof window === "undefined" || !window.matchMedia) return;
@@ -9682,11 +9713,12 @@ function CallsProvider({ children }) {
 		setFontSizeScaleState(scale);
 	}, []);
 	const [fontFamily, setFontFamilyState] = (0, import_react.useState)(() => {
+		applyOneTimeDefaultsMigration();
 		try {
 			const saved = (localStorage.getItem(FONT_FAMILY_KEY) || "").replace(/^"|"$/g, "");
 			if (saved === "jakarta" || saved === "outfit" || saved === "manrope" || saved === "space" || saved === "dm") return saved;
 		} catch {}
-		return "jakarta";
+		return "outfit";
 	});
 	(0, import_react.useEffect)(() => {
 		const root = document.documentElement;
@@ -9714,11 +9746,12 @@ function CallsProvider({ children }) {
 		} catch {}
 	}, []);
 	const [quickActionsStyle, setQuickActionsStyleState] = (0, import_react.useState)(() => {
+		applyOneTimeDefaultsMigration();
 		try {
 			const saved = localStorage.getItem(QUICK_ACTIONS_STYLE_KEY);
 			if (saved === "sheet" || saved === "morph" || saved === "top-strip" || saved === "speed-dial") return saved;
 		} catch {}
-		return "sheet";
+		return "speed-dial";
 	});
 	const setQuickActionsStyle = (0, import_react.useCallback)((style) => {
 		triggerHaptic("tap");
@@ -9754,6 +9787,9 @@ function CallsProvider({ children }) {
 	}, [themePreference]);
 	const [profileName, setProfileNameState] = (0, import_react.useState)("");
 	const [userPhotoUrl, setUserPhotoUrlState] = (0, import_react.useState)(null);
+	const [userBio, setUserBioState] = (0, import_react.useState)("");
+	const lastLocalProfileChangeAtRef = (0, import_react.useRef)(0);
+	const localProfileUpdatedAtRef = (0, import_react.useRef)(0);
 	const [notificationsEnabled, setNotificationsEnabledState] = (0, import_react.useState)(true);
 	const [notificationPermission, setNotificationPermission] = (0, import_react.useState)("prompt");
 	const [pinHash, setPinHash] = (0, import_react.useState)("");
@@ -9800,7 +9836,9 @@ function CallsProvider({ children }) {
 	const [userPhone, setUserPhone] = (0, import_react.useState)(null);
 	const accountMetaRef = (0, import_react.useRef)({
 		phone: null,
+		bio: null,
 		photoURL: null,
+		photoExplicitlySet: false,
 		termsAccepted: null,
 		termsAcceptedAt: null
 	});
@@ -9848,6 +9886,7 @@ function CallsProvider({ children }) {
 		theme,
 		profileName,
 		userPhotoUrl,
+		userBio,
 		notificationsEnabled,
 		streaks,
 		badges,
@@ -9879,6 +9918,7 @@ function CallsProvider({ children }) {
 			theme,
 			profileName,
 			userPhotoUrl,
+			userBio,
 			notificationsEnabled,
 			streaks,
 			badges,
@@ -9909,6 +9949,7 @@ function CallsProvider({ children }) {
 		theme,
 		profileName,
 		userPhotoUrl,
+		userBio,
 		notificationsEnabled,
 		streaks,
 		badges,
@@ -9962,6 +10003,7 @@ function CallsProvider({ children }) {
 		setVoiceBundlesState(snap.voiceBundles);
 		setProfileNameState(snap.profileName);
 		setUserPhotoUrlState(snap.userPhotoUrl);
+		setUserBioState(snap.userBio);
 		setNotificationsEnabledState(snap.notificationsEnabled);
 		setPinHash(snap.pinHash);
 		setAutoLockMinutesState(snap.autoLockMinutes);
@@ -9996,6 +10038,7 @@ function CallsProvider({ children }) {
 			theme: stateRef.current.theme,
 			profileName: snap.profileName,
 			userPhotoUrl: snap.userPhotoUrl,
+			userBio: snap.userBio,
 			notificationsEnabled: snap.notificationsEnabled,
 			streaks: snap.streaks,
 			badges: snap.badges,
@@ -10057,8 +10100,14 @@ function CallsProvider({ children }) {
 		if (canPersistScoped(hydratedUid)) idbSetScoped(hydratedUid, "profile", profileName);
 	}, [profileName, hydratedUid]);
 	(0, import_react.useEffect)(() => {
-		if (canPersistScoped(hydratedUid)) idbSetScoped(hydratedUid, "photoUrl", userPhotoUrl);
+		if (canPersistScoped(hydratedUid)) {
+			const valueToStore = userPhotoUrl && userPhotoUrl.trim().length > 0 ? userPhotoUrl.trim() : accountMetaRef.current.photoExplicitlySet ? PHOTO_CLEARED_SENTINEL : null;
+			if (valueToStore !== null) idbSetScoped(hydratedUid, "photoUrl", valueToStore);
+		}
 	}, [userPhotoUrl, hydratedUid]);
+	(0, import_react.useEffect)(() => {
+		if (canPersistScoped(hydratedUid)) idbSetScoped(hydratedUid, "userBio", userBio);
+	}, [userBio, hydratedUid]);
 	(0, import_react.useEffect)(() => {
 		if (canPersistScoped(hydratedUid)) idbSetScoped(hydratedUid, "notifications", notificationsEnabled);
 	}, [notificationsEnabled, hydratedUid]);
@@ -10180,26 +10229,29 @@ function CallsProvider({ children }) {
 			}
 		} catch {}
 	}, []);
-	const syncUserRegistry = (0, import_react.useCallback)(async (user, preferredDisplayName, phoneOverride, photoOverride) => {
+	const syncUserRegistry = (0, import_react.useCallback)(async (user, preferredDisplayName, phoneOverride, photoOverride, bioOverride) => {
 		if (syncRegistryInFlightRef.current?.uid === user.uid) return syncRegistryInFlightRef.current.promise;
 		const run = (async () => {
 			const regRef = doc(db, "userRegistry", user.uid);
 			const displayName = clampStr(preferredDisplayName || user.displayName || "", 120);
 			const email = clampStr(user.email || "", 254);
-			const resolvedPhotoRaw = photoOverride !== void 0 ? photoOverride : accountMetaRef.current.photoURL ?? user.photoURL ?? null;
+			const resolvedPhotoRaw = photoOverride !== void 0 ? photoOverride : accountMetaRef.current.photoExplicitlySet ? accountMetaRef.current.photoURL : accountMetaRef.current.photoURL ?? user.photoURL ?? null;
 			const photoURL = resolvedPhotoRaw ? clampStr(resolvedPhotoRaw, 500) : null;
 			const authProvider = detectAuthProvider(user);
 			const cleanPhone = phoneOverride !== void 0 ? phoneOverride ? clampStr(phoneOverride.trim(), 40) : null : accountMetaRef.current.phone;
+			const cleanBio = bioOverride !== void 0 ? bioOverride ? clampStr(bioOverride.trim(), 160) : null : accountMetaRef.current.bio;
 			const todayEat = toEatDateString();
 			const updateExistingRegistryDoc = async (existingData) => {
 				const existingPhone = typeof existingData.phone === "string" && existingData.phone.trim() ? clampStr(existingData.phone.trim(), 40) : null;
+				const existingBio = typeof existingData.bio === "string" && existingData.bio.trim() ? clampStr(existingData.bio.trim(), 160) : null;
 				const prevTodaySec = (typeof existingData.activeDateEat === "string" ? existingData.activeDateEat : todayEat) === todayEat && typeof existingData.todayActiveSeconds === "number" && Number.isFinite(existingData.todayActiveSeconds) ? Math.max(0, Math.min(86400, Math.round(existingData.todayActiveSeconds))) : 0;
 				const prevTotalSec = typeof existingData.totalActiveSeconds === "number" && Number.isFinite(existingData.totalActiveSeconds) ? Math.max(0, Math.min(31536e4, Math.round(existingData.totalActiveSeconds))) : 0;
 				const writeStartMs = Date.now();
-				await updateDoc(regRef, {
+				const updatePayload = {
 					displayName,
 					email,
-					phone: cleanPhone ?? existingPhone ?? null,
+					phone: phoneOverride !== void 0 ? cleanPhone : cleanPhone ?? existingPhone ?? null,
+					bio: bioOverride !== void 0 ? cleanBio : cleanBio ?? existingBio ?? null,
 					authProvider,
 					photoURL,
 					lastActiveAt: serverTimestamp(),
@@ -10208,7 +10260,15 @@ function CallsProvider({ children }) {
 					activeDateEat: todayEat,
 					appVersion: clientAppVersion,
 					platform: clientPlatform
-				});
+				};
+				try {
+					await updateDoc(regRef, updatePayload);
+				} catch (regUpdateErr) {
+					if (regUpdateErr?.code === "permission-denied") {
+						const { bio: _omitBio, ...compatUpdatePayload } = updatePayload;
+						await updateDoc(regRef, compatUpdatePayload);
+					} else throw regUpdateErr;
+				}
 				const writeEndMs = Date.now();
 				registryActiveTotalsRef.current = {
 					uid: user.uid,
@@ -10223,11 +10283,12 @@ function CallsProvider({ children }) {
 				const regSnap = await getDocFromServer(regRef).catch(() => getDoc(regRef));
 				if (!regSnap.exists()) try {
 					const writeStartMs = Date.now();
-					await setDoc(regRef, {
+					const createPayload = {
 						uid: user.uid,
 						displayName,
 						email,
 						phone: cleanPhone ?? null,
+						bio: cleanBio ?? null,
 						authProvider,
 						photoURL,
 						registeredAt: serverTimestamp(),
@@ -10237,7 +10298,15 @@ function CallsProvider({ children }) {
 						activeDateEat: todayEat,
 						appVersion: clientAppVersion,
 						platform: clientPlatform
-					});
+					};
+					try {
+						await setDoc(regRef, createPayload);
+					} catch (regCreateErr) {
+						if (regCreateErr?.code === "permission-denied") {
+							const { bio: _omitBio, ...compatCreatePayload } = createPayload;
+							await setDoc(regRef, compatCreatePayload);
+						} else throw regCreateErr;
+					}
 					const writeEndMs = Date.now();
 					registryActiveTotalsRef.current = {
 						uid: user.uid,
@@ -10366,20 +10435,23 @@ function CallsProvider({ children }) {
 			else if (dailyActiveRecordedRef.current === cacheVal) dailyActiveRecordedRef.current = null;
 		}
 	}, []);
-	const persistWorkspaceToCloud = (0, import_react.useCallback)(async (user, overrides) => {
+	const persistWorkspaceToCloud = (0, import_react.useCallback)(async (user, overrides, options) => {
 		if (!user || !user.emailVerified) return false;
 		const s = stateRef.current;
 		const meta = accountMetaRef.current;
 		const nextPhone = overrides?.phone !== void 0 ? overrides.phone : meta.phone;
-		const nextPhotoURL = overrides?.photoURL !== void 0 ? overrides.photoURL : meta.photoURL ?? s.userPhotoUrl ?? user.photoURL ?? null;
+		const nextBio = overrides?.bio !== void 0 ? overrides.bio : meta.bio;
+		const hasExplicitPhoto = overrides?.photoURL !== void 0 || meta.photoExplicitlySet;
+		const nextPhotoURL = overrides?.photoURL !== void 0 ? overrides.photoURL : meta.photoExplicitlySet ? meta.photoURL : meta.photoURL ?? s.userPhotoUrl ?? user.photoURL ?? null;
 		const nextTermsAccepted = overrides?.termsAccepted !== void 0 ? overrides.termsAccepted : meta.termsAccepted;
 		const nextTermsAcceptedAt = overrides?.termsAcceptedAt !== void 0 ? overrides.termsAcceptedAt : meta.termsAcceptedAt;
 		const rawDisplayName = overrides?.profileName ?? (s.profileName || user.displayName || "");
 		const safeTheme = (overrides?.theme ?? s.theme) === "light" ? "light" : "dark-gray";
 		const cleanEmail = clampStr((user.email || "").trim(), 254);
 		const cleanDisplayName = clampStr(typeof rawDisplayName === "string" ? rawDisplayName : "", 120);
-		const cleanPhone = typeof nextPhone === "string" && nextPhone.trim().length > 0 ? clampStr(nextPhone.trim(), 40) : void 0;
-		const cleanPhotoURL = typeof nextPhotoURL === "string" && nextPhotoURL.trim().length > 0 ? clampStr(nextPhotoURL.trim(), 500) : void 0;
+		const cleanPhone = overrides?.phone !== void 0 ? typeof nextPhone === "string" && nextPhone.trim().length > 0 ? clampStr(nextPhone.trim(), 40) : null : typeof nextPhone === "string" && nextPhone.trim().length > 0 ? clampStr(nextPhone.trim(), 40) : void 0;
+		const cleanBio = overrides?.bio !== void 0 ? typeof nextBio === "string" && nextBio.trim().length > 0 ? clampStr(nextBio.trim(), 160) : null : typeof nextBio === "string" && nextBio.trim().length > 0 ? clampStr(nextBio.trim(), 160) : void 0;
+		const cleanPhotoURL = hasExplicitPhoto ? typeof nextPhotoURL === "string" && nextPhotoURL.trim().length > 0 ? clampStr(nextPhotoURL.trim(), 500) : null : typeof nextPhotoURL === "string" && nextPhotoURL.trim().length > 0 ? clampStr(nextPhotoURL.trim(), 500) : void 0;
 		const cleanTermsAccepted = typeof nextTermsAccepted === "boolean" ? nextTermsAccepted : void 0;
 		const cleanTermsAcceptedAt = typeof nextTermsAcceptedAt === "number" && Number.isFinite(nextTermsAcceptedAt) && nextTermsAcceptedAt >= 0 ? Math.round(nextTermsAcceptedAt) : void 0;
 		const cleanTariffs = sanitizeTariffs(overrides?.tariffs ?? s.tariffs);
@@ -10393,6 +10465,7 @@ function CallsProvider({ children }) {
 			displayName: cleanDisplayName,
 			email: cleanEmail,
 			...cleanPhone !== void 0 ? { phone: cleanPhone } : {},
+			...cleanBio !== void 0 ? { bio: cleanBio } : {},
 			...cleanPhotoURL !== void 0 ? { photoURL: cleanPhotoURL } : {},
 			...cleanTermsAccepted !== void 0 ? { termsAccepted: cleanTermsAccepted } : {},
 			...cleanTermsAcceptedAt !== void 0 ? { termsAcceptedAt: cleanTermsAcceptedAt } : {},
@@ -10410,32 +10483,171 @@ function CallsProvider({ children }) {
 		const diag = userDocDiagRef.current;
 		const useUpdateDoc = diag.exists && !diag.hasLegacyKeys && diag.hasUid && diag.uidMatches;
 		let writeMode = useUpdateDoc ? "updateDoc" : "setDoc";
-		try {
-			setSyncStatus("syncing");
-			if (useUpdateDoc) try {
-				const { uid: _omitUid, ...updatePayload } = payload;
+		const attempts = [];
+		const errCodeOf = (err) => {
+			const raw = err?.code;
+			return typeof raw === "string" ? raw : "unknown";
+		};
+		const isPermDenied = (err) => {
+			const code = errCodeOf(err).toLowerCase();
+			const msg = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
+			return code.includes("permission-denied") || msg.includes("missing or insufficient permissions");
+		};
+		const writeCanonicalPayload = async (docPayload, preferUpdate, label) => {
+			if (preferUpdate) try {
+				const { uid: _omitUid, ...updatePayload } = docPayload;
+				writeMode = "updateDoc";
 				await updateDoc(userDocRef, updatePayload);
+				attempts.push(`${label}:updateDoc:ok`);
+				return Object.keys(docPayload);
 			} catch (updateErr) {
-				const code = updateErr?.code ?? "";
+				const code = errCodeOf(updateErr);
+				attempts.push(`${label}:updateDoc:${code}`);
 				if (code === "not-found") {
 					writeMode = "setDoc";
-					await setDoc(userDocRef, payload);
-				} else if (code === "permission-denied") {
+					await setDoc(userDocRef, docPayload);
+					attempts.push(`${label}:setDoc-after-notfound:ok`);
+					return Object.keys(docPayload);
+				}
+				if (isPermDenied(updateErr)) {
 					try {
 						await user.getIdToken(true);
 					} catch {}
 					writeMode = "setDoc";
-					await setDoc(userDocRef, payload);
-				} else throw updateErr;
+					try {
+						await setDoc(userDocRef, docPayload);
+						attempts.push(`${label}:setDoc-after-perm:ok`);
+						return Object.keys(docPayload);
+					} catch (setErr) {
+						attempts.push(`${label}:setDoc-after-perm:${errCodeOf(setErr)}`);
+						throw setErr;
+					}
+				}
+				throw updateErr;
 			}
-			else await setDoc(userDocRef, payload);
+			writeMode = "setDoc";
+			try {
+				await setDoc(userDocRef, docPayload);
+				attempts.push(`${label}:setDoc:ok`);
+				return Object.keys(docPayload);
+			} catch (setErr) {
+				attempts.push(`${label}:setDoc:${errCodeOf(setErr)}`);
+				throw setErr;
+			}
+		};
+		const buildTargetedOverrideUpdate = (includeBio) => {
+			if (!overrides) return null;
+			const patch = { syncedAt: serverTimestamp() };
+			let hasFields = false;
+			if (overrides.profileName !== void 0) {
+				patch.displayName = cleanDisplayName;
+				hasFields = true;
+			}
+			if (overrides.phone !== void 0) {
+				patch.phone = cleanPhone ?? null;
+				hasFields = true;
+			}
+			if (includeBio && overrides.bio !== void 0) {
+				patch.bio = cleanBio ?? null;
+				hasFields = true;
+			}
+			if (overrides.photoURL !== void 0) {
+				patch.photoURL = cleanPhotoURL ?? null;
+				hasFields = true;
+			}
+			if (overrides.termsAccepted !== void 0 && cleanTermsAccepted !== void 0) {
+				patch.termsAccepted = cleanTermsAccepted;
+				hasFields = true;
+			}
+			if (overrides.termsAcceptedAt !== void 0 && cleanTermsAcceptedAt !== void 0) {
+				patch.termsAcceptedAt = cleanTermsAcceptedAt;
+				hasFields = true;
+			}
+			if (overrides.theme !== void 0) {
+				patch.theme = safeTheme;
+				hasFields = true;
+			}
+			if (overrides.notificationsEnabled !== void 0) {
+				patch.notificationsEnabled = cleanNotificationsEnabled;
+				hasFields = true;
+			}
+			if (overrides.tariffs !== void 0) {
+				patch.tariffs = cleanTariffs;
+				hasFields = true;
+			}
+			if (overrides.simLabels !== void 0) {
+				patch.simLabels = cleanSimLabels;
+				hasFields = true;
+			}
+			if (overrides.calendarPrefs !== void 0) {
+				patch.calendarPrefs = cleanCalendarPrefs;
+				hasFields = true;
+			}
+			if (overrides.reminderPrefs !== void 0) {
+				patch.reminderPrefs = cleanReminderPrefs;
+				hasFields = true;
+			}
+			if (overrides.voiceBundles !== void 0) {
+				patch.voiceBundles = cleanVoiceBundles;
+				hasFields = true;
+			}
+			return hasFields ? patch : null;
+		};
+		try {
+			setSyncStatus("syncing");
+			let writtenKeys;
+			try {
+				writtenKeys = await writeCanonicalPayload(payload, useUpdateDoc, "primary");
+			} catch (primaryErr) {
+				if (!isPermDenied(primaryErr)) throw primaryErr;
+				let recoveredKeys = null;
+				let lastErr = primaryErr;
+				if (!recoveredKeys && "bio" in payload) {
+					const { bio: _omitBio, ...noBioPayload } = payload;
+					try {
+						recoveredKeys = await writeCanonicalPayload(noBioPayload, false, "no-bio");
+					} catch (err) {
+						lastErr = err;
+					}
+				}
+				if (!recoveredKeys && diag.exists) {
+					const targetedNoBio = buildTargetedOverrideUpdate(false);
+					if (targetedNoBio) try {
+						writeMode = "updateDoc";
+						await updateDoc(userDocRef, targetedNoBio);
+						attempts.push("targeted-no-bio:updateDoc:ok");
+						recoveredKeys = Array.from(/* @__PURE__ */ new Set([...diag.existingKeys, ...Object.keys(targetedNoBio)]));
+					} catch (err) {
+						attempts.push(`targeted-no-bio:updateDoc:${errCodeOf(err)}`);
+						lastErr = err;
+					}
+				}
+				if (!recoveredKeys) {
+					const { onlySavedContactsReminder: _omitSavedOnly, weeklyReconnectGoal: _omitGoal, ...legacyReminderPrefs } = cleanReminderPrefs;
+					const { bio: _omitBio2, ...basePayload } = payload;
+					const legacyCompatPayload = {
+						...basePayload,
+						theme: safeTheme === "light" ? "light" : "dark",
+						reminderPrefs: legacyReminderPrefs,
+						syncedAt: serverTimestamp()
+					};
+					try {
+						recoveredKeys = await writeCanonicalPayload(legacyCompatPayload, false, "legacy-compat");
+					} catch (err) {
+						lastErr = err;
+					}
+				}
+				if (!recoveredKeys) throw lastErr;
+				writtenKeys = recoveredKeys;
+			}
 			userDocDiagRef.current = {
 				exists: true,
 				hasUid: true,
 				uidMatches: true,
 				emailMatches: true,
-				existingKeys: Object.keys(payload),
-				hasLegacyKeys: false
+				existingKeys: writtenKeys,
+				hasLegacyKeys: false,
+				existingShape: userDocDiagRef.current.existingShape
 			};
 			setSyncStatus("synced");
 			setLastSyncedAt(Date.now());
@@ -10443,6 +10655,11 @@ function CallsProvider({ children }) {
 		} catch (error) {
 			if (isFirestoreOfflineError(error)) {
 				setSyncStatus("offline");
+				return false;
+			}
+			if (options?.silentOnPermissionDenied && isPermDenied(error)) {
+				console.warn("Workspace cloud sync skipped (kept saved locally):", attempts.join(", "));
+				setSyncStatus("synced");
 				return false;
 			}
 			const preflightFailures = [];
@@ -10456,16 +10673,29 @@ function CallsProvider({ children }) {
 				7,
 				10
 			].includes(cleanReminderPrefs.missedCallReminderDelayMinutes)) preflightFailures.push("missedCallReminderDelayMinutes");
+			const tokenRes = await user.getIdTokenResult().catch(() => null);
+			const tokenEmail = typeof tokenRes?.claims?.email === "string" ? tokenRes.claims.email : null;
 			console.error("Workspace write diagnostic:", JSON.stringify({
 				writeMode,
+				attempts,
 				docDiag: userDocDiagRef.current,
+				tokenDiag: tokenRes ? {
+					emailVerified: tokenRes.claims?.email_verified ?? null,
+					hasTokenEmail: Boolean(tokenEmail),
+					tokenEmailMatches: Boolean(tokenEmail) && tokenEmail.toLowerCase() === cleanEmail.toLowerCase(),
+					signInProvider: tokenRes.signInProvider ?? null
+				} : null,
 				payloadKeys: Object.keys(payload),
 				preflightFailures,
 				theme: safeTheme,
 				emailLen: cleanEmail.length,
 				displayNameLen: cleanDisplayName.length,
 				hasPhone: cleanPhone !== void 0,
+				phoneLen: typeof cleanPhone === "string" ? cleanPhone.length : null,
+				hasBio: cleanBio !== void 0,
+				bioLen: typeof cleanBio === "string" ? cleanBio.length : null,
 				hasPhoto: cleanPhotoURL !== void 0,
+				photoLen: typeof cleanPhotoURL === "string" ? cleanPhotoURL.length : null,
 				hasTerms: cleanTermsAccepted !== void 0,
 				hasTermsAt: cleanTermsAcceptedAt !== void 0,
 				tariffs: cleanTariffs,
@@ -10499,7 +10729,9 @@ function CallsProvider({ children }) {
 		setPinLockoutUntil(0);
 		accountMetaRef.current = {
 			phone: null,
+			bio: null,
 			photoURL: null,
+			photoExplicitlySet: false,
 			termsAccepted: null,
 			termsAcceptedAt: null
 		};
@@ -10595,7 +10827,9 @@ function CallsProvider({ children }) {
 				setPinLockoutUntil(0);
 				accountMetaRef.current = {
 					phone: null,
+					bio: null,
 					photoURL: null,
+					photoExplicitlySet: false,
 					termsAccepted: null,
 					termsAcceptedAt: null
 				};
@@ -10609,6 +10843,7 @@ function CallsProvider({ children }) {
 				};
 				setUserPhone(null);
 				setUserPhotoUrlState(null);
+				setUserBioState("");
 				if (!isGuestRef.current) {
 					applySnapshotToState(createEmptySnapshot());
 					setSyncStatus("signed-out");
@@ -10653,6 +10888,7 @@ function CallsProvider({ children }) {
 			if (bioStatus) {
 				biometricStatusRef.current = bioStatus;
 				setBiometricStatus(bioStatus);
+				if (bioStatus.hasSavedLogin) clearNativeBiometricLogin().catch(() => {});
 			}
 			const skipLockOnce = skipInitialLockOnFreshSignInRef.current;
 			skipInitialLockOnFreshSignInRef.current = false;
@@ -10661,14 +10897,20 @@ function CallsProvider({ children }) {
 			setIsLocked(!skipLockOnce && (Boolean(scoped.pinHash) || Boolean(bioStatus?.available && bioStatus?.unlockEnabled)));
 			const storedLockout = readPinLockoutState(userStorageKey(uid, "pinLockout"));
 			setPinLockoutUntil(storedLockout.lockUntil > Date.now() ? storedLockout.lockUntil : 0);
+			localProfileUpdatedAtRef.current = scoped.profileUpdatedAt;
+			const initialHydratedPhone = pendingReg?.phone ?? (scoped.userPhoneExplicitlySet ? scoped.userPhone : null);
+			const initialHydratedPhoto = scoped.userPhotoExplicitlySet ? scoped.userPhotoUrl : scoped.userPhotoUrl ?? user.photoURL ?? null;
 			accountMetaRef.current = {
-				phone: pendingReg?.phone ?? null,
-				photoURL: user.photoURL ?? scoped.userPhotoUrl ?? null,
+				phone: initialHydratedPhone,
+				bio: scoped.userBio?.trim() || null,
+				photoURL: initialHydratedPhoto,
+				photoExplicitlySet: scoped.userPhotoExplicitlySet,
 				termsAccepted: pendingReg ? pendingReg.termsAccepted : null,
 				termsAcceptedAt: pendingReg ? pendingReg.termsAcceptedAt : null
 			};
-			setUserPhone(pendingReg?.phone ?? null);
-			setUserPhotoUrlState(user.photoURL ?? scoped.userPhotoUrl ?? null);
+			setUserPhone(initialHydratedPhone);
+			setUserPhotoUrlState(initialHydratedPhoto);
+			setUserBioState(scoped.userBio || "");
 			hydratedUidRef.current = uid;
 			setHydratedUid(uid);
 			setAuthUser(user);
@@ -10677,7 +10919,7 @@ function CallsProvider({ children }) {
 			if (typeof navigator !== "undefined" && navigator.storage && typeof navigator.storage.persist === "function") navigator.storage.persist().catch(() => {});
 			if (!isNavigatorOffline()) {
 				recordDailyActiveClient(user);
-				syncUserRegistry(user, scoped.profileName || user.displayName || "", pendingReg?.phone ?? null).catch(() => {});
+				syncUserRegistry(user, scoped.profileName || user.displayName || "", initialHydratedPhone, initialHydratedPhoto, scoped.userBio?.trim() || null).catch(() => {});
 			}
 			let resolveWorkspaceReady;
 			const readyPromise = new Promise((resolve) => {
@@ -10721,6 +10963,7 @@ function CallsProvider({ children }) {
 						"displayName",
 						"email",
 						"phone",
+						"bio",
 						"photoURL",
 						"termsAccepted",
 						"termsAcceptedAt",
@@ -10733,15 +10976,24 @@ function CallsProvider({ children }) {
 						"voiceBundles",
 						"syncedAt"
 					]);
-					userDocDiagRef.current = {
+					if (!snap.metadata.hasPendingWrites) userDocDiagRef.current = {
 						exists: true,
 						hasUid: Object.prototype.hasOwnProperty.call(data, "uid"),
 						uidMatches: data.uid === uid,
 						emailMatches: typeof data.email === "string" && typeof user.email === "string" && data.email.toLowerCase() === user.email.toLowerCase(),
 						existingKeys: snapKeys,
-						hasLegacyKeys: snapKeys.some((k) => !allowedSnapKeys.has(k))
+						hasLegacyKeys: snapKeys.some((k) => !allowedSnapKeys.has(k)),
+						existingShape: {
+							theme: typeof data.theme === "string" ? data.theme : null,
+							reminderKeys: data.reminderPrefs && typeof data.reminderPrefs === "object" ? Object.keys(data.reminderPrefs) : [],
+							voiceBundleKeys: data.voiceBundles && typeof data.voiceBundles === "object" ? Object.keys(data.voiceBundles) : [],
+							syncedAtType: data.syncedAt instanceof Timestamp ? "timestamp" : typeof data.syncedAt
+						}
 					};
 					const recentlyChangedThemeLocally = Date.now() - lastLocalThemeChangeAtRef.current < 5e3;
+					const recentlyChangedProfileLocally = Date.now() - lastLocalProfileChangeAtRef.current < 6e3;
+					const snapSyncedAtMs = data.syncedAt instanceof Timestamp ? data.syncedAt.toMillis() : data.syncedAt && typeof data.syncedAt.toMillis === "function" ? data.syncedAt.toMillis() : 0;
+					const localProfileIsNewer = localProfileUpdatedAtRef.current > 0 && localProfileUpdatedAtRef.current > snapSyncedAtMs + 2e3;
 					if (!snap.metadata.hasPendingWrites && !recentlyChangedThemeLocally && themePreferenceRef.current !== "system" && (data.theme === "dark" || data.theme === "dark-gray" || data.theme === "light")) {
 						const incomingTheme = data.theme === "light" ? "light" : "dark-gray";
 						themePreferenceRef.current = incomingTheme;
@@ -10751,14 +11003,24 @@ function CallsProvider({ children }) {
 						};
 						setThemePreferenceState(incomingTheme);
 					}
-					if (typeof data.displayName === "string") setProfileNameState(data.displayName);
-					if (typeof data.phone === "string") {
-						accountMetaRef.current.phone = data.phone;
-						setUserPhone(data.phone);
-					}
-					if (typeof data.photoURL === "string") {
-						accountMetaRef.current.photoURL = data.photoURL;
-						setUserPhotoUrlState(data.photoURL);
+					if (!snap.metadata.hasPendingWrites && !recentlyChangedProfileLocally && !localProfileIsNewer) {
+						if (typeof data.displayName === "string" && data.displayName.trim()) setProfileNameState(data.displayName);
+						if (Object.prototype.hasOwnProperty.call(data, "phone")) {
+							const incomingPhone = typeof data.phone === "string" && data.phone.trim() ? data.phone.trim() : null;
+							accountMetaRef.current.phone = incomingPhone;
+							setUserPhone(incomingPhone);
+						}
+						if (Object.prototype.hasOwnProperty.call(data, "bio")) {
+							const incomingBio = typeof data.bio === "string" && data.bio.trim() ? data.bio.trim() : "";
+							accountMetaRef.current.bio = incomingBio || null;
+							setUserBioState(incomingBio);
+						}
+						if (Object.prototype.hasOwnProperty.call(data, "photoURL")) {
+							const incomingPhoto = typeof data.photoURL === "string" && data.photoURL.trim() ? data.photoURL.trim() : null;
+							accountMetaRef.current.photoURL = incomingPhoto;
+							accountMetaRef.current.photoExplicitlySet = true;
+							setUserPhotoUrlState(incomingPhoto);
+						}
 					}
 					if (typeof data.termsAccepted === "boolean") accountMetaRef.current.termsAccepted = data.termsAccepted;
 					if (typeof data.termsAcceptedAt === "number") accountMetaRef.current.termsAcceptedAt = data.termsAcceptedAt;
@@ -10806,15 +11068,19 @@ function CallsProvider({ children }) {
 					const data = userSnap.data();
 					const rawTheme = data.theme;
 					const nextTheme = !(Date.now() - lastLocalThemeChangeAtRef.current < 5e3) && themePreferenceRef.current !== "system" && (rawTheme === "dark" || rawTheme === "dark-gray" || rawTheme === "light") ? rawTheme === "light" ? "light" : "dark-gray" : local.theme;
-					const nextName = typeof data.displayName === "string" && data.displayName ? data.displayName : local.profileName || user.displayName || "";
+					const cloudSyncedAtMs = data.syncedAt instanceof Timestamp ? data.syncedAt.toMillis() : data.syncedAt && typeof data.syncedAt.toMillis === "function" ? data.syncedAt.toMillis() : 0;
+					const localProfileIsNewer = localProfileUpdatedAtRef.current > 0 && localProfileUpdatedAtRef.current > cloudSyncedAtMs + 2e3;
+					const nextName = localProfileIsNewer && local.profileName?.trim() ? local.profileName : typeof data.displayName === "string" && data.displayName ? data.displayName : local.profileName || user.displayName || "";
 					const nextNotifs = typeof data.notificationsEnabled === "boolean" ? data.notificationsEnabled : local.notificationsEnabled;
 					const nextTariffs = data.tariffs && typeof data.tariffs === "object" ? sanitizeTariffs(data.tariffs) : local.tariffs;
 					const nextSimLabels = data.simLabels && typeof data.simLabels === "object" ? sanitizeSimLabels(data.simLabels) : local.simLabels;
 					const nextCalPrefs = data.calendarPrefs && typeof data.calendarPrefs === "object" ? sanitizeCalendarPrefs(data.calendarPrefs) : local.calendarPrefs;
 					const nextRemPrefs = data.reminderPrefs && typeof data.reminderPrefs === "object" ? sanitizeReminderPrefs(data.reminderPrefs) : local.reminderPrefs;
 					const nextBundles = data.voiceBundles && typeof data.voiceBundles === "object" ? sanitizeVoiceBundles(data.voiceBundles) : local.voiceBundles;
-					const resolvedPhone = pendingReg?.phone ?? (typeof data.phone === "string" && data.phone.trim() ? data.phone : null);
-					const resolvedPhotoURL = typeof data.photoURL === "string" && data.photoURL.trim() ? data.photoURL.trim() : user.photoURL ?? local.userPhotoUrl ?? null;
+					const resolvedPhone = pendingReg?.phone ?? (localProfileIsNewer ? accountMetaRef.current.phone : typeof data.phone === "string" && data.phone.trim() ? data.phone.trim() : accountMetaRef.current.phone);
+					const resolvedBio = localProfileIsNewer ? local.userBio?.trim() || "" : typeof data.bio === "string" && data.bio.trim() ? data.bio.trim() : local.userBio?.trim() || "";
+					const hasCloudPhotoField = Object.prototype.hasOwnProperty.call(data, "photoURL");
+					const resolvedPhotoURL = localProfileIsNewer ? accountMetaRef.current.photoURL : hasCloudPhotoField ? typeof data.photoURL === "string" && data.photoURL.trim() ? data.photoURL.trim() : null : accountMetaRef.current.photoExplicitlySet ? local.userPhotoUrl : local.userPhotoUrl ?? user.photoURL ?? null;
 					const resolvedTerms = pendingReg?.termsAccepted ?? (typeof data.termsAccepted === "boolean" ? data.termsAccepted : null);
 					const resolvedTermsAt = pendingReg?.termsAcceptedAt ?? (typeof data.termsAcceptedAt === "number" ? data.termsAcceptedAt : null);
 					const allowedWorkspaceKeys = /* @__PURE__ */ new Set([
@@ -10822,6 +11088,7 @@ function CallsProvider({ children }) {
 						"displayName",
 						"email",
 						"phone",
+						"bio",
 						"photoURL",
 						"termsAccepted",
 						"termsAcceptedAt",
@@ -10842,15 +11109,24 @@ function CallsProvider({ children }) {
 						uidMatches: data.uid === uid,
 						emailMatches: typeof data.email === "string" && typeof user.email === "string" && data.email.toLowerCase() === user.email.toLowerCase(),
 						existingKeys,
-						hasLegacyKeys: hasLegacyFields
+						hasLegacyKeys: hasLegacyFields,
+						existingShape: {
+							theme: typeof data.theme === "string" ? data.theme : null,
+							reminderKeys: data.reminderPrefs && typeof data.reminderPrefs === "object" ? Object.keys(data.reminderPrefs) : [],
+							voiceBundleKeys: data.voiceBundles && typeof data.voiceBundles === "object" ? Object.keys(data.voiceBundles) : [],
+							syncedAtType: data.syncedAt instanceof Timestamp ? "timestamp" : typeof data.syncedAt
+						}
 					};
 					accountMetaRef.current = {
 						phone: resolvedPhone,
+						bio: resolvedBio || null,
 						photoURL: resolvedPhotoURL,
+						photoExplicitlySet: hasCloudPhotoField || accountMetaRef.current.photoExplicitlySet,
 						termsAccepted: resolvedTerms,
 						termsAcceptedAt: resolvedTermsAt
 					};
 					setUserPhone(resolvedPhone);
+					setUserBioState(resolvedBio);
 					setUserPhotoUrlState(resolvedPhotoURL);
 					if (themePreferenceRef.current !== "system" && Date.now() - lastLocalThemeChangeAtRef.current >= 5e3) setThemePreferenceState(nextTheme);
 					if (nextName) setProfileNameState(nextName);
@@ -10870,6 +11146,7 @@ function CallsProvider({ children }) {
 						theme: themePreferenceRef.current !== "system" && Date.now() - lastLocalThemeChangeAtRef.current >= 5e3 ? nextTheme : stateRef.current.theme,
 						profileName: nextName || stateRef.current.profileName,
 						userPhotoUrl: resolvedPhotoURL,
+						userBio: resolvedBio,
 						notificationsEnabled: nextNotifs
 					};
 					if (Boolean(pendingReg) || hasLegacyFields) {
@@ -10879,6 +11156,7 @@ function CallsProvider({ children }) {
 							theme: nextTheme,
 							profileName: nextName,
 							phone: resolvedPhone,
+							bio: resolvedBio || null,
 							photoURL: resolvedPhotoURL,
 							...typeof resolvedTerms === "boolean" ? { termsAccepted: resolvedTerms } : {},
 							termsAcceptedAt: resolvedTermsAt,
@@ -11518,12 +11796,16 @@ function CallsProvider({ children }) {
 			backgroundedAtRef.current = null;
 			accountMetaRef.current = {
 				phone: null,
+				bio: null,
 				photoURL: null,
+				photoExplicitlySet: false,
 				termsAccepted: null,
 				termsAcceptedAt: null
 			};
+			localProfileUpdatedAtRef.current = 0;
 			setUserPhone(null);
 			setUserPhotoUrlState(null);
+			setUserBioState("");
 			setIsGuest(false);
 			setAuthPromptMode("closed");
 			setAuthPromptReason(null);
@@ -11565,12 +11847,24 @@ function CallsProvider({ children }) {
 	const syncNow = (0, import_react.useCallback)(async () => {
 		const user = requireSignedInUser();
 		if (!user) return;
-		if (!await persistWorkspaceToCloud(user)) {
+		let synced = false;
+		try {
+			synced = await persistWorkspaceToCloud(user, void 0, { silentOnPermissionDenied: true });
+		} catch {
+			synced = false;
+		}
+		let registrySynced = false;
+		try {
+			await syncUserRegistry(user, stateRef.current.profileName || user.displayName || "", accountMetaRef.current.phone, accountMetaRef.current.photoURL, accountMetaRef.current.bio);
+			registrySynced = true;
+		} catch {
+			registrySynced = false;
+		}
+		if (!synced && !registrySynced) {
 			showNotice("You are offline. Settings remain saved locally on this device.", "warning");
 			return;
 		}
-		await syncUserRegistry(user, stateRef.current.profileName || user.displayName || "");
-		showNotice("Account settings synced. Calls & contacts stay local on this device.");
+		showNotice("Account settings synced. Calls & contacts stay local on this device.", "success");
 	}, [
 		persistWorkspaceToCloud,
 		requireSignedInUser,
@@ -12626,12 +12920,15 @@ function CallsProvider({ children }) {
 			dailyAlertCacheRef.current = null;
 			accountMetaRef.current = {
 				phone: null,
+				bio: null,
 				photoURL: null,
+				photoExplicitlySet: false,
 				termsAccepted: null,
 				termsAcceptedAt: null
 			};
 			setUserPhone(null);
 			setUserPhotoUrlState(null);
+			setUserBioState("");
 			setIsGuest(false);
 			setAuthPromptMode("closed");
 			setAuthPromptReason(null);
@@ -13713,33 +14010,107 @@ function CallsProvider({ children }) {
 		const cleanName = clampStr(input.displayName.trim(), 120);
 		if (!cleanName) return {
 			ok: false,
-			error: "Display name cannot be empty."
+			error: "Username cannot be empty."
 		};
 		const cleanPhone = input.phone !== void 0 ? input.phone?.trim() ? clampStr(input.phone.trim(), 40) : null : accountMetaRef.current.phone;
-		const cleanPhoto = input.photoURL !== void 0 ? input.photoURL?.trim() ? clampStr(input.photoURL.trim(), 500) : null : accountMetaRef.current.photoURL ?? user.photoURL ?? null;
-		try {
-			await updateProfile(user, {
-				displayName: cleanName,
-				...cleanPhoto !== void 0 ? { photoURL: cleanPhoto } : {}
-			});
-		} catch {}
+		const cleanBio = input.bio !== void 0 ? input.bio?.trim() ? clampStr(input.bio.trim(), 160) : null : accountMetaRef.current.bio;
+		const cleanPhoto = input.photoURL !== void 0 ? input.photoURL?.trim() ? clampStr(input.photoURL.trim(), 500) : null : accountMetaRef.current.photoExplicitlySet ? accountMetaRef.current.photoURL : accountMetaRef.current.photoURL ?? user.photoURL ?? null;
+		const savedAt = Date.now();
+		lastLocalProfileChangeAtRef.current = savedAt;
+		localProfileUpdatedAtRef.current = savedAt;
 		accountMetaRef.current = {
 			...accountMetaRef.current,
 			phone: cleanPhone,
-			photoURL: cleanPhoto
+			bio: cleanBio,
+			photoURL: cleanPhoto,
+			photoExplicitlySet: true
+		};
+		stateRef.current = {
+			...stateRef.current,
+			profileName: cleanName,
+			userPhotoUrl: cleanPhoto,
+			userBio: cleanBio ?? ""
 		};
 		setProfileNameState(cleanName);
 		setUserPhone(cleanPhone);
+		setUserBioState(cleanBio ?? "");
 		setUserPhotoUrlState(cleanPhoto);
-		await persistWorkspaceToCloud(user, {
-			profileName: cleanName,
-			phone: cleanPhone,
-			photoURL: cleanPhoto
-		});
-		await syncUserRegistry(user, cleanName, cleanPhone, cleanPhoto);
+		await idbSetScopedBatch(user.uid, [
+			{
+				key: "profile",
+				value: cleanName
+			},
+			{
+				key: "userPhone",
+				value: cleanPhone ?? PHOTO_CLEARED_SENTINEL
+			},
+			{
+				key: "photoUrl",
+				value: cleanPhoto ?? PHOTO_CLEARED_SENTINEL
+			},
+			{
+				key: "userBio",
+				value: cleanBio ?? ""
+			},
+			{
+				key: "profileUpdatedAt",
+				value: savedAt
+			}
+		]);
 		showNotice("Profile updated.", "success");
+		(async () => {
+			const syncWorkspace = async () => {
+				try {
+					await ensureWorkspaceReady(user.uid);
+					const userDocRef = doc(db, "users", user.uid);
+					if (userDocDiagRef.current.exists && !userDocDiagRef.current.hasLegacyKeys) try {
+						await updateDoc(userDocRef, {
+							displayName: cleanName,
+							phone: cleanPhone,
+							bio: cleanBio,
+							photoURL: cleanPhoto,
+							syncedAt: serverTimestamp()
+						});
+						return true;
+					} catch {
+						try {
+							await updateDoc(userDocRef, {
+								displayName: cleanName,
+								phone: cleanPhone,
+								photoURL: cleanPhoto,
+								syncedAt: serverTimestamp()
+							});
+							return true;
+						} catch {
+							return false;
+						}
+					}
+					return await persistWorkspaceToCloud(user, {
+						profileName: cleanName,
+						phone: cleanPhone,
+						bio: cleanBio,
+						photoURL: cleanPhoto
+					}, { silentOnPermissionDenied: true }).catch(() => false);
+				} catch {
+					return false;
+				}
+			};
+			const [, , workspaceRes] = await Promise.allSettled([
+				updateProfile(user, {
+					displayName: cleanName,
+					photoURL: cleanPhoto ?? ""
+				}),
+				syncUserRegistry(user, cleanName, cleanPhone, cleanPhoto, cleanBio),
+				syncWorkspace()
+			]);
+			if (workspaceRes.status === "fulfilled" && workspaceRes.value && localProfileUpdatedAtRef.current === savedAt) {
+				setSyncStatus("synced");
+				setLastSyncedAt(Date.now());
+			}
+		})();
 		return { ok: true };
 	}, [
+		ensureWorkspaceReady,
 		persistWorkspaceToCloud,
 		requireSignedInUser,
 		showNotice,
@@ -14582,6 +14953,7 @@ function CallsProvider({ children }) {
 		deliverSystemNotification,
 		profileName,
 		userPhotoUrl,
+		userBio,
 		notificationsEnabled,
 		notificationPermission,
 		refreshNotificationPermission,
@@ -14765,6 +15137,7 @@ function CallsProvider({ children }) {
 		deliverSystemNotification,
 		profileName,
 		userPhotoUrl,
+		userBio,
 		notificationsEnabled,
 		notificationPermission,
 		refreshNotificationPermission,

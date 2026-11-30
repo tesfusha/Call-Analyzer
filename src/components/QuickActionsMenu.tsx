@@ -178,11 +178,11 @@ export function QuickActionsMenu({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0.1 : 0.18 }}
+            transition={{ duration: prefersReducedMotion ? 0.08 : 0.12 }}
             className={`fixed inset-0 z-40 touch-none overscroll-contain ${
               style === 'sheet'
-                ? 'bg-black/40 dark:bg-black/60 backdrop-blur-[2px]'
-                : 'bg-black/25 dark:bg-black/45 backdrop-blur-[1px]'
+                ? 'bg-black/45 dark:bg-black/65'
+                : 'bg-black/30 dark:bg-black/50'
             }`}
             aria-hidden="true"
             onClick={onClose}
@@ -418,21 +418,20 @@ export function QuickActionsMenu({
                         key={entry.id}
                         type="button"
                         role="menuitem"
-                        initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.9 }}
+                        initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.94 }}
                         animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-                        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.92 }}
+                        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.96 }}
                         transition={
                           prefersReducedMotion
-                            ? { duration: 0.1 }
+                            ? { duration: 0.08 }
                             : {
-                                type: 'spring',
-                                stiffness: 460,
-                                damping: 30,
-                                delay: reverseIdx * 0.03,
+                                duration: 0.14,
+                                ease: [0.16, 1, 0.3, 1],
+                                delay: reverseIdx * 0.014,
                               }
                         }
                         onClick={() => runAction(entry.onClick)}
-                        className="group flex items-center gap-2.5 min-h-[44px] active:scale-[0.97] transition-transform"
+                        className="group flex items-center gap-2.5 min-h-[44px] touch-manipulation will-change-transform active:scale-[0.97] transition-transform"
                       >
                         <span
                           className={`px-3 py-2 rounded-xl bg-white dark:bg-[var(--dark-surface)] border shadow-md text-xs font-semibold whitespace-nowrap ${entry.labelClass}`}
@@ -440,7 +439,7 @@ export function QuickActionsMenu({
                           {entry.label}
                         </span>
                         <span
-                          className={`w-11 h-11 rounded-full border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-lg flex items-center justify-center shrink-0 ${entry.iconBg} ${entry.iconColor}`}
+                          className={`w-11 h-11 rounded-full border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-md flex items-center justify-center shrink-0 ${entry.iconBg} ${entry.iconColor}`}
                         >
                           {entry.renderIcon()}
                         </span>
@@ -471,18 +470,18 @@ export function QuickActionsMenu({
                 : { opacity: 1, scale: 1, y: 0 }
             }
             transition={{
-              duration: prefersReducedMotion ? 0.12 : 0.22,
-              ease: [0.22, 1, 0.36, 1],
+              duration: prefersReducedMotion ? 0.08 : 0.14,
+              ease: [0.16, 1, 0.3, 1],
             }}
             aria-expanded={open}
             aria-haspopup={style === 'sheet' ? 'dialog' : 'menu'}
             aria-label={open ? 'Close Quick Actions' : 'Open Quick Actions'}
             title="Quick Actions"
-            className="w-12 h-12 rounded-full bg-[#FF6A00] hover:bg-[#E65F00] active:scale-95 text-white shadow-lg shadow-[#FF6A00]/25 flex items-center justify-center transition-[background-color,transform]"
+            className="w-12 h-12 rounded-full bg-[#FF6A00] hover:bg-[#E65F00] active:scale-95 text-white shadow-lg shadow-[#FF6A00]/25 flex items-center justify-center touch-manipulation will-change-transform transition-[background-color,transform]"
           >
             <motion.span
               animate={{ rotate: open ? 90 : 0 }}
-              transition={{ duration: prefersReducedMotion ? 0.08 : 0.18 }}
+              transition={{ duration: prefersReducedMotion ? 0.06 : 0.12, ease: [0.16, 1, 0.3, 1] }}
               className="flex items-center justify-center"
             >
               {open ? <X size={18} /> : <Zap size={18} />}

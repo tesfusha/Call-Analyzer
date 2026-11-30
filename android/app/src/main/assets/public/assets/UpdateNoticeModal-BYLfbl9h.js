@@ -3,8 +3,8 @@ import { Bt as ExternalLink, En as require_react, F as ShieldAlert, Tt as Info, 
 import { p as require_react_dom } from "./vendor-recharts-B9g5bEKa.js";
 import { f as require_jsx_runtime, t as motion } from "./vendor-motion-B5ZiYs55.js";
 import { n as AnimatePresence, t as useReducedMotion } from "./use-reduced-motion-DomjTKOp.js";
-import { r as useBackHandler } from "./backNavigation-ChKrJuNw.js";
-import { t as useLockBodyScroll } from "./useLockBodyScroll-D-HkyQl0.js";
+import { r as useBackHandler } from "./backNavigation-lj1lO847.js";
+import { t as useLockBodyScroll } from "./useLockBodyScroll-DTQw-sNe.js";
 // src/components/UpdateNoticeModal.tsx
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_react_dom = require_react_dom();
@@ -89,7 +89,7 @@ function UpdateNoticeModal({ update, onDismiss }) {
 								children: mandatory ? "Required Update Available" : "New Update Available"
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 								className: "text-xs font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] mt-0.5",
-								children: update.fromBroadcast ? update.broadcastTitle || `Current version: v1.0.8 (16)` : `v1.0.8 (16) → v${update.versionName} (${update.versionCode})`
+								children: update.fromBroadcast ? update.broadcastTitle || `Current version: v1.0.8 (18)` : `v1.0.8 (18) → v${update.versionName} (${update.versionCode})`
 							})]
 						})]
 					}), !mandatory && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {

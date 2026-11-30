@@ -182,6 +182,7 @@ export type RegisteredUserRecord = {
   displayName: string;
   email: string;
   phone?: string | null;
+  bio?: string | null;
   authProvider?: AuthProviderType | null;
   photoURL: string | null;
   registeredAtMs: number;

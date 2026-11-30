@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -110,7 +110,7 @@ function formatCallDirectionLabel(direction: CallDirection): string {
   }
 }
 
-export function ContactDetailModal({
+export const ContactDetailModal = memo(function ContactDetailModal({
   contactNumber,
   onClose,
   onSelectCall,
@@ -258,6 +258,7 @@ export function ContactDetailModal({
   const [scheduleNote, setScheduleNote] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [statusCardOpen, setStatusCardOpen] = useState(false);
+  const [historyLimit, setHistoryLimit] = useState(50);
   const [profileSectionsOpen, setProfileSectionsOpen] = useState({
     profile: false,
     birthday: false,
@@ -268,6 +269,7 @@ export function ContactDetailModal({
   useEffect(() => {
     if (!contactNumber) return;
     setStatusCardOpen(false);
+    setHistoryLimit(50);
     setProfileSectionsOpen({
       profile: false,
       birthday: false,
@@ -348,22 +350,23 @@ export function ContactDetailModal({
     }
   }, [activeCategory, contactNumber]);
 
-  const todaysHoliday = useMemo(
-    () =>
+  const todaysHoliday = useMemo(() => {
+    if (!contactNumber) return null;
+    return (
       getHolidaysInGregorianYearOrUpcoming(
         new Date(),
         0,
         calendarPrefs.defaultLang,
-      ).find((h) => h.isToday) ?? null,
-    [calendarPrefs.defaultLang],
-  );
+      ).find((h) => h.isToday) ?? null
+    );
+  }, [contactNumber, calendarPrefs.defaultLang]);
 
   const safeNumber = contactNumber ?? '';
   const displayName = formatDisplayNameOrPhone(name, safeNumber);
-  const siblingProfiles = useMemo(
-    () => findSiblingContactProfiles(contacts, contactKey, profile?.name || displayName),
-    [contacts, contactKey, profile?.name, displayName],
-  );
+  const siblingProfiles = useMemo(() => {
+    if (!contactNumber) return [];
+    return findSiblingContactProfiles(contacts, contactKey, profile?.name || displayName);
+  }, [contactNumber, contacts, contactKey, profile?.name, displayName]);
   const isFav =
     Boolean(contactNumber) &&
     (favorites.has(safeNumber) || favorites.has(contactKey));
@@ -510,17 +513,17 @@ export function ContactDetailModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: prefersReducedMotion ? 0.1 : 0.18 }}
+          transition={{ duration: prefersReducedMotion ? 0.08 : 0.14 }}
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#08246B]/55 dark:bg-black/75 p-0 sm:p-4 overscroll-contain"
           onClick={onClose}
         >
           <motion.div
             key="contact-detail-dialog"
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 18, scale: 0.985 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.99 }}
             animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.985 }}
-            transition={{ duration: prefersReducedMotion ? 0.12 : 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-col h-[85vh] h-[85dvh] sm:h-[650px] max-h-[90vh] max-h-[90dvh] overflow-hidden shadow-xl"
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.99 }}
+            transition={{ duration: prefersReducedMotion ? 0.1 : 0.15, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-col h-[85vh] h-[85dvh] sm:h-[650px] max-h-[90vh] max-h-[90dvh] overflow-hidden shadow-xl will-change-transform"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -1612,48 +1615,59 @@ export function ContactDetailModal({
               No calls logged with this number yet.
             </p>
           ) : (
-            <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] overflow-hidden">
-              {contactCalls.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => onSelectCall(c)}
-                  className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-1.5 text-xs font-medium text-[#08246B] dark:text-white tabular-nums">
-                      <DirectionIcon direction={c.direction} />
-                      <span>{formatCallDirectionLabel(c.direction)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{formatDateTime(c.timestamp)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
-                        {formatEthiopianShort(c.timestamp)} EC
-                      </span>
+            <div className="space-y-2.5">
+              <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] overflow-hidden">
+                {contactCalls.slice(0, historyLimit).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => onSelectCall(c)}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-1.5 text-xs font-medium text-[#08246B] dark:text-white tabular-nums">
+                        <DirectionIcon direction={c.direction} />
+                        <span>{formatCallDirectionLabel(c.direction)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{formatDateTime(c.timestamp)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
+                          {formatEthiopianShort(c.timestamp)} EC
+                        </span>
+                      </div>
+                      {(c.note || c.sim) && (
+                        <p className="text-[11px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-words">
+                          {[
+                            c.sim ? formatSimDisplay(c.sim, simLabels) : '',
+                            c.note ? c.note : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      )}
                     </div>
-                    {(c.note || c.sim) && (
-                      <p className="text-[11px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-words">
-                        {[
-                          c.sim ? formatSimDisplay(c.sim, simLabels) : '',
-                          c.note ? c.note : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
+                    <div className="text-right shrink-0">
+                      <p className="text-xs font-mono tabular-nums text-[#08246B] dark:text-white">
+                        {c.duration > 0 ? formatDuration(c.duration) : '0s'}
                       </p>
-                    )}
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-xs font-mono tabular-nums text-[#08246B] dark:text-white">
-                      {c.duration > 0 ? formatDuration(c.duration) : '0s'}
-                    </p>
-                    {c.direction === 'outgoing' && c.duration > 0 && (
-                      <p className="text-[11px] font-mono tabular-nums text-[#FF6A00]">
-                        {formatEtb(estimateCallCostEtb(c, tariffs))}
-                      </p>
-                    )}
-                  </div>
+                      {c.direction === 'outgoing' && c.duration > 0 && (
+                        <p className="text-[11px] font-mono tabular-nums text-[#FF6A00]">
+                          {formatEtb(estimateCallCostEtb(c, tariffs))}
+                        </p>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
+              {contactCalls.length > historyLimit && (
+                <button
+                  type="button"
+                  onClick={() => setHistoryLimit((n) => n + 100)}
+                  className="w-full min-h-[40px] rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
+                >
+                  Show more calls ({contactCalls.length - historyLimit} remaining)
                 </button>
-              ))}
+              )}
             </div>
           )}
         </div>
@@ -1726,4 +1740,4 @@ export function ContactDetailModal({
 
   if (typeof document === 'undefined') return modalContent;
   return createPortal(modalContent, document.body);
-}
+});

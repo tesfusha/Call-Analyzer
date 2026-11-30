@@ -1,31 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Check,
+  Eye,
+  EyeOff,
+  FileText,
   KeyRound,
   Lock,
   Mail,
   Phone,
   Share2,
-  User,
+  Sparkles,
+  User as UserIcon,
   X,
 } from 'lucide-react';
-import { CategoryPanel, CategoryTabs, type CategoryItem } from '@/src/components/CategoryTabs';
-import {
-  ALOHE_AVATARS,
-  AVATAR_COLLECTIONS,
-  type AvatarCollection,
-} from '@/src/lib/avatars';
-import { shareContactVcard } from '@/src/lib/export';
-import { firstGraphemes } from '@/src/lib/format';
+import { ALOHE_AVATARS, AVATAR_COLLECTIONS, type AvatarCollection } from '@/src/lib/avatars';
 import { useBackHandler } from '@/src/lib/backNavigation';
+import { shareContactVcard } from '@/src/lib/export';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
 import { useCalls } from '@/src/store/CallsContext';
+import { CategoryTabs, type CategoryItem } from '@/src/components/CategoryTabs';
 
 type ProfileTab = 'profile' | 'avatar' | 'password';
 
-export function ProfileEditModal({
+const MAX_BIO_LENGTH = 120;
+
+export const ProfileEditModal = memo(function ProfileEditModal({
   open,
   onClose,
 }: {
@@ -37,6 +38,7 @@ export function ProfileEditModal({
     authProvider,
     profileName,
     userPhone,
+    userBio,
     userPhotoUrl,
     updateUserProfile,
     changeUserPassword,
@@ -47,14 +49,17 @@ export function ProfileEditModal({
   useLockBodyScroll(open);
   const prefersReducedMotion = useReducedMotion();
   const bodyScrollRef = useRef<HTMLDivElement>(null);
+  const prevOpenRef = useRef(false);
 
   const resolvedCurrentName =
     profileName?.trim() || authUser?.displayName?.trim() || authUser?.email?.split('@')[0] || '';
-  const resolvedCurrentPhoto = userPhotoUrl || authUser?.photoURL || null;
+  const resolvedCurrentPhoto = userPhotoUrl ?? null;
+  const resolvedCurrentBio = userBio?.trim() || '';
 
   const [activeTab, setActiveTab] = useState<ProfileTab>('profile');
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
+  const [bio, setBio] = useState('');
   const [selectedPhotoUrl, setSelectedPhotoUrl] = useState<string | null>(null);
   const [avatarCollection, setAvatarCollection] = useState<AvatarCollection | 'all'>('vibrent');
   const [savingProfile, setSavingProfile] = useState(false);
@@ -67,12 +72,20 @@ export function ProfileEditModal({
   const [sendingResetEmail, setSendingResetEmail] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordInfo, setPasswordInfo] = useState<string | null>(null);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
+  // Only initialize draft fields when transitioning from closed -> open so background
+  // cloud syncs never wipe the user's unsaved avatar or bio selections mid-edit.
   useEffect(() => {
-    if (!open) return;
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (!open || wasOpen) return;
     setActiveTab('profile');
     setDisplayName(resolvedCurrentName);
     setPhone(userPhone ?? '');
+    setBio(resolvedCurrentBio);
     setSelectedPhotoUrl(resolvedCurrentPhoto);
     setProfileError(null);
     setCurrentPassword('');
@@ -80,7 +93,7 @@ export function ProfileEditModal({
     setConfirmPassword('');
     setPasswordError(null);
     setPasswordInfo(null);
-  }, [open, resolvedCurrentName, userPhone, resolvedCurrentPhoto]);
+  }, [open, resolvedCurrentName, userPhone, resolvedCurrentBio, resolvedCurrentPhoto]);
 
   useEffect(() => {
     if (!open) return;
@@ -99,6 +112,7 @@ export function ProfileEditModal({
     hasUnsavedChanges: () =>
       displayName !== resolvedCurrentName ||
       phone !== (userPhone ?? '') ||
+      bio !== resolvedCurrentBio ||
       selectedPhotoUrl !== resolvedCurrentPhoto ||
       Boolean(currentPassword || newPassword || confirmPassword),
     unsavedMessage: 'Discard unsaved profile changes?',
@@ -118,7 +132,7 @@ export function ProfileEditModal({
   const handleSaveProfile = async () => {
     setProfileError(null);
     if (!displayName.trim()) {
-      setProfileError('Enter a username or display name.');
+      setProfileError('Enter a username.');
       return;
     }
     setSavingProfile(true);
@@ -126,6 +140,7 @@ export function ProfileEditModal({
       const res = await updateUserProfile({
         displayName: displayName.trim(),
         phone: phone.trim() || null,
+        bio: bio.trim() || null,
         photoURL: selectedPhotoUrl,
       });
       if (!res.ok) {
@@ -161,58 +176,57 @@ export function ProfileEditModal({
     }
   };
 
-  const handleSendPasswordReset = async () => {
-    if (!authUser?.email || sendingResetEmail) return;
+  const handleSendResetEmail = async () => {
+    if (!authUser?.email) return;
     setPasswordError(null);
     setPasswordInfo(null);
     setSendingResetEmail(true);
     try {
       const res = await sendPasswordReset(authUser.email);
       if (!res.ok) {
-        setPasswordError(res.error || 'Could not send password reset email.');
-        return;
+        setPasswordError(res.error || 'Could not send reset email.');
+      } else {
+        setPasswordInfo(`Password reset link sent to ${authUser.email}.`);
       }
-      setPasswordInfo(`Password reset link sent to ${authUser.email}. Check your inbox or spam folder.`);
     } finally {
       setSendingResetEmail(false);
     }
   };
 
   const handleQuickShareMyCard = async () => {
-    const shareName = displayName.trim() || resolvedCurrentName || 'Call Analyzer User';
+    const shareName = displayName.trim() || resolvedCurrentName || 'My Contact';
     const sharePhone = phone.trim() || userPhone?.trim() || '';
     if (!sharePhone && !authUser?.email) {
-      showNotice('Add your phone number first to share your contact card.', 'warning');
+      showNotice('Add a phone number first to share your contact card.');
       return;
     }
     const mode = await shareContactVcard({
       name: shareName,
       number: sharePhone,
       email: authUser?.email ?? null,
+      note: bio.trim() || 'Shared from Call Analyzer - ETH',
     });
     if (mode === 'copied') {
-      showNotice('Contact details copied to clipboard.', 'success');
+      showNotice('Your contact card was copied to clipboard.', 'success');
     } else if (mode === 'native') {
-      showNotice('Contact card saved & share opened.', 'success');
+      showNotice('Contact card ready to share.', 'success');
     } else {
-      showNotice('Shared your contact card.', 'success');
+      showNotice('Your contact card was shared.', 'success');
     }
   };
 
-  const categories: Array<CategoryItem<ProfileTab>> = [
-    { key: 'profile', label: 'Profile', icon: User },
-    { key: 'avatar', label: 'Avatar', flaticon: 'fi-rr-portrait' },
+  const initials = (displayName || resolvedCurrentName || authUser?.email || 'U')
+    .trim()
+    .slice(0, 2)
+    .toUpperCase();
+
+  const tabs: Array<CategoryItem<ProfileTab>> = [
+    { key: 'profile', label: 'Profile', icon: UserIcon },
+    { key: 'avatar', label: 'Avatar', icon: Sparkles },
     { key: 'password', label: 'Password', icon: KeyRound },
   ];
 
-  const activeHeading =
-    activeTab === 'profile'
-      ? 'Username, Phone & Quick Share'
-      : activeTab === 'avatar'
-        ? 'Choose Profile Avatar'
-        : 'Account Password';
-
-  const modalNode = (
+  const modalContent = (
     <AnimatePresence>
       {open && (
         <motion.div
@@ -220,70 +234,60 @@ export function ProfileEditModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: prefersReducedMotion ? 0.1 : 0.18 }}
+          transition={{ duration: prefersReducedMotion ? 0.08 : 0.14 }}
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#08246B]/55 dark:bg-black/75 p-0 sm:p-4 overscroll-contain"
           onClick={onClose}
         >
           <motion.div
             key="profile-edit-dialog"
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 18, scale: 0.985 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.985 }}
             animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.985 }}
-            transition={{ duration: prefersReducedMotion ? 0.12 : 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-col max-h-[90dvh] overflow-hidden shadow-xl"
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.985 }}
+            transition={{ duration: prefersReducedMotion ? 0.08 : 0.16, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-col h-[82vh] h-[82dvh] sm:h-[600px] max-h-[90vh] max-h-[90dvh] overflow-hidden shadow-xl will-change-transform"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            aria-label="Edit Account Profile"
+            aria-label="Edit profile"
           >
-            {/* Pinned Header */}
+            {/* Pinned Header + Tabs (fixed vertical position across all tabs) */}
             <div className="shrink-0 p-5 pb-3.5 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3.5">
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   {selectedPhotoUrl ? (
                     <img
                       src={selectedPhotoUrl}
                       alt={displayName || 'Profile avatar'}
                       referrerPolicy="no-referrer"
+                      decoding="async"
                       className="w-12 h-12 rounded-full object-cover border border-[#DDE4EA] dark:border-[var(--dark-border)] shrink-0 bg-[#EEF2F6] dark:bg-[var(--dark-canvas)]"
                     />
                   ) : (
-                    <div className="w-12 h-12 rounded-full bg-[#FF6A00] text-white text-base font-bold flex items-center justify-center shrink-0">
-                      {firstGraphemes(displayName || authUser?.email || 'U', 1).toLocaleUpperCase()}
+                    <div className="w-12 h-12 rounded-full bg-[#FFF0E6] dark:bg-[#FF6A00]/20 text-[#FF6A00] font-bold text-sm flex items-center justify-center shrink-0">
+                      {initials}
                     </div>
                   )}
                   <div className="min-w-0">
-                    <h2 className="text-base font-bold text-[#08246B] dark:text-white leading-snug break-words">
-                      {displayName.trim() || 'Edit Profile'}
+                    <h2 className="text-base font-bold text-[#08246B] dark:text-white leading-snug truncate">
+                      Edit Profile
                     </h2>
-                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all leading-snug">
-                      {authUser?.email || 'Account profile & avatar'}
+                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                      {displayName.trim() || resolvedCurrentName || authUser?.email || 'Manage your account'}
                     </p>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => void handleQuickShareMyCard()}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    <Share2 size={14} className="text-[#FF6A00]" />
-                    Share card
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    aria-label="Close profile editor"
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]"
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close edit profile"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] shrink-0 touch-manipulation"
+                >
+                  <X size={18} />
+                </button>
               </div>
 
               <CategoryTabs
-                items={categories}
+                items={tabs}
                 activeKey={activeTab}
                 onChange={setActiveTab}
                 ariaLabel="Profile editor sections"
@@ -291,33 +295,24 @@ export function ProfileEditModal({
               />
             </div>
 
-            {/* Scrollable Body */}
-            <div ref={bodyScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-5">
-              <CategoryPanel activeKey={activeTab} label={activeHeading} transitionStyle="fade" className="space-y-4">
-                <div className="pb-2 border-b border-[#DDE4EA]/70 dark:border-[var(--dark-border)]">
-                  <h3 className="text-sm font-bold text-[#08246B] dark:text-white">
-                    {activeHeading}
-                  </h3>
-                </div>
-
+            {/* Scrollable Body (flex-1 so modal height stays locked in place) */}
+            <div
+              ref={bodyScrollRef}
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5"
+            >
+              <div key={activeTab} className="space-y-4">
                 {activeTab === 'profile' && (
                   <div className="space-y-4">
-                    {profileError && (
-                      <div className="rounded-xl bg-[#FEE2E2] dark:bg-[#EF4444]/15 border border-[#FCA5A5] dark:border-[#EF4444]/40 px-3.5 py-2.5 text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]">
-                        {profileError}
-                      </div>
-                    )}
-
                     <label className="block space-y-1.5">
                       <span className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                        Username / Display name
+                        Username
                       </span>
                       <input
                         type="text"
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
                         maxLength={120}
-                        placeholder="Your name"
+                        placeholder="e.g. Tesfish"
                         className="w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
                       />
                     </label>
@@ -337,22 +332,42 @@ export function ProfileEditModal({
                       />
                     </label>
 
+                    <label className="block space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center gap-1.5">
+                          <FileText size={13} className="text-[#FF6A00]" />
+                          Short BIO
+                        </span>
+                        <span className="text-[11px] font-mono tabular-nums text-[#8A93A0]">
+                          {bio.length}/{MAX_BIO_LENGTH}
+                        </span>
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={bio}
+                        onChange={(e) => setBio(e.target.value.slice(0, MAX_BIO_LENGTH))}
+                        maxLength={MAX_BIO_LENGTH}
+                        placeholder="A short line about you (shown on your profile & future Call ID)"
+                        className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2.5 text-sm text-[#08246B] dark:text-white resize-none focus:outline-none focus:border-[#FF6A00]"
+                      />
+                    </label>
+
                     <div className="rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex flex-wrap items-center justify-between gap-3">
                       <div className="min-w-0 space-y-0.5">
                         <p className="text-xs font-semibold text-[#08246B] dark:text-white">
                           Quick Contact Share (.vcf)
                         </p>
                         <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                          Instantly share your name, phone number, and email as a contact card.
+                          Share your username, phone number, and bio as a contact card.
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => void handleQuickShareMyCard()}
-                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#08246B] hover:bg-[#0D328E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#08246B] hover:bg-[#0D328E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 touch-manipulation"
                       >
                         <Share2 size={14} />
-                        Share My Contact
+                        Share Contact
                       </button>
                     </div>
                   </div>
@@ -369,7 +384,7 @@ export function ProfileEditModal({
                               key={col.key}
                               type="button"
                               onClick={() => setAvatarCollection(col.key)}
-                              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                              className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap touch-manipulation transition-colors ${
                                 active
                                   ? 'bg-[#FF6A00] text-white'
                                   : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
@@ -385,7 +400,7 @@ export function ProfileEditModal({
                         <button
                           type="button"
                           onClick={() => setSelectedPhotoUrl(null)}
-                          className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#DC2626]"
+                          className="min-h-[36px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#DC2626] whitespace-nowrap touch-manipulation"
                         >
                           Use initials
                         </button>
@@ -401,7 +416,7 @@ export function ProfileEditModal({
                             type="button"
                             onClick={() => setSelectedPhotoUrl(avatar.url)}
                             aria-label={`Select ${avatar.label} avatar`}
-                            className={`relative aspect-square rounded-2xl p-1.5 border transition-colors flex items-center justify-center bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] ${
+                            className={`relative aspect-square rounded-2xl p-1.5 border transition-colors flex items-center justify-center bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] touch-manipulation ${
                               selected
                                 ? 'border-[#FF6A00] ring-2 ring-[#FF6A00]/30'
                                 : 'border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00]/60'
@@ -411,6 +426,8 @@ export function ProfileEditModal({
                               src={avatar.url}
                               alt={avatar.label}
                               loading="lazy"
+                              decoding="async"
+                              referrerPolicy="no-referrer"
                               className="w-full h-full rounded-xl object-cover"
                             />
                             {selected && (
@@ -438,123 +455,169 @@ export function ProfileEditModal({
                           <p className="font-semibold text-[#08246B] dark:text-white">
                             Signed in with Google
                           </p>
-                          <p className="text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                            Your password and security credentials are managed in your Google Account settings. You can still update your display name, phone number, and avatar on the other tabs.
+                          <p className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-relaxed">
+                            Your password is managed directly by your Google Account ({authUser?.email}). Visit Google Account security settings if you want to change it.
                           </p>
                         </div>
                       </div>
                     ) : (
                       <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-3.5">
-                        {passwordError && (
-                          <div className="rounded-xl bg-[#FEE2E2] dark:bg-[#EF4444]/15 border border-[#FCA5A5] dark:border-[#EF4444]/40 px-3.5 py-2.5 text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]">
-                            {passwordError}
-                          </div>
-                        )}
-                        {passwordInfo && (
-                          <div className="rounded-xl bg-[#10B981]/10 border border-[#10B981]/30 px-3.5 py-2.5 text-xs font-medium text-[#059669] dark:text-[#34D399]">
-                            {passwordInfo}
-                          </div>
-                        )}
-
                         <label className="block space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                              Current password
-                            </span>
-                            {authUser?.email && (
-                              <button
-                                type="button"
-                                disabled={sendingResetEmail || savingPassword}
-                                onClick={() => void handleSendPasswordReset()}
-                                className="text-[11px] font-semibold text-[#FF6A00] hover:underline disabled:opacity-50 inline-flex items-center gap-1"
-                              >
-                                <Mail size={12} />
-                                {sendingResetEmail ? 'Sending...' : 'Forgot password?'}
-                              </button>
-                            )}
+                          <span className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                            Current password
+                          </span>
+                          <div className="relative">
+                            <input
+                              type={showCurrentPassword ? 'text' : 'password'}
+                              required
+                              autoComplete="current-password"
+                              value={currentPassword}
+                              onChange={(e) => setCurrentPassword(e.target.value)}
+                              placeholder="Enter current password"
+                              className="w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] pl-3.5 pr-11 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowCurrentPassword((prev) => !prev)}
+                              aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
+                              className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center text-[#8A93A0] hover:text-[#08246B] dark:hover:text-white"
+                            >
+                              {showCurrentPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                            </button>
                           </div>
-                          <input
-                            type="password"
-                            required
-                            value={currentPassword}
-                            onChange={(e) => setCurrentPassword(e.target.value)}
-                            placeholder="Enter current password"
-                            className="w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                          />
                         </label>
 
                         <label className="block space-y-1">
                           <span className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                            New password (min 6 characters)
+                            New password
                           </span>
-                          <input
-                            type="password"
-                            required
-                            minLength={6}
-                            value={newPassword}
-                            onChange={(e) => setNewPassword(e.target.value)}
-                            placeholder="Enter new password"
-                            className="w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                          />
+                          <div className="relative">
+                            <input
+                              type={showNewPassword ? 'text' : 'password'}
+                              required
+                              minLength={6}
+                              autoComplete="new-password"
+                              value={newPassword}
+                              onChange={(e) => setNewPassword(e.target.value)}
+                              placeholder="At least 6 characters"
+                              className="w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] pl-3.5 pr-11 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowNewPassword((prev) => !prev)}
+                              aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                              className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center text-[#8A93A0] hover:text-[#08246B] dark:hover:text-white"
+                            >
+                              {showNewPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                            </button>
+                          </div>
                         </label>
 
                         <label className="block space-y-1">
                           <span className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
                             Confirm new password
                           </span>
-                          <input
-                            type="password"
-                            required
-                            minLength={6}
-                            value={confirmPassword}
-                            onChange={(e) => setConfirmPassword(e.target.value)}
-                            placeholder="Re-enter new password"
-                            className="w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                          />
+                          <div className="relative">
+                            <input
+                              type={showConfirmPassword ? 'text' : 'password'}
+                              required
+                              minLength={6}
+                              autoComplete="new-password"
+                              value={confirmPassword}
+                              onChange={(e) => setConfirmPassword(e.target.value)}
+                              placeholder="Re-enter new password"
+                              className="w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] pl-3.5 pr-11 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowConfirmPassword((prev) => !prev)}
+                              aria-label={showConfirmPassword ? 'Hide confirm new password' : 'Show confirm new password'}
+                              className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center text-[#8A93A0] hover:text-[#08246B] dark:hover:text-white"
+                            >
+                              {showConfirmPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                            </button>
+                          </div>
                         </label>
 
-                        <button
-                          type="submit"
-                          disabled={savingPassword}
-                          className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white flex items-center justify-center gap-1.5"
-                        >
-                          <KeyRound size={14} />
-                          {savingPassword ? 'Updating password...' : 'Update password'}
-                        </button>
+                        {passwordError && (
+                          <p className="rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 px-3 py-2 text-xs font-medium text-[#DC2626] dark:text-[#F28B82]">
+                            {passwordError}
+                          </p>
+                        )}
+
+                        {passwordInfo && (
+                          <p className="rounded-xl bg-[#10B981]/10 border border-[#10B981]/30 px-3 py-2 text-xs font-medium text-[#059669] dark:text-[#34D399]">
+                            {passwordInfo}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="submit"
+                            disabled={savingPassword}
+                            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white whitespace-nowrap touch-manipulation"
+                          >
+                            {savingPassword ? 'Updating...' : 'Update Password'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={sendingResetEmail}
+                            onClick={() => void handleSendResetEmail()}
+                            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap touch-manipulation"
+                          >
+                            <Mail size={14} className="text-[#FF6A00]" />
+                            {sendingResetEmail ? 'Sending...' : 'Email Reset Link'}
+                          </button>
+                        </div>
                       </form>
                     )}
                   </div>
                 )}
-              </CategoryPanel>
+
+                {profileError && activeTab !== 'password' && (
+                  <p className="rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 px-3 py-2 text-xs font-medium text-[#DC2626] dark:text-[#F28B82]">
+                    {profileError}
+                  </p>
+                )}
+              </div>
             </div>
 
-            {/* Pinned Footer for Profile & Avatar Tabs */}
-            {activeTab !== 'password' && (
-              <div className="shrink-0 flex items-center justify-end gap-2 px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/90 dark:bg-[var(--dark-canvas)]/90">
+            {/* Pinned Footer (consistent height on every tab so modal never shifts vertically) */}
+            <div className="shrink-0 p-4 px-5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-end gap-2 bg-white dark:bg-[var(--dark-surface)]">
+              {activeTab !== 'password' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="min-h-[44px] px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap touch-manipulation"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingProfile}
+                    onClick={() => void handleSaveProfile()}
+                    className="min-h-[44px] px-5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white whitespace-nowrap touch-manipulation"
+                  >
+                    {savingProfile ? 'Saving...' : 'Save Profile'}
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]"
+                  className="min-h-[44px] px-5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap touch-manipulation"
                 >
-                  Cancel
+                  Done
                 </button>
-                <button
-                  type="button"
-                  disabled={savingProfile}
-                  onClick={() => void handleSaveProfile()}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5"
-                >
-                  <Check size={14} />
-                  {savingProfile ? 'Saving...' : 'Save profile'}
-                </button>
-              </div>
-            )}
+              )}
+            </div>
           </motion.div>
         </motion.div>
       )}
     </AnimatePresence>
   );
 
-  if (typeof document === 'undefined') return modalNode;
-  return createPortal(modalNode, document.body);
-}
+  if (typeof document === 'undefined') return null;
+  return createPortal(modalContent, document.body);
+});

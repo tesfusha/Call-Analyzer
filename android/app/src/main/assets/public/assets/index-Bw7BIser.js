@@ -1,17 +1,16 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/web-DSfWlRSh.js","assets/dist-guMUs3Y3.js","assets/AdminTab-ByfWKUpW.js","assets/rolldown-runtime-DQp2zzRu.js","assets/vendor-icons-B_cDp4zM.js","assets/use-reduced-motion-DomjTKOp.js","assets/vendor-motion-B5ZiYs55.js","assets/CallsContext-eALckPl2.js","assets/vendor-firebase-Cs1PGeTO.js","assets/backNavigation-ChKrJuNw.js","assets/esm-BBDW_Ahq.js","assets/preload-helper-BhofnfyO.js","assets/export-Dak_7Upe.js","assets/definitions-CNm_Q92W.js","assets/AnalyticsTab-C8v01A5_.js","assets/DateRangePicker-BRqr5N0G.js","assets/vendor-recharts-B9g5bEKa.js","assets/DateTimePicker-BY2v_rMD.js","assets/pdfExport-BAtME8Y5.js","assets/EthiopianCalendarView-DFqSc_vv.js","assets/schedule-DfKcAw5e.js","assets/SettingsTab-DEFt-6VJ.js","assets/useLockBodyScroll-D-HkyQl0.js","assets/UsageTab-BhDGGBGO.js","assets/SpecialEventsEditor-02tL2Iv7.js","assets/LandingHeroV105-CKotbuLC.js","assets/AppShellV106-CTIWkzQo.js","assets/PeopleViewV106-BhW7Wihq.js","assets/TrendChartV106-DHkmQ3_p.js","assets/AppShellV107-DeYdGkRk.js","assets/AppShellV110-w40MtbxM.js","assets/AndroidPermissionsModal-ByXabgwU.js","assets/AppGuideModal-DuZlXIJ8.js","assets/CallDetailModal-DYfUVirK.js","assets/ContactDetailModal-ByZCzVjO.js","assets/HelpSupportModal-dqC_K2qa.js","assets/RemindersModal-BiQAt6yJ.js","assets/UpdateNoticeModal-sUne7q3b.js","assets/WhatsNewModal-CkKW5kid.js","assets/WishComposerModal-CtvT-BjW.js","assets/virtual_pwa-register--ny9JPWT.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/web-DSfWlRSh.js","assets/dist-guMUs3Y3.js","assets/AdminTab-CDBONsbz.js","assets/rolldown-runtime-DQp2zzRu.js","assets/vendor-icons-B_cDp4zM.js","assets/use-reduced-motion-DomjTKOp.js","assets/vendor-motion-B5ZiYs55.js","assets/CallsContext-lI8Ir9lj.js","assets/vendor-firebase-Cs1PGeTO.js","assets/backNavigation-lj1lO847.js","assets/esm-BBDW_Ahq.js","assets/preload-helper-BhofnfyO.js","assets/export-B02cHd4o.js","assets/definitions-CNm_Q92W.js","assets/AnalyticsTab-DfLkbpxW.js","assets/DateRangePicker-oNeUrzrw.js","assets/vendor-recharts-B9g5bEKa.js","assets/pdfExport-u9ZcWoBe.js","assets/EthiopianCalendarView-C6J6zkSZ.js","assets/schedule-zJ3dZYG2.js","assets/SettingsTab-ATgssr99.js","assets/UsageTab-DbYgl_SK.js","assets/useLockBodyScroll-DTQw-sNe.js","assets/LandingHeroV105-BXeH27wt.js","assets/AppShellV106-_7NaTjOI.js","assets/PeopleViewV106-Bm5WYyjH.js","assets/TrendChartV106-FBw3zDBP.js","assets/AppShellV107-BM8jqhg3.js","assets/AppShellV110-DzCsYE0i.js","assets/AndroidPermissionsModal-B88_Auv2.js","assets/AppGuideModal-DvVEw4Gp.js","assets/CallDetailModal-CFjXZar-.js","assets/HelpSupportModal-bz-086jn.js","assets/RemindersModal-DOkd9ZP6.js","assets/UpdateNoticeModal-BYLfbl9h.js","assets/WhatsNewModal-B_4WJmKQ.js","assets/WishComposerModal-CUKCgChw.js","assets/virtual_pwa-register--ny9JPWT.js"])))=>i.map(i=>d[i]);
 import { a as __toESM, r as __exportAll, t as __commonJSMin } from "./rolldown-runtime-DQp2zzRu.js";
-import { $t as CircleCheck, A as SlidersHorizontal, B as Search, Bt as ExternalLink, Ct as KeyRound, Dt as HeartPulse, E as Star, En as require_react, F as ShieldAlert, Gt as Copy, H as RefreshCw, Ht as Delete, I as Share2, It as FileSpreadsheet, J as PhoneOutgoing, Kt as Contact, L as Settings, M as Signal, Mt as Flame, N as ShieldCheck, Nt as Fingerprint, O as Sparkles, P as ShieldBan, Q as PhoneCall, Rt as Eye, Sn as ArrowUpDown, St as Layers, T as Sun, Ut as Database, V as RotateCcw, Vt as Download, Wt as Crown, X as PhoneMissed, Xt as CircleQuestionMark, Y as PhoneOff, Yt as Clock, Z as PhoneIncoming, _t as Lock, an as ChartColumn, at as Moon, b as TrendingUp, bn as ArrowUp, bt as Lightbulb, d as User, dn as Cake, dt as Megaphone, en as ChevronRight, g as Upload, gt as LogIn, hn as Bell, ht as LogOut, i as WifiOff, k as Smartphone, kt as Hash, l as Voicemail, lt as MessageSquare, mt as Mail, n as X, nn as ChevronDown, o as Wallet, p as UserPlus, q as Phone, r as Wrench, rn as Check, sn as Calendar, t as Zap, u as Users, v as Trophy, vt as LoaderCircle, w as Tag, wn as ArrowLeft, x as Trash2, y as TriangleAlert, yn as Award, yt as ListFilter, zt as EyeOff } from "./vendor-icons-B_cDp4zM.js";
+import { $t as CircleCheck, A as SlidersHorizontal, B as Search, Bt as ExternalLink, Cn as ArrowRight, Ct as KeyRound, Dt as HeartPulse, E as Star, En as require_react, Et as Heart, F as ShieldAlert, Ft as FileText, G as Plus, Gt as Copy, H as RefreshCw, Ht as Delete, I as Share2, It as FileSpreadsheet, J as PhoneOutgoing, Kt as Contact, L as Settings, M as Signal, Mt as Flame, N as ShieldCheck, Nt as Fingerprint, O as Sparkles, P as ShieldBan, Q as PhoneCall, Rt as Eye, Sn as ArrowUpDown, St as Layers, T as Sun, Ut as Database, V as RotateCcw, Vt as Download, Wt as Crown, X as PhoneMissed, Xt as CircleQuestionMark, Y as PhoneOff, Yt as Clock, Z as PhoneIncoming, _t as Lock, an as ChartColumn, at as Moon, b as TrendingUp, bn as ArrowUp, bt as Lightbulb, cn as CalendarPlus, d as User, dn as Cake, dt as Megaphone, en as ChevronRight, g as Upload, gt as LogIn, hn as Bell, ht as LogOut, i as WifiOff, k as Smartphone, kt as Hash, l as Voicemail, ln as CalendarHeart, lt as MessageSquare, mt as Mail, n as X, nn as ChevronDown, o as Wallet, p as UserPlus, q as Phone, r as Wrench, rn as Check, sn as Calendar, t as Zap, tn as ChevronLeft, u as Users, v as Trophy, vt as LoaderCircle, w as Tag, wn as ArrowLeft, x as Trash2, y as TriangleAlert, yn as Award, yt as ListFilter, zt as EyeOff } from "./vendor-icons-B_cDp4zM.js";
 import { p as require_react_dom } from "./vendor-recharts-B9g5bEKa.js";
 import { f as require_jsx_runtime, t as motion } from "./vendor-motion-B5ZiYs55.js";
 import { n as AnimatePresence, t as useReducedMotion } from "./use-reduced-motion-DomjTKOp.js";
-import { C as OperationType, D as handleFirestoreError, E as db, Et as ETHIOPIAN_USSD_CODES, Ft as toDialableUssdHref, Gt as hasNativeGoogleAuth, Ht as hasNativeCallLogSyncPlugin, I as getUpcomingContactEvents, Kt as isNativeCapacitor, Lt as getCallLogSyncPermissionStatus, Mt as formatSimCompact, Nt as formatSimDisplay, O as isFirestoreOfflineError, P as getContactKey, S as STREAK_BONUS_DAYS, T as clampStr, Tt as ETHIOPIAN_EMERGENCY_HOTLINES, U as readUploadedTextFile, X as filterByRange, b as CONTACT_POINTS_CONFIG, bt as getHolidaysInGregorianYearOrUpcoming, ct as initials, d as buildImportPreview, et as totalSpendEtb, f as parseBackupImport, i as findLongGapReturnCalls, it as firstGraphemes, jt as formatEtb, lt as isPhoneLikeName, mt as formatEthiopianShort, n as useCalls, nt as dayKey, on as playUiSound, ot as formatDuration, p as formatDisplayNameOrPhone, qt as markNativeMissedCallReturned, rn as triggerHaptic, rt as dayLabel, st as formatTime, t as CallsProvider, tt as avatarColor, u as unreturnedMissedCalls, v as BADGE_DEFINITIONS, w as auth, x as POINTS_CONFIG, y as CONTACT_BADGE_DEFINITIONS } from "./CallsContext-eALckPl2.js";
-import { _ as UPDATE_CHECK_INTERVAL_MS, c as APP_NAME, f as APP_TELEGRAM_URL, i as useDiscardPrompt, n as resetExitBackTimer, p as APP_VERSION, r as useBackHandler, t as dispatchBackNavigation, v as UPDATE_VERSION_URL } from "./backNavigation-ChKrJuNw.js";
-import { t as useLockBodyScroll } from "./useLockBodyScroll-D-HkyQl0.js";
-import { a as saveAndShareBytes, s as Filesystem } from "./export-Dak_7Upe.js";
+import { At as estimateCallCostEtb, C as OperationType, D as handleFirestoreError, E as db, Et as ETHIOPIAN_USSD_CODES, Ft as toDialableUssdHref, Gt as hasNativeGoogleAuth, Ht as hasNativeCallLogSyncPlugin, I as getUpcomingContactEvents, Kt as isNativeCapacitor, Lt as getCallLogSyncPermissionStatus, M as daysUntilAnnualDate, Mt as formatSimCompact, N as findSiblingContactProfiles, Nt as formatSimDisplay, O as isFirestoreOfflineError, P as getContactKey, S as STREAK_BONUS_DAYS, T as clampStr, Tt as ETHIOPIAN_EMERGENCY_HOTLINES, U as readUploadedTextFile, X as filterByRange, at as formatDateTime, b as CONTACT_POINTS_CONFIG, bt as getHolidaysInGregorianYearOrUpcoming, ct as initials, d as buildImportPreview, dt as buildBirthdayWish, et as totalSpendEtb, f as parseBackupImport, ft as buildHolidayWish, h as buildEmptyContactStatus, i as findLongGapReturnCalls, it as firstGraphemes, jt as formatEtb, kt as detectCarrier, lt as isPhoneLikeName, m as sanitizeSocialUsername, mt as formatEthiopianShort, n as useCalls, nt as dayKey, o as getEatWeekKey, on as playUiSound, ot as formatDuration, p as formatDisplayNameOrPhone, qt as markNativeMissedCallReturned, rn as triggerHaptic, rt as dayLabel, st as formatTime, t as CallsProvider, tt as avatarColor, u as unreturnedMissedCalls, v as BADGE_DEFINITIONS, w as auth, x as POINTS_CONFIG, y as CONTACT_BADGE_DEFINITIONS, yt as getEthiopianMonthName, z as mergeTagOptions } from "./CallsContext-lI8Ir9lj.js";
+import { _ as UPDATE_CHECK_INTERVAL_MS, c as APP_NAME, f as APP_TELEGRAM_URL, i as useDiscardPrompt, n as resetExitBackTimer, p as APP_VERSION, r as useBackHandler, t as dispatchBackNavigation, v as UPDATE_VERSION_URL } from "./backNavigation-lj1lO847.js";
+import { t as useLockBodyScroll } from "./useLockBodyScroll-DTQw-sNe.js";
+import { a as saveAndShareBytes, i as downloadTextFile, o as shareContactVcard, s as Filesystem } from "./export-B02cHd4o.js";
 import { t as Share } from "./esm-BBDW_Ahq.js";
-import { t as DatePickerField } from "./DateTimePicker-BY2v_rMD.js";
+import { a as nextOccurrenceAtHour, c as tomorrowAtHour, i as formatScheduledLabel, n as formatScheduleSummary, o as parseDateTimeLocalValue, r as formatScheduledCountdown, s as toDateTimeLocalValue, t as buildScheduledCallIcs } from "./schedule-zJ3dZYG2.js";
 import { t as Directory } from "./definitions-CNm_Q92W.js";
-import { a as nextOccurrenceAtHour, c as tomorrowAtHour, i as formatScheduledLabel, n as formatScheduleSummary, r as formatScheduledCountdown, s as toDateTimeLocalValue } from "./schedule-DfKcAw5e.js";
 import { r as registerPlugin } from "./dist-guMUs3Y3.js";
 import { t as __vitePreload } from "./preload-helper-BhofnfyO.js";
 import { _ as serverTimestamp, d as writeBatch, f as Timestamp, l as updateDoc, m as doc, n as getDoc, o as onSnapshot, p as collection, s as query, u as where } from "./vendor-firebase-Cs1PGeTO.js";
@@ -11577,10 +11576,9 @@ function PrivacyPolicyModal({ open, onClose }) {
 }
 // src/components/AuthForm.tsx
 function AuthForm({ allowGuest = true, initialMode = "signin", reason, onClose, onOpenGuide }) {
-	const { signInWithGoogle, signInWithEmail, createAccountWithEmail, sendPasswordReset, enterGuestMode, biometricAvailable, biometricSavedLogin, signInWithBiometric } = useCalls();
+	const { signInWithGoogle, signInWithEmail, createAccountWithEmail, sendPasswordReset, enterGuestMode } = useCalls();
 	const prefersReducedMotion = useReducedMotion();
 	const showGoogleButton = !isNativeCapacitor() || hasNativeGoogleAuth();
-	const showBiometricButton = biometricAvailable && Boolean(biometricSavedLogin);
 	const [mode, setMode] = (0, import_react.useState)(initialMode);
 	const [email, setEmail] = (0, import_react.useState)("");
 	const [phone, setPhone] = (0, import_react.useState)("");
@@ -11590,7 +11588,6 @@ function AuthForm({ allowGuest = true, initialMode = "signin", reason, onClose, 
 	const [showPassword, setShowPassword] = (0, import_react.useState)(false);
 	const [showConfirmPassword, setShowConfirmPassword] = (0, import_react.useState)(false);
 	const [googleBusy, setGoogleBusy] = (0, import_react.useState)(false);
-	const [biometricBusy, setBiometricBusy] = (0, import_react.useState)(false);
 	const [emailBusy, setEmailBusy] = (0, import_react.useState)(false);
 	const [resetBusy, setResetBusy] = (0, import_react.useState)(false);
 	const [privacyOpen, setPrivacyOpen] = (0, import_react.useState)(false);
@@ -11632,17 +11629,6 @@ function AuthForm({ allowGuest = true, initialMode = "signin", reason, onClose, 
 			if (!res.ok && res.error) setFormError(res.error);
 		} finally {
 			setGoogleBusy(false);
-		}
-	};
-	const handleBiometric = async () => {
-		setFormError(null);
-		setFormInfo(null);
-		setBiometricBusy(true);
-		try {
-			const res = await signInWithBiometric();
-			if (!res.ok && res.error) setFormError(res.error);
-		} finally {
-			setBiometricBusy(false);
 		}
 	};
 	const handleSubmit = async (e) => {
@@ -11707,28 +11693,9 @@ function AuthForm({ allowGuest = true, initialMode = "signin", reason, onClose, 
 				className: "rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/12 border border-[#FF6A00]/35 px-3.5 py-2.5 text-xs font-medium text-[#08246B] dark:text-white",
 				children: reason
 			}),
-			showBiometricButton && biometricSavedLogin && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				disabled: biometricBusy || googleBusy || emailBusy,
-				onClick: () => void handleBiometric(),
-				className: "w-full min-h-[52px] px-4 py-2.5 rounded-xl bg-[#08246B] hover:bg-[#0B308E] dark:bg-[#1D2B4A] dark:hover:bg-[#24365E] disabled:opacity-50 text-white flex items-center justify-center gap-2.5 shadow-sm transition-colors",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Fingerprint, {
-					size: 20,
-					className: "text-[#FF6A00] shrink-0"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "text-left min-w-0",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "block text-[14px] font-semibold leading-tight",
-						children: biometricBusy ? "Verifying fingerprint..." : "Sign in with Fingerprint"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "block text-[11px] text-white/75 break-all leading-snug",
-						children: biometricSavedLogin.email
-					})]
-				})]
-			}),
 			showGoogleButton && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 				type: "button",
-				disabled: googleBusy || biometricBusy || emailBusy,
+				disabled: googleBusy || emailBusy,
 				onClick: () => void handleGoogle(),
 				className: "w-full min-h-[52px] px-5 py-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-[15px] font-semibold text-white flex items-center justify-center gap-2.5 shadow-sm transition-colors",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogIn, { size: 18 }), googleBusy ? "Connecting Google..." : "Continue with Google"]
@@ -15130,8 +15097,8 @@ function QuickActionsMenu({ style, open, isScrolling, onToggle, onClose, onClear
 			initial: { opacity: 0 },
 			animate: { opacity: 1 },
 			exit: { opacity: 0 },
-			transition: { duration: prefersReducedMotion ? .1 : .18 },
-			className: `fixed inset-0 z-40 touch-none overscroll-contain ${style === "sheet" ? "bg-black/40 dark:bg-black/60 backdrop-blur-[2px]" : "bg-black/25 dark:bg-black/45 backdrop-blur-[1px]"}`,
+			transition: { duration: prefersReducedMotion ? .08 : .12 },
+			className: `fixed inset-0 z-40 touch-none overscroll-contain ${style === "sheet" ? "bg-black/45 dark:bg-black/65" : "bg-black/30 dark:bg-black/50"}`,
 			"aria-hidden": "true",
 			onClick: onClose
 		}, "quick-actions-backdrop") }),
@@ -15348,8 +15315,8 @@ function QuickActionsMenu({ style, open, isScrolling, onToggle, onClose, onClear
 							role: "menuitem",
 							initial: prefersReducedMotion ? { opacity: 0 } : {
 								opacity: 0,
-								y: 14,
-								scale: .9
+								y: 10,
+								scale: .94
 							},
 							animate: prefersReducedMotion ? { opacity: 1 } : {
 								opacity: 1,
@@ -15358,22 +15325,26 @@ function QuickActionsMenu({ style, open, isScrolling, onToggle, onClose, onClear
 							},
 							exit: prefersReducedMotion ? { opacity: 0 } : {
 								opacity: 0,
-								y: 10,
-								scale: .92
+								y: 6,
+								scale: .96
 							},
-							transition: prefersReducedMotion ? { duration: .1 } : {
-								type: "spring",
-								stiffness: 460,
-								damping: 30,
-								delay: reverseIdx * .03
+							transition: prefersReducedMotion ? { duration: .08 } : {
+								duration: .14,
+								ease: [
+									.16,
+									1,
+									.3,
+									1
+								],
+								delay: reverseIdx * .014
 							},
 							onClick: () => runAction(entry.onClick),
-							className: "group flex items-center gap-2.5 min-h-[44px] active:scale-[0.97] transition-transform",
+							className: "group flex items-center gap-2.5 min-h-[44px] touch-manipulation will-change-transform active:scale-[0.97] transition-transform",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: `px-3 py-2 rounded-xl bg-white dark:bg-[var(--dark-surface)] border shadow-md text-xs font-semibold whitespace-nowrap ${entry.labelClass}`,
 								children: entry.label
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: `w-11 h-11 rounded-full border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-lg flex items-center justify-center shrink-0 ${entry.iconBg} ${entry.iconColor}`,
+								className: `w-11 h-11 rounded-full border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-md flex items-center justify-center shrink-0 ${entry.iconBg} ${entry.iconColor}`,
 								children: entry.renderIcon()
 							})]
 						}, entry.id);
@@ -15398,11 +15369,11 @@ function QuickActionsMenu({ style, open, isScrolling, onToggle, onClose, onClear
 						y: 0
 					},
 					transition: {
-						duration: prefersReducedMotion ? .12 : .22,
+						duration: prefersReducedMotion ? .08 : .14,
 						ease: [
-							.22,
+							.16,
 							1,
-							.36,
+							.3,
 							1
 						]
 					},
@@ -15410,10 +15381,18 @@ function QuickActionsMenu({ style, open, isScrolling, onToggle, onClose, onClear
 					"aria-haspopup": style === "sheet" ? "dialog" : "menu",
 					"aria-label": open ? "Close Quick Actions" : "Open Quick Actions",
 					title: "Quick Actions",
-					className: "w-12 h-12 rounded-full bg-[#FF6A00] hover:bg-[#E65F00] active:scale-95 text-white shadow-lg shadow-[#FF6A00]/25 flex items-center justify-center transition-[background-color,transform]",
+					className: "w-12 h-12 rounded-full bg-[#FF6A00] hover:bg-[#E65F00] active:scale-95 text-white shadow-lg shadow-[#FF6A00]/25 flex items-center justify-center touch-manipulation will-change-transform transition-[background-color,transform]",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.span, {
 						animate: { rotate: open ? 90 : 0 },
-						transition: { duration: prefersReducedMotion ? .08 : .18 },
+						transition: {
+							duration: prefersReducedMotion ? .06 : .12,
+							ease: [
+								.16,
+								1,
+								.3,
+								1
+							]
+						},
 						className: "flex items-center justify-center",
 						children: open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { size: 18 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Zap, { size: 18 })
 					})
@@ -15421,6 +15400,380 @@ function QuickActionsMenu({ style, open, isScrolling, onToggle, onClose, onClear
 			]
 		})
 	] });
+}
+// src/components/DateTimePicker.tsx
+var WEEKDAYS = [
+	"Su",
+	"Mo",
+	"Tu",
+	"We",
+	"Th",
+	"Fr",
+	"Sa"
+];
+var MONTHS = [
+	"January",
+	"February",
+	"March",
+	"April",
+	"May",
+	"June",
+	"July",
+	"August",
+	"September",
+	"October",
+	"November",
+	"December"
+];
+function pad2$1(n) {
+	return String(n).padStart(2, "0");
+}
+function parseYmd(value) {
+	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+	if (!m) return null;
+	const year = Number(m[1]);
+	const month = Number(m[2]);
+	const day = Number(m[3]);
+	if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+	return {
+		year,
+		month,
+		day
+	};
+}
+function toYmd(year, monthIndex0, day) {
+	return `${year}-${pad2$1(monthIndex0 + 1)}-${pad2$1(day)}`;
+}
+function formatTriggerDate(ymd) {
+	const parsed = parseYmd(ymd);
+	if (!parsed) return "Pick date";
+	return new Date(parsed.year, parsed.month - 1, parsed.day).toLocaleDateString("en-US", {
+		month: "short",
+		day: "numeric",
+		year: "numeric"
+	});
+}
+function buildCalendarCells(viewYear, viewMonth) {
+	const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+	const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+	const cells = [];
+	for (let i = 0; i < firstDay; i += 1) cells.push(null);
+	for (let d = 1; d <= daysInMonth; d += 1) cells.push(d);
+	while (cells.length % 7 !== 0) cells.push(null);
+	return cells;
+}
+function useAnchoredPopover(open, onClose, desiredMinWidth, desiredHeight) {
+	const containerRef = (0, import_react.useRef)(null);
+	const triggerRef = (0, import_react.useRef)(null);
+	const menuRef = (0, import_react.useRef)(null);
+	const [coords, setCoords] = (0, import_react.useState)(null);
+	const popoverBackId = (0, import_react.useId)();
+	useBackHandler({
+		id: `anchored-popover-${popoverBackId}`,
+		active: open,
+		priority: 80,
+		onBack: onClose
+	});
+	const updateCoords = (0, import_react.useCallback)(() => {
+		const rect = triggerRef.current?.getBoundingClientRect();
+		if (!rect) return;
+		const viewportW = window.innerWidth;
+		const viewportH = window.innerHeight;
+		const margin = 12;
+		const spaceBelow = viewportH - rect.bottom - margin;
+		const spaceAbove = rect.top - margin;
+		if (viewportW < 640 || spaceBelow < Math.min(340, desiredHeight) && spaceAbove < Math.min(340, desiredHeight)) {
+			setCoords({
+				centered: true,
+				left: margin,
+				width: Math.min(340, viewportW - 24),
+				maxHeight: Math.max(260, viewportH - 24),
+				openUpward: false
+			});
+			return;
+		}
+		const width = Math.min(Math.max(rect.width, desiredMinWidth), viewportW - 24);
+		const left = Math.min(Math.max(margin, rect.left), Math.max(margin, viewportW - width - margin));
+		if (spaceBelow < Math.min(320, desiredHeight) && spaceAbove > spaceBelow) setCoords({
+			centered: false,
+			bottom: viewportH - rect.top + 6,
+			left,
+			width,
+			maxHeight: Math.max(240, Math.min(desiredHeight, spaceAbove - 6)),
+			openUpward: true
+		});
+		else setCoords({
+			centered: false,
+			top: rect.bottom + 6,
+			left,
+			width,
+			maxHeight: Math.max(240, Math.min(desiredHeight, spaceBelow - 6)),
+			openUpward: false
+		});
+	}, [desiredMinWidth, desiredHeight]);
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		updateCoords();
+		const handlePointerDown = (e) => {
+			const target = e.target;
+			if (containerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+			onClose();
+		};
+		const handleKeyDown = (e) => {
+			if (e.key === "Escape") {
+				e.stopPropagation();
+				onClose();
+				triggerRef.current?.focus();
+			}
+		};
+		const handleScrollOrResize = (e) => {
+			if (e.type === "scroll" && menuRef.current?.contains(e.target)) return;
+			updateCoords();
+		};
+		document.addEventListener("mousedown", handlePointerDown);
+		document.addEventListener("touchstart", handlePointerDown, { passive: true });
+		window.addEventListener("keydown", handleKeyDown);
+		window.addEventListener("resize", handleScrollOrResize);
+		window.addEventListener("scroll", handleScrollOrResize, true);
+		return () => {
+			document.removeEventListener("mousedown", handlePointerDown);
+			document.removeEventListener("touchstart", handlePointerDown);
+			window.removeEventListener("keydown", handleKeyDown);
+			window.removeEventListener("resize", handleScrollOrResize);
+			window.removeEventListener("scroll", handleScrollOrResize, true);
+		};
+	}, [
+		open,
+		onClose,
+		updateCoords
+	]);
+	return {
+		containerRef,
+		triggerRef,
+		menuRef,
+		coords
+	};
+}
+function DatePickerField({ value, onChange, minDate, maxDate, ariaLabel, variant = "inset", className = "" }) {
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const prefersReducedMotion = useReducedMotion();
+	const dialogId = (0, import_react.useId)();
+	const closePopover = (0, import_react.useCallback)(() => setOpen(false), []);
+	const parsedValue = (0, import_react.useMemo)(() => {
+		const p = parseYmd(value);
+		if (p) return p;
+		const now = /* @__PURE__ */ new Date();
+		return {
+			year: now.getFullYear(),
+			month: now.getMonth() + 1,
+			day: now.getDate()
+		};
+	}, [value]);
+	const [viewYear, setViewYear] = (0, import_react.useState)(() => parsedValue.year);
+	const [viewMonth, setViewMonth] = (0, import_react.useState)(() => parsedValue.month - 1);
+	(0, import_react.useEffect)(() => {
+		if (open) {
+			setViewYear(parsedValue.year);
+			setViewMonth(parsedValue.month - 1);
+		}
+	}, [open, parsedValue]);
+	const { containerRef, triggerRef, menuRef, coords } = useAnchoredPopover(open, closePopover, 276, 330);
+	const cells = (0, import_react.useMemo)(() => buildCalendarCells(viewYear, viewMonth), [viewYear, viewMonth]);
+	const today = /* @__PURE__ */ new Date();
+	const todayY = today.getFullYear();
+	const todayM = today.getMonth();
+	const todayD = today.getDate();
+	const goPrevMonth = () => {
+		if (viewMonth === 0) {
+			setViewYear((y) => y - 1);
+			setViewMonth(11);
+		} else setViewMonth((m) => m - 1);
+	};
+	const goNextMonth = () => {
+		if (viewMonth === 11) {
+			setViewYear((y) => y + 1);
+			setViewMonth(0);
+		} else setViewMonth((m) => m + 1);
+	};
+	const inactiveSurface = variant === "inset" ? "bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00]/60" : "bg-white dark:bg-[var(--dark-surface)] border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00]/60";
+	const dateDialog = open && coords ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(motion.div, {
+		ref: menuRef,
+		id: dialogId,
+		role: "dialog",
+		"aria-label": ariaLabel,
+		onClick: (e) => e.stopPropagation(),
+		onMouseDown: (e) => e.stopPropagation(),
+		initial: prefersReducedMotion ? { opacity: 0 } : coords.centered ? {
+			opacity: 0,
+			scale: .96,
+			y: 8
+		} : {
+			opacity: 0,
+			y: coords.openUpward ? 4 : -4,
+			scale: .98
+		},
+		animate: {
+			opacity: 1,
+			y: 0,
+			scale: 1
+		},
+		exit: prefersReducedMotion ? { opacity: 0 } : coords.centered ? {
+			opacity: 0,
+			scale: .96,
+			y: 8
+		} : {
+			opacity: 0,
+			y: coords.openUpward ? 4 : -4,
+			scale: .98
+		},
+		transition: {
+			duration: prefersReducedMotion ? .08 : .14,
+			ease: [
+				.22,
+				1,
+				.36,
+				1
+			]
+		},
+		style: coords.centered ? {
+			width: coords.width,
+			maxHeight: coords.maxHeight
+		} : {
+			position: "fixed",
+			top: coords.top,
+			bottom: coords.bottom,
+			left: coords.left,
+			width: coords.width,
+			maxHeight: coords.maxHeight
+		},
+		className: `z-[95] overflow-y-auto overflow-x-hidden rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-2xl p-3.5 space-y-2.5 ${coords.centered ? "origin-center" : coords.openUpward ? "origin-bottom" : "origin-top"}`,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex items-center justify-between gap-2",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: goPrevMonth,
+						"aria-label": "Previous month",
+						className: "w-9 h-9 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center shrink-0",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronLeft, {
+							size: 16,
+							className: "shrink-0"
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "text-center min-w-0",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+							className: "text-xs font-bold text-[#08246B] dark:text-white leading-snug",
+							children: [
+								MONTHS[viewMonth],
+								" ",
+								viewYear
+							]
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: goNextMonth,
+						"aria-label": "Next month",
+						className: "w-9 h-9 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center shrink-0",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronRight, {
+							size: 16,
+							className: "shrink-0"
+						})
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "space-y-1",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "grid grid-cols-7 gap-1 text-center",
+					children: WEEKDAYS.map((wd) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "text-[10px] font-semibold text-[#8A93A0] dark:text-[var(--dark-text-muted)] py-0.5",
+						children: wd
+					}, wd))
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "grid grid-cols-7 gap-1",
+					children: cells.map((day, idx) => {
+						if (day === null) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "h-8" }, `empty-${idx}`);
+						const candidate = toYmd(viewYear, viewMonth, day);
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							disabled: Boolean(minDate) && candidate < (minDate ?? "") || Boolean(maxDate) && candidate > (maxDate ?? ""),
+							onClick: () => {
+								onChange(candidate);
+								setOpen(false);
+							},
+							className: `h-8 rounded-lg text-xs font-semibold tabular-nums transition-colors disabled:opacity-30 ${candidate === value ? "bg-[#FF6A00] text-white" : viewYear === todayY && viewMonth === todayM && day === todayD ? "bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] border border-[#FF6A00]/40" : "text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]"}`,
+							children: day
+						}, day);
+					})
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between gap-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					onClick: () => {
+						const ymd = toYmd(todayY, todayM, todayD);
+						if ((!minDate || ymd >= minDate) && (!maxDate || ymd <= maxDate)) {
+							onChange(ymd);
+							setOpen(false);
+						} else {
+							setViewYear(todayY);
+							setViewMonth(todayM);
+						}
+					},
+					className: "px-3 py-1.5 rounded-lg bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]",
+					children: "Today"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					onClick: () => setOpen(false),
+					className: "px-3.5 py-1.5 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold",
+					children: "Close"
+				})]
+			})
+		]
+	}) : null;
+	const popover = typeof document !== "undefined" ? (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnimatePresence, { children: open && coords && (coords.centered ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
+		initial: { opacity: 0 },
+		animate: { opacity: 1 },
+		exit: { opacity: 0 },
+		transition: { duration: prefersReducedMotion ? .08 : .14 },
+		onClick: (e) => {
+			e.stopPropagation();
+			setOpen(false);
+		},
+		className: "fixed inset-0 z-[94] flex items-center justify-center bg-[#08246B]/45 dark:bg-black/65 backdrop-blur-[2px] p-3",
+		children: dateDialog
+	}, "date-centered-backdrop") : dateDialog) }), document.body) : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		ref: containerRef,
+		className: `relative w-full ${className}`,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			ref: triggerRef,
+			type: "button",
+			"aria-label": ariaLabel,
+			"aria-haspopup": "dialog",
+			"aria-expanded": open,
+			"aria-controls": dialogId,
+			onClick: () => setOpen((prev) => !prev),
+			className: `w-full min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 transition-colors ${open ? "bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#08246B] dark:text-white" : `${inactiveSurface} text-[#08246B] dark:text-white`}`,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "flex items-center gap-2 min-w-0",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Calendar, {
+					size: 14,
+					className: "text-[#FF6A00] shrink-0"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "font-mono tabular-nums leading-snug break-words text-left",
+					children: formatTriggerDate(value)
+				})]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, {
+				size: 14,
+				className: `text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-100 ${open ? "rotate-180 text-[#FF6A00]" : ""}`
+			})]
+		}), popover]
+	});
 }
 // src/components/SimpleScheduleTimePicker.tsx
 function pad2(n) {
@@ -16352,7 +16705,7 @@ var CALLS_META = {
 		description: "Import calls, schedule callbacks & USSD"
 	}
 };
-function DirectionIcon({ direction }) {
+function DirectionIcon$1({ direction }) {
 	if (direction === "incoming") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhoneIncoming, {
 		size: 14,
 		className: "text-[#4FA3F7] shrink-0"
@@ -17654,7 +18007,7 @@ var CallsTab = (0, import_react.memo)(function CallsTab({ isActive = true, onSel
 															}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 																className: "flex items-center gap-1.5 min-w-0 whitespace-nowrap overflow-hidden text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums",
 																children: [
-																	/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DirectionIcon, { direction: call.direction }),
+																	/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DirectionIcon$1, { direction: call.direction }),
 																	/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 																		className: `${callStatusTextClass(call.direction)} shrink-0`,
 																		children: formatCallStatus(call.direction)
@@ -17773,7 +18126,7 @@ var CallsTab = (0, import_react.memo)(function CallsTab({ isActive = true, onSel
 																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 																	className: "min-w-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums",
 																	children: [
-																		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DirectionIcon, { direction: subCall.direction }),
+																		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DirectionIcon$1, { direction: subCall.direction }),
 																		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 																			className: callStatusTextClass(subCall.direction),
 																			children: formatCallStatus(subCall.direction)
@@ -18459,6 +18812,1814 @@ var CallsTab = (0, import_react.memo)(function CallsTab({ isActive = true, onSel
 		]
 	});
 });
+// src/components/SpecialEventsEditor.tsx
+var GREGORIAN_MONTHS$1 = [
+	"January",
+	"February",
+	"March",
+	"April",
+	"May",
+	"June",
+	"July",
+	"August",
+	"September",
+	"October",
+	"November",
+	"December"
+];
+var EVENT_PRESETS = [
+	"Anniversary",
+	"Wedding Anniversary",
+	"Work Anniversary",
+	"Graduation",
+	"Name Day"
+];
+function formatSpecialEventDate(month, day, calendar, year) {
+	const monthLabel = calendar === "ethiopian" ? getEthiopianMonthName(month, "english") : GREGORIAN_MONTHS$1[month - 1] ?? `Month ${month}`;
+	const suffix = calendar === "ethiopian" ? " EC" : "";
+	return `${monthLabel} ${day}${year ? `, ${year}` : ""}${suffix}`;
+}
+function SpecialEventsEditor({ events, onRemoveEvent, newTitle, onNewTitleChange, newCalendar, onNewCalendarChange, newMonth, onNewMonthChange, newDay, onNewDayChange, onAddEvent, variant = "surface", hideHeader = false }) {
+	const maxMonth = newCalendar === "ethiopian" ? 13 : 12;
+	const maxDay = newCalendar === "ethiopian" ? newMonth === 13 ? 6 : 30 : 31;
+	const clampedDay = Math.max(1, Math.min(maxDay, newDay));
+	const monthOptions = (0, import_react.useMemo)(() => Array.from({ length: maxMonth }, (_, idx) => idx + 1).map((m) => ({
+		value: String(m),
+		label: newCalendar === "ethiopian" ? getEthiopianMonthName(m, "english") : GREGORIAN_MONTHS$1[m - 1]
+	})), [maxMonth, newCalendar]);
+	const dayOptions = (0, import_react.useMemo)(() => Array.from({ length: maxDay }, (_, idx) => idx + 1).map((d) => ({
+		value: String(d),
+		label: `Day ${d}`
+	})), [maxDay]);
+	const cardSurface = variant === "inset" ? "bg-[#EEF2F6] dark:bg-[var(--dark-canvas)]" : "bg-white dark:bg-[var(--dark-surface)]";
+	const inputSurface = variant === "inset" ? "bg-white dark:bg-[var(--dark-surface)]" : "bg-[#EEF2F6] dark:bg-[var(--dark-canvas)]";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: hideHeader ? "space-y-3" : "space-y-3 pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)]",
+		children: [
+			!hideHeader && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex items-center justify-between gap-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center gap-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "w-7 h-7 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CalendarPlus, { size: 14 })
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "block text-xs font-bold text-[#08246B] dark:text-white",
+						children: "Special Events & Anniversaries"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+						children: "Tap a preset or pick any Ethiopian / Gregorian annual date"
+					})] })]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] tabular-nums shrink-0",
+					children: events.length
+				})]
+			}),
+			events.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "space-y-2",
+				children: events.map((evt) => {
+					const days = daysUntilAnnualDate(evt.month, evt.day, evt.calendar);
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: `rounded-xl ${cardSurface} border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2.5 flex items-center justify-between gap-2.5`,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-2.5 min-w-0",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Heart, {
+								size: 14,
+								className: "text-[#FF6A00] shrink-0"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words",
+									children: evt.title
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+									className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums",
+									children: [
+										formatSpecialEventDate(evt.month, evt.day, evt.calendar, evt.year),
+										" · ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "font-semibold text-[#FF6A00]",
+											children: days === 0 ? "Today!" : `in ${days}d`
+										})
+									]
+								})]
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => onRemoveEvent(evt.id),
+							"aria-label": `Remove ${evt.title}`,
+							className: "min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 shrink-0 transition-colors",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { size: 14 })
+						})]
+					}, evt.id);
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: `rounded-2xl ${cardSurface} border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 space-y-3`,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-1.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center gap-1",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlaticonIcon, {
+								name: "fi-rr-party-horn",
+								className: "text-[11px] text-[#FF6A00]"
+							}), "Quick presets"]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "flex flex-wrap gap-1.5",
+							children: EVENT_PRESETS.map((preset) => {
+								const active = newTitle.trim().toLowerCase() === preset.toLowerCase();
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => onNewTitleChange(preset),
+									className: `min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${active ? "bg-[#FF6A00] text-white" : `${inputSurface} border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]`}`,
+									children: preset
+								}, preset);
+							})
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "text",
+							value: newTitle,
+							onChange: (e) => onNewTitleChange(e.target.value),
+							placeholder: "Event or anniversary title...",
+							className: `w-full min-h-[42px] rounded-xl ${inputSurface} border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]`
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: `grid grid-cols-2 gap-1 p-1 rounded-xl ${inputSurface} border border-[#DDE4EA] dark:border-[var(--dark-border)]`,
+							children: ["ethiopian", "gregorian"].map((cal) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => {
+									onNewCalendarChange(cal);
+									if (cal === "gregorian" && newMonth > 12) onNewMonthChange(12);
+								},
+								className: `min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${newCalendar === cal ? "bg-[#FF6A00] text-white" : "text-[#4B5563] dark:text-[var(--dark-text-secondary)]"}`,
+								children: cal === "ethiopian" ? "Ethiopian" : "Gregorian"
+							}, cal))
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "grid grid-cols-2 sm:grid-cols-[1fr_110px_auto] gap-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CustomSelect, {
+								ariaLabel: "Event month",
+								value: String(Math.min(maxMonth, newMonth)),
+								variant: variant === "inset" ? "surface" : "inset",
+								fullWidth: true,
+								compact: true,
+								options: monthOptions,
+								onChange: (val) => onNewMonthChange(Number(val))
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CustomSelect, {
+								ariaLabel: "Event day",
+								value: String(clampedDay),
+								variant: variant === "inset" ? "surface" : "inset",
+								fullWidth: true,
+								compact: true,
+								options: dayOptions,
+								onChange: (val) => onNewDayChange(Number(val))
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								disabled: !newTitle.trim(),
+								onClick: onAddEvent,
+								className: "col-span-2 sm:col-span-1 min-h-[40px] px-4 py-2 rounded-xl bg-[#08246B] hover:bg-[#0D328E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] disabled:opacity-45 text-xs font-semibold text-white flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { size: 14 }), "Add Event"]
+							})
+						]
+					})
+				]
+			})
+		]
+	});
+}
+// src/components/ContactDetailModal.tsx
+var GREGORIAN_MONTHS = [
+	"January",
+	"February",
+	"March",
+	"April",
+	"May",
+	"June",
+	"July",
+	"August",
+	"September",
+	"October",
+	"November",
+	"December"
+];
+function DirectionIcon({ direction }) {
+	if (direction === "incoming") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhoneIncoming, {
+		size: 13,
+		className: "text-[#4FA3F7] shrink-0"
+	});
+	if (direction === "outgoing") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhoneOutgoing, {
+		size: 13,
+		className: "text-[#FF6A00] shrink-0"
+	});
+	if (direction === "missed") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhoneMissed, {
+		size: 13,
+		className: "text-[#EF4444] shrink-0"
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhoneMissed, {
+		size: 13,
+		className: "text-[#8A93A0] shrink-0"
+	});
+}
+function formatCallDirectionLabel(direction) {
+	switch (direction) {
+		case "incoming": return "Incoming";
+		case "outgoing": return "Outgoing";
+		case "rejected": return "Rejected";
+		case "blocked": return "Blocked";
+		case "voicemail": return "Voicemail";
+		default: return "Missed";
+	}
+}
+var ContactDetailModal = (0, import_react.memo)(function ContactDetailModal({ contactNumber, onClose, onSelectCall, onCallBack, onOpenContact, onShareMilestone }) {
+	const { calls, contacts, scheduledCalls, favorites, tariffs, simLabels, calendarPrefs, availableTags, addCustomTag, toggleFavorite, upsertContactProfile, removeContactProfile, scheduleCall, completeScheduledCall, snoozeScheduledCall, contactStatuses, contactMilestones, sentWishes, alertTypePrefs, dismissedMissedIds, dismissLongGapCall, openWishComposer, showNotice } = useCalls();
+	const contactKey = contactNumber ? getContactKey(contactNumber) : "";
+	const profile = contactKey ? contacts[contactKey] : void 0;
+	useLockBodyScroll(Boolean(contactNumber));
+	const prefersReducedMotion = useReducedMotion();
+	const bodyScrollRef = (0, import_react.useRef)(null);
+	const contactScheduled = (0, import_react.useMemo)(() => {
+		if (!contactNumber) return [];
+		return scheduledCalls.filter((s) => s.status === "pending" && getContactKey(s.number) === contactKey).sort((a, b) => a.scheduledFor - b.scheduledFor);
+	}, [
+		scheduledCalls,
+		contactNumber,
+		contactKey
+	]);
+	const contactCalls = (0, import_react.useMemo)(() => {
+		if (!contactNumber) return [];
+		return calls.filter((c) => getContactKey(c.number) === contactKey).sort((a, b) => b.timestamp - a.timestamp);
+	}, [
+		calls,
+		contactNumber,
+		contactKey
+	]);
+	const longGapReturn = (0, import_react.useMemo)(() => {
+		if (!contactNumber || alertTypePrefs.longGapCalls === false) return null;
+		const minGapDays = alertTypePrefs.longGapDays ?? 30;
+		const match = findLongGapReturnCalls(contactCalls, {
+			contacts,
+			favorites: Array.from(favorites),
+			minGapDays,
+			maxAgeDays: 14
+		})[0];
+		if (!match || dismissedMissedIds.has(`longgap:${match.id}`)) return null;
+		return match;
+	}, [
+		contactNumber,
+		contactCalls,
+		contacts,
+		favorites,
+		alertTypePrefs.longGapCalls,
+		alertTypePrefs.longGapDays,
+		dismissedMissedIds
+	]);
+	const stats = (0, import_react.useMemo)(() => {
+		let totalDuration = 0;
+		let incoming = 0;
+		let outgoing = 0;
+		let missed = 0;
+		let spendEtb = 0;
+		const sims = /* @__PURE__ */ new Set();
+		contactCalls.forEach((c) => {
+			totalDuration += c.duration;
+			if (c.direction === "incoming") incoming += 1;
+			else if (c.direction === "outgoing") outgoing += 1;
+			else if (c.direction === "missed") missed += 1;
+			spendEtb += estimateCallCostEtb(c, tariffs);
+			if (c.sim) sims.add(c.sim);
+		});
+		const answered = incoming + outgoing;
+		return {
+			totalCalls: contactCalls.length,
+			totalDuration,
+			avgDuration: answered > 0 ? Math.round(totalDuration / answered) : 0,
+			incoming,
+			outgoing,
+			missed,
+			spendEtb: Number(spendEtb.toFixed(2)),
+			sims: [...sims]
+		};
+	}, [contactCalls, tariffs]);
+	const initialName = (0, import_react.useMemo)(() => {
+		if (profile?.name?.trim()) return profile.name.trim();
+		return contactCalls.find((c) => c.name?.trim())?.name?.trim() || contactNumber || "";
+	}, [
+		profile,
+		contactCalls,
+		contactNumber
+	]);
+	const initialTag = (0, import_react.useMemo)(() => {
+		if (profile?.tag?.trim()) return profile.tag.trim();
+		return contactCalls.find((c) => c.tag?.trim())?.tag?.trim() || "";
+	}, [profile, contactCalls]);
+	const [activeCategory, setActiveCategory] = (0, import_react.useState)("overview");
+	const [name, setName] = (0, import_react.useState)("");
+	const [tag, setTag] = (0, import_react.useState)("");
+	const [notes, setNotes] = (0, import_react.useState)("");
+	const [hasBirthday, setHasBirthday] = (0, import_react.useState)(false);
+	const [bdayCalendar, setBdayCalendar] = (0, import_react.useState)("gregorian");
+	const [bdayMonth, setBdayMonth] = (0, import_react.useState)(1);
+	const [bdayDay, setBdayDay] = (0, import_react.useState)(1);
+	const [bdayDayText, setBdayDayText] = (0, import_react.useState)("1");
+	const [bdayYear, setBdayYear] = (0, import_react.useState)("");
+	const [events, setEvents] = (0, import_react.useState)([]);
+	const [newEvtTitle, setNewEvtTitle] = (0, import_react.useState)("");
+	const [newEvtCalendar, setNewEvtCalendar] = (0, import_react.useState)("ethiopian");
+	const [newEvtMonth, setNewEvtMonth] = (0, import_react.useState)(1);
+	const [newEvtDay, setNewEvtDay] = (0, import_react.useState)(1);
+	const [telegramUsername, setTelegramUsername] = (0, import_react.useState)("");
+	const [instagramUsername, setInstagramUsername] = (0, import_react.useState)("");
+	const [scheduleOpen, setScheduleOpen] = (0, import_react.useState)(false);
+	const [scheduleAt, setScheduleAt] = (0, import_react.useState)(() => toDateTimeLocalValue(Date.now() + 36e5));
+	const [scheduleNote, setScheduleNote] = (0, import_react.useState)("");
+	const [confirmDelete, setConfirmDelete] = (0, import_react.useState)(false);
+	const [statusCardOpen, setStatusCardOpen] = (0, import_react.useState)(false);
+	const [historyLimit, setHistoryLimit] = (0, import_react.useState)(50);
+	const [profileSectionsOpen, setProfileSectionsOpen] = (0, import_react.useState)({
+		profile: false,
+		birthday: false,
+		events: false,
+		social: false
+	});
+	(0, import_react.useEffect)(() => {
+		if (!contactNumber) return;
+		setStatusCardOpen(false);
+		setHistoryLimit(50);
+		setProfileSectionsOpen({
+			profile: false,
+			birthday: false,
+			events: false,
+			social: false
+		});
+	}, [contactNumber]);
+	(0, import_react.useEffect)(() => {
+		if (!contactNumber) return;
+		setActiveCategory("overview");
+		setName(initialName);
+		setTag(initialTag);
+		setNotes(profile?.notes ?? "");
+		if (profile?.birthday) {
+			setHasBirthday(true);
+			setBdayCalendar(profile.birthday.calendar);
+			setBdayMonth(profile.birthday.month);
+			setBdayDay(profile.birthday.day);
+			setBdayDayText(String(profile.birthday.day));
+			setBdayYear(profile.birthday.year ? String(profile.birthday.year) : "");
+		} else {
+			setHasBirthday(false);
+			setBdayCalendar("gregorian");
+			setBdayMonth(1);
+			setBdayDay(1);
+			setBdayDayText("1");
+			setBdayYear("");
+		}
+		setEvents(profile?.events ?? []);
+		setNewEvtTitle("");
+		setTelegramUsername(profile?.telegramUsername ?? "");
+		setInstagramUsername(profile?.instagramUsername ?? "");
+		setScheduleOpen(false);
+		setScheduleAt(toDateTimeLocalValue(Date.now() + 36e5));
+		setScheduleNote("");
+		setConfirmDelete(false);
+	}, [
+		contactNumber,
+		initialName,
+		initialTag,
+		profile
+	]);
+	(0, import_react.useEffect)(() => {
+		if (!contactNumber) return;
+		const onKey = (e) => {
+			if (e.key === "Escape") onClose();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [contactNumber, onClose]);
+	useBackHandler({
+		id: "contact-detail-modal",
+		active: Boolean(contactNumber),
+		priority: 50,
+		onBack: onClose,
+		hasUnsavedChanges: () => Boolean(contactNumber && (name !== initialName || tag !== initialTag || notes !== (profile?.notes ?? "") || hasBirthday !== Boolean(profile?.birthday) || hasBirthday && (bdayCalendar !== (profile?.birthday?.calendar ?? "gregorian") || bdayMonth !== (profile?.birthday?.month ?? 1) || bdayDay !== (profile?.birthday?.day ?? 1) || bdayYear !== (profile?.birthday?.year ? String(profile.birthday.year) : "")) || JSON.stringify(events) !== JSON.stringify(profile?.events ?? []) || telegramUsername !== (profile?.telegramUsername ?? "") || instagramUsername !== (profile?.instagramUsername ?? "") || Boolean(newEvtTitle.trim()) || Boolean(scheduleNote.trim()))),
+		unsavedMessage: "Discard unsaved contact profile edits?"
+	});
+	(0, import_react.useEffect)(() => {
+		if (bodyScrollRef.current) bodyScrollRef.current.scrollTop = 0;
+	}, [activeCategory, contactNumber]);
+	const todaysHoliday = (0, import_react.useMemo)(() => {
+		if (!contactNumber) return null;
+		return getHolidaysInGregorianYearOrUpcoming(/* @__PURE__ */ new Date(), 0, calendarPrefs.defaultLang).find((h) => h.isToday) ?? null;
+	}, [contactNumber, calendarPrefs.defaultLang]);
+	const safeNumber = contactNumber ?? "";
+	const displayName = formatDisplayNameOrPhone(name, safeNumber);
+	const siblingProfiles = (0, import_react.useMemo)(() => {
+		if (!contactNumber) return [];
+		return findSiblingContactProfiles(contacts, contactKey, profile?.name || displayName);
+	}, [
+		contactNumber,
+		contacts,
+		contactKey,
+		profile?.name,
+		displayName
+	]);
+	const isFav = Boolean(contactNumber) && (favorites.has(safeNumber) || favorites.has(contactKey));
+	const bdayCountdown = hasBirthday ? daysUntilAnnualDate(bdayMonth, bdayDay, bdayCalendar) : null;
+	const isContactBirthdayToday = hasBirthday && bdayCountdown === 0;
+	const canShowWishToday = isContactBirthdayToday || todaysHoliday !== null;
+	const contactStatus = (0, import_react.useMemo)(() => {
+		if (!contactKey) return buildEmptyContactStatus("", "", displayName, tag);
+		return contactStatuses[contactKey] ?? buildEmptyContactStatus(contactKey, safeNumber, displayName, tag);
+	}, [
+		contactStatuses,
+		contactKey,
+		safeNumber,
+		displayName,
+		tag
+	]);
+	const handleSaveProfile = () => {
+		if (!contactNumber) return;
+		const cleanTag = tag.trim();
+		if (cleanTag) addCustomTag(cleanTag);
+		const birthday = hasBirthday ? {
+			calendar: bdayCalendar,
+			month: Math.max(1, Math.min(bdayCalendar === "ethiopian" ? 13 : 12, bdayMonth)),
+			day: Math.max(1, Math.min(bdayCalendar === "ethiopian" ? 30 : 31, bdayDay)),
+			year: bdayYear.trim() ? Number(bdayYear) || void 0 : void 0
+		} : null;
+		const pendingDraftEvent = newEvtTitle.trim() ? [{
+			id: `evt-${Date.now()}`,
+			title: newEvtTitle.trim(),
+			calendar: newEvtCalendar,
+			month: Math.max(1, Math.min(newEvtCalendar === "ethiopian" ? 13 : 12, newEvtMonth)),
+			day: Math.max(1, Math.min(newEvtCalendar === "ethiopian" ? 30 : 31, newEvtDay))
+		}] : [];
+		const cleanTg = sanitizeSocialUsername(telegramUsername);
+		const cleanIg = sanitizeSocialUsername(instagramUsername);
+		const nextProfile = {
+			key: contactKey,
+			number: profile?.number || contactCalls[0]?.number || contactNumber,
+			name: name.trim() || contactNumber,
+			tag: cleanTag,
+			birthday,
+			events: [...events, ...pendingDraftEvent],
+			notes: notes.trim(),
+			telegramUsername: cleanTg || void 0,
+			instagramUsername: cleanIg || void 0,
+			updatedAt: Date.now()
+		};
+		upsertContactProfile(nextProfile);
+		showNotice(cleanTag ? `Saved ${nextProfile.name} (${cleanTag}).` : `Saved ${nextProfile.name}'s profile.`);
+		onClose();
+	};
+	const displayedTagChips = (0, import_react.useMemo)(() => mergeTagOptions(availableTags, tag.trim() ? [tag.trim()] : []), [availableTags, tag]);
+	const handleAddEvent = () => {
+		if (!newEvtTitle.trim()) return;
+		const maxD = newEvtCalendar === "ethiopian" ? newEvtMonth === 13 ? 6 : 30 : 31;
+		const item = {
+			id: `evt-${Date.now()}`,
+			title: newEvtTitle.trim(),
+			calendar: newEvtCalendar,
+			month: Math.max(1, Math.min(newEvtCalendar === "ethiopian" ? 13 : 12, newEvtMonth)),
+			day: Math.max(1, Math.min(maxD, newEvtDay))
+		};
+		setEvents((prev) => [...prev, item]);
+		setNewEvtTitle("");
+	};
+	const suggestedWish = isContactBirthdayToday ? buildBirthdayWish(displayName, "Birthday", tag) : todaysHoliday ? buildHolidayWish(todaysHoliday.name, displayName, tag) : "";
+	const handleCopyWish = async () => {
+		if (!suggestedWish) return;
+		try {
+			await navigator.clipboard.writeText(suggestedWish);
+			showNotice("Wish message copied.");
+		} catch {
+			showNotice("Clipboard unavailable in this browser.");
+		}
+	};
+	const handleShareContact = async () => {
+		if (!contactNumber) return;
+		const mode = await shareContactVcard({
+			name: displayName,
+			number: contactCalls[0]?.number || contactNumber,
+			tag: tag.trim() || null,
+			note: notes.trim() || null
+		});
+		if (mode === "copied") showNotice("Contact copied to clipboard.", "success");
+		else if (mode === "native") showNotice("Contact card saved & ready to share.", "success");
+		else showNotice(`Shared ${displayName}.`, "success");
+	};
+	const maxBdayMonth = bdayCalendar === "ethiopian" ? 13 : 12;
+	const categories = [
+		{
+			key: "overview",
+			label: "Overview",
+			icon: User
+		},
+		{
+			key: "profile",
+			label: "Profile & Events",
+			icon: Cake
+		},
+		{
+			key: "history",
+			label: "Call History",
+			icon: Phone,
+			count: contactCalls.length
+		}
+	];
+	const activeHeading = activeCategory === "overview" ? "Contact Overview & Actions" : activeCategory === "profile" ? "Profile, Birthday & Special Events" : "Call History with Contact";
+	const modalContent = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnimatePresence, { children: contactNumber && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
+		initial: { opacity: 0 },
+		animate: { opacity: 1 },
+		exit: { opacity: 0 },
+		transition: { duration: prefersReducedMotion ? .08 : .14 },
+		className: "fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#08246B]/55 dark:bg-black/75 p-0 sm:p-4 overscroll-contain",
+		onClick: onClose,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(motion.div, {
+			initial: prefersReducedMotion ? { opacity: 0 } : {
+				opacity: 0,
+				y: 12,
+				scale: .99
+			},
+			animate: prefersReducedMotion ? { opacity: 1 } : {
+				opacity: 1,
+				y: 0,
+				scale: 1
+			},
+			exit: prefersReducedMotion ? { opacity: 0 } : {
+				opacity: 0,
+				y: 10,
+				scale: .99
+			},
+			transition: {
+				duration: prefersReducedMotion ? .1 : .15,
+				ease: [
+					.16,
+					1,
+					.3,
+					1
+				]
+			},
+			className: "w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-col h-[85vh] h-[85dvh] sm:h-[650px] max-h-[90vh] max-h-[90dvh] overflow-hidden shadow-xl will-change-transform",
+			onClick: (e) => e.stopPropagation(),
+			role: "dialog",
+			"aria-modal": "true",
+			"aria-label": `Contact details for ${formatDisplayNameOrPhone(displayName, contactNumber)}`,
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "shrink-0 p-5 pb-3.5 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3.5",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-start justify-between gap-3",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center gap-3.5 min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ContactAvatar, {
+									name: displayName,
+									number: contactNumber,
+									size: "xl"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "min-w-0 space-y-0.5",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex flex-wrap items-center gap-2 min-w-0",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+											className: "text-lg font-bold text-[#08246B] dark:text-white leading-snug break-words",
+											children: formatDisplayNameOrPhone(displayName, contactNumber)
+										}), tag.trim() && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "inline-flex items-center gap-1 text-xs font-semibold text-[#FF6A00] break-words",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tag, {
+												size: 12,
+												className: "shrink-0"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: tag.trim() })]
+										})]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+										className: "text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] font-mono tabular-nums leading-snug break-words",
+										children: [
+											contactCalls[0]?.number || contactNumber,
+											" ·",
+											" ",
+											detectCarrier(contactNumber),
+											stats.sims.length > 0 ? ` · ${stats.sims.map((s) => s === "SIM 1" || s === "SIM 2" ? formatSimDisplay(s, simLabels) : s).join(", ")}` : ""
+										]
+									})]
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center gap-1 shrink-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => toggleFavorite(contactNumber),
+									"aria-label": isFav ? "Remove from favourites" : "Add to favourites",
+									className: "min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Star, {
+										size: 18,
+										className: isFav ? "text-[#FF6A00] fill-[#FF6A00]" : "text-[#8A93A0] dark:text-[var(--dark-text-secondary)]"
+									})
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: onClose,
+									"aria-label": "Close contact details",
+									className: "min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { size: 18 })
+								})]
+							})]
+						}),
+						siblingProfiles.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-wrap items-center gap-2 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+								children: [
+									"Other saved ",
+									siblingProfiles.length === 1 ? "number" : "numbers",
+									":"
+								]
+							}), siblingProfiles.map((sib) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] pl-2 pr-1 py-0.5 text-[11px]",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => onOpenContact?.(sib.number),
+									className: "font-mono tabular-nums font-semibold text-[#08246B] dark:text-white hover:text-[#FF6A00]",
+									title: `Switch to ${sib.number}`,
+									children: [
+										sib.number,
+										" · ",
+										detectCarrier(sib.number)
+									]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => onCallBack(sib.number),
+									"aria-label": `Call ${sib.number}`,
+									className: "w-6 h-6 rounded-md bg-[#FF6A00]/10 text-[#FF6A00] hover:bg-[#FF6A00] hover:text-white flex items-center justify-center transition-colors",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Phone, { size: 11 })
+								})]
+							}, sib.key))]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CategoryTabs, {
+							items: categories,
+							activeKey: activeCategory,
+							onChange: setActiveCategory,
+							ariaLabel: "Contact profile categories",
+							variant: "inset"
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					ref: bodyScrollRef,
+					className: "flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] p-5 pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:pb-6",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(CategoryPanel, {
+						activeKey: activeCategory,
+						label: activeHeading,
+						transitionStyle: "fade",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "pb-2 border-b border-[#DDE4EA]/70 dark:border-[var(--dark-border)]",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+									className: "text-sm font-bold text-[#08246B] dark:text-white",
+									children: activeHeading
+								})
+							}),
+							activeCategory === "overview" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "space-y-4",
+								children: [
+									longGapReturn && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "rounded-xl border border-emerald-500/30 bg-emerald-500/8 px-3 py-2 flex items-center justify-between gap-2.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center gap-2 min-w-0",
+											children: [longGapReturn.direction === "missed" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhoneMissed, {
+												size: 14,
+												className: "text-[#FF6A00] shrink-0"
+											}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhoneIncoming, {
+												size: 14,
+												className: "text-[#10B981] shrink-0"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "min-w-0",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+													className: "text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words",
+													children: [
+														"Back in touch ·",
+														" ",
+														longGapReturn.direction === "missed" ? "Missed call" : "Called you"
+													]
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+													className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words tabular-nums",
+													children: [formatDateTime(longGapReturn.timestamp), longGapReturn.duration > 0 ? ` · ${formatDuration(longGapReturn.duration)}` : ""]
+												})]
+											})]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center gap-1 shrink-0",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												type: "button",
+												title: "Send a reconnect message",
+												"aria-label": `Called after ${longGapReturn.gapDays} ${longGapReturn.gapDays === 1 ? "Day" : "Days"} — send a reconnect message`,
+												onClick: () => openWishComposer({
+													contactNumber: contactCalls[0]?.number || contactNumber,
+													contactName: formatDisplayNameOrPhone(displayName, contactNumber),
+													contactKey,
+													tag: tag.trim() || void 0,
+													occasionType: "reconnect",
+													occasionKey: `reconnect:${contactKey}`,
+													occasionName: "Back in Touch",
+													telegramUsername: profile?.telegramUsername,
+													instagramUsername: profile?.instagramUsername
+												}),
+												className: "min-h-[32px] px-2.5 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-[11px] font-semibold tabular-nums whitespace-nowrap transition-colors",
+												children: [
+													longGapReturn.gapDays,
+													" ",
+													longGapReturn.gapDays === 1 ? "Day" : "Days"
+												]
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "button",
+												onClick: () => dismissLongGapCall(longGapReturn.id),
+												"aria-label": "Dismiss back in touch notice",
+												className: "min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors",
+												children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { size: 13 })
+											})]
+										})]
+									}),
+									(() => {
+										const currentYear = (/* @__PURE__ */ new Date()).getFullYear();
+										const occType = isContactBirthdayToday ? "birthday" : todaysHoliday ? "holiday" : "reconnect";
+										const occKey = isContactBirthdayToday ? `bday-${contactKey}` : todaysHoliday ? todaysHoliday.key : `reconnect:${getEatWeekKey()}`;
+										const occName = isContactBirthdayToday ? "Birthday" : todaysHoliday ? todaysHoliday.name : "Check-in";
+										const wishOpened = sentWishes.some((w) => w.contactKey === contactKey && w.occasionKey === occKey && w.year === currentYear);
+										return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "space-y-2",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2",
+												children: [
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+														type: "button",
+														onClick: () => onCallBack(contactCalls[0]?.number || contactNumber),
+														className: "min-h-[54px] sm:min-h-[42px] px-1.5 sm:px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-[11px] sm:text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Phone, {
+															size: 15,
+															className: "shrink-0"
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Call" })]
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+														type: "button",
+														onClick: () => setScheduleOpen((prev) => !prev),
+														"aria-label": "Schedule call",
+														className: `min-h-[54px] sm:min-h-[42px] px-1.5 sm:px-3.5 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors ${scheduleOpen ? "border-[#FF6A00] bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00]" : "border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]"}`,
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, {
+																size: 15,
+																className: "text-[#FF6A00] shrink-0"
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																className: "sm:hidden",
+																children: "Schedule"
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																className: "hidden sm:inline",
+																children: "Schedule call"
+															})
+														]
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+														type: "button",
+														onClick: () => void handleShareContact(),
+														className: "min-h-[54px] sm:min-h-[42px] px-1.5 sm:px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[11px] sm:text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, {
+															size: 15,
+															className: "text-[#FF6A00] shrink-0"
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Share" })]
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+														type: "button",
+														onClick: () => openWishComposer({
+															contactNumber: contactCalls[0]?.number || contactNumber,
+															contactName: displayName,
+															contactKey,
+															tag: tag.trim() || void 0,
+															occasionType: occType,
+															occasionKey: occKey,
+															occasionName: occName,
+															telegramUsername: sanitizeSocialUsername(telegramUsername) || void 0,
+															instagramUsername: sanitizeSocialUsername(instagramUsername) || void 0
+														}),
+														"aria-label": isContactBirthdayToday ? "Send Birthday Wish" : todaysHoliday ? `Send ${todaysHoliday.name} Wish` : "Send Wish",
+														className: `min-h-[54px] sm:min-h-[42px] px-1.5 sm:px-3.5 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap ${canShowWishToday ? "border-[#FF6A00]/40 bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#08246B] dark:text-white hover:border-[#FF6A00]" : "border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]"}`,
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageSquare, {
+																size: 15,
+																className: "text-[#FF6A00] shrink-0"
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Send Wish" }),
+															wishOpened && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {
+																size: 12,
+																className: "hidden sm:inline text-emerald-600 dark:text-emerald-400 shrink-0"
+															})
+														]
+													})
+												]
+											}), canShowWishToday && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												type: "button",
+												onClick: () => void handleCopyWish(),
+												className: "min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] inline-flex items-center gap-1.5 whitespace-nowrap",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Copy, { size: 13 }), isContactBirthdayToday ? "Copy Birthday Wish" : todaysHoliday ? `Copy ${todaysHoliday.name} Wish` : "Copy Wish"]
+											})]
+										});
+									})(),
+									scheduleOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-3",
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "flex items-center justify-between gap-2",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+													className: "text-xs font-semibold text-[#08246B] dark:text-white",
+													children: ["Schedule a call with ", displayName]
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+													type: "button",
+													onClick: () => setScheduleOpen(false),
+													className: "text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white",
+													children: "Cancel"
+												})]
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SimpleScheduleTimePicker, {
+												value: scheduleAt,
+												onChange: setScheduleAt,
+												variant: "surface",
+												ariaLabel: "Scheduled call date and time",
+												resetKey: scheduleOpen
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "flex flex-col sm:flex-row gap-2",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+													type: "text",
+													value: scheduleNote,
+													onChange: (e) => setScheduleNote(e.target.value),
+													placeholder: "Note / topic (optional)",
+													className: "flex-1 min-h-[40px] rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+													type: "button",
+													onClick: () => {
+														const parsed = parseDateTimeLocalValue(scheduleAt);
+														if (Number.isNaN(parsed)) return;
+														scheduleCall({
+															number: contactCalls[0]?.number || contactNumber,
+															name: displayName,
+															scheduledFor: parsed,
+															note: scheduleNote.trim() || null
+														});
+														setScheduleNote("");
+														setScheduleOpen(false);
+													},
+													className: "min-h-[40px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold whitespace-nowrap shrink-0",
+													children: "Schedule Call"
+												})]
+											})
+										]
+									}),
+									contactScheduled.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "rounded-2xl bg-[#FFF0E6]/70 dark:bg-[#FF6A00]/10 border border-[#FF6A00]/30 p-3.5 space-y-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+											className: "text-xs font-semibold text-[#FF6A00]",
+											children: [
+												"Scheduled calls (",
+												contactScheduled.length,
+												")"
+											]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "divide-y divide-[#FF6A00]/20",
+											children: contactScheduled.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "py-2 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2 text-xs",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "min-w-0",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+														className: "font-semibold text-[#08246B] dark:text-white tabular-nums",
+														children: [
+															formatScheduledCountdown(item.scheduledFor),
+															" · ",
+															formatScheduledLabel(item)
+														]
+													}), item.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: "text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words",
+														children: item.note
+													})]
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "flex items-center gap-1.5 shrink-0",
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+															type: "button",
+															onClick: () => snoozeScheduledCall(item.id, 15),
+															className: "min-h-[32px] px-2 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-semibold text-[#08246B] dark:text-white",
+															children: "+15m"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+															type: "button",
+															onClick: async () => {
+																const delivery = await downloadTextFile(`call-${item.id}.ics`, buildScheduledCallIcs(item), "text/calendar;charset=utf-8", `Call Reminder (${displayName})`);
+																showNotice(delivery === "native" ? "Calendar file saved to Downloads & ready to open." : "Saved .ics calendar file.");
+															},
+															"aria-label": "Download calendar invite",
+															className: "min-h-[32px] px-2 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white flex items-center",
+															children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, { size: 12 })
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+															type: "button",
+															onClick: () => completeScheduledCall(item.id),
+															"aria-label": "Mark scheduled call done",
+															className: "min-h-[32px] px-2 rounded-lg bg-[#FF6A00] text-white text-[11px] font-semibold flex items-center gap-1",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { size: 12 }), "Done"]
+														})
+													]
+												})]
+											}, item.id))
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "grid grid-cols-2 sm:grid-cols-4 gap-2.5",
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-0.5",
+												children: [
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+														children: "Total calls"
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: "text-lg font-bold tabular-nums text-[#08246B] dark:text-white",
+														children: stats.totalCalls
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+														className: "text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] tabular-nums",
+														children: [
+															stats.incoming,
+															" in · ",
+															stats.outgoing,
+															" out · ",
+															stats.missed,
+															" missed"
+														]
+													})
+												]
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-0.5",
+												children: [
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+														children: "Talk time"
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: "text-lg font-bold tabular-nums text-[#08246B] dark:text-white",
+														children: formatDuration(stats.totalDuration)
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+														className: "text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] tabular-nums",
+														children: ["Avg ", formatDuration(stats.avgDuration)]
+													})
+												]
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-0.5",
+												children: [
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+														children: "Est. spend"
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: "text-lg font-bold tabular-nums text-[#FF6A00]",
+														children: formatEtb(stats.spendEtb)
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: "text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)]",
+														children: "Outgoing airtime"
+													})
+												]
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-0.5",
+												children: [
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+														children: "Last call"
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: "text-sm font-bold tabular-nums text-[#08246B] dark:text-white leading-snug break-words",
+														children: contactCalls[0] ? formatDateTime(contactCalls[0].timestamp) : "No calls"
+													}),
+													contactCalls[0] && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+														className: "text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] leading-snug break-words",
+														children: [formatEthiopianShort(contactCalls[0].timestamp), " EC"]
+													})
+												]
+											})
+										]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "rounded-2xl bg-[#EEF2F6]/80 dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											"aria-expanded": statusCardOpen,
+											onClick: () => setStatusCardOpen((prev) => !prev),
+											className: "w-full p-4 flex items-center justify-between gap-2.5 text-left hover:bg-[#DDE4EA]/40 dark:hover:bg-[var(--dark-elevated)]/40 transition-colors",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "flex items-center gap-2.5 min-w-0 flex-1",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+													className: `w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${contactStatus.currentStreak >= 3 ? "bg-[#FFF0E6] dark:bg-[#FF6A00]/20 text-[#FF6A00]" : "bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-[#FF6A00] border border-[#DDE4EA] dark:border-[var(--dark-border)]"}`,
+													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Flame, { size: 17 })
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "min-w-0",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+														className: "text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words",
+														children: [
+															"Status with ",
+															displayName,
+															": ",
+															contactStatus.statusHeadline
+														]
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words",
+														children: statusCardOpen ? contactStatus.statusSubtext : `${contactStatus.currentStreak}d streak · Best ${contactStatus.longestStreak}d · ${contactStatus.totalConnectedDays}d connected`
+													})]
+												})]
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "flex items-center gap-2.5 shrink-0",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "text-right",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+														className: "text-sm font-mono font-bold tabular-nums text-[#FF6A00] flex items-center justify-end gap-1",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { size: 13 }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [contactStatus.contactScore, " pts"] })]
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+														className: "text-[10px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+														children: [
+															contactStatus.earnedBadgesCount,
+															"/",
+															contactStatus.badges.length,
+															" badges"
+														]
+													})]
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, {
+													size: 16,
+													className: `text-[#8A93A0] dark:text-[var(--dark-text-muted)] shrink-0 transition-transform duration-200 ${statusCardOpen ? "rotate-180" : ""}`
+												})]
+											})]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnimatePresence, {
+											initial: false,
+											children: statusCardOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
+												initial: prefersReducedMotion ? { opacity: 0 } : {
+													opacity: 0,
+													height: 0
+												},
+												animate: prefersReducedMotion ? { opacity: 1 } : {
+													opacity: 1,
+													height: "auto"
+												},
+												exit: prefersReducedMotion ? { opacity: 0 } : {
+													opacity: 0,
+													height: 0
+												},
+												transition: { duration: prefersReducedMotion ? .1 : .2 },
+												className: "overflow-hidden",
+												children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "px-4 pb-4 pt-3 border-t border-[#DDE4EA]/80 dark:border-[var(--dark-border)] space-y-3.5",
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+															className: "grid grid-cols-3 gap-2 text-center",
+															children: [
+																/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																	className: "py-1.5",
+																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+																		className: "text-sm font-mono font-bold tabular-nums text-[#08246B] dark:text-white",
+																		children: [contactStatus.currentStreak, "d"]
+																	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+																		className: "text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+																		children: "Current Streak"
+																	})]
+																}),
+																/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																	className: "py-1.5 border-x border-[#DDE4EA]/80 dark:border-[var(--dark-border)]",
+																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+																		className: "text-sm font-mono font-bold tabular-nums text-[#08246B] dark:text-white",
+																		children: [contactStatus.longestStreak, "d"]
+																	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+																		className: "text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+																		children: "Best Streak"
+																	})]
+																}),
+																/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																	className: "py-1.5",
+																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+																		className: "text-sm font-mono font-bold tabular-nums text-[#08246B] dark:text-white",
+																		children: [contactStatus.totalConnectedDays, "d"]
+																	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+																		className: "text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+																		children: "Connected Days"
+																	})]
+																})
+															]
+														}),
+														contactStatus.nextMilestoneDays !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+															className: "space-y-1.5",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																className: "flex items-center justify-between text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums",
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+																	"Next goal: ",
+																	contactStatus.nextMilestoneDays,
+																	"-Day Badge"
+																] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+																	className: "font-mono font-semibold text-[#08246B] dark:text-white",
+																	children: [
+																		Math.min(contactStatus.currentStreak, contactStatus.nextMilestoneDays),
+																		"/",
+																		contactStatus.nextMilestoneDays,
+																		"d"
+																	]
+																})]
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+																className: "h-1.5 w-full rounded-full bg-white dark:bg-[var(--dark-surface)] overflow-hidden",
+																children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+																	className: "h-full rounded-full bg-[#FF6A00] transition-all duration-200",
+																	style: { width: `${Math.min(100, Math.round(contactStatus.currentStreak / contactStatus.nextMilestoneDays * 100))}%` }
+																})
+															})]
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+															className: "space-y-2 pt-1",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																className: "flex items-center justify-between gap-2",
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+																	className: "text-[11px] font-semibold text-[#08246B] dark:text-white flex items-center gap-1.5",
+																	children: [
+																		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Award, {
+																			size: 13,
+																			className: "text-[#FF6A00]"
+																		}),
+																		"Contact Badges (",
+																		contactStatus.earnedBadgesCount,
+																		"/",
+																		contactStatus.badges.length,
+																		")"
+																	]
+																}), onShareMilestone && (contactStatus.earnedBadgesCount > 0 || contactStatus.currentStreak > 0 || contactStatus.longestStreak > 0) && (() => {
+																	const shareRecord = buildContactMilestoneShareRecord(contactStatus, contactMilestones);
+																	if (!shareRecord) return null;
+																	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																		type: "button",
+																		onClick: () => onShareMilestone(shareRecord),
+																		className: "min-h-[30px] px-2.5 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-[11px] font-semibold text-white flex items-center gap-1 whitespace-nowrap transition-colors",
+																		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, { size: 11 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: contactStatus.earnedBadgesCount > 0 ? "Share Milestone" : "Share Streak" })]
+																	});
+																})()]
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+																className: "grid grid-cols-2 sm:grid-cols-4 gap-2",
+																children: contactStatus.badges.map((badge) => {
+																	const handleBadgeClick = () => {
+																		if (!badge.earned || !onShareMilestone) return;
+																		const record = buildContactMilestoneShareRecord(contactStatus, contactMilestones, badge);
+																		if (record) onShareMilestone(record);
+																	};
+																	const isInteractive = badge.earned && Boolean(onShareMilestone);
+																	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																		type: "button",
+																		disabled: !isInteractive,
+																		onClick: handleBadgeClick,
+																		className: `text-left rounded-xl border px-2.5 py-2 space-y-0.5 transition-colors ${badge.earned ? "bg-white dark:bg-[var(--dark-surface)] border-[#FF6A00]/45 hover:border-[#FF6A00]" : "bg-white/50 dark:bg-[var(--dark-surface)]/50 border-[#DDE4EA] dark:border-[var(--dark-border)] opacity-70 cursor-default"}`,
+																		children: [
+																			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																				className: "flex items-center justify-between gap-1",
+																				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+																					className: "text-xs font-mono font-bold tabular-nums text-[#08246B] dark:text-white",
+																					children: [badge.days, "d"]
+																				}), badge.earned ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {
+																					size: 12,
+																					className: "text-[#10B981] shrink-0"
+																				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, {
+																					size: 11,
+																					className: "text-[#8A93A0] shrink-0"
+																				})]
+																			}),
+																			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+																				className: "text-[11px] font-semibold text-[#08246B] dark:text-white leading-tight break-words",
+																				children: badge.title
+																			}),
+																			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+																				className: "text-[10px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-tight break-words",
+																				children: badge.earned ? `+${badge.points} pts${badge.unlockedEatDate ? ` · ${badge.unlockedEatDate}` : ""}` : `+${badge.points} pts goal`
+																			})
+																		]
+																	}, badge.id);
+																})
+															})]
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+															className: "text-[10px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] tabular-nums",
+															children: [
+																"Score breakdown: ",
+																contactStatus.totalConnectedDays,
+																" connected day",
+																contactStatus.totalConnectedDays === 1 ? "" : "s",
+																" · ",
+																contactStatus.quickCallbacksCount,
+																" quick callback",
+																contactStatus.quickCallbacksCount === 1 ? "" : "s",
+																" · ",
+																contactStatus.taggedOrNotedCallsCount,
+																" tagged/noted call",
+																contactStatus.taggedOrNotedCallsCount === 1 ? "" : "s",
+																" · EAT (UTC+3)"
+															]
+														})
+													]
+												})
+											})
+										})]
+									})
+								]
+							}),
+							activeCategory === "profile" && (() => {
+								const allProfileOpen = profileSectionsOpen.profile && profileSectionsOpen.birthday && profileSectionsOpen.events && profileSectionsOpen.social;
+								const toggleProfileSection = (key) => setProfileSectionsOpen((prev) => ({
+									...prev,
+									[key]: !prev[key]
+								}));
+								const bdaySummary = hasBirthday ? `${bdayCalendar === "ethiopian" ? getEthiopianMonthName(bdayMonth, "english") : GREGORIAN_MONTHS[bdayMonth - 1]} ${bdayDay}${bdayCountdown !== null ? bdayCountdown === 0 ? " · Today!" : ` · In ${bdayCountdown}d` : ""}` : "Not set";
+								const socialParts = [
+									sanitizeSocialUsername(telegramUsername) ? `@${sanitizeSocialUsername(telegramUsername)}` : "",
+									sanitizeSocialUsername(instagramUsername) ? `IG @${sanitizeSocialUsername(instagramUsername)}` : "",
+									notes.trim() ? "Notes added" : ""
+								].filter(Boolean);
+								const socialSummary = socialParts.length > 0 ? socialParts.join(" · ") : "Optional";
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "space-y-3",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center justify-between gap-2 px-1",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+												children: "Tap any section below to expand or collapse"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "button",
+												onClick: () => setProfileSectionsOpen({
+													profile: !allProfileOpen,
+													birthday: !allProfileOpen,
+													events: !allProfileOpen,
+													social: !allProfileOpen
+												}),
+												className: "min-h-[28px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors shrink-0",
+												children: allProfileOpen ? "Collapse all" : "Expand all"
+											})]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												type: "button",
+												"aria-expanded": profileSectionsOpen.profile,
+												onClick: () => toggleProfileSection("profile"),
+												className: "w-full px-4 py-3 flex items-center justify-between gap-2.5 text-left hover:bg-[#DDE4EA]/45 dark:hover:bg-[var(--dark-elevated)]/40 transition-colors",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "flex items-center gap-2.5 min-w-0",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(User, {
+														size: 15,
+														className: "text-[#FF6A00] shrink-0"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "min-w-0",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: "text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words",
+															children: "Profile & Relationship Tag"
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+															className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words",
+															children: [displayName, tag.trim() ? ` · ${tag.trim()}` : " · No tag"]
+														})]
+													})]
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, {
+													size: 16,
+													className: `text-[#8A93A0] dark:text-[var(--dark-text-muted)] shrink-0 transition-transform duration-200 ${profileSectionsOpen.profile ? "rotate-180" : ""}`
+												})]
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnimatePresence, {
+												initial: false,
+												children: profileSectionsOpen.profile && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
+													initial: prefersReducedMotion ? { opacity: 0 } : {
+														opacity: 0,
+														height: 0
+													},
+													animate: prefersReducedMotion ? { opacity: 1 } : {
+														opacity: 1,
+														height: "auto"
+													},
+													exit: prefersReducedMotion ? { opacity: 0 } : {
+														opacity: 0,
+														height: 0
+													},
+													transition: { duration: prefersReducedMotion ? .1 : .18 },
+													className: "overflow-hidden",
+													children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "px-4 pb-4 pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] grid grid-cols-1 sm:grid-cols-2 gap-3",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+															className: "block space-y-1",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																className: "text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+																children: "Display name"
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																type: "text",
+																value: name,
+																onChange: (e) => setName(e.target.value),
+																placeholder: "Contact name",
+																className: "w-full rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+															})]
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+															className: "space-y-2 sm:col-span-2",
+															children: [
+																/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																	className: "flex flex-wrap items-center justify-between gap-2",
+																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																		className: "text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+																		children: "Relationship / role tag"
+																	}), tag.trim() ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+																		className: "inline-flex items-center gap-1 text-xs font-semibold text-[#FF6A00]",
+																		children: [
+																			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tag, {
+																				size: 12,
+																				className: "shrink-0"
+																			}),
+																			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["Selected: ", tag.trim()] }),
+																			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																				type: "button",
+																				onClick: () => setTag(""),
+																				"aria-label": "Clear selected tag",
+																				className: "ml-0.5 p-0.5 rounded hover:bg-[#FF6A00]/15",
+																				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { size: 12 })
+																			})
+																		]
+																	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																		className: "text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)]",
+																		children: "No tag selected"
+																	})]
+																}),
+																/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+																	className: "flex flex-wrap items-center gap-1.5",
+																	children: displayedTagChips.map((preset) => {
+																		const selected = tag.trim().toLowerCase() === preset.toLowerCase();
+																		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																			type: "button",
+																			onClick: () => setTag(selected ? "" : preset),
+																			className: `min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${selected ? "bg-[#FF6A00] text-white" : "bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]"}`,
+																			children: [
+																				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tag, {
+																					size: 11,
+																					className: "shrink-0"
+																				}),
+																				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: preset }),
+																				selected && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {
+																					size: 12,
+																					className: "shrink-0"
+																				})
+																			]
+																		}, preset);
+																	})
+																}),
+																/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																	className: "flex items-center gap-2",
+																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																		type: "text",
+																		value: tag,
+																		onChange: (e) => setTag(e.target.value),
+																		onKeyDown: (e) => {
+																			if (e.key === "Enter" && tag.trim()) {
+																				e.preventDefault();
+																				const saved = addCustomTag(tag);
+																				if (saved) setTag(saved);
+																			}
+																		},
+																		placeholder: "Type custom tag (e.g. Graphics Designer)...",
+																		className: "flex-1 min-w-0 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+																	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																		type: "button",
+																		disabled: !tag.trim(),
+																		onClick: () => {
+																			const saved = addCustomTag(tag);
+																			if (saved) {
+																				setTag(saved);
+																				showNotice(`Tag "${saved}" added. Tap Save to apply.`);
+																			}
+																		},
+																		className: "min-h-[38px] px-3 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] disabled:opacity-45 text-xs font-semibold text-[#FF6A00] hover:border-[#FF6A00] flex items-center gap-1 whitespace-nowrap shrink-0",
+																		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { size: 13 }), "Add tag"]
+																	})]
+																})
+															]
+														})]
+													})
+												})
+											})]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												type: "button",
+												"aria-expanded": profileSectionsOpen.birthday,
+												onClick: () => toggleProfileSection("birthday"),
+												className: "w-full px-4 py-3 flex items-center justify-between gap-2.5 text-left hover:bg-[#DDE4EA]/45 dark:hover:bg-[var(--dark-elevated)]/40 transition-colors",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "flex items-center gap-2.5 min-w-0",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Cake, {
+														size: 15,
+														className: "text-[#FF6A00] shrink-0"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "min-w-0",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: "text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words",
+															children: "Birthday"
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words tabular-nums",
+															children: bdaySummary
+														})]
+													})]
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, {
+													size: 16,
+													className: `text-[#8A93A0] dark:text-[var(--dark-text-muted)] shrink-0 transition-transform duration-200 ${profileSectionsOpen.birthday ? "rotate-180" : ""}`
+												})]
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnimatePresence, {
+												initial: false,
+												children: profileSectionsOpen.birthday && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
+													initial: prefersReducedMotion ? { opacity: 0 } : {
+														opacity: 0,
+														height: 0
+													},
+													animate: prefersReducedMotion ? { opacity: 1 } : {
+														opacity: 1,
+														height: "auto"
+													},
+													exit: prefersReducedMotion ? { opacity: 0 } : {
+														opacity: 0,
+														height: 0
+													},
+													transition: { duration: prefersReducedMotion ? .1 : .18 },
+													className: "overflow-hidden",
+													children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "px-4 pb-4 pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2.5",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+															className: "flex flex-wrap items-center justify-between gap-2",
+															children: [bdayCountdown !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																className: "text-xs font-medium text-[#FF6A00] tabular-nums",
+																children: bdayCountdown === 0 ? "Today!" : `In ${bdayCountdown} days`
+															}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																className: "text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+																children: "No birthday saved yet"
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																onClick: () => setHasBirthday((prev) => !prev),
+																className: "min-h-[34px] px-3 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white",
+																children: hasBirthday ? "Remove birthday" : "Set birthday"
+															})]
+														}), hasBirthday && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+															className: "grid grid-cols-2 sm:grid-cols-4 gap-2",
+															children: [
+																/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CustomSelect, {
+																	ariaLabel: "Birthday calendar system",
+																	value: bdayCalendar,
+																	variant: "surface",
+																	fullWidth: true,
+																	compact: true,
+																	options: [{
+																		value: "gregorian",
+																		label: "Gregorian"
+																	}, {
+																		value: "ethiopian",
+																		label: "Ethiopian"
+																	}],
+																	onChange: (val) => {
+																		const nextCal = val;
+																		setBdayCalendar(nextCal);
+																		if (nextCal === "gregorian" && bdayMonth > 12) setBdayMonth(12);
+																		const nextMax = nextCal === "ethiopian" ? 30 : 31;
+																		if (bdayDay > nextMax) {
+																			setBdayDay(nextMax);
+																			setBdayDayText(String(nextMax));
+																		}
+																	}
+																}),
+																/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CustomSelect, {
+																	ariaLabel: "Birthday month",
+																	value: String(bdayMonth),
+																	variant: "surface",
+																	fullWidth: true,
+																	compact: true,
+																	options: Array.from({ length: maxBdayMonth }, (_, idx) => idx + 1).map((m) => ({
+																		value: String(m),
+																		label: bdayCalendar === "ethiopian" ? getEthiopianMonthName(m, "english") : GREGORIAN_MONTHS[m - 1]
+																	})),
+																	onChange: (val) => setBdayMonth(Number(val))
+																}),
+																/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																	type: "text",
+																	inputMode: "numeric",
+																	pattern: "[0-9]*",
+																	maxLength: 2,
+																	value: bdayDayText,
+																	onChange: (e) => {
+																		const digits = e.target.value.replace(/\D/g, "").slice(0, 2);
+																		setBdayDayText(digits);
+																		if (digits !== "") {
+																			const clamped = Math.max(1, Math.min(bdayCalendar === "ethiopian" ? bdayMonth === 13 ? 6 : 30 : 31, Number(digits)));
+																			setBdayDay(clamped);
+																		}
+																	},
+																	onBlur: () => {
+																		const maxD = bdayCalendar === "ethiopian" ? bdayMonth === 13 ? 6 : 30 : 31;
+																		const parsed = Number(bdayDayText);
+																		const safe = parsed >= 1 ? Math.min(maxD, parsed) : Math.max(1, Math.min(maxD, bdayDay));
+																		setBdayDay(safe);
+																		setBdayDayText(String(safe));
+																	},
+																	"aria-label": "Birthday day",
+																	placeholder: "Day",
+																	className: "rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white"
+																}),
+																/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																	type: "number",
+																	value: bdayYear,
+																	onChange: (e) => setBdayYear(e.target.value),
+																	"aria-label": "Birth year optional",
+																	placeholder: "Year (opt.)",
+																	className: "rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white"
+																})
+															]
+														})]
+													})
+												})
+											})]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												type: "button",
+												"aria-expanded": profileSectionsOpen.events,
+												onClick: () => toggleProfileSection("events"),
+												className: "w-full px-4 py-3 flex items-center justify-between gap-2.5 text-left hover:bg-[#DDE4EA]/45 dark:hover:bg-[var(--dark-elevated)]/40 transition-colors",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "flex items-center gap-2.5 min-w-0",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CalendarHeart, {
+														size: 15,
+														className: "text-[#FF6A00] shrink-0"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "min-w-0",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: "text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words",
+															children: "Special Events & Anniversaries"
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words tabular-nums",
+															children: events.length === 0 ? "No special events yet" : `${events.length} event${events.length === 1 ? "" : "s"} saved`
+														})]
+													})]
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, {
+													size: 16,
+													className: `text-[#8A93A0] dark:text-[var(--dark-text-muted)] shrink-0 transition-transform duration-200 ${profileSectionsOpen.events ? "rotate-180" : ""}`
+												})]
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnimatePresence, {
+												initial: false,
+												children: profileSectionsOpen.events && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
+													initial: prefersReducedMotion ? { opacity: 0 } : {
+														opacity: 0,
+														height: 0
+													},
+													animate: prefersReducedMotion ? { opacity: 1 } : {
+														opacity: 1,
+														height: "auto"
+													},
+													exit: prefersReducedMotion ? { opacity: 0 } : {
+														opacity: 0,
+														height: 0
+													},
+													transition: { duration: prefersReducedMotion ? .1 : .18 },
+													className: "overflow-hidden",
+													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+														className: "px-4 pb-4 pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)]",
+														children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SpecialEventsEditor, {
+															events,
+															onRemoveEvent: (id) => setEvents((prev) => prev.filter((item) => item.id !== id)),
+															newTitle: newEvtTitle,
+															onNewTitleChange: setNewEvtTitle,
+															newCalendar: newEvtCalendar,
+															onNewCalendarChange: setNewEvtCalendar,
+															newMonth: newEvtMonth,
+															onNewMonthChange: setNewEvtMonth,
+															newDay: newEvtDay,
+															onNewDayChange: setNewEvtDay,
+															onAddEvent: handleAddEvent,
+															variant: "surface",
+															hideHeader: true
+														})
+													})
+												})
+											})]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												type: "button",
+												"aria-expanded": profileSectionsOpen.social,
+												onClick: () => toggleProfileSection("social"),
+												className: "w-full px-4 py-3 flex items-center justify-between gap-2.5 text-left hover:bg-[#DDE4EA]/45 dark:hover:bg-[var(--dark-elevated)]/40 transition-colors",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "flex items-center gap-2.5 min-w-0",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageSquare, {
+														size: 15,
+														className: "text-[#FF6A00] shrink-0"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "min-w-0",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: "text-xs font-bold text-[#08246B] dark:text-white leading-snug break-words",
+															children: "Social & Contact Notes"
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words",
+															children: socialSummary
+														})]
+													})]
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, {
+													size: 16,
+													className: `text-[#8A93A0] dark:text-[var(--dark-text-muted)] shrink-0 transition-transform duration-200 ${profileSectionsOpen.social ? "rotate-180" : ""}`
+												})]
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnimatePresence, {
+												initial: false,
+												children: profileSectionsOpen.social && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
+													initial: prefersReducedMotion ? { opacity: 0 } : {
+														opacity: 0,
+														height: 0
+													},
+													animate: prefersReducedMotion ? { opacity: 1 } : {
+														opacity: 1,
+														height: "auto"
+													},
+													exit: prefersReducedMotion ? { opacity: 0 } : {
+														opacity: 0,
+														height: 0
+													},
+													transition: { duration: prefersReducedMotion ? .1 : .18 },
+													className: "overflow-hidden",
+													children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "px-4 pb-4 pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+															className: "grid grid-cols-1 sm:grid-cols-2 gap-3",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+																className: "block space-y-1",
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																	className: "text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+																	children: "Telegram username (optional)"
+																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																	type: "text",
+																	value: telegramUsername,
+																	onChange: (e) => setTelegramUsername(e.target.value),
+																	placeholder: "@username",
+																	className: "w-full rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+																})]
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+																className: "block space-y-1",
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																	className: "text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+																	children: "Instagram username (optional)"
+																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																	type: "text",
+																	value: instagramUsername,
+																	onChange: (e) => setInstagramUsername(e.target.value),
+																	placeholder: "@username",
+																	className: "w-full rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+																})]
+															})]
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+															className: "block space-y-1",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																className: "text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+																children: "Contact notes"
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+																rows: 2,
+																value: notes,
+																onChange: (e) => setNotes(e.target.value),
+																placeholder: "Personal or work context...",
+																className: "w-full rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white resize-none focus:outline-none focus:border-[#FF6A00]"
+															})]
+														})]
+													})
+												})
+											})]
+										})
+									]
+								});
+							})(),
+							activeCategory === "history" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "space-y-2.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+									className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+									children: [
+										"All calls with ",
+										displayName,
+										" (",
+										contactCalls.length,
+										")"
+									]
+								}), contactCalls.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)] py-3 border-y border-[#DDE4EA] dark:border-[var(--dark-border)]",
+									children: "No calls logged with this number yet."
+								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "space-y-2.5",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] overflow-hidden",
+										children: contactCalls.slice(0, historyLimit).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											onClick: () => onSelectCall(c),
+											className: "w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "min-w-0 space-y-0.5",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "flex items-center gap-1.5 text-xs font-medium text-[#08246B] dark:text-white tabular-nums",
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DirectionIcon, { direction: c.direction }),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatCallDirectionLabel(c.direction) }),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															"aria-hidden": "true",
+															children: "·"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatDateTime(c.timestamp) }),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															"aria-hidden": "true",
+															children: "·"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+															className: "text-[#8A93A0] dark:text-[var(--dark-text-muted)]",
+															children: [formatEthiopianShort(c.timestamp), " EC"]
+														})
+													]
+												}), (c.note || c.sim) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+													className: "text-[11px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-words",
+													children: [c.sim ? formatSimDisplay(c.sim, simLabels) : "", c.note ? c.note : ""].filter(Boolean).join(" · ")
+												})]
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "text-right shrink-0",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+													className: "text-xs font-mono tabular-nums text-[#08246B] dark:text-white",
+													children: c.duration > 0 ? formatDuration(c.duration) : "0s"
+												}), c.direction === "outgoing" && c.duration > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+													className: "text-[11px] font-mono tabular-nums text-[#FF6A00]",
+													children: formatEtb(estimateCallCostEtb(c, tariffs))
+												})]
+											})]
+										}, c.id))
+									}), contactCalls.length > historyLimit && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => setHistoryLimit((n) => n + 100),
+										className: "w-full min-h-[40px] rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors",
+										children: [
+											"Show more calls (",
+											contactCalls.length - historyLimit,
+											" remaining)"
+										]
+									})]
+								})]
+							})
+						]
+					})
+				}),
+				activeCategory === "profile" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "shrink-0 flex flex-wrap items-center justify-between gap-2 px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/90 dark:bg-[var(--dark-canvas)]/90",
+					children: [profile ? confirmDelete ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => {
+								removeContactProfile(profile.key);
+								setConfirmDelete(false);
+								onClose();
+							},
+							className: "min-h-[42px] px-3.5 py-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-xs font-semibold text-white whitespace-nowrap",
+							children: "Confirm delete"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => setConfirmDelete(false),
+							className: "min-h-[42px] px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] whitespace-nowrap",
+							children: "Cancel"
+						})]
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						onClick: () => setConfirmDelete(true),
+						className: "min-h-[42px] px-3.5 py-2 rounded-xl border border-[#FCA5A5] dark:border-[#EF4444]/40 text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#FEE2E2]/40 dark:hover:bg-[#EF4444]/10 flex items-center gap-1.5 whitespace-nowrap",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { size: 14 }), "Delete"]
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center gap-2 ml-auto",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: onClose,
+							className: "min-h-[42px] px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] whitespace-nowrap",
+							children: "Cancel"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							onClick: handleSaveProfile,
+							className: "min-h-[42px] px-5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { size: 14 }), "Save"]
+						})]
+					})]
+				})
+			]
+		}, "contact-detail-dialog")
+	}, "contact-detail-backdrop") });
+	if (typeof document === "undefined") return modalContent;
+	return (0, import_react_dom.createPortal)(modalContent, document.body);
+});
 // src/components/DarkModeToggle.tsx
 function DarkModeToggle({ isDark, onToggle, compact = false, label = "Dark Mode", mode, onSelectAuto }) {
 	const isAuto = mode === "system";
@@ -18916,6 +21077,1083 @@ function OfflineIndicator() {
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Offline Mode · Saved data active" })]
 	});
 }
+// src/lib/avatars.ts
+var AVATAR_COLLECTIONS = [
+	{
+		key: "vibrent",
+		label: "Vibrent",
+		count: 27
+	},
+	{
+		key: "3d",
+		label: "3D",
+		count: 5
+	},
+	{
+		key: "memo",
+		label: "Memo",
+		count: 35
+	},
+	{
+		key: "toon",
+		label: "Toon",
+		count: 10
+	},
+	{
+		key: "teams",
+		label: "Teams",
+		count: 9
+	},
+	{
+		key: "notion",
+		label: "Notion",
+		count: 15
+	},
+	{
+		key: "upstream",
+		label: "Upstream",
+		count: 22
+	},
+	{
+		key: "bluey",
+		label: "Bluey",
+		count: 10
+	}
+];
+var CDN_BASE = "https://cdn.jsdelivr.net/gh/alohe/avatars@main/png";
+var ALOHE_AVATARS = AVATAR_COLLECTIONS.flatMap((col) => Array.from({ length: col.count }, (_, idx) => {
+	const num = idx + 1;
+	const filename = `${col.key}_${num}.png`;
+	return {
+		id: `${col.key}_${num}`,
+		collection: col.key,
+		label: `${col.label} ${num}`,
+		url: `${CDN_BASE}/${filename}`
+	};
+}));
+// src/components/ProfileEditModal.tsx
+var MAX_BIO_LENGTH$1 = 120;
+var ProfileEditModal = (0, import_react.memo)(function ProfileEditModal({ open, onClose }) {
+	const { authUser, authProvider, profileName, userPhone, userBio, userPhotoUrl, updateUserProfile, changeUserPassword, sendPasswordReset, showNotice } = useCalls();
+	useLockBodyScroll(open);
+	const prefersReducedMotion = useReducedMotion();
+	const bodyScrollRef = (0, import_react.useRef)(null);
+	const prevOpenRef = (0, import_react.useRef)(false);
+	const resolvedCurrentName = profileName?.trim() || authUser?.displayName?.trim() || authUser?.email?.split("@")[0] || "";
+	const resolvedCurrentPhoto = userPhotoUrl ?? null;
+	const resolvedCurrentBio = userBio?.trim() || "";
+	const [activeTab, setActiveTab] = (0, import_react.useState)("profile");
+	const [displayName, setDisplayName] = (0, import_react.useState)("");
+	const [phone, setPhone] = (0, import_react.useState)("");
+	const [bio, setBio] = (0, import_react.useState)("");
+	const [selectedPhotoUrl, setSelectedPhotoUrl] = (0, import_react.useState)(null);
+	const [avatarCollection, setAvatarCollection] = (0, import_react.useState)("vibrent");
+	const [savingProfile, setSavingProfile] = (0, import_react.useState)(false);
+	const [profileError, setProfileError] = (0, import_react.useState)(null);
+	const [currentPassword, setCurrentPassword] = (0, import_react.useState)("");
+	const [newPassword, setNewPassword] = (0, import_react.useState)("");
+	const [confirmPassword, setConfirmPassword] = (0, import_react.useState)("");
+	const [savingPassword, setSavingPassword] = (0, import_react.useState)(false);
+	const [sendingResetEmail, setSendingResetEmail] = (0, import_react.useState)(false);
+	const [passwordError, setPasswordError] = (0, import_react.useState)(null);
+	const [passwordInfo, setPasswordInfo] = (0, import_react.useState)(null);
+	const [showCurrentPassword, setShowCurrentPassword] = (0, import_react.useState)(false);
+	const [showNewPassword, setShowNewPassword] = (0, import_react.useState)(false);
+	const [showConfirmPassword, setShowConfirmPassword] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		const wasOpen = prevOpenRef.current;
+		prevOpenRef.current = open;
+		if (!open || wasOpen) return;
+		setActiveTab("profile");
+		setDisplayName(resolvedCurrentName);
+		setPhone(userPhone ?? "");
+		setBio(resolvedCurrentBio);
+		setSelectedPhotoUrl(resolvedCurrentPhoto);
+		setProfileError(null);
+		setCurrentPassword("");
+		setNewPassword("");
+		setConfirmPassword("");
+		setPasswordError(null);
+		setPasswordInfo(null);
+	}, [
+		open,
+		resolvedCurrentName,
+		userPhone,
+		resolvedCurrentBio,
+		resolvedCurrentPhoto
+	]);
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		const onKey = (e) => {
+			if (e.key === "Escape") onClose();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [open, onClose]);
+	useBackHandler({
+		id: "profile-edit-modal",
+		active: open,
+		priority: 55,
+		onBack: onClose,
+		hasUnsavedChanges: () => displayName !== resolvedCurrentName || phone !== (userPhone ?? "") || bio !== resolvedCurrentBio || selectedPhotoUrl !== resolvedCurrentPhoto || Boolean(currentPassword || newPassword || confirmPassword),
+		unsavedMessage: "Discard unsaved profile changes?"
+	});
+	(0, import_react.useEffect)(() => {
+		if (bodyScrollRef.current) bodyScrollRef.current.scrollTop = 0;
+	}, [activeTab, open]);
+	const filteredAvatars = (0, import_react.useMemo)(() => {
+		if (avatarCollection === "all") return ALOHE_AVATARS;
+		return ALOHE_AVATARS.filter((item) => item.collection === avatarCollection);
+	}, [avatarCollection]);
+	const handleSaveProfile = async () => {
+		setProfileError(null);
+		if (!displayName.trim()) {
+			setProfileError("Enter a username.");
+			return;
+		}
+		setSavingProfile(true);
+		try {
+			const res = await updateUserProfile({
+				displayName: displayName.trim(),
+				phone: phone.trim() || null,
+				bio: bio.trim() || null,
+				photoURL: selectedPhotoUrl
+			});
+			if (!res.ok) {
+				setProfileError(res.error || "Could not update profile.");
+				return;
+			}
+			onClose();
+		} finally {
+			setSavingProfile(false);
+		}
+	};
+	const handleChangePassword = async (e) => {
+		e.preventDefault();
+		setPasswordError(null);
+		setSavingPassword(true);
+		try {
+			const res = await changeUserPassword({
+				currentPassword,
+				newPassword,
+				confirmPassword
+			});
+			if (!res.ok) {
+				setPasswordError(res.error || "Could not change password.");
+				return;
+			}
+			setCurrentPassword("");
+			setNewPassword("");
+			setConfirmPassword("");
+			onClose();
+		} finally {
+			setSavingPassword(false);
+		}
+	};
+	const handleSendResetEmail = async () => {
+		if (!authUser?.email) return;
+		setPasswordError(null);
+		setPasswordInfo(null);
+		setSendingResetEmail(true);
+		try {
+			const res = await sendPasswordReset(authUser.email);
+			if (!res.ok) setPasswordError(res.error || "Could not send reset email.");
+			else setPasswordInfo(`Password reset link sent to ${authUser.email}.`);
+		} finally {
+			setSendingResetEmail(false);
+		}
+	};
+	const handleQuickShareMyCard = async () => {
+		const shareName = displayName.trim() || resolvedCurrentName || "My Contact";
+		const sharePhone = phone.trim() || userPhone?.trim() || "";
+		if (!sharePhone && !authUser?.email) {
+			showNotice("Add a phone number first to share your contact card.");
+			return;
+		}
+		const mode = await shareContactVcard({
+			name: shareName,
+			number: sharePhone,
+			email: authUser?.email ?? null,
+			note: bio.trim() || "Shared from Call Analyzer - ETH"
+		});
+		if (mode === "copied") showNotice("Your contact card was copied to clipboard.", "success");
+		else if (mode === "native") showNotice("Contact card ready to share.", "success");
+		else showNotice("Your contact card was shared.", "success");
+	};
+	const initials = (displayName || resolvedCurrentName || authUser?.email || "U").trim().slice(0, 2).toUpperCase();
+	const tabs = [
+		{
+			key: "profile",
+			label: "Profile",
+			icon: User
+		},
+		{
+			key: "avatar",
+			label: "Avatar",
+			icon: Sparkles
+		},
+		{
+			key: "password",
+			label: "Password",
+			icon: KeyRound
+		}
+	];
+	const modalContent = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnimatePresence, { children: open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
+		initial: { opacity: 0 },
+		animate: { opacity: 1 },
+		exit: { opacity: 0 },
+		transition: { duration: prefersReducedMotion ? .08 : .14 },
+		className: "fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#08246B]/55 dark:bg-black/75 p-0 sm:p-4 overscroll-contain",
+		onClick: onClose,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(motion.div, {
+			initial: prefersReducedMotion ? { opacity: 0 } : {
+				opacity: 0,
+				y: 14,
+				scale: .985
+			},
+			animate: prefersReducedMotion ? { opacity: 1 } : {
+				opacity: 1,
+				y: 0,
+				scale: 1
+			},
+			exit: prefersReducedMotion ? { opacity: 0 } : {
+				opacity: 0,
+				y: 10,
+				scale: .985
+			},
+			transition: {
+				duration: prefersReducedMotion ? .08 : .16,
+				ease: [
+					.16,
+					1,
+					.3,
+					1
+				]
+			},
+			className: "w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-col h-[82vh] h-[82dvh] sm:h-[600px] max-h-[90vh] max-h-[90dvh] overflow-hidden shadow-xl will-change-transform",
+			onClick: (e) => e.stopPropagation(),
+			role: "dialog",
+			"aria-modal": "true",
+			"aria-label": "Edit profile",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "shrink-0 p-5 pb-3.5 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3.5",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center justify-between gap-3",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-3 min-w-0",
+							children: [selectedPhotoUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+								src: selectedPhotoUrl,
+								alt: displayName || "Profile avatar",
+								referrerPolicy: "no-referrer",
+								decoding: "async",
+								className: "w-12 h-12 rounded-full object-cover border border-[#DDE4EA] dark:border-[var(--dark-border)] shrink-0 bg-[#EEF2F6] dark:bg-[var(--dark-canvas)]"
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "w-12 h-12 rounded-full bg-[#FFF0E6] dark:bg-[#FF6A00]/20 text-[#FF6A00] font-bold text-sm flex items-center justify-center shrink-0",
+								children: initials
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+									className: "text-base font-bold text-[#08246B] dark:text-white leading-snug truncate",
+									children: "Edit Profile"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate",
+									children: displayName.trim() || resolvedCurrentName || authUser?.email || "Manage your account"
+								})]
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: onClose,
+							"aria-label": "Close edit profile",
+							className: "min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] shrink-0 touch-manipulation",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { size: 18 })
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CategoryTabs, {
+						items: tabs,
+						activeKey: activeTab,
+						onChange: setActiveTab,
+						ariaLabel: "Profile editor sections",
+						variant: "inset"
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					ref: bodyScrollRef,
+					className: "flex-1 min-h-0 overflow-y-auto overscroll-contain p-5",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-4",
+						children: [
+							activeTab === "profile" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "space-y-4",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+										className: "block space-y-1.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+											children: "Username"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											type: "text",
+											value: displayName,
+											onChange: (e) => setDisplayName(e.target.value),
+											maxLength: 120,
+											placeholder: "e.g. Tesfish",
+											className: "w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+										className: "block space-y-1.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center gap-1.5",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Phone, {
+												size: 13,
+												className: "text-[#FF6A00]"
+											}), "Phone number"]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											type: "tel",
+											value: phone,
+											onChange: (e) => setPhone(e.target.value),
+											maxLength: 40,
+											placeholder: "+251 9XX XXX XXX",
+											className: "w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 text-sm font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+										className: "block space-y-1.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center justify-between gap-2",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+												className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center gap-1.5",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileText, {
+													size: 13,
+													className: "text-[#FF6A00]"
+												}), "Short BIO"]
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+												className: "text-[11px] font-mono tabular-nums text-[#8A93A0]",
+												children: [
+													bio.length,
+													"/",
+													MAX_BIO_LENGTH$1
+												]
+											})]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+											rows: 2,
+											value: bio,
+											onChange: (e) => setBio(e.target.value.slice(0, MAX_BIO_LENGTH$1)),
+											maxLength: MAX_BIO_LENGTH$1,
+											placeholder: "A short line about you (shown on your profile & future Call ID)",
+											className: "w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2.5 text-sm text-[#08246B] dark:text-white resize-none focus:outline-none focus:border-[#FF6A00]"
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex flex-wrap items-center justify-between gap-3",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "min-w-0 space-y-0.5",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: "text-xs font-semibold text-[#08246B] dark:text-white",
+												children: "Quick Contact Share (.vcf)"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+												children: "Share your username, phone number, and bio as a contact card."
+											})]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											onClick: () => void handleQuickShareMyCard(),
+											className: "min-h-[42px] px-4 py-2 rounded-xl bg-[#08246B] hover:bg-[#0D328E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 touch-manipulation",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, { size: 14 }), "Share Contact"]
+										})]
+									})
+								]
+							}),
+							activeTab === "avatar" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "space-y-4",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex flex-wrap items-center justify-between gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "flex flex-wrap items-center gap-1.5",
+											children: AVATAR_COLLECTIONS.map((col) => {
+												const active = avatarCollection === col.key;
+												return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+													type: "button",
+													onClick: () => setAvatarCollection(col.key),
+													className: `min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap touch-manipulation transition-colors ${active ? "bg-[#FF6A00] text-white" : "bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white"}`,
+													children: col.label
+												}, col.key);
+											})
+										}), selectedPhotoUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => setSelectedPhotoUrl(null),
+											className: "min-h-[36px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#DC2626] whitespace-nowrap touch-manipulation",
+											children: "Use initials"
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "grid grid-cols-4 sm:grid-cols-5 gap-2.5",
+										children: filteredAvatars.map((avatar) => {
+											const selected = selectedPhotoUrl === avatar.url;
+											return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												type: "button",
+												onClick: () => setSelectedPhotoUrl(avatar.url),
+												"aria-label": `Select ${avatar.label} avatar`,
+												className: `relative aspect-square rounded-2xl p-1.5 border transition-colors flex items-center justify-center bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] touch-manipulation ${selected ? "border-[#FF6A00] ring-2 ring-[#FF6A00]/30" : "border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00]/60"}`,
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+													src: avatar.url,
+													alt: avatar.label,
+													loading: "lazy",
+													decoding: "async",
+													referrerPolicy: "no-referrer",
+													className: "w-full h-full rounded-xl object-cover"
+												}), selected && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: "absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#FF6A00] text-white flex items-center justify-center shadow",
+													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { size: 12 })
+												})]
+											}, avatar.id);
+										})
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)]",
+										children: "Tap an avatar and press Save Profile below to apply across your account."
+									})
+								]
+							}),
+							activeTab === "password" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "space-y-4",
+								children: authProvider === "google" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex items-start gap-3",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, {
+										size: 18,
+										className: "text-[#FF6A00] shrink-0 mt-0.5"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "space-y-1 text-xs",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "font-semibold text-[#08246B] dark:text-white",
+											children: "Signed in with Google"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+											className: "text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-relaxed",
+											children: [
+												"Your password is managed directly by your Google Account (",
+												authUser?.email,
+												"). Visit Google Account security settings if you want to change it."
+											]
+										})]
+									})]
+								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+									onSubmit: (e) => void handleChangePassword(e),
+									className: "space-y-3.5",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+											className: "block space-y-1",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+												children: "Current password"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "relative",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+													type: showCurrentPassword ? "text" : "password",
+													required: true,
+													autoComplete: "current-password",
+													value: currentPassword,
+													onChange: (e) => setCurrentPassword(e.target.value),
+													placeholder: "Enter current password",
+													className: "w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] pl-3.5 pr-11 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+													type: "button",
+													onClick: () => setShowCurrentPassword((prev) => !prev),
+													"aria-label": showCurrentPassword ? "Hide current password" : "Show current password",
+													className: "absolute right-1 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center text-[#8A93A0] hover:text-[#08246B] dark:hover:text-white",
+													children: showCurrentPassword ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EyeOff, { size: 15 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Eye, { size: 15 })
+												})]
+											})]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+											className: "block space-y-1",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+												children: "New password"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "relative",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+													type: showNewPassword ? "text" : "password",
+													required: true,
+													minLength: 6,
+													autoComplete: "new-password",
+													value: newPassword,
+													onChange: (e) => setNewPassword(e.target.value),
+													placeholder: "At least 6 characters",
+													className: "w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] pl-3.5 pr-11 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+													type: "button",
+													onClick: () => setShowNewPassword((prev) => !prev),
+													"aria-label": showNewPassword ? "Hide new password" : "Show new password",
+													className: "absolute right-1 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center text-[#8A93A0] hover:text-[#08246B] dark:hover:text-white",
+													children: showNewPassword ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EyeOff, { size: 15 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Eye, { size: 15 })
+												})]
+											})]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+											className: "block space-y-1",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+												children: "Confirm new password"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "relative",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+													type: showConfirmPassword ? "text" : "password",
+													required: true,
+													minLength: 6,
+													autoComplete: "new-password",
+													value: confirmPassword,
+													onChange: (e) => setConfirmPassword(e.target.value),
+													placeholder: "Re-enter new password",
+													className: "w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] pl-3.5 pr-11 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+													type: "button",
+													onClick: () => setShowConfirmPassword((prev) => !prev),
+													"aria-label": showConfirmPassword ? "Hide confirm new password" : "Show confirm new password",
+													className: "absolute right-1 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center text-[#8A93A0] hover:text-[#08246B] dark:hover:text-white",
+													children: showConfirmPassword ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EyeOff, { size: 15 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Eye, { size: 15 })
+												})]
+											})]
+										}),
+										passwordError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 px-3 py-2 text-xs font-medium text-[#DC2626] dark:text-[#F28B82]",
+											children: passwordError
+										}),
+										passwordInfo && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "rounded-xl bg-[#10B981]/10 border border-[#10B981]/30 px-3 py-2 text-xs font-medium text-[#059669] dark:text-[#34D399]",
+											children: passwordInfo
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex flex-wrap items-center gap-2 pt-1",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "submit",
+												disabled: savingPassword,
+												className: "min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white whitespace-nowrap touch-manipulation",
+												children: savingPassword ? "Updating..." : "Update Password"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												type: "button",
+												disabled: sendingResetEmail,
+												onClick: () => void handleSendResetEmail(),
+												className: "min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap touch-manipulation",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mail, {
+													size: 14,
+													className: "text-[#FF6A00]"
+												}), sendingResetEmail ? "Sending..." : "Email Reset Link"]
+											})]
+										})
+									]
+								})
+							}),
+							profileError && activeTab !== "password" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 px-3 py-2 text-xs font-medium text-[#DC2626] dark:text-[#F28B82]",
+								children: profileError
+							})
+						]
+					}, activeTab)
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "shrink-0 p-4 px-5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-end gap-2 bg-white dark:bg-[var(--dark-surface)]",
+					children: activeTab !== "password" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: onClose,
+						className: "min-h-[44px] px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap touch-manipulation",
+						children: "Cancel"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						disabled: savingProfile,
+						onClick: () => void handleSaveProfile(),
+						className: "min-h-[44px] px-5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white whitespace-nowrap touch-manipulation",
+						children: savingProfile ? "Saving..." : "Save Profile"
+					})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: onClose,
+						className: "min-h-[44px] px-5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap touch-manipulation",
+						children: "Done"
+					})
+				})
+			]
+		}, "profile-edit-dialog")
+	}, "profile-edit-backdrop") });
+	if (typeof document === "undefined") return null;
+	return (0, import_react_dom.createPortal)(modalContent, document.body);
+});
+// src/components/ProfileSetupModal.tsx
+var MAX_BIO_LENGTH = 120;
+var QUICK_COLLECTIONS = [
+	"vibrent",
+	"3d",
+	"memo",
+	"toon"
+];
+var ProfileSetupModal = (0, import_react.memo)(function ProfileSetupModal({ open, onComplete }) {
+	const { authUser, profileName, userPhone, userBio, userPhotoUrl, biometricAvailable, pinEnabled, updateUserProfile, setAppPin } = useCalls();
+	useLockBodyScroll(open);
+	const prefersReducedMotion = useReducedMotion();
+	const prevOpenRef = (0, import_react.useRef)(false);
+	const resolvedName = profileName?.trim() || authUser?.displayName?.trim() || authUser?.email?.split("@")[0] || "";
+	const needsPinStep = !biometricAvailable && !pinEnabled;
+	const steps = (0, import_react.useMemo)(() => needsPinStep ? [
+		"identity",
+		"bio",
+		"avatar",
+		"pin"
+	] : [
+		"identity",
+		"bio",
+		"avatar"
+	], [needsPinStep]);
+	const [stepIdx, setStepIdx] = (0, import_react.useState)(0);
+	const [username, setUsername] = (0, import_react.useState)("");
+	const [phone, setPhone] = (0, import_react.useState)("");
+	const [bio, setBio] = (0, import_react.useState)("");
+	const [selectedPhotoUrl, setSelectedPhotoUrl] = (0, import_react.useState)(null);
+	const [avatarCollection, setAvatarCollection] = (0, import_react.useState)("vibrent");
+	const [pin, setPin] = (0, import_react.useState)("");
+	const [confirmPin, setConfirmPin] = (0, import_react.useState)("");
+	const [saving, setSaving] = (0, import_react.useState)(false);
+	const [error, setError] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		const wasOpen = prevOpenRef.current;
+		prevOpenRef.current = open;
+		if (!open || wasOpen) return;
+		setStepIdx(0);
+		setUsername(resolvedName);
+		setPhone(userPhone ?? "");
+		setBio(userBio?.trim() || "");
+		setSelectedPhotoUrl(userPhotoUrl ?? null);
+		setAvatarCollection("vibrent");
+		setPin("");
+		setConfirmPin("");
+		setError(null);
+	}, [
+		open,
+		resolvedName,
+		userPhone,
+		userBio,
+		userPhotoUrl
+	]);
+	useBackHandler({
+		id: "profile-setup-modal",
+		active: open,
+		priority: 52,
+		onBack: () => {
+			if (stepIdx > 0) {
+				setError(null);
+				setStepIdx((prev) => Math.max(0, prev - 1));
+			} else onComplete();
+		}
+	});
+	const currentStep = steps[Math.min(stepIdx, steps.length - 1)] ?? "identity";
+	const isLastStep = stepIdx >= steps.length - 1;
+	const filteredAvatars = (0, import_react.useMemo)(() => ALOHE_AVATARS.filter((item) => item.collection === avatarCollection).slice(0, 16), [avatarCollection]);
+	const initials = (username || resolvedName || authUser?.email || "U").trim().slice(0, 2).toUpperCase();
+	const saveProfileDraft = async () => {
+		const cleanName = username.trim() || resolvedName || authUser?.email?.split("@")[0] || "User";
+		setSaving(true);
+		try {
+			const res = await updateUserProfile({
+				displayName: cleanName,
+				phone: phone.trim() || null,
+				bio: bio.trim() || null,
+				photoURL: selectedPhotoUrl
+			});
+			if (!res.ok) {
+				setError(res.error || "Could not save profile.");
+				return false;
+			}
+			return true;
+		} finally {
+			setSaving(false);
+		}
+	};
+	const handleNextOrDone = async () => {
+		setError(null);
+		triggerHaptic("tap");
+		if (currentStep === "identity") {
+			if (!username.trim()) {
+				setError("Enter your username (e.g. Tesfish) or tap Skip.");
+				return;
+			}
+			setStepIdx((prev) => Math.min(steps.length - 1, prev + 1));
+			return;
+		}
+		if (currentStep === "bio") {
+			setStepIdx((prev) => Math.min(steps.length - 1, prev + 1));
+			return;
+		}
+		if (currentStep === "avatar") {
+			if (!await saveProfileDraft()) return;
+			if (isLastStep) onComplete();
+			else setStepIdx((prev) => Math.min(steps.length - 1, prev + 1));
+			return;
+		}
+		if (currentStep === "pin") {
+			if (!/^\d{4}$/.test(pin)) {
+				setError("Enter a 4-digit PIN or tap Skip.");
+				return;
+			}
+			if (pin !== confirmPin) {
+				setError("Both 4-digit PIN fields must match.");
+				return;
+			}
+			setSaving(true);
+			try {
+				await setAppPin(pin);
+				onComplete();
+			} finally {
+				setSaving(false);
+			}
+		}
+	};
+	const handleSkipStep = async () => {
+		setError(null);
+		triggerHaptic("tap");
+		if (isLastStep) {
+			if (username.trim() !== resolvedName || phone.trim() !== (userPhone ?? "") || bio.trim() !== (userBio?.trim() || "") || selectedPhotoUrl !== (userPhotoUrl ?? null)) saveProfileDraft();
+			onComplete();
+			return;
+		}
+		if (currentStep === "avatar") {
+			if (username.trim() !== resolvedName || phone.trim() !== (userPhone ?? "") || bio.trim() !== (userBio?.trim() || "")) saveProfileDraft();
+		}
+		setStepIdx((prev) => Math.min(steps.length - 1, prev + 1));
+	};
+	const meta = {
+		identity: {
+			title: "Set up your profile",
+			subtitle: "Add your username and phone number for quick sharing and future Call ID.",
+			icon: User
+		},
+		bio: {
+			title: "Add a short BIO",
+			subtitle: "A quick one-liner shown on your profile card.",
+			icon: FileText
+		},
+		avatar: {
+			title: "Choose your avatar",
+			subtitle: "Pick a look for your profile — you can change it anytime.",
+			icon: Sparkles
+		},
+		pin: {
+			title: "Enable 5-min App Lock PIN",
+			subtitle: "This device has no fingerprint lock. Set a 4-digit PIN to protect your call log automatically after 5 minutes.",
+			icon: ShieldCheck
+		}
+	}[currentStep];
+	const StepIcon = meta.icon;
+	const progressPct = Math.round((stepIdx + 1) / steps.length * 100);
+	const modalContent = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnimatePresence, { children: open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
+		initial: { opacity: 0 },
+		animate: { opacity: 1 },
+		exit: { opacity: 0 },
+		transition: { duration: prefersReducedMotion ? .08 : .14 },
+		className: "fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#08246B]/55 dark:bg-black/75 p-0 sm:p-4 overscroll-contain",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(motion.div, {
+			initial: prefersReducedMotion ? { opacity: 0 } : {
+				opacity: 0,
+				y: 14,
+				scale: .985
+			},
+			animate: prefersReducedMotion ? { opacity: 1 } : {
+				opacity: 1,
+				y: 0,
+				scale: 1
+			},
+			exit: prefersReducedMotion ? { opacity: 0 } : {
+				opacity: 0,
+				y: 10,
+				scale: .985
+			},
+			transition: {
+				duration: prefersReducedMotion ? .08 : .16,
+				ease: [
+					.16,
+					1,
+					.3,
+					1
+				]
+			},
+			className: "w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-col h-[76vh] h-[76dvh] sm:h-[550px] max-h-[88vh] max-h-[88dvh] overflow-hidden shadow-xl will-change-transform",
+			role: "dialog",
+			"aria-modal": "true",
+			"aria-label": "Profile setup",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "shrink-0 p-5 pb-4 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-start justify-between gap-3",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center gap-3 min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "w-10 h-10 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StepIcon, { size: 19 })
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "min-w-0",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+										className: "text-[11px] font-semibold text-[#FF6A00] tabular-nums",
+										children: [
+											"Step ",
+											stepIdx + 1,
+											" of ",
+											steps.length
+										]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+										className: "text-base font-bold text-[#08246B] dark:text-white leading-snug",
+										children: meta.title
+									})]
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: onComplete,
+								"aria-label": "Close profile setup",
+								className: "min-h-[40px] min-w-[40px] rounded-xl text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center shrink-0 touch-manipulation",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { size: 18 })
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "h-1.5 w-full rounded-full bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] overflow-hidden",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "h-full rounded-full bg-[#FF6A00] transition-[width] duration-200 ease-out",
+								style: { width: `${progressPct}%` }
+							})
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-relaxed",
+							children: meta.subtitle
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "flex-1 min-h-0 overflow-y-auto overscroll-contain p-5",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(motion.div, {
+						initial: prefersReducedMotion ? { opacity: 0 } : {
+							opacity: 0,
+							x: 10
+						},
+						animate: {
+							opacity: 1,
+							x: 0
+						},
+						transition: {
+							duration: prefersReducedMotion ? .06 : .14,
+							ease: [
+								.16,
+								1,
+								.3,
+								1
+							]
+						},
+						className: "space-y-4",
+						children: [
+							currentStep === "identity" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "block space-y-1.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+									children: "Username"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "text",
+									value: username,
+									onChange: (e) => setUsername(e.target.value),
+									maxLength: 120,
+									placeholder: "e.g. Tesfish",
+									autoFocus: true,
+									className: "w-full min-h-[46px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2.5 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "block space-y-1.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center gap-1.5",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Phone, {
+										size: 13,
+										className: "text-[#FF6A00]"
+									}), "Phone number"]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "tel",
+									value: phone,
+									onChange: (e) => setPhone(e.target.value),
+									maxLength: 40,
+									placeholder: "+251 9XX XXX XXX",
+									className: "w-full min-h-[46px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2.5 text-sm font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+								})]
+							})] }),
+							currentStep === "bio" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "block space-y-1.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center justify-between gap-2",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+										children: "Short BIO"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "text-[11px] font-mono tabular-nums text-[#8A93A0]",
+										children: [
+											bio.length,
+											"/",
+											MAX_BIO_LENGTH
+										]
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+									rows: 3,
+									value: bio,
+									onChange: (e) => setBio(e.target.value.slice(0, MAX_BIO_LENGTH)),
+									maxLength: MAX_BIO_LENGTH,
+									placeholder: "e.g. Business owner · Addis Ababa",
+									autoFocus: true,
+									className: "w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2.5 text-sm text-[#08246B] dark:text-white resize-none focus:outline-none focus:border-[#FF6A00]"
+								})]
+							}),
+							currentStep === "avatar" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "space-y-3.5",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-center justify-between gap-3",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center gap-2.5 min-w-0",
+											children: [selectedPhotoUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+												src: selectedPhotoUrl,
+												alt: "Selected avatar",
+												referrerPolicy: "no-referrer",
+												decoding: "async",
+												className: "w-11 h-11 rounded-full object-cover border border-[#FF6A00]/60 bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] shrink-0"
+											}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+												className: "w-11 h-11 rounded-full bg-[#FFF0E6] dark:bg-[#FF6A00]/20 text-[#FF6A00] font-bold text-sm flex items-center justify-center shrink-0",
+												children: initials
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "min-w-0",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+													className: "text-xs font-semibold text-[#08246B] dark:text-white truncate",
+													children: username.trim() || resolvedName || "Your avatar"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+													className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+													children: selectedPhotoUrl ? "Custom avatar selected" : "Using initials"
+												})]
+											})]
+										}), selectedPhotoUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => setSelectedPhotoUrl(null),
+											className: "min-h-[34px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] whitespace-nowrap touch-manipulation",
+											children: "Use initials"
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "flex items-center gap-1.5 overflow-x-auto pb-0.5",
+										children: AVATAR_COLLECTIONS.filter((c) => QUICK_COLLECTIONS.includes(c.key)).map((col) => {
+											const active = avatarCollection === col.key;
+											return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "button",
+												onClick: () => setAvatarCollection(col.key),
+												className: `min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap touch-manipulation transition-colors ${active ? "bg-[#FF6A00] text-white" : "bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]"}`,
+												children: col.label
+											}, col.key);
+										})
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "grid grid-cols-4 gap-2",
+										children: filteredAvatars.map((avatar) => {
+											const selected = selectedPhotoUrl === avatar.url;
+											return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												type: "button",
+												onClick: () => setSelectedPhotoUrl(avatar.url),
+												"aria-label": `Select ${avatar.label}`,
+												className: `relative aspect-square rounded-2xl p-1 border transition-colors bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] touch-manipulation ${selected ? "border-[#FF6A00] ring-2 ring-[#FF6A00]/30" : "border-[#DDE4EA] dark:border-[var(--dark-border)]"}`,
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+													src: avatar.url,
+													alt: avatar.label,
+													loading: "lazy",
+													decoding: "async",
+													referrerPolicy: "no-referrer",
+													className: "w-full h-full rounded-xl object-cover"
+												}), selected && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: "absolute top-1 right-1 w-5 h-5 rounded-full bg-[#FF6A00] text-white flex items-center justify-center shadow",
+													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { size: 12 })
+												})]
+											}, avatar.id);
+										})
+									})
+								]
+							}),
+							currentStep === "pin" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "space-y-3.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "grid grid-cols-2 gap-2.5",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+										className: "block space-y-1.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center gap-1.5",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, {
+												size: 13,
+												className: "text-[#FF6A00]"
+											}), "4-Digit PIN"]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											type: "password",
+											inputMode: "numeric",
+											maxLength: 4,
+											value: pin,
+											onChange: (e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4)),
+											placeholder: "••••",
+											autoFocus: true,
+											className: "w-full min-h-[46px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2.5 text-center text-base font-mono tracking-[0.35em] text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+										})]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+										className: "block space-y-1.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+											children: "Confirm PIN"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											type: "password",
+											inputMode: "numeric",
+											maxLength: 4,
+											value: confirmPin,
+											onChange: (e) => setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 4)),
+											placeholder: "••••",
+											className: "w-full min-h-[46px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2.5 text-center text-base font-mono tracking-[0.35em] text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+										})]
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+									children: "Auto-lock is set to 5 minutes of inactivity. You can change or remove it anytime in Settings → Security."
+								})]
+							}),
+							error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 px-3 py-2 text-xs font-medium text-[#DC2626] dark:text-[#F28B82]",
+								children: error
+							})
+						]
+					}, currentStep)
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "shrink-0 p-4 px-5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between gap-2 bg-white dark:bg-[var(--dark-surface)]",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center gap-2",
+						children: [stepIdx > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							disabled: saving,
+							onClick: () => {
+								setError(null);
+								setStepIdx((prev) => Math.max(0, prev - 1));
+							},
+							className: "min-h-[44px] px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1 whitespace-nowrap touch-manipulation",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowLeft, { size: 14 }), "Back"]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							disabled: saving,
+							onClick: () => void handleSkipStep(),
+							className: "min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap touch-manipulation",
+							children: "Skip"
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						disabled: saving,
+						onClick: () => void handleNextOrDone(),
+						className: "min-h-[44px] px-5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap touch-manipulation",
+						children: saving ? "Saving..." : isLastStep ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { size: 15 }), "Done"] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Next", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowRight, { size: 15 })] })
+					})]
+				})
+			]
+		}, "profile-setup-dialog")
+	}, "profile-setup-backdrop") });
+	if (typeof document === "undefined") return null;
+	return (0, import_react_dom.createPortal)(modalContent, document.body);
+});
 // src/components/PWAInstallButton.tsx
 function PWAInstallButton({ compact = false }) {
 	const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -19304,7 +22542,7 @@ async function checkForAppUpdateDetailed(options) {
 		setLastUpdateCheckAt(Date.now());
 		const notice = parseUpdateManifest(json);
 		if (!notice) return { status: "unreachable" };
-		if (notice.versionCode <= 16) return { status: "up-to-date" };
+		if (notice.versionCode <= 18) return { status: "up-to-date" };
 		if (!notice.mandatory && !options?.ignoreDismissed && !options?.force) {
 			if (getDismissedUpdateCode() >= notice.versionCode) return { status: "up-to-date" };
 		}
@@ -19518,26 +22756,26 @@ async function setSupportThreadStatus(threadUid, status) {
 	}
 }
 // src/App.tsx
-var AdminTab = (0, import_react.lazy)(() => __vitePreload(() => import("./AdminTab-ByfWKUpW.js").then((m) => ({ default: m.AdminTab })), __vite__mapDeps([2,3,4,5,6,7,8,9,10,1,11,12,13])));
-var AnalyticsTab = (0, import_react.lazy)(() => __vitePreload(() => import("./AnalyticsTab-C8v01A5_.js").then((m) => ({ default: m.AnalyticsTab })), __vite__mapDeps([14,3,4,15,16,8,6,5,7,9,17,12,1,13,11,18])));
-var EthiopianCalendarView = (0, import_react.lazy)(() => __vitePreload(() => import("./EthiopianCalendarView-DFqSc_vv.js").then((m) => ({ default: m.EthiopianCalendarView })), __vite__mapDeps([19,3,4,7,8,9,6,20])));
-var SettingsTab = (0, import_react.lazy)(() => __vitePreload(() => import("./SettingsTab-DEFt-6VJ.js").then((n) => n.n).then((m) => ({ default: m.SettingsTab })), __vite__mapDeps([21,3,4,6,5,16,8,12,1,13,11,9,7,22,18])));
-var UsageTab = (0, import_react.lazy)(() => __vitePreload(() => import("./UsageTab-BhDGGBGO.js").then((m) => ({ default: m.UsageTab })), __vite__mapDeps([23,3,4,6,5,15,16,8,7,9,17,24,22])));
-var LandingHeroV105 = (0, import_react.lazy)(() => __vitePreload(() => import("./LandingHeroV105-CKotbuLC.js").then((m) => ({ default: m.LandingHeroV105 })), __vite__mapDeps([25,6,3,4,5,7,8,9])));
-var AppShellV106 = (0, import_react.lazy)(() => __vitePreload(() => import("./AppShellV106-CTIWkzQo.js").then((m) => ({ default: m.AppShellV106 })), __vite__mapDeps([26,3,4,2,5,6,7,8,9,10,1,11,12,13,19,20,21,16,22,18,27,28])));
-var AppShellV107 = (0, import_react.lazy)(() => __vitePreload(() => import("./AppShellV107-DeYdGkRk.js").then((m) => ({ default: m.AppShellV107 })), __vite__mapDeps([29,3,4,2,5,6,7,8,9,10,1,11,12,13,19,20,28,21,16,22,18])));
-var AppShellV110 = (0, import_react.lazy)(() => __vitePreload(() => import("./AppShellV110-w40MtbxM.js").then((m) => ({ default: m.AppShellV110 })), __vite__mapDeps([30,3,4,6,5,2,7,8,9,10,1,11,12,13,19,20,21,16,22,18,27,28])));
-var AndroidPermissionsModal = (0, import_react.lazy)(() => __vitePreload(() => import("./AndroidPermissionsModal-ByXabgwU.js").then((m) => ({ default: m.AndroidPermissionsModal })), __vite__mapDeps([31,3,4,16,8,7,9,6,22])));
-var AppGuideModal = (0, import_react.lazy)(() => __vitePreload(() => import("./AppGuideModal-DuZlXIJ8.js").then((m) => ({ default: m.AppGuideModal })), __vite__mapDeps([32,3,4,16,8,6,5,9,22])));
-var CallDetailModal = (0, import_react.lazy)(() => __vitePreload(() => import("./CallDetailModal-DYfUVirK.js").then((m) => ({ default: m.CallDetailModal })), __vite__mapDeps([33,3,4,16,8,6,5,7,9,20,22])));
-var ContactDetailModal = (0, import_react.lazy)(() => __vitePreload(() => import("./ContactDetailModal-ByZCzVjO.js").then((m) => ({ default: m.ContactDetailModal })), __vite__mapDeps([34,3,4,16,8,6,5,24,7,9,12,1,13,11,20,22])));
+var AdminTab = (0, import_react.lazy)(() => __vitePreload(() => import("./AdminTab-CDBONsbz.js").then((m) => ({ default: m.AdminTab })), __vite__mapDeps([2,3,4,5,6,7,8,9,10,1,11,12,13])));
+var AnalyticsTab = (0, import_react.lazy)(() => __vitePreload(() => import("./AnalyticsTab-DfLkbpxW.js").then((m) => ({ default: m.AnalyticsTab })), __vite__mapDeps([14,3,4,15,16,8,6,5,7,9,12,1,13,11,17])));
+var EthiopianCalendarView = (0, import_react.lazy)(() => __vitePreload(() => import("./EthiopianCalendarView-C6J6zkSZ.js").then((m) => ({ default: m.EthiopianCalendarView })), __vite__mapDeps([18,3,4,7,8,9,6,19])));
+var SettingsTab = (0, import_react.lazy)(() => __vitePreload(() => import("./SettingsTab-ATgssr99.js").then((n) => n.n).then((m) => ({ default: m.SettingsTab })), __vite__mapDeps([20,3,4,6,5,7,8,9,12,1,13,11,17])));
+var UsageTab = (0, import_react.lazy)(() => __vitePreload(() => import("./UsageTab-DbYgl_SK.js").then((m) => ({ default: m.UsageTab })), __vite__mapDeps([21,3,4,6,5,15,16,8,7,9,22])));
+var LandingHeroV105 = (0, import_react.lazy)(() => __vitePreload(() => import("./LandingHeroV105-BXeH27wt.js").then((m) => ({ default: m.LandingHeroV105 })), __vite__mapDeps([23,6,3,4,5,7,8,9])));
+var AppShellV106 = (0, import_react.lazy)(() => __vitePreload(() => import("./AppShellV106-_7NaTjOI.js").then((m) => ({ default: m.AppShellV106 })), __vite__mapDeps([24,3,4,2,5,6,7,8,9,10,1,11,12,13,18,19,20,17,25,26])));
+var AppShellV107 = (0, import_react.lazy)(() => __vitePreload(() => import("./AppShellV107-BM8jqhg3.js").then((m) => ({ default: m.AppShellV107 })), __vite__mapDeps([27,3,4,2,5,6,7,8,9,10,1,11,12,13,18,19,26,20,17])));
+var AppShellV110 = (0, import_react.lazy)(() => __vitePreload(() => import("./AppShellV110-DzCsYE0i.js").then((m) => ({ default: m.AppShellV110 })), __vite__mapDeps([28,3,4,6,5,2,7,8,9,10,1,11,12,13,18,19,20,17,25,26])));
+var AndroidPermissionsModal = (0, import_react.lazy)(() => __vitePreload(() => import("./AndroidPermissionsModal-B88_Auv2.js").then((m) => ({ default: m.AndroidPermissionsModal })), __vite__mapDeps([29,3,4,16,8,7,9,6,22])));
+var AppGuideModal = (0, import_react.lazy)(() => __vitePreload(() => import("./AppGuideModal-DvVEw4Gp.js").then((m) => ({ default: m.AppGuideModal })), __vite__mapDeps([30,3,4,16,8,6,5,9,22])));
+var CallDetailModal = (0, import_react.lazy)(() => __vitePreload(() => import("./CallDetailModal-CFjXZar-.js").then((m) => ({ default: m.CallDetailModal })), __vite__mapDeps([31,3,4,16,8,6,5,7,9,19,22])));
 var ContactMilestoneModal = (0, import_react.lazy)(() => __vitePreload(() => Promise.resolve().then(() => ContactMilestoneModal_exports).then((m) => ({ default: m.ContactMilestoneModal })), void 0));
-var HelpSupportModal = (0, import_react.lazy)(() => __vitePreload(() => import("./HelpSupportModal-dqC_K2qa.js").then((m) => ({ default: m.HelpSupportModal })), __vite__mapDeps([35,3,4,16,8,6,5,9,7,22])));
-var RemindersModal = (0, import_react.lazy)(() => __vitePreload(() => import("./RemindersModal-BiQAt6yJ.js").then((m) => ({ default: m.RemindersModal })), __vite__mapDeps([36,3,4,16,8,6,5,7,9,12,1,13,11,18,20,22])));
-var UpdateNoticeModal = (0, import_react.lazy)(() => __vitePreload(() => import("./UpdateNoticeModal-sUne7q3b.js").then((m) => ({ default: m.UpdateNoticeModal })), __vite__mapDeps([37,3,4,16,8,6,5,9,22])));
-var WhatsNewModal = (0, import_react.lazy)(() => __vitePreload(() => import("./WhatsNewModal-CkKW5kid.js").then((m) => ({ default: m.WhatsNewModal })), __vite__mapDeps([38,3,4,16,8,6,5,9,22,7])));
-var WishComposerModal = (0, import_react.lazy)(() => __vitePreload(() => import("./WishComposerModal-CtvT-BjW.js").then((m) => ({ default: m.WishComposerModal })), __vite__mapDeps([39,3,4,16,8,10,1,11,5,6,9,7,22])));
+var HelpSupportModal = (0, import_react.lazy)(() => __vitePreload(() => import("./HelpSupportModal-bz-086jn.js").then((m) => ({ default: m.HelpSupportModal })), __vite__mapDeps([32,3,4,16,8,6,5,9,7,22])));
+var RemindersModal = (0, import_react.lazy)(() => __vitePreload(() => import("./RemindersModal-DOkd9ZP6.js").then((m) => ({ default: m.RemindersModal })), __vite__mapDeps([33,3,4,16,8,6,5,7,9,12,1,13,11,17,19,22])));
+var UpdateNoticeModal = (0, import_react.lazy)(() => __vitePreload(() => import("./UpdateNoticeModal-BYLfbl9h.js").then((m) => ({ default: m.UpdateNoticeModal })), __vite__mapDeps([34,3,4,16,8,6,5,9,22])));
+var WhatsNewModal = (0, import_react.lazy)(() => __vitePreload(() => import("./WhatsNewModal-B_4WJmKQ.js").then((m) => ({ default: m.WhatsNewModal })), __vite__mapDeps([35,3,4,16,8,6,5,9,22,7])));
+var WishComposerModal = (0, import_react.lazy)(() => __vitePreload(() => import("./WishComposerModal-CUKCgChw.js").then((m) => ({ default: m.WishComposerModal })), __vite__mapDeps([36,3,4,16,8,10,1,11,5,6,9,7,22])));
 var ANDROID_SETUP_SEEN_KEY = "callanalyzer.androidSetupSeen.v1";
+var PROFILE_SETUP_DONE_PREFIX = "callanalyzer.profileSetupDone.v1.";
 var TABS = [
 	{
 		key: "calls",
@@ -19575,7 +22813,7 @@ function TabLoadingFallback() {
 	});
 }
 function AppShell() {
-	const { calls, contacts, scheduledCalls, favorites, dismissedMissedIds, mutedAlertSet, alertTypePrefs, isAlertsSnoozedToday, readAlertSet, calendarPrefs, guideSeen, whatsNewSeenVersion, seenMetaReady, markGuideSeen, markWhatsNewSeen, theme, themePreference, setThemeMode, toggleTheme, dateHeaderStyle, expandedSettingsSections, setExpandedSettingsSections, pinEnabled, isLocked, pinLockoutUntil, setAppPin, unlockWithPin, clearAppPin, lockApp, verifyIdentityForPinReset, sendPasswordReset, biometricUnlockEnabled, unlockWithBiometric, authUser, authProvider, authLoading, isGuest, profileName, userPhotoUrl, needsEmailVerification, notificationActionTarget, clearNotificationActionTarget, authPromptMode, authPromptReason, openAuthPrompt, closeAuthPrompt, exitGuestMode, resendVerificationEmail, checkEmailVerification, signOutAccount, isAdmin, notificationsEnabled, deliverSystemNotification, popNotifications, pushPopNotification, dismissPopNotification, setPendingAdminChatThreadUid, syncPhoneCalls, syncPhoneContacts, toggleFavorite, patchCall, removeCall, unseenNewCallIds, markCallsTabOpened, clearSessionNewCalls, pendingMilestoneCelebration, markContactMilestoneCelebrated, activeBroadcasts, refreshActiveBroadcasts, notice, showNotice } = useCalls();
+	const { calls, contacts, scheduledCalls, favorites, dismissedMissedIds, mutedAlertSet, alertTypePrefs, isAlertsSnoozedToday, readAlertSet, calendarPrefs, guideSeen, whatsNewSeenVersion, seenMetaReady, markGuideSeen, markWhatsNewSeen, theme, themePreference, setThemeMode, toggleTheme, dateHeaderStyle, expandedSettingsSections, setExpandedSettingsSections, pinEnabled, isLocked, pinLockoutUntil, setAppPin, unlockWithPin, clearAppPin, lockApp, verifyIdentityForPinReset, sendPasswordReset, biometricUnlockEnabled, unlockWithBiometric, authUser, authProvider, authLoading, isGuest, profileName, userPhotoUrl, userBio, userPhone, needsEmailVerification, notificationActionTarget, clearNotificationActionTarget, authPromptMode, authPromptReason, openAuthPrompt, closeAuthPrompt, exitGuestMode, resendVerificationEmail, checkEmailVerification, signOutAccount, isAdmin, notificationsEnabled, deliverSystemNotification, popNotifications, pushPopNotification, dismissPopNotification, setPendingAdminChatThreadUid, syncPhoneCalls, syncPhoneContacts, toggleFavorite, patchCall, removeCall, unseenNewCallIds, markCallsTabOpened, clearSessionNewCalls, pendingMilestoneCelebration, markContactMilestoneCelebrated, activeBroadcasts, refreshActiveBroadcasts, notice, showNotice } = useCalls();
 	const isDark = theme === "dark-gray";
 	const rawDesignVersion = useDesignVersion();
 	const designVersion = isAdmin ? rawDesignVersion : "v1.0.3";
@@ -19598,6 +22836,8 @@ function AppShell() {
 	const [hasUnreadAdminReply, setHasUnreadAdminReply] = (0, import_react.useState)(false);
 	const [unreadAdminSupportCount, setUnreadAdminSupportCount] = (0, import_react.useState)(0);
 	const [androidSetupOpen, setAndroidSetupOpen] = (0, import_react.useState)(false);
+	const [profileEditOpen, setProfileEditOpen] = (0, import_react.useState)(false);
+	const [profileSetupOpen, setProfileSetupOpen] = (0, import_react.useState)(false);
 	const [updateNotice, setUpdateNotice] = (0, import_react.useState)(null);
 	const [checkingVerify, setCheckingVerify] = (0, import_react.useState)(false);
 	const [resendingVerify, setResendingVerify] = (0, import_react.useState)(false);
@@ -19646,7 +22886,7 @@ function AppShell() {
 		if (updateBroadcast) {
 			const safeActionUrl = updateBroadcast.actionUrl && /^https:\/\/[^\s]+$/i.test(updateBroadcast.actionUrl.trim()) ? updateBroadcast.actionUrl.trim() : APP_TELEGRAM_URL;
 			setUpdateNotice({
-				versionCode: 16,
+				versionCode: 18,
 				versionName: APP_VERSION,
 				apkUrl: safeActionUrl,
 				notes: updateBroadcast.message,
@@ -19681,6 +22921,8 @@ function AppShell() {
 		setSelectedContactNumber(null);
 		setManualMilestone(null);
 		setRemindersOpen(false);
+		setProfileEditOpen(false);
+		setProfileSetupOpen(false);
 		setActiveTab("calls");
 		setVisitedTabs(/* @__PURE__ */ new Set(["calls"]));
 		tabHistoryRef.current = ["calls"];
@@ -19871,6 +23113,42 @@ function AppShell() {
 		isLocked,
 		authUser
 	]);
+	const handleCompleteProfileSetup = (0, import_react.useCallback)(() => {
+		setProfileSetupOpen(false);
+		if (authUser?.uid) try {
+			localStorage.setItem(`${PROFILE_SETUP_DONE_PREFIX}${authUser.uid}`, "1");
+		} catch {}
+	}, [authUser?.uid]);
+	(0, import_react.useEffect)(() => {
+		if (!seenMetaReady || authLoading || needsEmailVerification || isLocked || !authUser || isGuest || guideOpen || whatsNewOpen || androidSetupOpen || profileEditOpen) return;
+		const uid = authUser.uid;
+		try {
+			if (localStorage.getItem(`${PROFILE_SETUP_DONE_PREFIX}${uid}`) === "1") return;
+		} catch {}
+		if (!(!userPhone?.trim() || !userBio?.trim())) {
+			try {
+				localStorage.setItem(`${PROFILE_SETUP_DONE_PREFIX}${uid}`, "1");
+			} catch {}
+			return;
+		}
+		const timer = window.setTimeout(() => {
+			setProfileSetupOpen(true);
+		}, 320);
+		return () => window.clearTimeout(timer);
+	}, [
+		seenMetaReady,
+		authLoading,
+		needsEmailVerification,
+		isLocked,
+		authUser,
+		isGuest,
+		guideOpen,
+		whatsNewOpen,
+		androidSetupOpen,
+		profileEditOpen,
+		userPhone,
+		userBio
+	]);
 	(0, import_react.useEffect)(() => {
 		if (authPromptMode === "closed") return;
 		const onKey = (e) => {
@@ -20029,7 +23307,7 @@ function AppShell() {
 	(0, import_react.useEffect)(() => {
 		if (prefersReducedMotion || authLoading || needsEmailVerification || isLocked) return;
 		if (!authUser && !isGuest) return;
-		if (Boolean(detailId) || Boolean(selectedContactNumber) || remindersOpen || guideOpen || whatsNewOpen || authPromptMode !== "closed") return;
+		if (Boolean(detailId) || Boolean(selectedContactNumber) || remindersOpen || guideOpen || whatsNewOpen || profileEditOpen || profileSetupOpen || authPromptMode !== "closed") return;
 		let lastY = 0;
 		let pullAnchorY = null;
 		let currentOffset = 0;
@@ -20067,7 +23345,7 @@ function AppShell() {
 			}, 280);
 		};
 		const isOverlayActive = (target) => {
-			if (document.body.style.position === "fixed") return true;
+			if (document.body.style.overflow === "hidden" || document.body.style.position === "fixed") return true;
 			if (target instanceof Element && target.closest("[role=\"dialog\"], [aria-modal=\"true\"]")) return true;
 			return false;
 		};
@@ -20152,6 +23430,8 @@ function AppShell() {
 		remindersOpen,
 		guideOpen,
 		whatsNewOpen,
+		profileEditOpen,
+		profileSetupOpen,
 		authPromptMode
 	]);
 	const handleSelectCall = (0, import_react.useCallback)((call) => {
@@ -20182,6 +23462,9 @@ function AppShell() {
 	const handleOpenWhatsNew = (0, import_react.useCallback)(() => {
 		triggerHaptic("tap");
 		setWhatsNewOpen(true);
+	}, []);
+	const handleOpenProfileEdit = (0, import_react.useCallback)(() => {
+		setProfileEditOpen(true);
 	}, []);
 	const pendingFollowUps = (0, import_react.useMemo)(() => {
 		if (isAlertsSnoozedToday) return 0;
@@ -20681,10 +23964,11 @@ function AppShell() {
 								type: "button",
 								onClick: () => handleSwitchTab("settings"),
 								className: "w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center gap-2.5 text-left hover:border-[#FF6A00] transition-colors",
-								children: [userPhotoUrl || authUser.photoURL ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
-									src: userPhotoUrl || authUser.photoURL || "",
+								children: [userPhotoUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+									src: userPhotoUrl,
 									alt: profileName || authUser.displayName || "Account",
 									referrerPolicy: "no-referrer",
+									decoding: "async",
 									className: "w-7 h-7 rounded-full object-cover shrink-0"
 								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "w-7 h-7 rounded-full bg-[#FF6A00] text-white text-xs font-bold flex items-center justify-center shrink-0",
@@ -20751,14 +24035,18 @@ function AppShell() {
 									onClick: () => handleSwitchTab("settings"),
 									"aria-label": authUser ? "Account settings" : "Sign in or open settings",
 									className: "min-h-[44px] min-w-[38px] flex items-center justify-center rounded-xl text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]",
-									children: userPhotoUrl || authUser?.photoURL ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
-										src: userPhotoUrl || authUser?.photoURL || "",
+									children: userPhotoUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+										src: userPhotoUrl,
 										alt: profileName || authUser?.displayName || "Account",
 										referrerPolicy: "no-referrer",
+										decoding: "async",
 										className: "w-6 h-6 rounded-full object-cover border border-[#DDE4EA] dark:border-[var(--dark-border)]"
+									}) : authUser ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "w-6 h-6 rounded-full bg-[#FF6A00] text-white text-[11px] font-bold flex items-center justify-center",
+										children: firstGraphemes(profileName || authUser.displayName || authUser.email || "U", 1).toLocaleUpperCase()
 									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogIn, {
 										size: 17,
-										className: authUser ? "text-[#10B981]" : "text-[#4B5563] dark:text-[var(--dark-text-secondary)]"
+										className: "text-[#4B5563] dark:text-[var(--dark-text-secondary)]"
 									})
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -20922,6 +24210,7 @@ function AppShell() {
 										onOpenWhatsNew: handleOpenWhatsNew,
 										onOpenHelpSupport: handleOpenHelpSupport,
 										onOpenAndroidSetup: () => setAndroidSetupOpen(true),
+										onOpenProfileEdit: handleOpenProfileEdit,
 										onSelectContact: handleSelectContact,
 										onCheckForUpdates: handleManualUpdateCheck
 									})
@@ -21000,20 +24289,6 @@ function AppShell() {
 					onCallBack: () => handleCallBack(detailCall.number),
 					onOpenContact: handleSelectContact
 				}),
-				selectedContactNumber && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ContactDetailModal, {
-					contactNumber: selectedContactNumber,
-					onClose: () => setSelectedContactNumber(null),
-					onSelectCall: (call) => {
-						setSelectedContactNumber(null);
-						handleSelectCall(call);
-					},
-					onCallBack: handleCallBack,
-					onOpenContact: handleSelectContact,
-					onShareMilestone: (m) => {
-						setSelectedContactNumber(null);
-						setManualMilestone(m);
-					}
-				}),
 				(manualMilestone || pendingMilestoneCelebration) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ContactMilestoneModal, {
 					milestone: manualMilestone ?? pendingMilestoneCelebration,
 					onClose: () => {
@@ -21063,6 +24338,28 @@ function AppShell() {
 					onNavigate: handleHelpNavigate
 				})
 			]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ContactDetailModal, {
+			contactNumber: selectedContactNumber,
+			onClose: () => setSelectedContactNumber(null),
+			onSelectCall: (call) => {
+				setSelectedContactNumber(null);
+				handleSelectCall(call);
+			},
+			onCallBack: handleCallBack,
+			onOpenContact: handleSelectContact,
+			onShareMilestone: (m) => {
+				setSelectedContactNumber(null);
+				setManualMilestone(m);
+			}
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileEditModal, {
+			open: profileEditOpen,
+			onClose: () => setProfileEditOpen(false)
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileSetupModal, {
+			open: profileSetupOpen,
+			onComplete: handleCompleteProfileSetup
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BroadcastPopupModal, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NotificationPopToast, {
@@ -21177,7 +24474,7 @@ try {
 if (typeof window !== "undefined" && !isNativeCapacitor() && (window.location.protocol === "https:" || window.location.protocol === "http:") && "serviceWorker" in navigator) __vitePreload(async () => {
 	const { registerSW } = await import("./virtual_pwa-register--ny9JPWT.js");
 	return { registerSW };
-}, __vite__mapDeps([40,11])).then(({ registerSW }) => {
+}, __vite__mapDeps([37,11])).then(({ registerSW }) => {
 	registerSW({ immediate: false });
 }).catch(() => {});
-export { BroadcastBanners as C, AuthForm as D, FlaticonIcon as E, PrivacyPolicyModal as O, BroadcastBannerCard as S, BroadcastTickerCard as T, CategoryPanel as _, setSupportThreadStatus as a, buildContactMilestoneShareRecord as b, subscribeUserSupportThread as c, useDesignVersion as d, QuickScheduleModal as f, CarrierUssdModal as g, CustomSelect as h, sendUserSupportMessage as i, BrandLogo as k, DarkModeToggle as l, ImportPreviewModal as m, markThreadReadByUser as n, subscribeAdminSupportThreads as o, SimpleScheduleTimePicker as p, sendAdminSupportReply as r, subscribeSupportMessages as s, markThreadReadByAdmin as t, setDesignVersion as u, CategoryTabs as v, BroadcastRibbonCard as w, ContactAvatar as x, AchievementsModal as y };
+export { BrandLogo as A, BroadcastBannerCard as C, FlaticonIcon as D, BroadcastTickerCard as E, AuthForm as O, ContactAvatar as S, BroadcastRibbonCard as T, CustomSelect as _, setSupportThreadStatus as a, CategoryTabs as b, subscribeUserSupportThread as c, setDesignVersion as d, useDesignVersion as f, ImportPreviewModal as g, DatePickerField as h, sendUserSupportMessage as i, PrivacyPolicyModal as k, DarkModeToggle as l, SimpleScheduleTimePicker as m, markThreadReadByUser as n, subscribeAdminSupportThreads as o, QuickScheduleModal as p, sendAdminSupportReply as r, subscribeSupportMessages as s, markThreadReadByAdmin as t, SpecialEventsEditor as u, CarrierUssdModal as v, BroadcastBanners as w, AchievementsModal as x, CategoryPanel as y };

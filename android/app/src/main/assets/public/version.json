@@ -1,7 +1,7 @@
 {
-  "versionCode": 16,
+  "versionCode": 18,
   "versionName": "1.0.8",
   "apkUrl": "https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.8.apk",
-  "notes": "Call Analyzer - ETH v1.0.8 (Build 16): Custom Quick Action styles in Settings, compact one-row Appearance controls, collapsible UI sections with cleaner wording, clearer Analytics activity heatmap, and resilient offline sync.",
+  "notes": "Call Analyzer - ETH v1.0.8 (Build 18): Guided profile setup with username, phone, short bio, and avatar; instant local-first profile saving; automatic 5-minute App Lock with fingerprint or PIN; Large Outfit defaults and smooth 1-tap Dial; faster Contact and Edit Profile modals.",
   "mandatory": false
 }

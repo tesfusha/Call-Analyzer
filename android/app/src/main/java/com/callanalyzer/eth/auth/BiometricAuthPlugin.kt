@@ -176,7 +176,12 @@ class BiometricAuthPlugin : Plugin() {
         val (available, reason) = checkBiometricAvailability()
         val saved = readSavedMeta()
         val unlockEnabled = if (uid.isNotEmpty()) {
-            prefs().getBoolean("$KEY_UNLOCK_PREFIX$uid", false)
+            val key = "$KEY_UNLOCK_PREFIX$uid"
+            if (prefs().contains(key)) {
+                prefs().getBoolean(key, false)
+            } else {
+                available
+            }
         } else {
             false
         }
@@ -185,7 +190,7 @@ class BiometricAuthPlugin : Plugin() {
             put("available", available)
             put("reason", reason)
             put("unlockEnabled", available && unlockEnabled)
-            put("hasSavedLogin", available && saved != null)
+            put("hasSavedLogin", false)
             put("savedUid", saved?.optString("uid")?.takeIf { it.isNotEmpty() } ?: JSObject.NULL)
             put("savedEmail", saved?.optString("email")?.takeIf { it.isNotEmpty() } ?: JSObject.NULL)
             put("savedProvider", saved?.optString("provider")?.takeIf { it.isNotEmpty() } ?: JSObject.NULL)

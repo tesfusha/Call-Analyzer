@@ -55,22 +55,30 @@
               metas[i].setAttribute('content', activeColor);
             }
           }
-          var rawFontScale = (localStorage.getItem('callanalyzer.fontSize.v1') || 'default').replace(/^"|"$/g, '');
-          if (rawFontScale === 'large') {
-            root.dataset.fontScale = 'large';
-            root.style.fontSize = '17.5px';
+          if (localStorage.getItem('callanalyzer.defaults_migration.v109') !== '1') {
+            localStorage.setItem('callanalyzer.fontSize.v1', 'large');
+            localStorage.setItem('callanalyzer.fontFamily.v1', 'outfit');
+            localStorage.setItem('callanalyzer.dateHeaderStyle.v1', 'calls-strip');
+            localStorage.setItem('callanalyzer.ui_sounds.v1', '0');
+            localStorage.setItem('callanalyzer.quickActionsStyle.v1', 'speed-dial');
+            localStorage.setItem('callanalyzer.defaults_migration.v109', '1');
+          }
+          var rawFontScale = (localStorage.getItem('callanalyzer.fontSize.v1') || 'large').replace(/^"|"$/g, '');
+          if (rawFontScale === 'default') {
+            root.dataset.fontScale = 'default';
+            root.style.fontSize = '16px';
           } else if (rawFontScale === 'xlarge') {
             root.dataset.fontScale = 'xlarge';
             root.style.fontSize = '19px';
           } else {
-            root.dataset.fontScale = 'default';
-            root.style.fontSize = '16px';
+            root.dataset.fontScale = 'large';
+            root.style.fontSize = '17.5px';
           }
-          var rawFontFamily = (localStorage.getItem('callanalyzer.fontFamily.v1') || 'jakarta').replace(/^"|"$/g, '');
-          if (rawFontFamily === 'outfit' || rawFontFamily === 'manrope' || rawFontFamily === 'space' || rawFontFamily === 'dm') {
+          var rawFontFamily = (localStorage.getItem('callanalyzer.fontFamily.v1') || 'outfit').replace(/^"|"$/g, '');
+          if (rawFontFamily === 'jakarta' || rawFontFamily === 'manrope' || rawFontFamily === 'space' || rawFontFamily === 'dm') {
             root.dataset.fontFamily = rawFontFamily;
           } else {
-            root.dataset.fontFamily = 'jakarta';
+            root.dataset.fontFamily = 'outfit';
           }
         } catch (e) {}
       })();

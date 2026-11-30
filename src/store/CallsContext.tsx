@@ -245,9 +245,26 @@ const FONT_SCALE_KEY = 'callanalyzer.fontSize.v1';
 const FONT_FAMILY_KEY = 'callanalyzer.fontFamily.v1';
 const DATE_HEADER_STYLE_KEY = 'callanalyzer.dateHeaderStyle.v1';
 const QUICK_ACTIONS_STYLE_KEY = 'callanalyzer.quickActionsStyle.v1';
+const DEFAULTS_MIGRATION_V109_KEY = 'callanalyzer.defaults_migration.v109';
+const PHOTO_CLEARED_SENTINEL = '__none__';
 const DISMISSED_BROADCASTS_PREFIX = 'callanalyzer.dismissedBroadcasts.v1.';
 const SEEN_BROADCAST_POPS_PREFIX = 'callanalyzer.seenBroadcastPops.v1.';
 const CUSTOM_TAGS_KEY = 'callanalyzer.customTags.v1';
+
+function applyOneTimeDefaultsMigration(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (localStorage.getItem(DEFAULTS_MIGRATION_V109_KEY) === '1') return;
+    localStorage.setItem(FONT_SCALE_KEY, 'large');
+    localStorage.setItem(FONT_FAMILY_KEY, 'outfit');
+    localStorage.setItem(DATE_HEADER_STYLE_KEY, 'calls-strip');
+    localStorage.setItem('callanalyzer.ui_sounds.v1', '0');
+    localStorage.setItem(QUICK_ACTIONS_STYLE_KEY, 'speed-dial');
+    localStorage.setItem(DEFAULTS_MIGRATION_V109_KEY, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const LEGACY_UNSCOPED_KEYS = [
   'callanalyzer.calls.v1',
@@ -280,7 +297,10 @@ const SCOPED_SUFFIXES = [
   'reminderPrefs',
   'voiceBundles',
   'profile',
+  'userPhone',
   'photoUrl',
+  'userBio',
+  'profileUpdatedAt',
   'notifications',
   'privacyMode',
   'pinHash',
@@ -405,6 +425,7 @@ export type ScheduleCallInput = {
 export type UpdateUserProfileInput = {
   displayName: string;
   phone?: string | null;
+  bio?: string | null;
   photoURL?: string | null;
 };
 
@@ -475,6 +496,7 @@ type CallsContextValue = {
   ) => Promise<boolean>;
   profileName: string;
   userPhotoUrl: string | null;
+  userBio: string;
   notificationsEnabled: boolean;
   notificationPermission: NotificationPermissionStatus;
   refreshNotificationPermission: () => Promise<NotificationPermissionStatus>;
@@ -691,7 +713,12 @@ type ScopedUserSnapshot = {
   readAlertKeys: string[];
   voiceBundles: VoiceBundles;
   profileName: string;
+  userPhone: string | null;
+  userPhoneExplicitlySet: boolean;
   userPhotoUrl: string | null;
+  userPhotoExplicitlySet: boolean;
+  userBio: string;
+  profileUpdatedAt: number;
   notificationsEnabled: boolean;
   pinHash: string;
   autoLockMinutes: AutoLockMinutes;
@@ -729,7 +756,12 @@ function createEmptySnapshot(): ScopedUserSnapshot {
     readAlertKeys: [],
     voiceBundles: sanitizeVoiceBundles(DEFAULT_VOICE_BUNDLES),
     profileName: '',
+    userPhone: null,
+    userPhoneExplicitlySet: false,
     userPhotoUrl: null,
+    userPhotoExplicitlySet: false,
+    userBio: '',
+    profileUpdatedAt: 0,
     notificationsEnabled: true,
     pinHash: '',
     autoLockMinutes: DEFAULT_AUTO_LOCK_MINUTES,
@@ -775,7 +807,10 @@ async function readScopedUserStateAsync(uid: string): Promise<HydratedScopedUser
   const rawDismissed = pick<string[]>('dismissedMissed', []);
   const rawMuted = pick<string[]>('mutedAlerts', []);
   const rawProfile = pick<string>('profile', '');
-  const rawPhoto = pick<string | null>('photoUrl', null);
+  const rawPhone = pick<string | null | undefined>('userPhone', undefined);
+  const rawPhoto = pick<string | null | undefined>('photoUrl', undefined);
+  const rawBio = pick<string>('userBio', '');
+  const rawProfileUpdatedAt = pick<number>('profileUpdatedAt', 0);
   const rawPinHash = pick<string>('pinHash', '');
   const rawAutoLockMinutes = pick<unknown>('autoLockMinutes', DEFAULT_AUTO_LOCK_MINUTES);
   const rawStreaks = pick<StreakRecord>('streaks', DEFAULT_STREAKS);
@@ -886,7 +921,23 @@ async function readScopedUserStateAsync(uid: string): Promise<HydratedScopedUser
         pick<Partial<VoiceBundles>>('voiceBundles', DEFAULT_VOICE_BUNDLES),
       ),
       profileName: typeof rawProfile === 'string' ? rawProfile : '',
-      userPhotoUrl: typeof rawPhoto === 'string' ? rawPhoto : null,
+      userPhone:
+        typeof rawPhone === 'string' && rawPhone !== PHOTO_CLEARED_SENTINEL && rawPhone.trim().length > 0
+          ? rawPhone.trim()
+          : null,
+      userPhoneExplicitlySet:
+        rawPhone === PHOTO_CLEARED_SENTINEL ||
+        (typeof rawPhone === 'string' && rawPhone.trim().length > 0),
+      userPhotoUrl:
+        typeof rawPhoto === 'string' && rawPhoto !== PHOTO_CLEARED_SENTINEL && rawPhoto.trim().length > 0
+          ? rawPhoto.trim()
+          : null,
+      userPhotoExplicitlySet: rawPhoto === PHOTO_CLEARED_SENTINEL || (typeof rawPhoto === 'string' && rawPhoto.trim().length > 0),
+      userBio: typeof rawBio === 'string' ? rawBio : '',
+      profileUpdatedAt:
+        typeof rawProfileUpdatedAt === 'number' && Number.isFinite(rawProfileUpdatedAt) && rawProfileUpdatedAt > 0
+          ? Math.round(rawProfileUpdatedAt)
+          : 0,
       notificationsEnabled: Boolean(pick<boolean>('notifications', true)),
       pinHash: typeof rawPinHash === 'string' ? rawPinHash : '',
       autoLockMinutes: sanitizeAutoLockMinutes(rawAutoLockMinutes),
@@ -966,13 +1017,14 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     return 'system';
   });
   const [fontSizeScale, setFontSizeScaleState] = useState<FontSizeScale>(() => {
+    applyOneTimeDefaultsMigration();
     try {
       const saved = localStorage.getItem(FONT_SCALE_KEY);
       if (saved === 'large' || saved === 'xlarge' || saved === 'default') return saved;
     } catch {
       // ignore
     }
-    return 'default';
+    return 'large';
   });
 
   useEffect(() => {
@@ -1030,6 +1082,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const [fontFamily, setFontFamilyState] = useState<FontFamilyOption>(() => {
+    applyOneTimeDefaultsMigration();
     try {
       const saved = (localStorage.getItem(FONT_FAMILY_KEY) || '').replace(/^"|"$/g, '');
       if (
@@ -1044,7 +1097,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     } catch {
       // ignore
     }
-    return 'jakarta';
+    return 'outfit';
   });
 
   useEffect(() => {
@@ -1090,6 +1143,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const [quickActionsStyle, setQuickActionsStyleState] = useState<QuickActionsStyle>(() => {
+    applyOneTimeDefaultsMigration();
     try {
       const saved = localStorage.getItem(QUICK_ACTIONS_STYLE_KEY);
       if (
@@ -1103,7 +1157,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     } catch {
       // ignore
     }
-    return 'sheet';
+    return 'speed-dial';
   });
 
   const setQuickActionsStyle = useCallback((style: QuickActionsStyle) => {
@@ -1157,6 +1211,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   }, [themePreference]);
   const [profileName, setProfileNameState] = useState<string>('');
   const [userPhotoUrl, setUserPhotoUrlState] = useState<string | null>(null);
+  const [userBio, setUserBioState] = useState<string>('');
+  const lastLocalProfileChangeAtRef = useRef<number>(0);
+  const localProfileUpdatedAtRef = useRef<number>(0);
   const [notificationsEnabled, setNotificationsEnabledState] = useState<boolean>(true);
   const [notificationPermission, setNotificationPermission] =
     useState<NotificationPermissionStatus>('prompt');
@@ -1208,12 +1265,16 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const [userPhone, setUserPhone] = useState<string | null>(null);
   const accountMetaRef = useRef<{
     phone: string | null;
+    bio: string | null;
     photoURL: string | null;
+    photoExplicitlySet: boolean;
     termsAccepted: boolean | null;
     termsAcceptedAt: number | null;
   }>({
     phone: null,
+    bio: null,
     photoURL: null,
+    photoExplicitlySet: false,
     termsAccepted: null,
     termsAcceptedAt: null,
   });
@@ -1224,6 +1285,12 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     emailMatches: boolean;
     existingKeys: string[];
     hasLegacyKeys: boolean;
+    existingShape?: {
+      theme: string | null;
+      reminderKeys: string[];
+      voiceBundleKeys: string[];
+      syncedAtType: string;
+    };
   }>({
     exists: false,
     hasUid: false,
@@ -1272,6 +1339,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     theme,
     profileName,
     userPhotoUrl,
+    userBio,
     notificationsEnabled,
     streaks,
     badges,
@@ -1304,6 +1372,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       theme,
       profileName,
       userPhotoUrl,
+      userBio,
       notificationsEnabled,
       streaks,
       badges,
@@ -1334,6 +1403,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     theme,
     profileName,
     userPhotoUrl,
+    userBio,
     notificationsEnabled,
     streaks,
     badges,
@@ -1395,6 +1465,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     setVoiceBundlesState(snap.voiceBundles);
     setProfileNameState(snap.profileName);
     setUserPhotoUrlState(snap.userPhotoUrl);
+    setUserBioState(snap.userBio);
     setNotificationsEnabledState(snap.notificationsEnabled);
     setPinHash(snap.pinHash);
     setAutoLockMinutesState(snap.autoLockMinutes);
@@ -1429,6 +1500,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       theme: stateRef.current.theme,
       profileName: snap.profileName,
       userPhotoUrl: snap.userPhotoUrl,
+      userBio: snap.userBio,
       notificationsEnabled: snap.notificationsEnabled,
       streaks: snap.streaks,
       badges: snap.badges,
@@ -1518,9 +1590,22 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   }, [profileName, hydratedUid]);
   useEffect(() => {
     if (canPersistScoped(hydratedUid)) {
-      void idbSetScoped(hydratedUid, 'photoUrl', userPhotoUrl);
+      const valueToStore =
+        userPhotoUrl && userPhotoUrl.trim().length > 0
+          ? userPhotoUrl.trim()
+          : accountMetaRef.current.photoExplicitlySet
+            ? PHOTO_CLEARED_SENTINEL
+            : null;
+      if (valueToStore !== null) {
+        void idbSetScoped(hydratedUid, 'photoUrl', valueToStore);
+      }
     }
   }, [userPhotoUrl, hydratedUid]);
+  useEffect(() => {
+    if (canPersistScoped(hydratedUid)) {
+      void idbSetScoped(hydratedUid, 'userBio', userBio);
+    }
+  }, [userBio, hydratedUid]);
   useEffect(() => {
     if (canPersistScoped(hydratedUid)) {
       void idbSetScoped(hydratedUid, 'notifications', notificationsEnabled);
@@ -1709,6 +1794,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       preferredDisplayName?: string,
       phoneOverride?: string | null,
       photoOverride?: string | null,
+      bioOverride?: string | null,
     ) => {
       if (syncRegistryInFlightRef.current?.uid === user.uid) {
         return syncRegistryInFlightRef.current.promise;
@@ -1721,7 +1807,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         const resolvedPhotoRaw =
           photoOverride !== undefined
             ? photoOverride
-            : accountMetaRef.current.photoURL ?? user.photoURL ?? null;
+            : accountMetaRef.current.photoExplicitlySet
+              ? accountMetaRef.current.photoURL
+              : accountMetaRef.current.photoURL ?? user.photoURL ?? null;
         const photoURL = resolvedPhotoRaw ? clampStr(resolvedPhotoRaw, 500) : null;
         const authProvider = detectAuthProvider(user);
         const cleanPhone =
@@ -1730,12 +1818,22 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               ? clampStr(phoneOverride.trim(), 40)
               : null
             : accountMetaRef.current.phone;
+        const cleanBio =
+          bioOverride !== undefined
+            ? bioOverride
+              ? clampStr(bioOverride.trim(), 160)
+              : null
+            : accountMetaRef.current.bio;
         const todayEat = toEatDateString();
 
         const updateExistingRegistryDoc = async (existingData: Record<string, unknown>) => {
           const existingPhone =
             typeof existingData.phone === 'string' && existingData.phone.trim()
               ? clampStr(existingData.phone.trim(), 40)
+              : null;
+          const existingBio =
+            typeof existingData.bio === 'string' && existingData.bio.trim()
+              ? clampStr(existingData.bio.trim(), 160)
               : null;
           const prevDateEat =
             typeof existingData.activeDateEat === 'string' ? existingData.activeDateEat : todayEat;
@@ -1751,10 +1849,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               ? Math.max(0, Math.min(315360000, Math.round(existingData.totalActiveSeconds)))
               : 0;
           const writeStartMs = Date.now();
-          await updateDoc(regRef, {
+          const updatePayload = {
             displayName,
             email,
-            phone: cleanPhone ?? existingPhone ?? null,
+            phone: phoneOverride !== undefined ? cleanPhone : (cleanPhone ?? existingPhone ?? null),
+            bio: bioOverride !== undefined ? cleanBio : (cleanBio ?? existingBio ?? null),
             authProvider,
             photoURL,
             lastActiveAt: serverTimestamp(),
@@ -1763,7 +1862,17 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             activeDateEat: todayEat,
             appVersion: clientAppVersion,
             platform: clientPlatform,
-          });
+          };
+          try {
+            await updateDoc(regRef, updatePayload);
+          } catch (regUpdateErr) {
+            if ((regUpdateErr as { code?: string })?.code === 'permission-denied') {
+              const { bio: _omitBio, ...compatUpdatePayload } = updatePayload;
+              await updateDoc(regRef, compatUpdatePayload);
+            } else {
+              throw regUpdateErr;
+            }
+          }
           const writeEndMs = Date.now();
           registryActiveTotalsRef.current = {
             uid: user.uid,
@@ -1780,11 +1889,12 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           if (!regSnap.exists()) {
             try {
               const writeStartMs = Date.now();
-              await setDoc(regRef, {
+              const createPayload = {
                 uid: user.uid,
                 displayName,
                 email,
                 phone: cleanPhone ?? null,
+                bio: cleanBio ?? null,
                 authProvider,
                 photoURL,
                 registeredAt: serverTimestamp(),
@@ -1794,7 +1904,17 @@ export function CallsProvider({ children }: { children: ReactNode }) {
                 activeDateEat: todayEat,
                 appVersion: clientAppVersion,
                 platform: clientPlatform,
-              });
+              };
+              try {
+                await setDoc(regRef, createPayload);
+              } catch (regCreateErr) {
+                if ((regCreateErr as { code?: string })?.code === 'permission-denied') {
+                  const { bio: _omitBio, ...compatCreatePayload } = createPayload;
+                  await setDoc(regRef, compatCreatePayload);
+                } else {
+                  throw regCreateErr;
+                }
+              }
               const writeEndMs = Date.now();
               registryActiveTotalsRef.current = {
                 uid: user.uid,
@@ -1974,6 +2094,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         theme: ThemeMode;
         profileName: string;
         phone: string | null;
+        bio: string | null;
         photoURL: string | null;
         termsAccepted: boolean;
         termsAcceptedAt: number | null;
@@ -1984,16 +2105,22 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         reminderPrefs: ReminderPrefs;
         voiceBundles: VoiceBundles;
       }>,
+      options?: { silentOnPermissionDenied?: boolean },
     ): Promise<boolean> => {
       if (!user || !user.emailVerified) return false;
 
       const s = stateRef.current;
       const meta = accountMetaRef.current;
       const nextPhone = overrides?.phone !== undefined ? overrides.phone : meta.phone;
+      const nextBio = overrides?.bio !== undefined ? overrides.bio : meta.bio;
+      const hasExplicitPhoto =
+        overrides?.photoURL !== undefined || meta.photoExplicitlySet;
       const nextPhotoURL =
         overrides?.photoURL !== undefined
           ? overrides.photoURL
-          : meta.photoURL ?? s.userPhotoUrl ?? user.photoURL ?? null;
+          : meta.photoExplicitlySet
+            ? meta.photoURL
+            : meta.photoURL ?? s.userPhotoUrl ?? user.photoURL ?? null;
       const nextTermsAccepted =
         overrides?.termsAccepted !== undefined ? overrides.termsAccepted : meta.termsAccepted;
       const nextTermsAcceptedAt =
@@ -2009,12 +2136,27 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         typeof rawDisplayName === 'string' ? rawDisplayName : '',
         120,
       );
-      const cleanPhone =
-        typeof nextPhone === 'string' && nextPhone.trim().length > 0
-          ? clampStr(nextPhone.trim(), 40)
-          : undefined;
-      const cleanPhotoURL =
-        typeof nextPhotoURL === 'string' && nextPhotoURL.trim().length > 0
+      const cleanPhone: string | null | undefined =
+        overrides?.phone !== undefined
+          ? typeof nextPhone === 'string' && nextPhone.trim().length > 0
+            ? clampStr(nextPhone.trim(), 40)
+            : null
+          : typeof nextPhone === 'string' && nextPhone.trim().length > 0
+            ? clampStr(nextPhone.trim(), 40)
+            : undefined;
+      const cleanBio: string | null | undefined =
+        overrides?.bio !== undefined
+          ? typeof nextBio === 'string' && nextBio.trim().length > 0
+            ? clampStr(nextBio.trim(), 160)
+            : null
+          : typeof nextBio === 'string' && nextBio.trim().length > 0
+            ? clampStr(nextBio.trim(), 160)
+            : undefined;
+      const cleanPhotoURL: string | null | undefined = hasExplicitPhoto
+        ? typeof nextPhotoURL === 'string' && nextPhotoURL.trim().length > 0
+          ? clampStr(nextPhotoURL.trim(), 500)
+          : null
+        : typeof nextPhotoURL === 'string' && nextPhotoURL.trim().length > 0
           ? clampStr(nextPhotoURL.trim(), 500)
           : undefined;
       const cleanTermsAccepted =
@@ -2039,6 +2181,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         displayName: cleanDisplayName,
         email: cleanEmail,
         ...(cleanPhone !== undefined ? { phone: cleanPhone } : {}),
+        ...(cleanBio !== undefined ? { bio: cleanBio } : {}),
         ...(cleanPhotoURL !== undefined ? { photoURL: cleanPhotoURL } : {}),
         ...(cleanTermsAccepted !== undefined ? { termsAccepted: cleanTermsAccepted } : {}),
         ...(cleanTermsAcceptedAt !== undefined ? { termsAcceptedAt: cleanTermsAcceptedAt } : {}),
@@ -2057,42 +2200,202 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       const diag = userDocDiagRef.current;
       const useUpdateDoc = diag.exists && !diag.hasLegacyKeys && diag.hasUid && diag.uidMatches;
       let writeMode: 'updateDoc' | 'setDoc' = useUpdateDoc ? 'updateDoc' : 'setDoc';
+      const attempts: string[] = [];
 
-      try {
-        setSyncStatus('syncing');
-        if (useUpdateDoc) {
+      const errCodeOf = (err: unknown): string => {
+        const raw = (err as { code?: unknown })?.code;
+        return typeof raw === 'string' ? raw : 'unknown';
+      };
+
+      const isPermDenied = (err: unknown): boolean => {
+        const code = errCodeOf(err).toLowerCase();
+        const msg = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
+        return code.includes('permission-denied') || msg.includes('missing or insufficient permissions');
+      };
+
+      const writeCanonicalPayload = async (
+        docPayload: Record<string, unknown>,
+        preferUpdate: boolean,
+        label: string,
+      ): Promise<string[]> => {
+        if (preferUpdate) {
           try {
-            const { uid: _omitUid, ...updatePayload } = payload;
+            const { uid: _omitUid, ...updatePayload } = docPayload;
+            writeMode = 'updateDoc';
             await updateDoc(userDocRef, updatePayload);
+            attempts.push(`${label}:updateDoc:ok`);
+            return Object.keys(docPayload);
           } catch (updateErr) {
-            const code = (updateErr as { code?: string })?.code ?? '';
+            const code = errCodeOf(updateErr);
+            attempts.push(`${label}:updateDoc:${code}`);
             if (code === 'not-found') {
               writeMode = 'setDoc';
-              await setDoc(userDocRef, payload);
-            } else if (code === 'permission-denied') {
-              // Refresh ID token (e.g., stale email_verified claim) and fall back to canonical setDoc
-              // so any drifted/legacy fields on the server doc are cleanly replaced.
+              await setDoc(userDocRef, docPayload);
+              attempts.push(`${label}:setDoc-after-notfound:ok`);
+              return Object.keys(docPayload);
+            }
+            if (isPermDenied(updateErr)) {
               try {
                 await user.getIdToken(true);
               } catch {
                 // ignore token refresh errors and still attempt canonical write
               }
               writeMode = 'setDoc';
-              await setDoc(userDocRef, payload);
-            } else {
-              throw updateErr;
+              try {
+                await setDoc(userDocRef, docPayload);
+                attempts.push(`${label}:setDoc-after-perm:ok`);
+                return Object.keys(docPayload);
+              } catch (setErr) {
+                attempts.push(`${label}:setDoc-after-perm:${errCodeOf(setErr)}`);
+                throw setErr;
+              }
+            }
+            throw updateErr;
+          }
+        }
+        writeMode = 'setDoc';
+        try {
+          await setDoc(userDocRef, docPayload);
+          attempts.push(`${label}:setDoc:ok`);
+          return Object.keys(docPayload);
+        } catch (setErr) {
+          attempts.push(`${label}:setDoc:${errCodeOf(setErr)}`);
+          throw setErr;
+        }
+      };
+
+      const buildTargetedOverrideUpdate = (includeBio: boolean): Record<string, unknown> | null => {
+        if (!overrides) return null;
+        const patch: Record<string, unknown> = { syncedAt: serverTimestamp() };
+        let hasFields = false;
+        if (overrides.profileName !== undefined) {
+          patch.displayName = cleanDisplayName;
+          hasFields = true;
+        }
+        if (overrides.phone !== undefined) {
+          patch.phone = cleanPhone ?? null;
+          hasFields = true;
+        }
+        if (includeBio && overrides.bio !== undefined) {
+          patch.bio = cleanBio ?? null;
+          hasFields = true;
+        }
+        if (overrides.photoURL !== undefined) {
+          patch.photoURL = cleanPhotoURL ?? null;
+          hasFields = true;
+        }
+        if (overrides.termsAccepted !== undefined && cleanTermsAccepted !== undefined) {
+          patch.termsAccepted = cleanTermsAccepted;
+          hasFields = true;
+        }
+        if (overrides.termsAcceptedAt !== undefined && cleanTermsAcceptedAt !== undefined) {
+          patch.termsAcceptedAt = cleanTermsAcceptedAt;
+          hasFields = true;
+        }
+        if (overrides.theme !== undefined) {
+          patch.theme = safeTheme;
+          hasFields = true;
+        }
+        if (overrides.notificationsEnabled !== undefined) {
+          patch.notificationsEnabled = cleanNotificationsEnabled;
+          hasFields = true;
+        }
+        if (overrides.tariffs !== undefined) {
+          patch.tariffs = cleanTariffs;
+          hasFields = true;
+        }
+        if (overrides.simLabels !== undefined) {
+          patch.simLabels = cleanSimLabels;
+          hasFields = true;
+        }
+        if (overrides.calendarPrefs !== undefined) {
+          patch.calendarPrefs = cleanCalendarPrefs;
+          hasFields = true;
+        }
+        if (overrides.reminderPrefs !== undefined) {
+          patch.reminderPrefs = cleanReminderPrefs;
+          hasFields = true;
+        }
+        if (overrides.voiceBundles !== undefined) {
+          patch.voiceBundles = cleanVoiceBundles;
+          hasFields = true;
+        }
+        return hasFields ? patch : null;
+      };
+
+      try {
+        setSyncStatus('syncing');
+        let writtenKeys: string[];
+        try {
+          writtenKeys = await writeCanonicalPayload(payload, useUpdateDoc, 'primary');
+        } catch (primaryErr) {
+          if (!isPermDenied(primaryErr)) {
+            throw primaryErr;
+          }
+
+          let recoveredKeys: string[] | null = null;
+          let lastErr: unknown = primaryErr;
+
+          // Fallback 1: omit optional `bio` field in case live rules haven't propagated it yet.
+          if (!recoveredKeys && 'bio' in payload) {
+            const { bio: _omitBio, ...noBioPayload } = payload;
+            try {
+              recoveredKeys = await writeCanonicalPayload(noBioPayload, false, 'no-bio');
+            } catch (err) {
+              lastErr = err;
             }
           }
-        } else {
-          await setDoc(userDocRef, payload);
+
+          // Fallback 2: targeted updateDoc with only changed override fields (avoids rewriting unrelated nested maps).
+          if (!recoveredKeys && diag.exists) {
+            const targetedNoBio = buildTargetedOverrideUpdate(false);
+            if (targetedNoBio) {
+              try {
+                writeMode = 'updateDoc';
+                await updateDoc(userDocRef, targetedNoBio);
+                attempts.push('targeted-no-bio:updateDoc:ok');
+                recoveredKeys = Array.from(new Set([...diag.existingKeys, ...Object.keys(targetedNoBio)]));
+              } catch (err) {
+                attempts.push(`targeted-no-bio:updateDoc:${errCodeOf(err)}`);
+                lastErr = err;
+              }
+            }
+          }
+
+          // Fallback 3: legacy-schema-compatible setDoc (maps dark-gray -> dark, omits optional bio & newer reminderPrefs keys).
+          if (!recoveredKeys) {
+            const {
+              onlySavedContactsReminder: _omitSavedOnly,
+              weeklyReconnectGoal: _omitGoal,
+              ...legacyReminderPrefs
+            } = cleanReminderPrefs;
+            const { bio: _omitBio2, ...basePayload } = payload;
+            const legacyCompatPayload: Record<string, unknown> = {
+              ...basePayload,
+              theme: safeTheme === 'light' ? 'light' : 'dark',
+              reminderPrefs: legacyReminderPrefs,
+              syncedAt: serverTimestamp(),
+            };
+            try {
+              recoveredKeys = await writeCanonicalPayload(legacyCompatPayload, false, 'legacy-compat');
+            } catch (err) {
+              lastErr = err;
+            }
+          }
+
+          if (!recoveredKeys) {
+            throw lastErr;
+          }
+          writtenKeys = recoveredKeys;
         }
         userDocDiagRef.current = {
           exists: true,
           hasUid: true,
           uidMatches: true,
           emailMatches: true,
-          existingKeys: Object.keys(payload),
+          existingKeys: writtenKeys,
           hasLegacyKeys: false,
+          existingShape: userDocDiagRef.current.existingShape,
         };
         setSyncStatus('synced');
         setLastSyncedAt(Date.now());
@@ -2100,6 +2403,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       } catch (error) {
         if (isFirestoreOfflineError(error)) {
           setSyncStatus('offline');
+          return false;
+        }
+        if (options?.silentOnPermissionDenied && isPermDenied(error)) {
+          console.warn('Workspace cloud sync skipped (kept saved locally):', attempts.join(', '));
+          setSyncStatus('synced');
           return false;
         }
         const preflightFailures: string[] = [];
@@ -2115,18 +2423,36 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         if (![5, 7, 10].includes(cleanReminderPrefs.missedCallReminderDelayMinutes)) {
           preflightFailures.push('missedCallReminderDelayMinutes');
         }
+        const tokenRes = await user.getIdTokenResult().catch(() => null);
+        const tokenEmail =
+          typeof tokenRes?.claims?.email === 'string' ? tokenRes.claims.email : null;
         console.error(
           'Workspace write diagnostic:',
           JSON.stringify({
             writeMode,
+            attempts,
             docDiag: userDocDiagRef.current,
+            tokenDiag: tokenRes
+              ? {
+                  emailVerified: tokenRes.claims?.email_verified ?? null,
+                  hasTokenEmail: Boolean(tokenEmail),
+                  tokenEmailMatches:
+                    Boolean(tokenEmail) &&
+                    tokenEmail!.toLowerCase() === cleanEmail.toLowerCase(),
+                  signInProvider: tokenRes.signInProvider ?? null,
+                }
+              : null,
             payloadKeys: Object.keys(payload),
             preflightFailures,
             theme: safeTheme,
             emailLen: cleanEmail.length,
             displayNameLen: cleanDisplayName.length,
             hasPhone: cleanPhone !== undefined,
+            phoneLen: typeof cleanPhone === 'string' ? cleanPhone.length : null,
+            hasBio: cleanBio !== undefined,
+            bioLen: typeof cleanBio === 'string' ? cleanBio.length : null,
             hasPhoto: cleanPhotoURL !== undefined,
+            photoLen: typeof cleanPhotoURL === 'string' ? cleanPhotoURL.length : null,
             hasTerms: cleanTermsAccepted !== undefined,
             hasTermsAt: cleanTermsAcceptedAt !== undefined,
             tariffs: cleanTariffs,
@@ -2169,7 +2495,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     setPinLockoutUntil(0);
     accountMetaRef.current = {
       phone: null,
+      bio: null,
       photoURL: null,
+      photoExplicitlySet: false,
       termsAccepted: null,
       termsAcceptedAt: null,
     };
@@ -2311,7 +2639,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         setPinLockoutUntil(0);
         accountMetaRef.current = {
           phone: null,
+          bio: null,
           photoURL: null,
+          photoExplicitlySet: false,
           termsAccepted: null,
           termsAcceptedAt: null,
         };
@@ -2325,6 +2655,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         };
         setUserPhone(null);
         setUserPhotoUrlState(null);
+        setUserBioState('');
         if (!isGuestRef.current) {
           applySnapshotToState(createEmptySnapshot());
           setSyncStatus('signed-out');
@@ -2384,6 +2715,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       if (bioStatus) {
         biometricStatusRef.current = bioStatus;
         setBiometricStatus(bioStatus);
+        if (bioStatus.hasSavedLogin) {
+          void clearNativeBiometricLogin().catch(() => {});
+        }
       }
       const skipLockOnce = skipInitialLockOnFreshSignInRef.current;
       skipInitialLockOnFreshSignInRef.current = false;
@@ -2395,14 +2729,23 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       );
       const storedLockout = readPinLockoutState(userStorageKey(uid, 'pinLockout'));
       setPinLockoutUntil(storedLockout.lockUntil > Date.now() ? storedLockout.lockUntil : 0);
+      localProfileUpdatedAtRef.current = scoped.profileUpdatedAt;
+      const initialHydratedPhone =
+        pendingReg?.phone ?? (scoped.userPhoneExplicitlySet ? scoped.userPhone : null);
+      const initialHydratedPhoto = scoped.userPhotoExplicitlySet
+        ? scoped.userPhotoUrl
+        : (scoped.userPhotoUrl ?? user.photoURL ?? null);
       accountMetaRef.current = {
-        phone: pendingReg?.phone ?? null,
-        photoURL: user.photoURL ?? scoped.userPhotoUrl ?? null,
+        phone: initialHydratedPhone,
+        bio: scoped.userBio?.trim() || null,
+        photoURL: initialHydratedPhoto,
+        photoExplicitlySet: scoped.userPhotoExplicitlySet,
         termsAccepted: pendingReg ? pendingReg.termsAccepted : null,
         termsAcceptedAt: pendingReg ? pendingReg.termsAcceptedAt : null,
       };
-      setUserPhone(pendingReg?.phone ?? null);
-      setUserPhotoUrlState(user.photoURL ?? scoped.userPhotoUrl ?? null);
+      setUserPhone(initialHydratedPhone);
+      setUserPhotoUrlState(initialHydratedPhoto);
+      setUserBioState(scoped.userBio || '');
 
       hydratedUidRef.current = uid;
       setHydratedUid(uid);
@@ -2426,7 +2769,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         void syncUserRegistry(
           user,
           scoped.profileName || user.displayName || '',
-          pendingReg?.phone ?? null,
+          initialHydratedPhone,
+          initialHydratedPhoto,
+          scoped.userBio?.trim() || null,
         ).catch(() => {});
       }
 
@@ -2487,6 +2832,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               'displayName',
               'email',
               'phone',
+              'bio',
               'photoURL',
               'termsAccepted',
               'termsAcceptedAt',
@@ -2499,18 +2845,43 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               'voiceBundles',
               'syncedAt',
             ]);
-            userDocDiagRef.current = {
-              exists: true,
-              hasUid: Object.prototype.hasOwnProperty.call(data, 'uid'),
-              uidMatches: data.uid === uid,
-              emailMatches:
-                typeof data.email === 'string' &&
-                typeof user.email === 'string' &&
-                data.email.toLowerCase() === user.email.toLowerCase(),
-              existingKeys: snapKeys,
-              hasLegacyKeys: snapKeys.some((k) => !allowedSnapKeys.has(k)),
-            };
+            if (!snap.metadata.hasPendingWrites) {
+              userDocDiagRef.current = {
+                exists: true,
+                hasUid: Object.prototype.hasOwnProperty.call(data, 'uid'),
+                uidMatches: data.uid === uid,
+                emailMatches:
+                  typeof data.email === 'string' &&
+                  typeof user.email === 'string' &&
+                  data.email.toLowerCase() === user.email.toLowerCase(),
+                existingKeys: snapKeys,
+                hasLegacyKeys: snapKeys.some((k) => !allowedSnapKeys.has(k)),
+                existingShape: {
+                  theme: typeof data.theme === 'string' ? data.theme : null,
+                  reminderKeys:
+                    data.reminderPrefs && typeof data.reminderPrefs === 'object'
+                      ? Object.keys(data.reminderPrefs as Record<string, unknown>)
+                      : [],
+                  voiceBundleKeys:
+                    data.voiceBundles && typeof data.voiceBundles === 'object'
+                      ? Object.keys(data.voiceBundles as Record<string, unknown>)
+                      : [],
+                  syncedAtType: data.syncedAt instanceof Timestamp ? 'timestamp' : typeof data.syncedAt,
+                },
+              };
+            }
             const recentlyChangedThemeLocally = Date.now() - lastLocalThemeChangeAtRef.current < 5000;
+            const recentlyChangedProfileLocally = Date.now() - lastLocalProfileChangeAtRef.current < 6000;
+            const snapSyncedAtMs =
+              data.syncedAt instanceof Timestamp
+                ? data.syncedAt.toMillis()
+                : data.syncedAt &&
+                    typeof (data.syncedAt as { toMillis?: () => number }).toMillis === 'function'
+                  ? (data.syncedAt as { toMillis: () => number }).toMillis()
+                  : 0;
+            const localProfileIsNewer =
+              localProfileUpdatedAtRef.current > 0 &&
+              localProfileUpdatedAtRef.current > snapSyncedAtMs + 2000;
             if (
               !snap.metadata.hasPendingWrites &&
               !recentlyChangedThemeLocally &&
@@ -2522,14 +2893,35 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               stateRef.current = { ...stateRef.current, theme: incomingTheme };
               setThemePreferenceState(incomingTheme);
             }
-            if (typeof data.displayName === 'string') setProfileNameState(data.displayName);
-            if (typeof data.phone === 'string') {
-              accountMetaRef.current.phone = data.phone;
-              setUserPhone(data.phone);
-            }
-            if (typeof data.photoURL === 'string') {
-              accountMetaRef.current.photoURL = data.photoURL;
-              setUserPhotoUrlState(data.photoURL);
+            if (
+              !snap.metadata.hasPendingWrites &&
+              !recentlyChangedProfileLocally &&
+              !localProfileIsNewer
+            ) {
+              if (typeof data.displayName === 'string' && data.displayName.trim()) {
+                setProfileNameState(data.displayName);
+              }
+              if (Object.prototype.hasOwnProperty.call(data, 'phone')) {
+                const incomingPhone =
+                  typeof data.phone === 'string' && data.phone.trim() ? data.phone.trim() : null;
+                accountMetaRef.current.phone = incomingPhone;
+                setUserPhone(incomingPhone);
+              }
+              if (Object.prototype.hasOwnProperty.call(data, 'bio')) {
+                const incomingBio =
+                  typeof data.bio === 'string' && data.bio.trim() ? data.bio.trim() : '';
+                accountMetaRef.current.bio = incomingBio || null;
+                setUserBioState(incomingBio);
+              }
+              if (Object.prototype.hasOwnProperty.call(data, 'photoURL')) {
+                const incomingPhoto =
+                  typeof data.photoURL === 'string' && data.photoURL.trim()
+                    ? data.photoURL.trim()
+                    : null;
+                accountMetaRef.current.photoURL = incomingPhoto;
+                accountMetaRef.current.photoExplicitlySet = true;
+                setUserPhotoUrlState(incomingPhoto);
+              }
             }
             if (typeof data.termsAccepted === 'boolean') {
               accountMetaRef.current.termsAccepted = data.termsAccepted;
@@ -2613,10 +3005,22 @@ export function CallsProvider({ children }: { children: ReactNode }) {
                 ? 'light'
                 : 'dark-gray'
               : local.theme;
+          const cloudSyncedAtMs =
+            data.syncedAt instanceof Timestamp
+              ? data.syncedAt.toMillis()
+              : data.syncedAt &&
+                  typeof (data.syncedAt as { toMillis?: () => number }).toMillis === 'function'
+                ? (data.syncedAt as { toMillis: () => number }).toMillis()
+                : 0;
+          const localProfileIsNewer =
+            localProfileUpdatedAtRef.current > 0 &&
+            localProfileUpdatedAtRef.current > cloudSyncedAtMs + 2000;
           const nextName =
-            typeof data.displayName === 'string' && data.displayName
-              ? data.displayName
-              : local.profileName || user.displayName || '';
+            localProfileIsNewer && local.profileName?.trim()
+              ? local.profileName
+              : typeof data.displayName === 'string' && data.displayName
+                ? data.displayName
+                : local.profileName || user.displayName || '';
           const nextNotifs =
             typeof data.notificationsEnabled === 'boolean'
               ? data.notificationsEnabled
@@ -2644,11 +3048,26 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
           const resolvedPhone =
             pendingReg?.phone ??
-            (typeof data.phone === 'string' && data.phone.trim() ? data.phone : null);
-          const resolvedPhotoURL =
-            typeof data.photoURL === 'string' && data.photoURL.trim()
-              ? data.photoURL.trim()
-              : user.photoURL ?? local.userPhotoUrl ?? null;
+            (localProfileIsNewer
+              ? accountMetaRef.current.phone
+              : typeof data.phone === 'string' && data.phone.trim()
+                ? data.phone.trim()
+                : accountMetaRef.current.phone);
+          const resolvedBio = localProfileIsNewer
+            ? local.userBio?.trim() || ''
+            : typeof data.bio === 'string' && data.bio.trim()
+              ? data.bio.trim()
+              : local.userBio?.trim() || '';
+          const hasCloudPhotoField = Object.prototype.hasOwnProperty.call(data, 'photoURL');
+          const resolvedPhotoURL = localProfileIsNewer
+            ? accountMetaRef.current.photoURL
+            : hasCloudPhotoField
+              ? typeof data.photoURL === 'string' && data.photoURL.trim()
+                ? data.photoURL.trim()
+                : null
+              : accountMetaRef.current.photoExplicitlySet
+                ? local.userPhotoUrl
+                : (local.userPhotoUrl ?? user.photoURL ?? null);
           const resolvedTerms =
             pendingReg?.termsAccepted ??
             (typeof data.termsAccepted === 'boolean' ? data.termsAccepted : null);
@@ -2660,6 +3079,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             'displayName',
             'email',
             'phone',
+            'bio',
             'photoURL',
             'termsAccepted',
             'termsAcceptedAt',
@@ -2684,15 +3104,30 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               data.email.toLowerCase() === user.email.toLowerCase(),
             existingKeys,
             hasLegacyKeys: hasLegacyFields,
+            existingShape: {
+              theme: typeof data.theme === 'string' ? data.theme : null,
+              reminderKeys:
+                data.reminderPrefs && typeof data.reminderPrefs === 'object'
+                  ? Object.keys(data.reminderPrefs as Record<string, unknown>)
+                  : [],
+              voiceBundleKeys:
+                data.voiceBundles && typeof data.voiceBundles === 'object'
+                  ? Object.keys(data.voiceBundles as Record<string, unknown>)
+                  : [],
+              syncedAtType: data.syncedAt instanceof Timestamp ? 'timestamp' : typeof data.syncedAt,
+            },
           };
 
           accountMetaRef.current = {
             phone: resolvedPhone,
+            bio: resolvedBio || null,
             photoURL: resolvedPhotoURL,
+            photoExplicitlySet: hasCloudPhotoField || accountMetaRef.current.photoExplicitlySet,
             termsAccepted: resolvedTerms,
             termsAcceptedAt: resolvedTermsAt,
           };
           setUserPhone(resolvedPhone);
+          setUserBioState(resolvedBio);
           setUserPhotoUrlState(resolvedPhotoURL);
 
           if (themePreferenceRef.current !== 'system' && Date.now() - lastLocalThemeChangeAtRef.current >= 5000) {
@@ -2718,6 +3153,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
                 : stateRef.current.theme,
             profileName: nextName || stateRef.current.profileName,
             userPhotoUrl: resolvedPhotoURL,
+            userBio: resolvedBio,
             notificationsEnabled: nextNotifs,
           };
 
@@ -2728,6 +3164,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               theme: nextTheme,
               profileName: nextName,
               phone: resolvedPhone,
+              bio: resolvedBio || null,
               photoURL: resolvedPhotoURL,
               ...(typeof resolvedTerms === 'boolean' ? { termsAccepted: resolvedTerms } : {}),
               termsAcceptedAt: resolvedTermsAt,
@@ -3517,12 +3954,16 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       backgroundedAtRef.current = null;
       accountMetaRef.current = {
         phone: null,
+        bio: null,
         photoURL: null,
+        photoExplicitlySet: false,
         termsAccepted: null,
         termsAcceptedAt: null,
       };
+      localProfileUpdatedAtRef.current = 0;
       setUserPhone(null);
       setUserPhotoUrlState(null);
+      setUserBioState('');
       setIsGuest(false);
       setAuthPromptMode('closed');
       setAuthPromptReason(null);
@@ -3564,13 +4005,30 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const syncNow = useCallback(async () => {
     const user = requireSignedInUser();
     if (!user) return;
-    const synced = await persistWorkspaceToCloud(user);
-    if (!synced) {
+    let synced = false;
+    try {
+      synced = await persistWorkspaceToCloud(user, undefined, { silentOnPermissionDenied: true });
+    } catch {
+      synced = false;
+    }
+    let registrySynced = false;
+    try {
+      await syncUserRegistry(
+        user,
+        stateRef.current.profileName || user.displayName || '',
+        accountMetaRef.current.phone,
+        accountMetaRef.current.photoURL,
+        accountMetaRef.current.bio,
+      );
+      registrySynced = true;
+    } catch {
+      registrySynced = false;
+    }
+    if (!synced && !registrySynced) {
       showNotice('You are offline. Settings remain saved locally on this device.', 'warning');
       return;
     }
-    await syncUserRegistry(user, stateRef.current.profileName || user.displayName || '');
-    showNotice('Account settings synced. Calls & contacts stay local on this device.');
+    showNotice('Account settings synced. Calls & contacts stay local on this device.', 'success');
   }, [persistWorkspaceToCloud, requireSignedInUser, showNotice, syncUserRegistry]);
 
   const mapRegisteredUserDoc = useCallback((id: string, raw: Record<string, unknown>): RegisteredUserRecord => {
@@ -5009,12 +5467,15 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         dailyAlertCacheRef.current = null;
         accountMetaRef.current = {
           phone: null,
+          bio: null,
           photoURL: null,
+          photoExplicitlySet: false,
           termsAccepted: null,
           termsAcceptedAt: null,
         };
         setUserPhone(null);
         setUserPhotoUrlState(null);
+        setUserBioState('');
         setIsGuest(false);
         setAuthPromptMode('closed');
         setAuthPromptReason(null);
@@ -6477,44 +6938,121 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       const cleanName = clampStr(input.displayName.trim(), 120);
       if (!cleanName) {
-        return { ok: false, error: 'Display name cannot be empty.' };
+        return { ok: false, error: 'Username cannot be empty.' };
       }
       const cleanPhone = input.phone !== undefined
         ? (input.phone?.trim() ? clampStr(input.phone.trim(), 40) : null)
         : accountMetaRef.current.phone;
+      const cleanBio = input.bio !== undefined
+        ? (input.bio?.trim() ? clampStr(input.bio.trim(), 160) : null)
+        : accountMetaRef.current.bio;
       const cleanPhoto =
         input.photoURL !== undefined
           ? (input.photoURL?.trim() ? clampStr(input.photoURL.trim(), 500) : null)
-          : accountMetaRef.current.photoURL ?? user.photoURL ?? null;
+          : accountMetaRef.current.photoExplicitlySet
+            ? accountMetaRef.current.photoURL
+            : accountMetaRef.current.photoURL ?? user.photoURL ?? null;
 
-      try {
-        await updateProfile(user, {
-          displayName: cleanName,
-          ...(cleanPhoto !== undefined ? { photoURL: cleanPhoto } : {}),
-        });
-      } catch {
-        // Continue syncing workspace + userRegistry even if Auth profile update throws on edge webview
-      }
-
+      const savedAt = Date.now();
+      lastLocalProfileChangeAtRef.current = savedAt;
+      localProfileUpdatedAtRef.current = savedAt;
       accountMetaRef.current = {
         ...accountMetaRef.current,
         phone: cleanPhone,
+        bio: cleanBio,
         photoURL: cleanPhoto,
+        photoExplicitlySet: true,
+      };
+      stateRef.current = {
+        ...stateRef.current,
+        profileName: cleanName,
+        userPhotoUrl: cleanPhoto,
+        userBio: cleanBio ?? '',
       };
       setProfileNameState(cleanName);
       setUserPhone(cleanPhone);
+      setUserBioState(cleanBio ?? '');
       setUserPhotoUrlState(cleanPhoto);
 
-      await persistWorkspaceToCloud(user, {
-        profileName: cleanName,
-        phone: cleanPhone,
-        photoURL: cleanPhoto,
-      });
-      await syncUserRegistry(user, cleanName, cleanPhone, cleanPhoto);
+      // 1) Persist immediately to per-UID IndexedDB (~5ms) so reloads & offline restarts never revert profile edits.
+      await idbSetScopedBatch(user.uid, [
+        { key: 'profile', value: cleanName },
+        { key: 'userPhone', value: cleanPhone ?? PHOTO_CLEARED_SENTINEL },
+        { key: 'photoUrl', value: cleanPhoto ?? PHOTO_CLEARED_SENTINEL },
+        { key: 'userBio', value: cleanBio ?? '' },
+        { key: 'profileUpdatedAt', value: savedAt },
+      ]);
+
       showNotice('Profile updated.', 'success');
+
+      // 2) Sync Firebase Auth, userRegistry, and users/{uid} in parallel in the background
+      //    so Save Profile closes/advances immediately without blocking on network round-trips.
+      void (async () => {
+        const syncWorkspace = async (): Promise<boolean> => {
+          try {
+            await ensureWorkspaceReady(user.uid);
+            const userDocRef = doc(db, 'users', user.uid);
+            if (userDocDiagRef.current.exists && !userDocDiagRef.current.hasLegacyKeys) {
+              try {
+                await updateDoc(userDocRef, {
+                  displayName: cleanName,
+                  phone: cleanPhone,
+                  bio: cleanBio,
+                  photoURL: cleanPhoto,
+                  syncedAt: serverTimestamp(),
+                });
+                return true;
+              } catch {
+                try {
+                  await updateDoc(userDocRef, {
+                    displayName: cleanName,
+                    phone: cleanPhone,
+                    photoURL: cleanPhoto,
+                    syncedAt: serverTimestamp(),
+                  });
+                  return true;
+                } catch {
+                  return false;
+                }
+              }
+            }
+            return await persistWorkspaceToCloud(
+              user,
+              {
+                profileName: cleanName,
+                phone: cleanPhone,
+                bio: cleanBio,
+                photoURL: cleanPhoto,
+              },
+              { silentOnPermissionDenied: true },
+            ).catch(() => false);
+          } catch {
+            return false;
+          }
+        };
+
+        const [, , workspaceRes] = await Promise.allSettled([
+          updateProfile(user, {
+            displayName: cleanName,
+            photoURL: cleanPhoto ?? '',
+          }),
+          syncUserRegistry(user, cleanName, cleanPhone, cleanPhoto, cleanBio),
+          syncWorkspace(),
+        ]);
+
+        if (
+          workspaceRes.status === 'fulfilled' &&
+          workspaceRes.value &&
+          localProfileUpdatedAtRef.current === savedAt
+        ) {
+          setSyncStatus('synced');
+          setLastSyncedAt(Date.now());
+        }
+      })();
+
       return { ok: true };
     },
-    [persistWorkspaceToCloud, requireSignedInUser, showNotice, syncUserRegistry],
+    [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser, showNotice, syncUserRegistry],
   );
 
   const changeUserPassword = useCallback(
@@ -7605,6 +8143,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       deliverSystemNotification,
       profileName,
       userPhotoUrl,
+      userBio,
       notificationsEnabled,
       notificationPermission,
       refreshNotificationPermission,
@@ -7792,6 +8331,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       deliverSystemNotification,
       profileName,
       userPhotoUrl,
+      userBio,
       notificationsEnabled,
       notificationPermission,
       refreshNotificationPermission,

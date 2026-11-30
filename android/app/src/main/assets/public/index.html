@@ -55,22 +55,30 @@
               metas[i].setAttribute('content', activeColor);
             }
           }
-          var rawFontScale = (localStorage.getItem('callanalyzer.fontSize.v1') || 'default').replace(/^"|"$/g, '');
-          if (rawFontScale === 'large') {
-            root.dataset.fontScale = 'large';
-            root.style.fontSize = '17.5px';
+          if (localStorage.getItem('callanalyzer.defaults_migration.v109') !== '1') {
+            localStorage.setItem('callanalyzer.fontSize.v1', 'large');
+            localStorage.setItem('callanalyzer.fontFamily.v1', 'outfit');
+            localStorage.setItem('callanalyzer.dateHeaderStyle.v1', 'calls-strip');
+            localStorage.setItem('callanalyzer.ui_sounds.v1', '0');
+            localStorage.setItem('callanalyzer.quickActionsStyle.v1', 'speed-dial');
+            localStorage.setItem('callanalyzer.defaults_migration.v109', '1');
+          }
+          var rawFontScale = (localStorage.getItem('callanalyzer.fontSize.v1') || 'large').replace(/^"|"$/g, '');
+          if (rawFontScale === 'default') {
+            root.dataset.fontScale = 'default';
+            root.style.fontSize = '16px';
           } else if (rawFontScale === 'xlarge') {
             root.dataset.fontScale = 'xlarge';
             root.style.fontSize = '19px';
           } else {
-            root.dataset.fontScale = 'default';
-            root.style.fontSize = '16px';
+            root.dataset.fontScale = 'large';
+            root.style.fontSize = '17.5px';
           }
-          var rawFontFamily = (localStorage.getItem('callanalyzer.fontFamily.v1') || 'jakarta').replace(/^"|"$/g, '');
-          if (rawFontFamily === 'outfit' || rawFontFamily === 'manrope' || rawFontFamily === 'space' || rawFontFamily === 'dm') {
+          var rawFontFamily = (localStorage.getItem('callanalyzer.fontFamily.v1') || 'outfit').replace(/^"|"$/g, '');
+          if (rawFontFamily === 'jakarta' || rawFontFamily === 'manrope' || rawFontFamily === 'space' || rawFontFamily === 'dm') {
             root.dataset.fontFamily = rawFontFamily;
           } else {
-            root.dataset.fontFamily = 'jakarta';
+            root.dataset.fontFamily = 'outfit';
           }
         } catch (e) {}
       })();
@@ -144,24 +152,23 @@
         }, 7000);
       })();
     </script>
-    <script type="module" crossorigin src="/assets/index-C5sGIgXL.js"></script>
+    <script type="module" crossorigin src="/assets/index-Bw7BIser.js"></script>
     <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-DQp2zzRu.js">
     <link rel="modulepreload" crossorigin href="/assets/vendor-icons-B_cDp4zM.js">
     <link rel="modulepreload" crossorigin href="/assets/vendor-firebase-Cs1PGeTO.js">
     <link rel="modulepreload" crossorigin href="/assets/vendor-recharts-B9g5bEKa.js">
     <link rel="modulepreload" crossorigin href="/assets/vendor-motion-B5ZiYs55.js">
     <link rel="modulepreload" crossorigin href="/assets/use-reduced-motion-DomjTKOp.js">
-    <link rel="modulepreload" crossorigin href="/assets/backNavigation-ChKrJuNw.js">
-    <link rel="modulepreload" crossorigin href="/assets/CallsContext-eALckPl2.js">
-    <link rel="modulepreload" crossorigin href="/assets/useLockBodyScroll-D-HkyQl0.js">
+    <link rel="modulepreload" crossorigin href="/assets/backNavigation-lj1lO847.js">
+    <link rel="modulepreload" crossorigin href="/assets/CallsContext-lI8Ir9lj.js">
+    <link rel="modulepreload" crossorigin href="/assets/useLockBodyScroll-DTQw-sNe.js">
     <link rel="modulepreload" crossorigin href="/assets/dist-guMUs3Y3.js">
     <link rel="modulepreload" crossorigin href="/assets/definitions-CNm_Q92W.js">
     <link rel="modulepreload" crossorigin href="/assets/preload-helper-BhofnfyO.js">
-    <link rel="modulepreload" crossorigin href="/assets/export-Dak_7Upe.js">
+    <link rel="modulepreload" crossorigin href="/assets/export-B02cHd4o.js">
     <link rel="modulepreload" crossorigin href="/assets/esm-BBDW_Ahq.js">
-    <link rel="modulepreload" crossorigin href="/assets/DateTimePicker-BY2v_rMD.js">
-    <link rel="modulepreload" crossorigin href="/assets/schedule-DfKcAw5e.js">
-    <link rel="stylesheet" crossorigin href="/assets/index-9v2aN2qU.css">
+    <link rel="modulepreload" crossorigin href="/assets/schedule-zJ3dZYG2.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-BL-WJmyR.css">
   <link rel="manifest" href="/manifest.webmanifest"></head>
   <body class="bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[#08246B] dark:text-white antialiased">
     <div id="root">

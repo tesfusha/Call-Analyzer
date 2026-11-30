@@ -48,7 +48,6 @@ import { CustomSelect } from '@/src/components/CustomSelect';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
 import { ImportPreviewModal, type PendingImportState } from '@/src/components/ImportPreviewModal';
 import { PrivacyPolicyModal } from '@/src/components/PrivacyPolicyModal';
-import { ProfileEditModal } from '@/src/components/ProfileEditModal';
 import { BADGE_DEFINITIONS, POINTS_CONFIG } from '@/src/lib/gamificationConstants';
 import {
   APP_CONTACT_EMAIL,
@@ -78,7 +77,7 @@ import {
   downloadTextFile,
   shareContactVcard,
 } from '@/src/lib/export';
-import { formatTime } from '@/src/lib/format';
+import { firstGraphemes, formatTime } from '@/src/lib/format';
 import { isHapticsEnabled, setHapticsEnabledStorage, triggerHaptic } from '@/src/lib/haptics';
 import { isUiSoundsEnabled, playUiSound, setUiSoundsEnabledStorage } from '@/src/lib/uiSounds';
 import { hasNativeCallLogSyncPlugin, isNativeCapacitor } from '@/src/lib/capacitor';
@@ -166,9 +165,9 @@ const ACCORDION_SECTIONS: AccordionSectionMeta[] = [
   },
   {
     id: 'security',
-    title: 'Screen Lock PIN',
+    title: 'App Lock (Fingerprint & PIN)',
     icon: ShieldCheck,
-    keywords: 'security screen lock pin 4-digit passcode unlock',
+    keywords: 'security app lock screen lock fingerprint biometric pin 4-digit passcode unlock auto-lock',
   },
   {
     id: 'sim_tariffs',
@@ -212,6 +211,7 @@ export function SettingsTab({
   onSelectContact,
   onCheckForUpdates,
   onOpenHelpSupport,
+  onOpenProfileEdit,
 }: {
   onOpenReminders: () => void;
   onOpenGuide?: () => void;
@@ -220,6 +220,7 @@ export function SettingsTab({
   onSelectContact?: (number: string) => void;
   onCheckForUpdates?: () => Promise<void>;
   onOpenHelpSupport?: (initialTab?: 'bot' | 'admin') => void;
+  onOpenProfileEdit?: () => void;
 }) {
   const {
     calls,
@@ -264,16 +265,14 @@ export function SettingsTab({
     lockApp,
     biometricAvailable,
     biometricUnlockEnabled,
-    biometricSavedLogin,
     toggleBiometricUnlock,
-    enableBiometricLogin,
-    disableBiometricLogin,
     authUser,
     authLoading,
     isGuest,
     authProvider,
     profileName,
     userPhotoUrl,
+    userBio,
     userPhone,
     openAuthPrompt,
     exitGuestMode,
@@ -322,16 +321,12 @@ export function SettingsTab({
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
-  const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [achievementsTab, setAchievementsTab] = useState<'general' | 'contacts'>('general');
   const [pendingImport, setPendingImport] = useState<PendingImportState | null>(null);
   const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(() => isHapticsEnabled());
   const [uiSoundsEnabled, setUiSoundsEnabled] = useState<boolean>(() => isUiSoundsEnabled());
   const [biometricBusy, setBiometricBusy] = useState(false);
-  const [showBiometricPwdPrompt, setShowBiometricPwdPrompt] = useState(false);
-  const [biometricPwd, setBiometricPwd] = useState('');
-  const [biometricPwdError, setBiometricPwdError] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const contactsFileInputRef = useRef<HTMLInputElement>(null);
@@ -547,9 +542,9 @@ export function SettingsTab({
   const contactCount = Object.keys(contacts).length;
   const birthdayCount = Object.values(contacts).filter((c) => c.birthday !== null).length;
   const isDark = theme === 'dark-gray';
-  const effectivePhotoUrl = userPhotoUrl || authUser?.photoURL || null;
+  const effectivePhotoUrl = userPhotoUrl ?? null;
   const effectiveDisplayName =
-    profileName || authUser?.displayName || authUser?.email || 'Signed-in Account';
+    profileName || authUser?.displayName || authUser?.email?.split('@')[0] || 'Signed-in Account';
   const weeklyGoal = Math.min(14, Math.max(1, Math.round(reminderPrefs.weeklyReconnectGoal ?? 3)));
 
   const handleShareMyContact = async () => {
@@ -596,14 +591,12 @@ export function SettingsTab({
       } text`,
       security:
         pinEnabled && biometricUnlockEnabled
-          ? 'PIN + Fingerprint lock active'
+          ? `Fingerprint + PIN · ${autoLockMinutes === 0 ? 'Instant' : `${autoLockMinutes}m`}`
           : biometricUnlockEnabled
-            ? 'Fingerprint lock active'
+            ? `Fingerprint lock active · ${autoLockMinutes === 0 ? 'Instant' : `${autoLockMinutes}m`}`
             : pinEnabled
-              ? '4-digit lock active'
-              : biometricSavedLogin?.uid && authUser?.uid && biometricSavedLogin.uid === authUser.uid
-                ? 'Fingerprint sign-in active'
-                : 'No screen lock set',
+              ? `4-digit PIN active · ${autoLockMinutes === 0 ? 'Instant' : `${autoLockMinutes}m`}`
+              : 'No app lock set',
       sim_tariffs: `${simLabels.sim1Label} / ${simLabels.sim2Label} · ${tariffs.billingMode}`,
       reminders: `${notificationsEnabled ? 'Alerts on' : 'Alerts off'} · ${
         reminderPrefs.missedCallReminderDelayMinutes
@@ -627,8 +620,7 @@ export function SettingsTab({
       dateHeaderStyle,
       pinEnabled,
       biometricUnlockEnabled,
-      biometricSavedLogin?.uid,
-      authUser?.uid,
+      autoLockMinutes,
       simLabels.sim1Label,
       simLabels.sim2Label,
       tariffs.billingMode,
@@ -1017,51 +1009,6 @@ export function SettingsTab({
       }
 
       case 'security': {
-        const isBiometricLoginForThisAccount = Boolean(
-          authUser?.uid && biometricSavedLogin?.uid === authUser.uid,
-        );
-        const handleEnableBiometricLoginClick = async () => {
-          setBiometricPwdError('');
-          setBiometricBusy(true);
-          try {
-            const res = await enableBiometricLogin();
-            if (!res.ok && res.error) {
-              if (res.error.toLowerCase().includes('password')) {
-                setShowBiometricPwdPrompt(true);
-                setBiometricPwdError('');
-              } else {
-                setBiometricPwdError(res.error);
-              }
-            } else if (res.ok) {
-              setShowBiometricPwdPrompt(false);
-              setBiometricPwd('');
-            }
-          } finally {
-            setBiometricBusy(false);
-          }
-        };
-
-        const handleConfirmBiometricPassword = async (e: React.FormEvent) => {
-          e.preventDefault();
-          if (!biometricPwd.trim()) {
-            setBiometricPwdError('Enter your current password to confirm.');
-            return;
-          }
-          setBiometricPwdError('');
-          setBiometricBusy(true);
-          try {
-            const res = await enableBiometricLogin(biometricPwd);
-            if (res.ok) {
-              setShowBiometricPwdPrompt(false);
-              setBiometricPwd('');
-            } else if (res.error) {
-              setBiometricPwdError(res.error);
-            }
-          } finally {
-            setBiometricBusy(false);
-          }
-        };
-
         return (
           <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]">
             {/* Collapsible 4-Digit Screen Lock PIN */}
@@ -1078,10 +1025,14 @@ export function SettingsTab({
                 >
                   <span className="min-w-0">
                     <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
-                      4-Digit Screen Lock PIN
+                      4-Digit App Lock PIN
                     </span>
                     <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
-                      {pinEnabled ? 'Active on this device' : 'Not set · optional backup'}
+                      {pinEnabled
+                        ? 'Active on this device'
+                        : biometricAvailable
+                          ? 'Not set · optional fallback for fingerprint'
+                          : 'Use 4-digit PIN to lock this device'}
                     </span>
                   </span>
                   <ChevronDown
@@ -1156,7 +1107,7 @@ export function SettingsTab({
                   Auto-Lock
                 </span>
                 <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Lock after idle time
+                  Default: 5 min idle
                 </span>
               </div>
               <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
@@ -1188,7 +1139,7 @@ export function SettingsTab({
               </div>
             </div>
 
-            {/* Collapsible Fingerprint Unlock & Sign-In */}
+            {/* Fingerprint App Lock */}
             <div className="pt-3 space-y-2.5">
               <button
                 type="button"
@@ -1205,16 +1156,16 @@ export function SettingsTab({
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                      Fingerprint Unlock &amp; Sign-In
+                      Fingerprint App Lock
                     </p>
                     <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
                       {!isNativeCapacitor()
-                        ? 'Available on Android APK'
+                        ? 'Available on Android · use 4-digit PIN here'
                         : !biometricAvailable
-                          ? 'No fingerprint enrolled on phone'
-                          : biometricUnlockEnabled || isBiometricLoginForThisAccount
-                            ? 'Hardware biometric active'
-                            : 'Off · tap to configure'}
+                          ? 'No fingerprint sensor · use 4-digit PIN above'
+                          : biometricUnlockEnabled
+                            ? 'Active · auto-locks after idle time'
+                            : 'Off · tap to enable'}
                     </p>
                   </div>
                 </div>
@@ -1227,126 +1178,46 @@ export function SettingsTab({
               </button>
 
               {biometricDrawerOpen && (
-                <div className="pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3">
+                <div className="pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2.5">
                   {!isNativeCapacitor() ? (
                     <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      Fingerprint unlock works in the Android APK.
+                      Fingerprint App Lock runs automatically on Android phones with a fingerprint sensor. Set a 4-digit PIN above to lock on web.
                     </p>
                   ) : !biometricAvailable ? (
                     <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      Add a fingerprint in Android Settings → Security first.
+                      No fingerprint is enrolled on this phone. Use the 4-Digit App Lock PIN above instead, or add a fingerprint in Android Settings → Security.
                     </p>
                   ) : (
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                            Fingerprint App Lock
-                          </p>
-                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                            Require fingerprint to open app
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={biometricUnlockEnabled}
-                          disabled={biometricBusy}
-                          onClick={() => void toggleBiometricUnlock(!biometricUnlockEnabled)}
-                          className={`min-h-[34px] px-3 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                            biometricUnlockEnabled
-                              ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
-                              : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white bg-white dark:bg-[var(--dark-surface)]'
-                          }`}
-                        >
-                          {biometricUnlockEnabled ? 'On' : 'Off'}
-                        </button>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                          Lock app with Fingerprint
+                        </p>
+                        <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                          Automatically enabled · unlocks with your phone fingerprint
+                        </p>
                       </div>
-
-                      {authUser && !isGuest && (
-                        <div className="pt-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2">
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                              <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                                Sign in with Fingerprint
-                              </p>
-                              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all leading-snug">
-                                {isBiometricLoginForThisAccount
-                                  ? `Linked to ${authUser.email}`
-                                  : biometricSavedLogin
-                                    ? `Linked to ${biometricSavedLogin.email}`
-                                    : 'Sign back in with one touch'}
-                              </p>
-                            </div>
-                            {isBiometricLoginForThisAccount ? (
-                              <button
-                                type="button"
-                                disabled={biometricBusy}
-                                onClick={() => void disableBiometricLogin()}
-                                className="min-h-[34px] px-3 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 whitespace-nowrap shrink-0 transition-colors"
-                              >
-                                Remove
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={biometricBusy}
-                                onClick={() => void handleEnableBiometricLoginClick()}
-                                className="min-h-[34px] px-3 py-1 rounded-lg bg-[#08246B] hover:bg-[#0B308E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
-                              >
-                                {biometricBusy ? 'Verifying...' : 'Enable'}
-                              </button>
-                            )}
-                          </div>
-
-                          {showBiometricPwdPrompt && !isBiometricLoginForThisAccount && (
-                            <form
-                              onSubmit={(e) => void handleConfirmBiometricPassword(e)}
-                              className="rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-2"
-                            >
-                              <p className="text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                                Enter your password once to lock it with fingerprint:
-                              </p>
-                              <div className="flex flex-col sm:flex-row gap-2">
-                                <input
-                                  type="password"
-                                  autoComplete="current-password"
-                                  value={biometricPwd}
-                                  onChange={(e) => setBiometricPwd(e.target.value)}
-                                  placeholder="Current account password"
-                                  className="flex-1 min-h-[38px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-1.5 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                                />
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <button
-                                    type="submit"
-                                    disabled={biometricBusy}
-                                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white disabled:opacity-50"
-                                  >
-                                    {biometricBusy ? 'Saving...' : 'Confirm'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setShowBiometricPwdPrompt(false);
-                                      setBiometricPwd('');
-                                      setBiometricPwdError('');
-                                    }}
-                                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]"
-                                  >
-                                    Cancel
-                                  </button>
-                                </div>
-                              </div>
-                            </form>
-                          )}
-
-                          {biometricPwdError && (
-                            <p className="text-[11px] font-medium text-[#DC2626] dark:text-[#F28B82]">
-                              {biometricPwdError}
-                            </p>
-                          )}
-                        </div>
-                      )}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={biometricUnlockEnabled}
+                        disabled={biometricBusy}
+                        onClick={async () => {
+                          setBiometricBusy(true);
+                          try {
+                            await toggleBiometricUnlock(!biometricUnlockEnabled);
+                          } finally {
+                            setBiometricBusy(false);
+                          }
+                        }}
+                        className={`min-h-[34px] px-3 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                          biometricUnlockEnabled
+                            ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
+                            : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white bg-white dark:bg-[var(--dark-surface)]'
+                        }`}
+                      >
+                        {biometricUnlockEnabled ? 'On' : 'Off'}
+                      </button>
                     </div>
                   )}
                 </div>
@@ -2918,40 +2789,69 @@ export function SettingsTab({
         </p>
       </div>
 
-      {/* Pinned Card 1: Account & Cloud Sync */}
+      {/* Pinned Card 1: Profile View */}
       <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 space-y-4">
         <div className="flex items-start gap-3.5 min-w-0">
-          {effectivePhotoUrl ? (
-            <img
-              src={effectivePhotoUrl}
-              alt={effectiveDisplayName}
-              referrerPolicy="no-referrer"
-              className="w-12 h-12 rounded-full object-cover border border-[#DDE4EA] dark:border-[var(--dark-border)] shrink-0"
-            />
+          {authUser ? (
+            effectivePhotoUrl ? (
+              <img
+                src={effectivePhotoUrl}
+                alt={effectiveDisplayName}
+                referrerPolicy="no-referrer"
+                decoding="async"
+                className="w-14 h-14 rounded-full object-cover border-2 border-[#FF6A00]/30 shrink-0"
+              />
+            ) : (
+              <div className="w-14 h-14 rounded-full bg-[#FF6A00] text-white text-lg font-bold flex items-center justify-center shrink-0">
+                {firstGraphemes(effectiveDisplayName, 1).toLocaleUpperCase()}
+              </div>
+            )
           ) : (
-            <div className="w-12 h-12 rounded-full bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-              <Cloud size={22} />
+            <div className="w-14 h-14 rounded-full bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+              <Cloud size={24} />
             </div>
           )}
+
           <div className="flex-1 min-w-0 space-y-1">
-            <h2 className="text-base font-semibold text-[#08246B] dark:text-white leading-snug break-words">
-              {authLoading
-                ? 'Checking account...'
-                : authUser
-                  ? effectiveDisplayName
-                  : isGuest
-                    ? 'Guest Mode (Sample Preview)'
-                    : 'Sign in required'}
-            </h2>
-            <p className="text-xs leading-relaxed text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-              {authUser ? (
-                <>
-                  <span className="font-medium text-[#08246B] dark:text-white/90 break-all sm:break-normal">
-                    {authUser.email}
-                  </span>
-                  {userPhone ? ` · ${userPhone}` : ''}
-                  {authProvider ? ` · ${authProvider === 'google' ? 'Google' : 'Email'}` : ''}
-                  {' · '}
+            {authLoading ? (
+              <h2 className="text-base font-bold text-[#08246B] dark:text-white leading-snug">
+                Checking account...
+              </h2>
+            ) : authUser ? (
+              <>
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                  <h2 className="text-base font-bold text-[#08246B] dark:text-white leading-snug break-words">
+                    {effectiveDisplayName}
+                  </h2>
+                  {userPhone ? (
+                    <span className="text-xs font-mono font-semibold tabular-nums text-[#FF6A00] leading-snug">
+                      · {userPhone}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        onOpenProfileEdit?.();
+                      }}
+                      className="text-xs font-medium text-[#FF6A00] hover:underline"
+                    >
+                      · Add phone number
+                    </button>
+                  )}
+                </div>
+
+                {userBio ? (
+                  <p className="text-xs text-[#08246B]/85 dark:text-white/85 leading-relaxed break-words line-clamp-2">
+                    {userBio}
+                  </p>
+                ) : (
+                  <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)] leading-snug">
+                    Add a short bio so friends recognize you on Call ID.
+                  </p>
+                )}
+
+                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug pt-0.5 break-words">
                   {syncStatus === 'syncing'
                     ? 'Syncing...'
                     : syncStatus === 'offline'
@@ -2960,48 +2860,52 @@ export function SettingsTab({
                         ? 'Sync attention needed'
                         : lastSyncedAt
                           ? `Synced ${formatTime(lastSyncedAt)}`
-                          : 'Preferences cloud sync active'}
-                  {' · Calls stay on this device'}
-                </>
-              ) : isGuest ? (
-                'Preview mode. Sign in to import calls & sync settings.'
-              ) : (
-                'Sign in to access your private calls and settings.'
-              )}
-            </p>
+                          : 'Cloud sync active'}
+                  {authUser.email ? ` · ${authUser.email}` : ''}
+                </p>
+              </>
+            ) : (
+              <>
+                <h2 className="text-base font-bold text-[#08246B] dark:text-white leading-snug">
+                  {isGuest ? 'Guest Mode (Sample Preview)' : 'Sign in required'}
+                </h2>
+                <p className="text-xs leading-relaxed text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  {isGuest
+                    ? 'Preview mode. Sign in to import calls & sync settings.'
+                    : 'Sign in to access your private calls and settings.'}
+                </p>
+              </>
+            )}
           </div>
         </div>
 
-        <div
-          className={
-            authUser
-              ? 'pt-1 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2'
-              : 'pt-1 flex flex-wrap items-center gap-2'
-          }
-        >
+        <div className="pt-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)]">
           {authUser ? (
-            <>
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setProfileModalOpen(true)}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                onClick={() => {
+                  triggerHaptic('tap');
+                  onOpenProfileEdit?.();
+                }}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
               >
                 <Edit3 size={14} />
-                Edit Profile
+                Edit profile
               </button>
               <button
                 type="button"
                 onClick={() => void handleShareMyContact()}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
               >
                 <Share2 size={14} className="text-[#FF6A00]" />
-                Share Contact
+                Share contact
               </button>
               <button
                 type="button"
                 onClick={() => void syncNow()}
                 disabled={syncStatus === 'syncing'}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-50 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-50 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
               >
                 <RefreshCw size={14} className={syncStatus === 'syncing' ? 'animate-spin' : ''} />
                 Sync now
@@ -3009,19 +2913,19 @@ export function SettingsTab({
               <button
                 type="button"
                 onClick={() => void signOutAccount()}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
               >
                 <LogOut size={14} />
                 Sign out
               </button>
-            </>
+            </div>
           ) : (
-            <>
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 disabled={authLoading}
                 onClick={() => openAuthPrompt('signin')}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               >
                 <LogIn size={15} />
                 Login
@@ -3030,7 +2934,7 @@ export function SettingsTab({
                 type="button"
                 disabled={authLoading}
                 onClick={() => openAuthPrompt('signup')}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               >
                 <UserPlus size={15} />
                 Create Account
@@ -3039,12 +2943,12 @@ export function SettingsTab({
                 <button
                   type="button"
                   onClick={exitGuestMode}
-                  className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap shrink-0 transition-colors"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap shrink-0 transition-colors"
                 >
                   Exit Guest
                 </button>
               )}
-            </>
+            </div>
           )}
         </div>
       </div>
@@ -3379,11 +3283,6 @@ export function SettingsTab({
           })}
         </div>
       )}
-
-      <ProfileEditModal
-        open={profileModalOpen}
-        onClose={() => setProfileModalOpen(false)}
-      />
 
       <ImportPreviewModal
         pending={pendingImport}

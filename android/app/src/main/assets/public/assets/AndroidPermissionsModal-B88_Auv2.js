@@ -1,9 +1,9 @@
 import { a as __toESM } from "./rolldown-runtime-DQp2zzRu.js";
 import { En as require_react, N as ShieldCheck, Q as PhoneCall, en as ChevronRight, gn as BellRing, n as X, rn as Check, u as Users, vn as BatteryCharging } from "./vendor-icons-B_cDp4zM.js";
 import { p as require_react_dom } from "./vendor-recharts-B9g5bEKa.js";
-import { Bt as getNativeDeviceBrandInfo, Ht as hasNativeCallLogSyncPlugin, Jt as openAutostartSettings, Kt as isNativeCapacitor, Lt as getCallLogSyncPermissionStatus, Qt as requestNativeContactsPermission, Vt as hasNativeBulkContactsSync, Xt as openExactAlarmSettings, Yt as openBatteryOptimizationSettings, Zt as requestCallLogSyncPermissions, n as useCalls, zt as getNativeContactsPermission } from "./CallsContext-eALckPl2.js";
-import { r as useBackHandler } from "./backNavigation-ChKrJuNw.js";
-import { t as useLockBodyScroll } from "./useLockBodyScroll-D-HkyQl0.js";
+import { Bt as getNativeDeviceBrandInfo, Ht as hasNativeCallLogSyncPlugin, Jt as openAutostartSettings, Kt as isNativeCapacitor, Lt as getCallLogSyncPermissionStatus, Qt as requestNativeContactsPermission, Vt as hasNativeBulkContactsSync, Xt as openExactAlarmSettings, Yt as openBatteryOptimizationSettings, Zt as requestCallLogSyncPermissions, n as useCalls, zt as getNativeContactsPermission } from "./CallsContext-lI8Ir9lj.js";
+import { r as useBackHandler } from "./backNavigation-lj1lO847.js";
+import { t as useLockBodyScroll } from "./useLockBodyScroll-DTQw-sNe.js";
 import { f as require_jsx_runtime } from "./vendor-motion-B5ZiYs55.js";
 // src/components/AndroidPermissionsModal.tsx
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);

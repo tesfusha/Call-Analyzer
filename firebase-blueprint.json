@@ -22,6 +22,10 @@
           "type": "string",
           "maxLength": 40
         },
+        "bio": {
+          "type": "string",
+          "maxLength": 160
+        },
         "photoURL": {
           "type": "string",
           "maxLength": 500
@@ -93,6 +97,10 @@
         "phone": {
           "type": "string",
           "maxLength": 40
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 160
         },
         "authProvider": {
           "type": "string",

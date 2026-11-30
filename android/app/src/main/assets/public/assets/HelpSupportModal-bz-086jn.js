@@ -3,10 +3,10 @@ import { $t as CircleCheck, B as Search, C as ThumbsDown, En as require_react, N
 import { p as require_react_dom } from "./vendor-recharts-B9g5bEKa.js";
 import { f as require_jsx_runtime, t as motion } from "./vendor-motion-B5ZiYs55.js";
 import { n as AnimatePresence, t as useReducedMotion } from "./use-reduced-motion-DomjTKOp.js";
-import { E as FlaticonIcon, c as subscribeUserSupportThread, i as sendUserSupportMessage, n as markThreadReadByUser, s as subscribeSupportMessages } from "./index-C5sGIgXL.js";
-import { r as useBackHandler } from "./backNavigation-ChKrJuNw.js";
-import { at as formatDateTime, n as useCalls, rn as triggerHaptic } from "./CallsContext-eALckPl2.js";
-import { t as useLockBodyScroll } from "./useLockBodyScroll-D-HkyQl0.js";
+import { D as FlaticonIcon, c as subscribeUserSupportThread, i as sendUserSupportMessage, n as markThreadReadByUser, s as subscribeSupportMessages } from "./index-Bw7BIser.js";
+import { r as useBackHandler } from "./backNavigation-lj1lO847.js";
+import { at as formatDateTime, n as useCalls, rn as triggerHaptic } from "./CallsContext-lI8Ir9lj.js";
+import { t as useLockBodyScroll } from "./useLockBodyScroll-DTQw-sNe.js";
 // src/lib/helpBotFaq.ts
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_react_dom = require_react_dom();

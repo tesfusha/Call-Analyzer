@@ -23,9 +23,9 @@ let lastPlayedAtMs: Partial<Record<UiSoundKind, number>> = {};
 
 export function isUiSoundsEnabled(): boolean {
   try {
-    return localStorage.getItem(UI_SOUNDS_ENABLED_KEY) !== '0';
+    return localStorage.getItem(UI_SOUNDS_ENABLED_KEY) === '1';
   } catch {
-    return true;
+    return false;
   }
 }
 

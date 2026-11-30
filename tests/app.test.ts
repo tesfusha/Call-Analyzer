@@ -333,7 +333,7 @@ test('help bot FAQ matcher resolves key topics, greetings, and search results', 
 test('update manifest validator rejects insecure HTTP URLs and accepts valid HTTPS manifest', () => {
   assert.equal(
     parseUpdateManifest({
-      versionCode: 16,
+      versionCode: 18,
       versionName: '1.0.8',
       apkUrl: 'http://example.com/app.apk',
       notes: 'insecure',
@@ -341,20 +341,20 @@ test('update manifest validator rejects insecure HTTP URLs and accepts valid HTT
     null,
   );
   const valid = parseUpdateManifest({
-    versionCode: 16,
+    versionCode: 18,
     versionName: '1.0.8',
     apkUrl: 'https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.8.apk',
     notes: 'Release 1.0.8',
     mandatory: false,
   });
   assert.ok(valid);
-  assert.equal(valid.versionCode, 16);
+  assert.equal(valid.versionCode, 18);
   assert.equal(valid.versionName, '1.0.8');
 });
 
-test('release v1.0.8 Build 16 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
+test('release v1.0.8 Build 18 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
   assert.equal(APP_VERSION_NAME, '1.0.8');
-  assert.equal(APP_VERSION_CODE, 16);
+  assert.equal(APP_VERSION_CODE, 18);
   assert.equal(APP_TELEGRAM_URL, 'https://t.me/callanalyzer_eth');
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
@@ -363,7 +363,7 @@ test('release v1.0.8 Build 16 versions and Telegram URL stay synchronized across
   assert.equal(pkg.version, '1.0.8');
 
   const gradle = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
-  assert.match(gradle, /\bversionCode\s+16\b/);
+  assert.match(gradle, /\bversionCode\s+18\b/);
   assert.match(gradle, /\bversionName\s+"1\.0\.8"/);
 
   const versionJson = JSON.parse(
@@ -374,7 +374,7 @@ test('release v1.0.8 Build 16 versions and Telegram URL stay synchronized across
     apkUrl: string;
     notes: string;
   };
-  assert.equal(versionJson.versionCode, 16);
+  assert.equal(versionJson.versionCode, 18);
   assert.equal(versionJson.versionName, '1.0.8');
   assert.match(versionJson.apkUrl, /^https:\/\/.*1\.0\.8\.apk$/);
   assert.equal(/promo/i.test(versionJson.notes), false);

@@ -1,43 +1,30 @@
 import { useEffect } from 'react';
 
 let activeLocks = 0;
-let savedScrollY = 0;
-let prevBodyStyle: {
-  position: string;
-  top: string;
-  left: string;
-  right: string;
-  width: string;
-  overflow: string;
-  overscrollBehavior: string;
-} | null = null;
+let prevBodyOverflow = '';
+let prevBodyOverscroll = '';
+let prevHtmlOverflow = '';
 let prevHtmlOverscroll = '';
 
+/**
+ * Lightweight body scroll lock that avoids toggling `body.style.position = 'fixed'`,
+ * which triggers an expensive full-document reflow/repaint on Android WebView when
+ * hundreds of call log rows are mounted.
+ */
 export function useLockBodyScroll(locked: boolean) {
   useEffect(() => {
     if (!locked || typeof window === 'undefined') return;
 
     if (activeLocks === 0) {
-      savedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
       const body = document.body;
       const html = document.documentElement;
-      prevBodyStyle = {
-        position: body.style.position,
-        top: body.style.top,
-        left: body.style.left,
-        right: body.style.right,
-        width: body.style.width,
-        overflow: body.style.overflow,
-        overscrollBehavior: body.style.overscrollBehavior,
-      };
+      prevBodyOverflow = body.style.overflow;
+      prevBodyOverscroll = body.style.overscrollBehavior;
+      prevHtmlOverflow = html.style.overflow;
       prevHtmlOverscroll = html.style.overscrollBehavior;
 
+      html.style.overflow = 'hidden';
       html.style.overscrollBehavior = 'none';
-      body.style.position = 'fixed';
-      body.style.top = `-${savedScrollY}px`;
-      body.style.left = '0';
-      body.style.right = '0';
-      body.style.width = '100%';
       body.style.overflow = 'hidden';
       body.style.overscrollBehavior = 'none';
     }
@@ -46,19 +33,13 @@ export function useLockBodyScroll(locked: boolean) {
 
     return () => {
       activeLocks = Math.max(0, activeLocks - 1);
-      if (activeLocks === 0 && prevBodyStyle) {
+      if (activeLocks === 0) {
         const body = document.body;
         const html = document.documentElement;
+        html.style.overflow = prevHtmlOverflow;
         html.style.overscrollBehavior = prevHtmlOverscroll;
-        body.style.position = prevBodyStyle.position;
-        body.style.top = prevBodyStyle.top;
-        body.style.left = prevBodyStyle.left;
-        body.style.right = prevBodyStyle.right;
-        body.style.width = prevBodyStyle.width;
-        body.style.overflow = prevBodyStyle.overflow;
-        body.style.overscrollBehavior = prevBodyStyle.overscrollBehavior;
-        prevBodyStyle = null;
-        window.scrollTo(0, savedScrollY);
+        body.style.overflow = prevBodyOverflow;
+        body.style.overscrollBehavior = prevBodyOverscroll;
       }
     };
   }, [locked]);

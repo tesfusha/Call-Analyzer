@@ -1,557 +1,16 @@
 import { a as __toESM, r as __exportAll } from "./rolldown-runtime-DQp2zzRu.js";
-import { $t as CircleCheck, B as Search, Bt as ExternalLink, Ct as KeyRound, En as require_react, Ft as FileText, G as Plus, H as RefreshCw, I as Share2, Jt as Cloud, Kt as Contact, Lt as FileDown, M as Signal, Mt as Flame, N as ShieldCheck, Nt as Fingerprint, Sn as ArrowUpDown, Tt as Info, Vt as Download, Xt as CircleQuestionMark, Zt as CirclePlay, _ as Type, _t as Lock, d as User, et as PenLine, g as Upload, gt as LogIn, hn as Bell, ht as LogOut, mt as Mail, n as X, nn as ChevronDown, nt as Palette, ot as Minus, p as UserPlus, q as Phone, rn as Check, sn as Calendar, t as Zap, u as Users, v as Trophy, x as Trash2, yn as Award, z as Send } from "./vendor-icons-B_cDp4zM.js";
+import { $t as CircleCheck, B as Search, Bt as ExternalLink, En as require_react, Ft as FileText, G as Plus, H as RefreshCw, I as Share2, Jt as Cloud, Kt as Contact, Lt as FileDown, M as Signal, Mt as Flame, N as ShieldCheck, Nt as Fingerprint, Sn as ArrowUpDown, Tt as Info, Vt as Download, Xt as CircleQuestionMark, Zt as CirclePlay, _ as Type, _t as Lock, et as PenLine, g as Upload, gt as LogIn, hn as Bell, ht as LogOut, mt as Mail, n as X, nn as ChevronDown, nt as Palette, ot as Minus, p as UserPlus, sn as Calendar, t as Zap, u as Users, v as Trophy, x as Trash2, yn as Award, z as Send } from "./vendor-icons-B_cDp4zM.js";
 import { f as require_jsx_runtime, t as motion } from "./vendor-motion-B5ZiYs55.js";
-import { E as FlaticonIcon, O as PrivacyPolicyModal, _ as CategoryPanel, h as CustomSelect, k as BrandLogo, m as ImportPreviewModal, v as CategoryTabs, y as AchievementsModal } from "./index-C5sGIgXL.js";
 import { n as AnimatePresence, t as useReducedMotion } from "./use-reduced-motion-DomjTKOp.js";
-import { p as require_react_dom } from "./vendor-recharts-B9g5bEKa.js";
-import { i as downloadTextFile, n as callsToCsv, o as shareContactVcard, r as callsToHtmlReport, t as buildVersionedBackupJson } from "./export-Dak_7Upe.js";
-import { A as canSyncAllPhoneContacts, B as parseCsvContacts, H as pickPhoneContacts, Ht as hasNativeCallLogSyncPlugin, Kt as isNativeCapacitor, L as isContactPickerSupported, R as loadAllPhoneContacts, U as readUploadedTextFile, V as parseVCardContacts, an as isUiSoundsEnabled, d as buildImportPreview, f as parseBackupImport, it as firstGraphemes, n as useCalls, nn as setHapticsEnabledStorage, on as playUiSound, p as formatDisplayNameOrPhone, rn as triggerHaptic, sn as setUiSoundsEnabledStorage, st as formatTime, tn as isHapticsEnabled, v as BADGE_DEFINITIONS, wt as CARRIER_PRESETS, x as POINTS_CONFIG } from "./CallsContext-eALckPl2.js";
-import { c as APP_NAME, d as APP_TELEGRAM_HANDLE, f as APP_TELEGRAM_URL, o as APP_CONTACT_EMAIL, p as APP_VERSION, r as useBackHandler, s as APP_FEATURES, u as APP_RELEASE_LABEL } from "./backNavigation-ChKrJuNw.js";
-import { t as useLockBodyScroll } from "./useLockBodyScroll-D-HkyQl0.js";
-import { t as exportCallHistoryPdfReport } from "./pdfExport-BAtME8Y5.js";
-// src/lib/avatars.ts
-var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
-var import_react_dom = require_react_dom();
-var AVATAR_COLLECTIONS = [
-	{
-		key: "vibrent",
-		label: "Vibrent",
-		count: 27
-	},
-	{
-		key: "3d",
-		label: "3D",
-		count: 5
-	},
-	{
-		key: "memo",
-		label: "Memo",
-		count: 35
-	},
-	{
-		key: "toon",
-		label: "Toon",
-		count: 10
-	},
-	{
-		key: "teams",
-		label: "Teams",
-		count: 9
-	},
-	{
-		key: "notion",
-		label: "Notion",
-		count: 15
-	},
-	{
-		key: "upstream",
-		label: "Upstream",
-		count: 22
-	},
-	{
-		key: "bluey",
-		label: "Bluey",
-		count: 10
-	}
-];
-var CDN_BASE = "https://cdn.jsdelivr.net/gh/alohe/avatars@main/png";
-var ALOHE_AVATARS = AVATAR_COLLECTIONS.flatMap((col) => Array.from({ length: col.count }, (_, idx) => {
-	const num = idx + 1;
-	const filename = `${col.key}_${num}.png`;
-	return {
-		id: `${col.key}_${num}`,
-		collection: col.key,
-		label: `${col.label} ${num}`,
-		url: `${CDN_BASE}/${filename}`
-	};
-}));
-// src/components/ProfileEditModal.tsx
-var import_jsx_runtime = require_jsx_runtime();
-function ProfileEditModal({ open, onClose }) {
-	const { authUser, authProvider, profileName, userPhone, userPhotoUrl, updateUserProfile, changeUserPassword, sendPasswordReset, showNotice } = useCalls();
-	useLockBodyScroll(open);
-	const prefersReducedMotion = useReducedMotion();
-	const bodyScrollRef = (0, import_react.useRef)(null);
-	const resolvedCurrentName = profileName?.trim() || authUser?.displayName?.trim() || authUser?.email?.split("@")[0] || "";
-	const resolvedCurrentPhoto = userPhotoUrl || authUser?.photoURL || null;
-	const [activeTab, setActiveTab] = (0, import_react.useState)("profile");
-	const [displayName, setDisplayName] = (0, import_react.useState)("");
-	const [phone, setPhone] = (0, import_react.useState)("");
-	const [selectedPhotoUrl, setSelectedPhotoUrl] = (0, import_react.useState)(null);
-	const [avatarCollection, setAvatarCollection] = (0, import_react.useState)("vibrent");
-	const [savingProfile, setSavingProfile] = (0, import_react.useState)(false);
-	const [profileError, setProfileError] = (0, import_react.useState)(null);
-	const [currentPassword, setCurrentPassword] = (0, import_react.useState)("");
-	const [newPassword, setNewPassword] = (0, import_react.useState)("");
-	const [confirmPassword, setConfirmPassword] = (0, import_react.useState)("");
-	const [savingPassword, setSavingPassword] = (0, import_react.useState)(false);
-	const [sendingResetEmail, setSendingResetEmail] = (0, import_react.useState)(false);
-	const [passwordError, setPasswordError] = (0, import_react.useState)(null);
-	const [passwordInfo, setPasswordInfo] = (0, import_react.useState)(null);
-	(0, import_react.useEffect)(() => {
-		if (!open) return;
-		setActiveTab("profile");
-		setDisplayName(resolvedCurrentName);
-		setPhone(userPhone ?? "");
-		setSelectedPhotoUrl(resolvedCurrentPhoto);
-		setProfileError(null);
-		setCurrentPassword("");
-		setNewPassword("");
-		setConfirmPassword("");
-		setPasswordError(null);
-		setPasswordInfo(null);
-	}, [
-		open,
-		resolvedCurrentName,
-		userPhone,
-		resolvedCurrentPhoto
-	]);
-	(0, import_react.useEffect)(() => {
-		if (!open) return;
-		const onKey = (e) => {
-			if (e.key === "Escape") onClose();
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [open, onClose]);
-	useBackHandler({
-		id: "profile-edit-modal",
-		active: open,
-		priority: 55,
-		onBack: onClose,
-		hasUnsavedChanges: () => displayName !== resolvedCurrentName || phone !== (userPhone ?? "") || selectedPhotoUrl !== resolvedCurrentPhoto || Boolean(currentPassword || newPassword || confirmPassword),
-		unsavedMessage: "Discard unsaved profile changes?"
-	});
-	(0, import_react.useEffect)(() => {
-		if (bodyScrollRef.current) bodyScrollRef.current.scrollTop = 0;
-	}, [activeTab, open]);
-	const filteredAvatars = (0, import_react.useMemo)(() => {
-		if (avatarCollection === "all") return ALOHE_AVATARS;
-		return ALOHE_AVATARS.filter((item) => item.collection === avatarCollection);
-	}, [avatarCollection]);
-	const handleSaveProfile = async () => {
-		setProfileError(null);
-		if (!displayName.trim()) {
-			setProfileError("Enter a username or display name.");
-			return;
-		}
-		setSavingProfile(true);
-		try {
-			const res = await updateUserProfile({
-				displayName: displayName.trim(),
-				phone: phone.trim() || null,
-				photoURL: selectedPhotoUrl
-			});
-			if (!res.ok) {
-				setProfileError(res.error || "Could not update profile.");
-				return;
-			}
-			onClose();
-		} finally {
-			setSavingProfile(false);
-		}
-	};
-	const handleChangePassword = async (e) => {
-		e.preventDefault();
-		setPasswordError(null);
-		setSavingPassword(true);
-		try {
-			const res = await changeUserPassword({
-				currentPassword,
-				newPassword,
-				confirmPassword
-			});
-			if (!res.ok) {
-				setPasswordError(res.error || "Could not change password.");
-				return;
-			}
-			setCurrentPassword("");
-			setNewPassword("");
-			setConfirmPassword("");
-			onClose();
-		} finally {
-			setSavingPassword(false);
-		}
-	};
-	const handleSendPasswordReset = async () => {
-		if (!authUser?.email || sendingResetEmail) return;
-		setPasswordError(null);
-		setPasswordInfo(null);
-		setSendingResetEmail(true);
-		try {
-			const res = await sendPasswordReset(authUser.email);
-			if (!res.ok) {
-				setPasswordError(res.error || "Could not send password reset email.");
-				return;
-			}
-			setPasswordInfo(`Password reset link sent to ${authUser.email}. Check your inbox or spam folder.`);
-		} finally {
-			setSendingResetEmail(false);
-		}
-	};
-	const handleQuickShareMyCard = async () => {
-		const shareName = displayName.trim() || resolvedCurrentName || "Call Analyzer User";
-		const sharePhone = phone.trim() || userPhone?.trim() || "";
-		if (!sharePhone && !authUser?.email) {
-			showNotice("Add your phone number first to share your contact card.", "warning");
-			return;
-		}
-		const mode = await shareContactVcard({
-			name: shareName,
-			number: sharePhone,
-			email: authUser?.email ?? null
-		});
-		if (mode === "copied") showNotice("Contact details copied to clipboard.", "success");
-		else if (mode === "native") showNotice("Contact card saved & share opened.", "success");
-		else showNotice("Shared your contact card.", "success");
-	};
-	const categories = [
-		{
-			key: "profile",
-			label: "Profile",
-			icon: User
-		},
-		{
-			key: "avatar",
-			label: "Avatar",
-			flaticon: "fi-rr-portrait"
-		},
-		{
-			key: "password",
-			label: "Password",
-			icon: KeyRound
-		}
-	];
-	const activeHeading = activeTab === "profile" ? "Username, Phone & Quick Share" : activeTab === "avatar" ? "Choose Profile Avatar" : "Account Password";
-	const modalNode = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnimatePresence, { children: open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
-		initial: { opacity: 0 },
-		animate: { opacity: 1 },
-		exit: { opacity: 0 },
-		transition: { duration: prefersReducedMotion ? .1 : .18 },
-		className: "fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#08246B]/55 dark:bg-black/75 p-0 sm:p-4 overscroll-contain",
-		onClick: onClose,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(motion.div, {
-			initial: prefersReducedMotion ? { opacity: 0 } : {
-				opacity: 0,
-				y: 18,
-				scale: .985
-			},
-			animate: prefersReducedMotion ? { opacity: 1 } : {
-				opacity: 1,
-				y: 0,
-				scale: 1
-			},
-			exit: prefersReducedMotion ? { opacity: 0 } : {
-				opacity: 0,
-				y: 12,
-				scale: .985
-			},
-			transition: {
-				duration: prefersReducedMotion ? .12 : .22,
-				ease: [
-					.22,
-					1,
-					.36,
-					1
-				]
-			},
-			className: "w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-col max-h-[90dvh] overflow-hidden shadow-xl",
-			onClick: (e) => e.stopPropagation(),
-			role: "dialog",
-			"aria-modal": "true",
-			"aria-label": "Edit Account Profile",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "shrink-0 p-5 pb-3.5 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3.5",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex items-start justify-between gap-3",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-center gap-3 min-w-0",
-							children: [selectedPhotoUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
-								src: selectedPhotoUrl,
-								alt: displayName || "Profile avatar",
-								referrerPolicy: "no-referrer",
-								className: "w-12 h-12 rounded-full object-cover border border-[#DDE4EA] dark:border-[var(--dark-border)] shrink-0 bg-[#EEF2F6] dark:bg-[var(--dark-canvas)]"
-							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "w-12 h-12 rounded-full bg-[#FF6A00] text-white text-base font-bold flex items-center justify-center shrink-0",
-								children: firstGraphemes(displayName || authUser?.email || "U", 1).toLocaleUpperCase()
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "min-w-0",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-									className: "text-base font-bold text-[#08246B] dark:text-white leading-snug break-words",
-									children: displayName.trim() || "Edit Profile"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all leading-snug",
-									children: authUser?.email || "Account profile & avatar"
-								})]
-							})]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-center gap-1.5 shrink-0",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								onClick: () => void handleQuickShareMyCard(),
-								className: "min-h-[40px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1.5 whitespace-nowrap",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, {
-									size: 14,
-									className: "text-[#FF6A00]"
-								}), "Share card"]
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: onClose,
-								"aria-label": "Close profile editor",
-								className: "min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { size: 18 })
-							})]
-						})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CategoryTabs, {
-						items: categories,
-						activeKey: activeTab,
-						onChange: setActiveTab,
-						ariaLabel: "Profile editor sections",
-						variant: "inset"
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					ref: bodyScrollRef,
-					className: "flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-5",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(CategoryPanel, {
-						activeKey: activeTab,
-						label: activeHeading,
-						transitionStyle: "fade",
-						className: "space-y-4",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "pb-2 border-b border-[#DDE4EA]/70 dark:border-[var(--dark-border)]",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-									className: "text-sm font-bold text-[#08246B] dark:text-white",
-									children: activeHeading
-								})
-							}),
-							activeTab === "profile" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "space-y-4",
-								children: [
-									profileError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: "rounded-xl bg-[#FEE2E2] dark:bg-[#EF4444]/15 border border-[#FCA5A5] dark:border-[#EF4444]/40 px-3.5 py-2.5 text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]",
-										children: profileError
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-										className: "block space-y-1.5",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
-											children: "Username / Display name"
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-											type: "text",
-											value: displayName,
-											onChange: (e) => setDisplayName(e.target.value),
-											maxLength: 120,
-											placeholder: "Your name",
-											className: "w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-										})]
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-										className: "block space-y-1.5",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-											className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center gap-1.5",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Phone, {
-												size: 13,
-												className: "text-[#FF6A00]"
-											}), "Phone number"]
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-											type: "tel",
-											value: phone,
-											onChange: (e) => setPhone(e.target.value),
-											maxLength: 40,
-											placeholder: "+251 9XX XXX XXX",
-											className: "w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 text-sm font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-										})]
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex flex-wrap items-center justify-between gap-3",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "min-w-0 space-y-0.5",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-												className: "text-xs font-semibold text-[#08246B] dark:text-white",
-												children: "Quick Contact Share (.vcf)"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-												className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
-												children: "Instantly share your name, phone number, and email as a contact card."
-											})]
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-											type: "button",
-											onClick: () => void handleQuickShareMyCard(),
-											className: "min-h-[42px] px-4 py-2 rounded-xl bg-[#08246B] hover:bg-[#0D328E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, { size: 14 }), "Share My Contact"]
-										})]
-									})
-								]
-							}),
-							activeTab === "avatar" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "space-y-4",
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "flex flex-wrap items-center justify-between gap-2",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-											className: "flex flex-wrap items-center gap-1.5",
-											children: AVATAR_COLLECTIONS.map((col) => {
-												const active = avatarCollection === col.key;
-												return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-													type: "button",
-													onClick: () => setAvatarCollection(col.key),
-													className: `min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${active ? "bg-[#FF6A00] text-white" : "bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white"}`,
-													children: col.label
-												}, col.key);
-											})
-										}), selectedPhotoUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-											type: "button",
-											onClick: () => setSelectedPhotoUrl(null),
-											className: "min-h-[34px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#DC2626]",
-											children: "Use initials"
-										})]
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: "grid grid-cols-4 sm:grid-cols-5 gap-2.5",
-										children: filteredAvatars.map((avatar) => {
-											const selected = selectedPhotoUrl === avatar.url;
-											return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-												type: "button",
-												onClick: () => setSelectedPhotoUrl(avatar.url),
-												"aria-label": `Select ${avatar.label} avatar`,
-												className: `relative aspect-square rounded-2xl p-1.5 border transition-colors flex items-center justify-center bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] ${selected ? "border-[#FF6A00] ring-2 ring-[#FF6A00]/30" : "border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00]/60"}`,
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
-													src: avatar.url,
-													alt: avatar.label,
-													loading: "lazy",
-													className: "w-full h-full rounded-xl object-cover"
-												}), selected && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#FF6A00] text-white flex items-center justify-center shadow",
-													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { size: 12 })
-												})]
-											}, avatar.id);
-										})
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-										className: "text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)]",
-										children: "Tap an avatar and press Save Profile below to apply across your account."
-									})
-								]
-							}),
-							activeTab === "password" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "space-y-4",
-								children: authProvider === "google" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex items-start gap-3",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, {
-										size: 18,
-										className: "text-[#FF6A00] shrink-0 mt-0.5"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "space-y-1 text-xs",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: "font-semibold text-[#08246B] dark:text-white",
-											children: "Signed in with Google"
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: "text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
-											children: "Your password and security credentials are managed in your Google Account settings. You can still update your display name, phone number, and avatar on the other tabs."
-										})]
-									})]
-								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-									onSubmit: (e) => void handleChangePassword(e),
-									className: "space-y-3.5",
-									children: [
-										passwordError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-											className: "rounded-xl bg-[#FEE2E2] dark:bg-[#EF4444]/15 border border-[#FCA5A5] dark:border-[#EF4444]/40 px-3.5 py-2.5 text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]",
-											children: passwordError
-										}),
-										passwordInfo && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-											className: "rounded-xl bg-[#10B981]/10 border border-[#10B981]/30 px-3.5 py-2.5 text-xs font-medium text-[#059669] dark:text-[#34D399]",
-											children: passwordInfo
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-											className: "block space-y-1",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "flex items-center justify-between gap-2",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
-													children: "Current password"
-												}), authUser?.email && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-													type: "button",
-													disabled: sendingResetEmail || savingPassword,
-													onClick: () => void handleSendPasswordReset(),
-													className: "text-[11px] font-semibold text-[#FF6A00] hover:underline disabled:opacity-50 inline-flex items-center gap-1",
-													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mail, { size: 12 }), sendingResetEmail ? "Sending..." : "Forgot password?"]
-												})]
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-												type: "password",
-												required: true,
-												value: currentPassword,
-												onChange: (e) => setCurrentPassword(e.target.value),
-												placeholder: "Enter current password",
-												className: "w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-											})]
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-											className: "block space-y-1",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
-												children: "New password (min 6 characters)"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-												type: "password",
-												required: true,
-												minLength: 6,
-												value: newPassword,
-												onChange: (e) => setNewPassword(e.target.value),
-												placeholder: "Enter new password",
-												className: "w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-											})]
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-											className: "block space-y-1",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
-												children: "Confirm new password"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-												type: "password",
-												required: true,
-												minLength: 6,
-												value: confirmPassword,
-												onChange: (e) => setConfirmPassword(e.target.value),
-												placeholder: "Re-enter new password",
-												className: "w-full min-h-[44px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 text-sm text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-											})]
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-											type: "submit",
-											disabled: savingPassword,
-											className: "w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white flex items-center justify-center gap-1.5",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyRound, { size: 14 }), savingPassword ? "Updating password..." : "Update password"]
-										})
-									]
-								})
-							})
-						]
-					})
-				}),
-				activeTab !== "password" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "shrink-0 flex items-center justify-end gap-2 px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/90 dark:bg-[var(--dark-canvas)]/90",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						onClick: onClose,
-						className: "min-h-[44px] px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
-						children: "Cancel"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						disabled: savingProfile,
-						onClick: () => void handleSaveProfile(),
-						className: "min-h-[44px] px-5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { size: 14 }), savingProfile ? "Saving..." : "Save profile"]
-					})]
-				})
-			]
-		}, "profile-edit-dialog")
-	}, "profile-edit-backdrop") });
-	if (typeof document === "undefined") return modalNode;
-	return (0, import_react_dom.createPortal)(modalNode, document.body);
-}
+import { A as BrandLogo, D as FlaticonIcon, _ as CustomSelect, g as ImportPreviewModal, k as PrivacyPolicyModal, x as AchievementsModal } from "./index-Bw7BIser.js";
+import { A as canSyncAllPhoneContacts, B as parseCsvContacts, H as pickPhoneContacts, Ht as hasNativeCallLogSyncPlugin, Kt as isNativeCapacitor, L as isContactPickerSupported, R as loadAllPhoneContacts, U as readUploadedTextFile, V as parseVCardContacts, an as isUiSoundsEnabled, d as buildImportPreview, f as parseBackupImport, it as firstGraphemes, n as useCalls, nn as setHapticsEnabledStorage, on as playUiSound, p as formatDisplayNameOrPhone, rn as triggerHaptic, sn as setUiSoundsEnabledStorage, st as formatTime, tn as isHapticsEnabled, v as BADGE_DEFINITIONS, wt as CARRIER_PRESETS, x as POINTS_CONFIG } from "./CallsContext-lI8Ir9lj.js";
+import { c as APP_NAME, d as APP_TELEGRAM_HANDLE, f as APP_TELEGRAM_URL, o as APP_CONTACT_EMAIL, p as APP_VERSION, s as APP_FEATURES, u as APP_RELEASE_LABEL } from "./backNavigation-lj1lO847.js";
+import { i as downloadTextFile, n as callsToCsv, o as shareContactVcard, r as callsToHtmlReport, t as buildVersionedBackupJson } from "./export-B02cHd4o.js";
+import { t as exportCallHistoryPdfReport } from "./pdfExport-u9ZcWoBe.js";
 // src/components/SettingsTab.tsx
 var SettingsTab_exports = /* @__PURE__ */ __exportAll({ SettingsTab: () => SettingsTab });
+var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
+var import_jsx_runtime = require_jsx_runtime();
 var CALLBACK_DELAY_OPTIONS = [
 	15,
 	30,
@@ -639,9 +98,9 @@ var ACCORDION_SECTIONS = [
 	},
 	{
 		id: "security",
-		title: "Screen Lock PIN",
+		title: "App Lock (Fingerprint & PIN)",
 		icon: ShieldCheck,
-		keywords: "security screen lock pin 4-digit passcode unlock"
+		keywords: "security app lock screen lock fingerprint biometric pin 4-digit passcode unlock auto-lock"
 	},
 	{
 		id: "sim_tariffs",
@@ -674,8 +133,8 @@ var ACCORDION_SECTIONS = [
 		keywords: "about version build updates whats new guide features privacy contact email telegram channel support chatbot faq bot admin chat help"
 	}
 ];
-function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndroidSetup, onSelectContact, onCheckForUpdates, onOpenHelpSupport }) {
-	const { calls, contacts, scheduledCalls, favorites, dismissedMissedIds, mutedAlertKeys, tariffs, setTariffs, simLabels, setSimLabels, calendarPrefs, setCalendarPrefs, reminderPrefs, setReminderPrefs, alertTypePrefs, setAlertTypePrefs, voiceBundles, theme, themePreference, systemIsDark, setThemeMode, fontSizeScale, setFontSizeScale, fontFamily, setFontFamily, dateHeaderStyle, setDateHeaderStyle, quickActionsStyle, setQuickActionsStyle, notificationsEnabled, setNotificationsEnabled, notificationPermission, requestAlertPermissions, sendTestAlertNotification, pinEnabled, autoLockMinutes, setAutoLockMinutes, setAppPin, clearAppPin, lockApp, biometricAvailable, biometricUnlockEnabled, biometricSavedLogin, toggleBiometricUnlock, enableBiometricLogin, disableBiometricLogin, authUser, authLoading, isGuest, authProvider, profileName, userPhotoUrl, userPhone, openAuthPrompt, exitGuestMode, syncStatus, lastSyncedAt, signOutAccount, deleteAllLocalData, deleteUserAccount, syncNow, canSyncPhoneCalls, availableTags, customTags, streaks, effectiveStreaks, badges, pointsHistory, score, topContactStatuses, contactMilestones, wishTemplates, sentWishes, snoozedQuietUntil, reconnectProgress, expandedSettingsSections, setExpandedSettingsSections, rebuildScore, importBackupPackage, importContactProfiles, clearCalls, showNotice } = useCalls();
+function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndroidSetup, onSelectContact, onCheckForUpdates, onOpenHelpSupport, onOpenProfileEdit }) {
+	const { calls, contacts, scheduledCalls, favorites, dismissedMissedIds, mutedAlertKeys, tariffs, setTariffs, simLabels, setSimLabels, calendarPrefs, setCalendarPrefs, reminderPrefs, setReminderPrefs, alertTypePrefs, setAlertTypePrefs, voiceBundles, theme, themePreference, systemIsDark, setThemeMode, fontSizeScale, setFontSizeScale, fontFamily, setFontFamily, dateHeaderStyle, setDateHeaderStyle, quickActionsStyle, setQuickActionsStyle, notificationsEnabled, setNotificationsEnabled, notificationPermission, requestAlertPermissions, sendTestAlertNotification, pinEnabled, autoLockMinutes, setAutoLockMinutes, setAppPin, clearAppPin, lockApp, biometricAvailable, biometricUnlockEnabled, toggleBiometricUnlock, authUser, authLoading, isGuest, authProvider, profileName, userPhotoUrl, userBio, userPhone, openAuthPrompt, exitGuestMode, syncStatus, lastSyncedAt, signOutAccount, deleteAllLocalData, deleteUserAccount, syncNow, canSyncPhoneCalls, availableTags, customTags, streaks, effectiveStreaks, badges, pointsHistory, score, topContactStatuses, contactMilestones, wishTemplates, sentWishes, snoozedQuietUntil, reconnectProgress, expandedSettingsSections, setExpandedSettingsSections, rebuildScore, importBackupPackage, importContactProfiles, clearCalls, showNotice } = useCalls();
 	const prefersReducedMotion = useReducedMotion();
 	const [sim1Label, setSim1Label] = (0, import_react.useState)(simLabels.sim1Label);
 	const [sim2Label, setSim2Label] = (0, import_react.useState)(simLabels.sim2Label);
@@ -690,16 +149,12 @@ function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndro
 	const [confirmDeleteAll, setConfirmDeleteAll] = (0, import_react.useState)(false);
 	const [checkingUpdate, setCheckingUpdate] = (0, import_react.useState)(false);
 	const [exportingPdf, setExportingPdf] = (0, import_react.useState)(false);
-	const [profileModalOpen, setProfileModalOpen] = (0, import_react.useState)(false);
 	const [achievementsOpen, setAchievementsOpen] = (0, import_react.useState)(false);
 	const [achievementsTab, setAchievementsTab] = (0, import_react.useState)("general");
 	const [pendingImport, setPendingImport] = (0, import_react.useState)(null);
 	const [hapticsEnabled, setHapticsEnabled] = (0, import_react.useState)(() => isHapticsEnabled());
 	const [uiSoundsEnabled, setUiSoundsEnabled] = (0, import_react.useState)(() => isUiSoundsEnabled());
 	const [biometricBusy, setBiometricBusy] = (0, import_react.useState)(false);
-	const [showBiometricPwdPrompt, setShowBiometricPwdPrompt] = (0, import_react.useState)(false);
-	const [biometricPwd, setBiometricPwd] = (0, import_react.useState)("");
-	const [biometricPwdError, setBiometricPwdError] = (0, import_react.useState)("");
 	const fileInputRef = (0, import_react.useRef)(null);
 	const contactsFileInputRef = (0, import_react.useRef)(null);
 	const [privacyPolicyOpen, setPrivacyPolicyOpen] = (0, import_react.useState)(false);
@@ -866,8 +321,8 @@ function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndro
 	const contactCount = Object.keys(contacts).length;
 	const birthdayCount = Object.values(contacts).filter((c) => c.birthday !== null).length;
 	const isDark = theme === "dark-gray";
-	const effectivePhotoUrl = userPhotoUrl || authUser?.photoURL || null;
-	const effectiveDisplayName = profileName || authUser?.displayName || authUser?.email || "Signed-in Account";
+	const effectivePhotoUrl = userPhotoUrl ?? null;
+	const effectiveDisplayName = profileName || authUser?.displayName || authUser?.email?.split("@")[0] || "Signed-in Account";
 	const weeklyGoal = Math.min(14, Math.max(1, Math.round(reminderPrefs.weeklyReconnectGoal ?? 3)));
 	const handleShareMyContact = async () => {
 		if (!authUser) return;
@@ -887,12 +342,12 @@ function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndro
 	const sectionSummaries = (0, import_react.useMemo)(() => ({
 		score_badges: `${score} pts · ${effectiveStreaks.currentStreak}d streak · ${badges.length}/${BADGE_DEFINITIONS.length} badges`,
 		appearance: `${themePreference === "system" ? "Auto" : isDark ? "Dark" : "Bright"} · ${fontFamily === "outfit" ? "Outfit" : fontFamily === "manrope" ? "Manrope" : fontFamily === "space" ? "Space Grotesk" : fontFamily === "dm" ? "DM Sans" : "Plus Jakarta"} · ${fontSizeScale === "default" ? "Standard" : fontSizeScale === "large" ? "Larger" : "Biggest"} text`,
-		security: pinEnabled && biometricUnlockEnabled ? "PIN + Fingerprint lock active" : biometricUnlockEnabled ? "Fingerprint lock active" : pinEnabled ? "4-digit lock active" : biometricSavedLogin?.uid && authUser?.uid && biometricSavedLogin.uid === authUser.uid ? "Fingerprint sign-in active" : "No screen lock set",
+		security: pinEnabled && biometricUnlockEnabled ? `Fingerprint + PIN · ${autoLockMinutes === 0 ? "Instant" : `${autoLockMinutes}m`}` : biometricUnlockEnabled ? `Fingerprint lock active · ${autoLockMinutes === 0 ? "Instant" : `${autoLockMinutes}m`}` : pinEnabled ? `4-digit PIN active · ${autoLockMinutes === 0 ? "Instant" : `${autoLockMinutes}m`}` : "No app lock set",
 		sim_tariffs: `${simLabels.sim1Label} / ${simLabels.sim2Label} · ${tariffs.billingMode}`,
 		reminders: `${notificationsEnabled ? "Alerts on" : "Alerts off"} · ${reminderPrefs.missedCallReminderDelayMinutes}m delay · Goal ${weeklyGoal}/wk`,
 		calendar: `${calendarPrefs.defaultLang === "amharic" ? "አማርኛ" : "English"} · ${calendarPrefs.dateDisplay === "both" ? "EC + GC" : "EC only"}`,
 		backup: `${calls.length} call${calls.length === 1 ? "" : "s"} · ${contactCount} saved contact${contactCount === 1 ? "" : "s"}`,
-		about: `v${APP_VERSION} · build 16`
+		about: `v${APP_VERSION} · build 18`
 	}), [
 		score,
 		effectiveStreaks.currentStreak,
@@ -904,8 +359,7 @@ function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndro
 		dateHeaderStyle,
 		pinEnabled,
 		biometricUnlockEnabled,
-		biometricSavedLogin?.uid,
-		authUser?.uid,
+		autoLockMinutes,
 		simLabels.sim1Label,
 		simLabels.sim2Label,
 		tariffs.billingMode,
@@ -1251,293 +705,190 @@ function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndro
 					]
 				});
 			}
-			case "security": {
-				const isBiometricLoginForThisAccount = Boolean(authUser?.uid && biometricSavedLogin?.uid === authUser.uid);
-				const handleEnableBiometricLoginClick = async () => {
-					setBiometricPwdError("");
-					setBiometricBusy(true);
-					try {
-						const res = await enableBiometricLogin();
-						if (!res.ok && res.error) {
-							if (res.error.toLowerCase().includes("password")) {
-								setShowBiometricPwdPrompt(true);
-								setBiometricPwdError("");
-							} else setBiometricPwdError(res.error);
-						} else if (res.ok) {
-							setShowBiometricPwdPrompt(false);
-							setBiometricPwd("");
-						}
-					} finally {
-						setBiometricBusy(false);
-					}
-				};
-				const handleConfirmBiometricPassword = async (e) => {
-					e.preventDefault();
-					if (!biometricPwd.trim()) {
-						setBiometricPwdError("Enter your current password to confirm.");
-						return;
-					}
-					setBiometricPwdError("");
-					setBiometricBusy(true);
-					try {
-						const res = await enableBiometricLogin(biometricPwd);
-						if (res.ok) {
-							setShowBiometricPwdPrompt(false);
-							setBiometricPwd("");
-						} else if (res.error) setBiometricPwdError(res.error);
-					} finally {
-						setBiometricBusy(false);
-					}
-				};
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "pb-3 space-y-2.5",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center justify-between gap-2",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "button",
-									"aria-expanded": pinEditorOpen,
-									onClick: () => {
-										triggerHaptic("tap");
-										setPinEditorOpen((v) => !v);
-									},
-									className: "flex-1 min-w-0 flex items-center justify-between gap-2 text-left",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-										className: "min-w-0",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "block text-xs font-semibold text-[#08246B] dark:text-white",
-											children: "4-Digit Screen Lock PIN"
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug",
-											children: pinEnabled ? "Active on this device" : "Not set · optional backup"
-										})]
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, {
-										size: 15,
-										className: `shrink-0 text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform ${pinEditorOpen ? "rotate-180 text-[#FF6A00]" : ""}`
-									})]
-								}), (pinEnabled || biometricUnlockEnabled) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "button",
-									onClick: lockApp,
-									className: "min-h-[34px] px-2.5 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-[11px] font-semibold text-white flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { size: 12 }), "Lock"]
-								})]
-							}), pinEditorOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "pt-1 space-y-2",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "grid grid-cols-2 gap-2",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-										type: "password",
-										inputMode: "numeric",
-										maxLength: 4,
-										value: newPin,
-										onChange: (e) => setNewPin(e.target.value.replace(/\D/g, "").slice(0, 4)),
-										placeholder: pinEnabled ? "New PIN" : "4-digit PIN",
-										"aria-label": "New 4-digit screen lock PIN",
-										className: "rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs font-mono tracking-widest text-[#08246B] dark:text-white placeholder:text-[#8A93A0] placeholder:tracking-normal focus:outline-none focus:border-[#FF6A00]"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-										type: "password",
-										inputMode: "numeric",
-										maxLength: 4,
-										value: confirmPin,
-										onChange: (e) => setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 4)),
-										placeholder: "Confirm PIN",
-										"aria-label": "Confirm 4-digit screen lock PIN",
-										className: "rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs font-mono tracking-widest text-[#08246B] dark:text-white placeholder:text-[#8A93A0] placeholder:tracking-normal focus:outline-none focus:border-[#FF6A00]"
-									})]
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "flex items-center gap-2",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										onClick: () => void handleSavePin(),
-										className: "flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#08246B] hover:bg-[#0B308E] text-xs font-semibold text-white whitespace-nowrap transition-colors",
-										children: pinEnabled ? "Update PIN" : "Enable PIN"
-									}), pinEnabled && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										onClick: clearAppPin,
-										className: "min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 whitespace-nowrap transition-colors",
-										children: "Remove"
-									})]
-								})]
-							})]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "py-3 space-y-1.5",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center justify-between gap-2",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "text-xs font-semibold text-[#08246B] dark:text-white",
-									children: "Auto-Lock"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
-									children: "Lock after idle time"
-								})]
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "grid grid-cols-4 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]",
-								children: [
-									{
-										value: 0,
-										label: "Now"
-									},
-									{
-										value: 1,
-										label: "1m"
-									},
-									{
-										value: 5,
-										label: "5m"
-									},
-									{
-										value: 15,
-										label: "15m"
-									}
-								].map((opt) => {
-									const active = autoLockMinutes === opt.value;
-									return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										onClick: () => setAutoLockMinutes(opt.value),
-										"aria-pressed": active,
-										className: `min-h-[34px] px-1 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${active ? "bg-[#FF6A00] text-white" : "text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white"}`,
-										children: opt.label
-									}, opt.value);
-								})
-							})]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "pt-3 space-y-2.5",
+			case "security": return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "pb-3 space-y-2.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center justify-between gap-2",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
-								"aria-expanded": biometricDrawerOpen,
+								"aria-expanded": pinEditorOpen,
 								onClick: () => {
 									triggerHaptic("tap");
-									setBiometricDrawerOpen((v) => !v);
+									setPinEditorOpen((v) => !v);
 								},
-								className: "w-full flex items-center justify-between gap-2.5 text-left",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "flex items-center gap-2.5 min-w-0",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: "w-8 h-8 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0",
-										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Fingerprint, { size: 16 })
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "min-w-0",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: "text-xs font-semibold text-[#08246B] dark:text-white",
-											children: "Fingerprint Unlock & Sign-In"
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug",
-											children: !isNativeCapacitor() ? "Available on Android APK" : !biometricAvailable ? "No fingerprint enrolled on phone" : biometricUnlockEnabled || isBiometricLoginForThisAccount ? "Hardware biometric active" : "Off · tap to configure"
-										})]
+								className: "flex-1 min-w-0 flex items-center justify-between gap-2 text-left",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "min-w-0",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "block text-xs font-semibold text-[#08246B] dark:text-white",
+										children: "4-Digit App Lock PIN"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug",
+										children: pinEnabled ? "Active on this device" : biometricAvailable ? "Not set · optional fallback for fingerprint" : "Use 4-digit PIN to lock this device"
 									})]
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, {
 									size: 15,
-									className: `shrink-0 text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform ${biometricDrawerOpen ? "rotate-180 text-[#FF6A00]" : ""}`
+									className: `shrink-0 text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform ${pinEditorOpen ? "rotate-180 text-[#FF6A00]" : ""}`
 								})]
-							}), biometricDrawerOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3",
-								children: !isNativeCapacitor() ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
-									children: "Fingerprint unlock works in the Android APK."
-								}) : !biometricAvailable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
-									children: "Add a fingerprint in Android Settings → Security first."
-								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "space-y-3",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "flex items-center justify-between gap-3",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "min-w-0",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-												className: "text-xs font-semibold text-[#08246B] dark:text-white",
-												children: "Fingerprint App Lock"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-												className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
-												children: "Require fingerprint to open app"
-											})]
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-											type: "button",
-											role: "switch",
-											"aria-checked": biometricUnlockEnabled,
-											disabled: biometricBusy,
-											onClick: () => void toggleBiometricUnlock(!biometricUnlockEnabled),
-											className: `min-h-[34px] px-3 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${biometricUnlockEnabled ? "bg-[#FF6A00] border-[#FF6A00] text-white" : "border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white bg-white dark:bg-[var(--dark-surface)]"}`,
-											children: biometricUnlockEnabled ? "On" : "Off"
-										})]
-									}), authUser && !isGuest && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "pt-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2",
-										children: [
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "flex items-center justify-between gap-3",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-													className: "min-w-0 flex-1",
-													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-														className: "text-xs font-semibold text-[#08246B] dark:text-white",
-														children: "Sign in with Fingerprint"
-													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-														className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all leading-snug",
-														children: isBiometricLoginForThisAccount ? `Linked to ${authUser.email}` : biometricSavedLogin ? `Linked to ${biometricSavedLogin.email}` : "Sign back in with one touch"
-													})]
-												}), isBiometricLoginForThisAccount ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-													type: "button",
-													disabled: biometricBusy,
-													onClick: () => void disableBiometricLogin(),
-													className: "min-h-[34px] px-3 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 whitespace-nowrap shrink-0 transition-colors",
-													children: "Remove"
-												}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-													type: "button",
-													disabled: biometricBusy,
-													onClick: () => void handleEnableBiometricLoginClick(),
-													className: "min-h-[34px] px-3 py-1 rounded-lg bg-[#08246B] hover:bg-[#0B308E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50",
-													children: biometricBusy ? "Verifying..." : "Enable"
-												})]
-											}),
-											showBiometricPwdPrompt && !isBiometricLoginForThisAccount && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-												onSubmit: (e) => void handleConfirmBiometricPassword(e),
-												className: "rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-2",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-													className: "text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
-													children: "Enter your password once to lock it with fingerprint:"
-												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-													className: "flex flex-col sm:flex-row gap-2",
-													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-														type: "password",
-														autoComplete: "current-password",
-														value: biometricPwd,
-														onChange: (e) => setBiometricPwd(e.target.value),
-														placeholder: "Current account password",
-														className: "flex-1 min-h-[38px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-1.5 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-														className: "flex items-center gap-2 shrink-0",
-														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "submit",
-															disabled: biometricBusy,
-															className: "min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white disabled:opacity-50",
-															children: biometricBusy ? "Saving..." : "Confirm"
-														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															onClick: () => {
-																setShowBiometricPwdPrompt(false);
-																setBiometricPwd("");
-																setBiometricPwdError("");
-															},
-															className: "min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
-															children: "Cancel"
-														})]
-													})]
-												})]
-											}),
-											biometricPwdError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-												className: "text-[11px] font-medium text-[#DC2626] dark:text-[#F28B82]",
-												children: biometricPwdError
-											})
-										]
-									})]
-								})
+							}), (pinEnabled || biometricUnlockEnabled) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: lockApp,
+								className: "min-h-[34px] px-2.5 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-[11px] font-semibold text-white flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { size: 12 }), "Lock"]
 							})]
-						})
-					]
-				});
-			}
+						}), pinEditorOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "pt-1 space-y-2",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-2 gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "password",
+									inputMode: "numeric",
+									maxLength: 4,
+									value: newPin,
+									onChange: (e) => setNewPin(e.target.value.replace(/\D/g, "").slice(0, 4)),
+									placeholder: pinEnabled ? "New PIN" : "4-digit PIN",
+									"aria-label": "New 4-digit screen lock PIN",
+									className: "rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs font-mono tracking-widest text-[#08246B] dark:text-white placeholder:text-[#8A93A0] placeholder:tracking-normal focus:outline-none focus:border-[#FF6A00]"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "password",
+									inputMode: "numeric",
+									maxLength: 4,
+									value: confirmPin,
+									onChange: (e) => setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 4)),
+									placeholder: "Confirm PIN",
+									"aria-label": "Confirm 4-digit screen lock PIN",
+									className: "rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs font-mono tracking-widest text-[#08246B] dark:text-white placeholder:text-[#8A93A0] placeholder:tracking-normal focus:outline-none focus:border-[#FF6A00]"
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => void handleSavePin(),
+									className: "flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#08246B] hover:bg-[#0B308E] text-xs font-semibold text-white whitespace-nowrap transition-colors",
+									children: pinEnabled ? "Update PIN" : "Enable PIN"
+								}), pinEnabled && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: clearAppPin,
+									className: "min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 whitespace-nowrap transition-colors",
+									children: "Remove"
+								})]
+							})]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "py-3 space-y-1.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center justify-between gap-2",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-xs font-semibold text-[#08246B] dark:text-white",
+								children: "Auto-Lock"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+								children: "Default: 5 min idle"
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "grid grid-cols-4 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]",
+							children: [
+								{
+									value: 0,
+									label: "Now"
+								},
+								{
+									value: 1,
+									label: "1m"
+								},
+								{
+									value: 5,
+									label: "5m"
+								},
+								{
+									value: 15,
+									label: "15m"
+								}
+							].map((opt) => {
+								const active = autoLockMinutes === opt.value;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => setAutoLockMinutes(opt.value),
+									"aria-pressed": active,
+									className: `min-h-[34px] px-1 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${active ? "bg-[#FF6A00] text-white" : "text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white"}`,
+									children: opt.label
+								}, opt.value);
+							})
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "pt-3 space-y-2.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							"aria-expanded": biometricDrawerOpen,
+							onClick: () => {
+								triggerHaptic("tap");
+								setBiometricDrawerOpen((v) => !v);
+							},
+							className: "w-full flex items-center justify-between gap-2.5 text-left",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center gap-2.5 min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "w-8 h-8 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Fingerprint, { size: 16 })
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "min-w-0",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-xs font-semibold text-[#08246B] dark:text-white",
+										children: "Fingerprint App Lock"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug",
+										children: !isNativeCapacitor() ? "Available on Android · use 4-digit PIN here" : !biometricAvailable ? "No fingerprint sensor · use 4-digit PIN above" : biometricUnlockEnabled ? "Active · auto-locks after idle time" : "Off · tap to enable"
+									})]
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, {
+								size: 15,
+								className: `shrink-0 text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform ${biometricDrawerOpen ? "rotate-180 text-[#FF6A00]" : ""}`
+							})]
+						}), biometricDrawerOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2.5",
+							children: !isNativeCapacitor() ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+								children: "Fingerprint App Lock runs automatically on Android phones with a fingerprint sensor. Set a 4-digit PIN above to lock on web."
+							}) : !biometricAvailable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+								children: "No fingerprint is enrolled on this phone. Use the 4-Digit App Lock PIN above instead, or add a fingerprint in Android Settings → Security."
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-between gap-3",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "min-w-0",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-xs font-semibold text-[#08246B] dark:text-white",
+										children: "Lock app with Fingerprint"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
+										children: "Automatically enabled · unlocks with your phone fingerprint"
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									role: "switch",
+									"aria-checked": biometricUnlockEnabled,
+									disabled: biometricBusy,
+									onClick: async () => {
+										setBiometricBusy(true);
+										try {
+											await toggleBiometricUnlock(!biometricUnlockEnabled);
+										} finally {
+											setBiometricBusy(false);
+										}
+									},
+									className: `min-h-[34px] px-3 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${biometricUnlockEnabled ? "bg-[#FF6A00] border-[#FF6A00] text-white" : "border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white bg-white dark:bg-[var(--dark-surface)]"}`,
+									children: biometricUnlockEnabled ? "On" : "Off"
+								})]
+							})
+						})]
+					})
+				]
+			});
 			case "sim_tariffs": return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "space-y-3.5",
 				children: [
@@ -2628,7 +1979,7 @@ function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndro
 										"v",
 										APP_VERSION,
 										" · build ",
-										16
+										18
 									]
 								})]
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -2888,90 +2239,126 @@ function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndro
 				className: "rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 space-y-4",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "flex items-start gap-3.5 min-w-0",
-					children: [effectivePhotoUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+					children: [authUser ? effectivePhotoUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
 						src: effectivePhotoUrl,
 						alt: effectiveDisplayName,
 						referrerPolicy: "no-referrer",
-						className: "w-12 h-12 rounded-full object-cover border border-[#DDE4EA] dark:border-[var(--dark-border)] shrink-0"
+						decoding: "async",
+						className: "w-14 h-14 rounded-full object-cover border-2 border-[#FF6A00]/30 shrink-0"
 					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "w-12 h-12 rounded-full bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Cloud, { size: 22 })
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "w-14 h-14 rounded-full bg-[#FF6A00] text-white text-lg font-bold flex items-center justify-center shrink-0",
+						children: firstGraphemes(effectiveDisplayName, 1).toLocaleUpperCase()
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "w-14 h-14 rounded-full bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Cloud, { size: 24 })
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "flex-1 min-w-0 space-y-1",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-							className: "text-base font-semibold text-[#08246B] dark:text-white leading-snug break-words",
-							children: authLoading ? "Checking account..." : authUser ? effectiveDisplayName : isGuest ? "Guest Mode (Sample Preview)" : "Sign in required"
+						children: authLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							className: "text-base font-bold text-[#08246B] dark:text-white leading-snug",
+							children: "Checking account..."
+						}) : authUser ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+									className: "text-base font-bold text-[#08246B] dark:text-white leading-snug break-words",
+									children: effectiveDisplayName
+								}), userPhone ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "text-xs font-mono font-semibold tabular-nums text-[#FF6A00] leading-snug",
+									children: ["· ", userPhone]
+								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => {
+										triggerHaptic("tap");
+										onOpenProfileEdit?.();
+									},
+									className: "text-xs font-medium text-[#FF6A00] hover:underline",
+									children: "· Add phone number"
+								})]
+							}),
+							userBio ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-xs text-[#08246B]/85 dark:text-white/85 leading-relaxed break-words line-clamp-2",
+								children: userBio
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)] leading-snug",
+								children: "Add a short bio so friends recognize you on Call ID."
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+								className: "text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug pt-0.5 break-words",
+								children: [syncStatus === "syncing" ? "Syncing..." : syncStatus === "offline" ? "Offline · Saved on device" : syncStatus === "error" ? "Sync attention needed" : lastSyncedAt ? `Synced ${formatTime(lastSyncedAt)}` : "Cloud sync active", authUser.email ? ` · ${authUser.email}` : ""]
+							})
+						] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							className: "text-base font-bold text-[#08246B] dark:text-white leading-snug",
+							children: isGuest ? "Guest Mode (Sample Preview)" : "Sign in required"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "text-xs leading-relaxed text-[#4B5563] dark:text-[var(--dark-text-secondary)]",
-							children: authUser ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "font-medium text-[#08246B] dark:text-white/90 break-all sm:break-normal",
-									children: authUser.email
-								}),
-								userPhone ? ` · ${userPhone}` : "",
-								authProvider ? ` · ${authProvider === "google" ? "Google" : "Email"}` : "",
-								" · ",
-								syncStatus === "syncing" ? "Syncing..." : syncStatus === "offline" ? "Offline · Saved on device" : syncStatus === "error" ? "Sync attention needed" : lastSyncedAt ? `Synced ${formatTime(lastSyncedAt)}` : "Preferences cloud sync active",
-								" · Calls stay on this device"
-							] }) : isGuest ? "Preview mode. Sign in to import calls & sync settings." : "Sign in to access your private calls and settings."
-						})]
+							children: isGuest ? "Preview mode. Sign in to import calls & sync settings." : "Sign in to access your private calls and settings."
+						})] })
 					})]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: authUser ? "pt-1 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2" : "pt-1 flex flex-wrap items-center gap-2",
-					children: authUser ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							onClick: () => setProfileModalOpen(true),
-							className: "min-h-[42px] px-3.5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PenLine, { size: 14 }), "Edit Profile"]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							onClick: () => void handleShareMyContact(),
-							className: "min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, {
-								size: 14,
-								className: "text-[#FF6A00]"
-							}), "Share Contact"]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							onClick: () => void syncNow(),
-							disabled: syncStatus === "syncing",
-							className: "min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-50 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshCw, {
-								size: 14,
-								className: syncStatus === "syncing" ? "animate-spin" : ""
-							}), "Sync now"]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							onClick: () => void signOutAccount(),
-							className: "min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogOut, { size: 14 }), "Sign out"]
-						})
-					] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							disabled: authLoading,
-							onClick: () => openAuthPrompt("signin"),
-							className: "min-h-[42px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogIn, { size: 15 }), "Login"]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							disabled: authLoading,
-							onClick: () => openAuthPrompt("signup"),
-							className: "min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UserPlus, { size: 15 }), "Create Account"]
-						}),
-						isGuest && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							onClick: exitGuestMode,
-							className: "min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap shrink-0 transition-colors",
-							children: "Exit Guest"
-						})
-					] })
+					className: "pt-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)]",
+					children: authUser ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "grid grid-cols-2 gap-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => {
+									triggerHaptic("tap");
+									onOpenProfileEdit?.();
+								},
+								className: "min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PenLine, { size: 14 }), "Edit profile"]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => void handleShareMyContact(),
+								className: "min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, {
+									size: 14,
+									className: "text-[#FF6A00]"
+								}), "Share contact"]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => void syncNow(),
+								disabled: syncStatus === "syncing",
+								className: "min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-50 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshCw, {
+									size: 14,
+									className: syncStatus === "syncing" ? "animate-spin" : ""
+								}), "Sync now"]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => void signOutAccount(),
+								className: "min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#DC2626]/10 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogOut, { size: 14 }), "Sign out"]
+							})
+						]
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex flex-wrap items-center gap-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								disabled: authLoading,
+								onClick: () => openAuthPrompt("signin"),
+								className: "min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogIn, { size: 15 }), "Login"]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								disabled: authLoading,
+								onClick: () => openAuthPrompt("signup"),
+								className: "min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UserPlus, { size: 15 }), "Create Account"]
+							}),
+							isGuest && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: exitGuestMode,
+								className: "min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap shrink-0 transition-colors",
+								children: "Exit Guest"
+							})
+						]
+					})
 				})]
 			}),
 			!isGuest && authUser && (() => {
@@ -3341,10 +2728,6 @@ function SettingsTab({ onOpenReminders, onOpenGuide, onOpenWhatsNew, onOpenAndro
 						})]
 					}, sec.id);
 				})
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileEditModal, {
-				open: profileModalOpen,
-				onClose: () => setProfileModalOpen(false)
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ImportPreviewModal, {
 				pending: pendingImport,

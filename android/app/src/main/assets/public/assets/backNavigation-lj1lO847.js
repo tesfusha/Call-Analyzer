@@ -4,7 +4,7 @@ import { En as require_react } from "./vendor-icons-B_cDp4zM.js";
 var APP_NAME = "Call Analyzer - ETH";
 var APP_VERSION_NAME = "1.0.8";
 var APP_VERSION = APP_VERSION_NAME;
-var APP_RELEASE_LABEL = "Quick Actions, Collapsible UI & Offline Sync";
+var APP_RELEASE_LABEL = "Smart Defaults, Guided Profile & Auto App Lock";
 var APP_CONTACT_EMAIL = "tesfutilahun33@gmail.com";
 var APP_TELEGRAM_HANDLE = "t.me/callanalyzer_eth";
 var APP_TELEGRAM_URL = "https://t.me/callanalyzer_eth";
@@ -15,24 +15,24 @@ var UPDATE_CHECK_INTERVAL_MS = 864e5;
 var APP_PRIVACY_NOTE = "Call logs, contacts, schedules, wishes, and notes stay strictly local on your device.";
 var LATEST_RELEASE_NOTES = [
 	{
-		id: "quick-action-styles",
-		title: "Custom Quick Action Bar",
-		detail: "Choose your preferred quick action launcher layout right in Settings."
+		id: "profile-avatars",
+		title: "Guided Profile & Instant Save",
+		detail: "Set username, phone, short bio, and avatar with instant local-first saving."
 	},
 	{
-		id: "collapsible-clean-ui",
-		title: "Compact One-Row & Collapsible UI",
-		detail: "Static single-row appearance controls, collapsible options, and clearer wording."
+		id: "biometric-autolock",
+		title: "Auto 5-Min App Lock",
+		detail: "Fingerprint App Lock enables automatically with seamless PIN fallback."
 	},
 	{
-		id: "clearer-heatmap",
-		title: "Clearer Activity Heatmap",
-		detail: "Upgraded Analytics heatmap with clearer peak labels and easier daily reading."
+		id: "modern-fonts",
+		title: "Smart Defaults & Instant Dial",
+		detail: "Large Outfit font, Calls header date, quiet UI sounds, and smooth 1-tap Dial."
 	},
 	{
-		id: "offline-sync-reliability",
-		title: "Resilient Offline Sync",
-		detail: "Seamless local-first offline fallback with automatic cloud sync recovery."
+		id: "mobile-modals",
+		title: "Faster Profile & Contact Modals",
+		detail: "Fixed avatar persistence, stable Edit Profile tabs, and snappier modal opening."
 	}
 ];
 var ADMIN_RELEASE_NOTES = [{

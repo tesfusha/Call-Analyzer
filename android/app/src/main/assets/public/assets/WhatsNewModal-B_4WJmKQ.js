@@ -3,10 +3,10 @@ import { $t as CircleCheck, A as SlidersHorizontal, En as require_react, Mt as F
 import { p as require_react_dom } from "./vendor-recharts-B9g5bEKa.js";
 import { f as require_jsx_runtime, t as motion } from "./vendor-motion-B5ZiYs55.js";
 import { n as AnimatePresence, t as useReducedMotion } from "./use-reduced-motion-DomjTKOp.js";
-import { E as FlaticonIcon, k as BrandLogo } from "./index-C5sGIgXL.js";
-import { a as ADMIN_RELEASE_NOTES, g as LATEST_RELEASE_NOTES, r as useBackHandler } from "./backNavigation-ChKrJuNw.js";
-import { t as useLockBodyScroll } from "./useLockBodyScroll-D-HkyQl0.js";
-import { n as useCalls } from "./CallsContext-eALckPl2.js";
+import { A as BrandLogo, D as FlaticonIcon } from "./index-Bw7BIser.js";
+import { a as ADMIN_RELEASE_NOTES, g as LATEST_RELEASE_NOTES, r as useBackHandler } from "./backNavigation-lj1lO847.js";
+import { t as useLockBodyScroll } from "./useLockBodyScroll-DTQw-sNe.js";
+import { n as useCalls } from "./CallsContext-lI8Ir9lj.js";
 // src/components/WhatsNewModal.tsx
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_react_dom = require_react_dom();
@@ -115,7 +115,7 @@ function WhatsNewModal({ open, onClose, onOpenGuide }) {
 								children: [
 									"Call Analyzer - ETH",
 									" · ",
-									"Quick Actions, Collapsible UI & Offline Sync"
+									"Smart Defaults, Guided Profile & Auto App Lock"
 								]
 							})]
 						})]

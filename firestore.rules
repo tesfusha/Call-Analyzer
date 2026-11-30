@@ -146,6 +146,7 @@ service cloud.firestore {
           'displayName',
           'email',
           'phone',
+          'bio',
           'photoURL',
           'termsAccepted',
           'termsAcceptedAt',
@@ -165,6 +166,7 @@ service cloud.firestore {
         && isBoundedString(data.email, 0, 254)
         && (!('email' in request.auth.token) || !(request.auth.token.email is string) || data.email.lower() == request.auth.token.email.lower())
         && (!('phone' in data) || isNullableString(data.phone, 40))
+        && (!('bio' in data) || isNullableString(data.bio, 160))
         && (!('photoURL' in data) || isNullableString(data.photoURL, 500))
         && (!('termsAccepted' in data) || data.termsAccepted is bool)
         && (!('termsAcceptedAt' in data) || data.termsAcceptedAt == null || (data.termsAcceptedAt is number && data.termsAcceptedAt >= 0))
@@ -191,6 +193,7 @@ service cloud.firestore {
           'displayName',
           'email',
           'phone',
+          'bio',
           'authProvider',
           'photoURL',
           'registeredAt',
@@ -208,6 +211,7 @@ service cloud.firestore {
         && isBoundedString(data.email, 1, 254)
         && (!('email' in request.auth.token) || !(request.auth.token.email is string) || data.email.lower() == request.auth.token.email.lower())
         && (!('phone' in data) || isNullableString(data.phone, 40))
+        && (!('bio' in data) || isNullableString(data.bio, 160))
         && (!('authProvider' in data) || data.authProvider == null || data.authProvider in ['google', 'password'])
         && (!('photoURL' in data) || isNullableString(data.photoURL, 500))
         && data.registeredAt is timestamp
@@ -503,6 +507,7 @@ service cloud.firestore {
           'displayName',
           'email',
           'phone',
+          'bio',
           'authProvider',
           'photoURL',
           'lastActiveAt',
@@ -535,6 +540,7 @@ service cloud.firestore {
             'displayName',
             'email',
             'phone',
+            'bio',
             'photoURL',
             'termsAccepted',
             'termsAcceptedAt',
@@ -551,6 +557,7 @@ service cloud.firestore {
             'displayName',
             'email',
             'phone',
+            'bio',
             'photoURL',
             'termsAccepted',
             'termsAcceptedAt',
@@ -597,6 +604,7 @@ service cloud.firestore {
               'displayName',
               'email',
               'phone',
+              'bio',
               'photoURL',
               'termsAccepted',
               'termsAcceptedAt',
