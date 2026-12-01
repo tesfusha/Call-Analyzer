@@ -90,15 +90,35 @@ export function UsageTab({
   const [ussdOpen, setUssdOpen] = useState(false);
   const [ussdInitialCategory, setUssdInitialCategory] = useState<UssdCategory>('all');
   const [editingBundleSlot, setEditingBundleSlot] = useState<'sim1' | 'sim2' | null>(null);
+  const [bundleDraft, setBundleDraft] = useState<{
+    name: string;
+    totalMinutes: string;
+    priceEtb: string;
+  } | null>(null);
   const [bundlePresetsOpenSlot, setBundlePresetsOpenSlot] = useState<'sim1' | 'sim2' | null>(null);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [visibleUsageContacts, setVisibleUsageContacts] = useState(6);
+
+  const openBundleEditor = (slotKey: 'sim1' | 'sim2') => {
+    const slot = voiceBundles[slotKey];
+    setBundleDraft({
+      name: slot.name,
+      totalMinutes: String(slot.totalMinutes),
+      priceEtb: String(slot.priceEtb),
+    });
+    setEditingBundleSlot(slotKey);
+  };
+
+  const closeBundleEditor = () => {
+    setEditingBundleSlot(null);
+    setBundleDraft(null);
+  };
 
   useBackHandler({
     id: 'usage-bundle-editor',
     active: Boolean(editingBundleSlot),
     priority: 25,
-    onBack: () => setEditingBundleSlot(null),
+    onBack: closeBundleEditor,
   });
   useBackHandler({
     id: 'usage-subtab',
@@ -546,10 +566,22 @@ export function UsageTab({
                   });
                 };
 
+                const commitDraftPatch = (extraPatch?: Partial<typeof bundle>) => {
+                  const draftPatch =
+                    isEditing && bundleDraft
+                      ? {
+                          name: bundleDraft.name,
+                          totalMinutes: Math.max(1, Number(bundleDraft.totalMinutes) || 1),
+                          priceEtb: Math.max(0, Number(bundleDraft.priceEtb) || 0),
+                        }
+                      : {};
+                  updateSlot({ ...draftPatch, ...extraPatch });
+                };
+
                 const resetStartToToday = (daysOverride?: number) => {
                   const now = Date.now();
                   const days = Math.max(1, daysOverride ?? currentDays);
-                  updateSlot({
+                  commitDraftPatch({
                     enabled: true,
                     startedAt: now,
                     expiresAt: now + days * 86_400_000,
@@ -578,7 +610,14 @@ export function UsageTab({
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() => setEditingBundleSlot(isEditing ? null : key)}
+                          onClick={() => {
+                            if (isEditing) {
+                              commitDraftPatch();
+                              closeBundleEditor();
+                            } else {
+                              openBundleEditor(key);
+                            }
+                          }}
                           aria-label={`Configure ${sim} bundle`}
                           className="min-h-[34px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1 whitespace-nowrap"
                         >
@@ -590,13 +629,13 @@ export function UsageTab({
                           onClick={() => {
                             if (!bundle.enabled && bundle.startedAt === 0) {
                               const now = Date.now();
-                              updateSlot({
+                              commitDraftPatch({
                                 enabled: true,
                                 startedAt: now,
                                 expiresAt: now + currentDays * 86_400_000,
                               });
                             } else {
-                              updateSlot({ enabled: !bundle.enabled });
+                              commitDraftPatch({ enabled: !bundle.enabled });
                             }
                           }}
                           className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
@@ -697,7 +736,7 @@ export function UsageTab({
                                       startedAt: now,
                                       expiresAt: now + preset.days * 86_400_000,
                                     });
-                                    setEditingBundleSlot(null);
+                                    closeBundleEditor();
                                     setBundlePresetsOpenSlot(null);
                                     showNotice(`${preset.name} activated on ${sim}.`);
                                   }}
@@ -717,8 +756,15 @@ export function UsageTab({
                                 <span>Bundle name</span>
                                 <input
                                   type="text"
-                                  value={bundle.name}
-                                  onChange={(e) => updateSlot({ name: e.target.value })}
+                                  maxLength={60}
+                                  value={bundleDraft?.name ?? bundle.name}
+                                  onChange={(e) =>
+                                    setBundleDraft((prev) => ({
+                                      name: e.target.value,
+                                      totalMinutes: prev?.totalMinutes ?? String(bundle.totalMinutes),
+                                      priceEtb: prev?.priceEtb ?? String(bundle.priceEtb),
+                                    }))
+                                  }
                                   className="w-full rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-1.5 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
                                 />
                               </label>
@@ -727,11 +773,14 @@ export function UsageTab({
                                 <input
                                   type="number"
                                   min={1}
-                                  value={bundle.totalMinutes}
+                                  max={100000}
+                                  value={bundleDraft?.totalMinutes ?? String(bundle.totalMinutes)}
                                   onChange={(e) =>
-                                    updateSlot({
-                                      totalMinutes: Math.max(1, Number(e.target.value) || 1),
-                                    })
+                                    setBundleDraft((prev) => ({
+                                      name: prev?.name ?? bundle.name,
+                                      totalMinutes: e.target.value,
+                                      priceEtb: prev?.priceEtb ?? String(bundle.priceEtb),
+                                    }))
                                   }
                                   className="w-full rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-1.5 text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
                                 />
@@ -741,12 +790,15 @@ export function UsageTab({
                                 <input
                                   type="number"
                                   min={0}
+                                  max={1000000}
                                   step="0.5"
-                                  value={bundle.priceEtb}
+                                  value={bundleDraft?.priceEtb ?? String(bundle.priceEtb)}
                                   onChange={(e) =>
-                                    updateSlot({
-                                      priceEtb: Math.max(0, Number(e.target.value) || 0),
-                                    })
+                                    setBundleDraft((prev) => ({
+                                      name: prev?.name ?? bundle.name,
+                                      totalMinutes: prev?.totalMinutes ?? String(bundle.totalMinutes),
+                                      priceEtb: e.target.value,
+                                    }))
                                   }
                                   className="w-full rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-1.5 text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
                                 />
@@ -772,7 +824,10 @@ export function UsageTab({
                               </div>
                               <button
                                 type="button"
-                                onClick={() => setEditingBundleSlot(null)}
+                                onClick={() => {
+                                  commitDraftPatch();
+                                  closeBundleEditor();
+                                }}
                                 className="min-h-[32px] px-3 rounded-lg bg-[#FF6A00] text-white text-[11px] font-semibold whitespace-nowrap"
                               >
                                 Save

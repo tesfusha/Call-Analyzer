@@ -16,7 +16,16 @@ import {
   APP_VERSION_NAME,
   LATEST_RELEASE_NOTES,
 } from '@/src/lib/appInfo';
-import { CLOUD_CALL_SYNC_MAX_CALLS } from '@/src/lib/callLogCloudSync';
+import {
+  CLOUD_CALL_SYNC_BATCH_SIZE,
+  CLOUD_CALL_SYNC_COMMIT_MAX_BYTES,
+  CLOUD_CALL_SYNC_COMMIT_MAX_OPS,
+  CLOUD_CALL_SYNC_MAX_BATCHES,
+  CLOUD_CALL_SYNC_MAX_CALLS,
+  CLOUD_CALL_SYNC_MAX_DOC_BYTES,
+  chunkCallsForCloud,
+  partitionCommitWaves,
+} from '@/src/lib/callLogCloudSync';
 import { clusterConsecutiveCalls, filterCalls, groupCalls } from '@/src/lib/calls';
 import { syncNativeCallLogIncremental } from '@/src/lib/capacitor';
 import {
@@ -842,11 +851,12 @@ test('closed-app scheduled call reminders include WorkManager backup, deduplicat
 });
 
 test('native and cloud call-log sync support well beyond 2,000 call logs with safe pagination', async () => {
-  assert.ok(CLOUD_CALL_SYNC_MAX_CALLS >= 25_000);
+  assert.ok(CLOUD_CALL_SYNC_MAX_CALLS >= 50_000);
+  assert.ok(CLOUD_CALL_SYNC_MAX_BATCHES >= 250);
 
   const rulesSrc = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
-  assert.match(rulesSrc, /data\.batchIndex <= 99/);
-  assert.match(rulesSrc, /data\.totalBatches <= 100/);
+  assert.match(rulesSrc, /data\.batchIndex <= 249/);
+  assert.match(rulesSrc, /data\.totalBatches <= 250/);
 
   const syncPluginKt = fs.readFileSync(
     path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/calllog/CallLogSyncPlugin.kt'),
@@ -911,6 +921,91 @@ test('native and cloud call-log sync support well beyond 2,000 call logs with sa
     (globalThis as { window?: unknown }).window = prevWin;
   }
 });
+
+test('UserWorkspace firestore rules and legacy-compat fallback stay aligned across optional fields', () => {
+  const rulesSrc = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
+  assert.match(rulesSrc, /'callLogSyncEnabled'/);
+  assert.match(rulesSrc, /'bio'/);
+  assert.match(rulesSrc, /'onlySavedContactsReminder'/);
+  assert.match(rulesSrc, /'weeklyReconnectGoal'/);
+  assert.match(rulesSrc, /data\.theme in \['dark', 'dark-gray', 'light'\]/);
+  assert.match(rulesSrc, /function isValidUserWorkspaceCore\(data, userId\)/);
+  assert.match(rulesSrc, /function isAllowedUserWorkspaceUpdate\(data, prev, userId\)/);
+  assert.match(rulesSrc, /b\.size\(\) == 6/);
+  assert.match(rulesSrc, /!\('voiceBundles' in changed\)/);
+
+  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  assert.match(ctxSrc, /targeted-primary:updateDoc:ok/);
+  assert.match(ctxSrc, /callLogSyncEnabled:\s*_omitCallLogSync/);
+  assert.match(ctxSrc, /const allowedSnapKeys = new Set\(\[[\s\S]*?'callLogSyncEnabled'/);
+  assert.match(ctxSrc, /pingProbe/);
+});
+
+test('chunkCallsForCloud and partitionCommitWaves prevent Firestore 1MiB doc & 10MiB commit bottlenecks past 2,000 calls', () => {
+  // Build 4,200 calls with heavy UTF-8 Amharic names and long notes
+  const heavyCalls = Array.from({ length: 4_200 }, (_, i) => ({
+    id: `android_${i + 1}`,
+    number: `+251911${String(i).padStart(6, '0')}`,
+    name: `አበበ ከበደ ${i + 1} - Ethio Telecom VIP Contact`,
+    direction: (i % 3 === 0 ? 'missed' : i % 2 === 0 ? 'outgoing' : 'incoming') as
+      | 'missed'
+      | 'outgoing'
+      | 'incoming',
+    sim: (i % 2 === 0 ? 'SIM 1' : 'SIM 2') as 'SIM 1' | 'SIM 2',
+    timestamp: 1_760_000_000_000 + i * 60_000,
+    duration: i % 3 === 0 ? 0 : 95,
+    note: 'Follow up about monthly Ethio Telecom voice package invoice and Addis Ababa office delivery schedule.',
+    tag: 'Business',
+  }));
+
+  const chunked = chunkCallsForCloud(heavyCalls);
+  assert.equal(chunked.totalCalls, 4_200);
+  assert.ok(chunked.batches.length >= Math.ceil(4_200 / CLOUD_CALL_SYNC_BATCH_SIZE));
+
+  // Every batch strictly respects both item count and byte budget (<45% of 1MiB Firestore doc limit)
+  for (let i = 0; i < chunked.batches.length; i += 1) {
+    const b = chunked.batches[i];
+    assert.equal(b.batchIndex, i);
+    assert.ok(b.calls.length > 0 && b.calls.length <= CLOUD_CALL_SYNC_BATCH_SIZE);
+    assert.ok(b.estimatedBytes <= CLOUD_CALL_SYNC_MAX_DOC_BYTES);
+  }
+
+  // Appending 3 brand-new calls must leave ALL earlier batches' hashes 100% unchanged
+  const withNewCalls = [
+    ...heavyCalls,
+    ...Array.from({ length: 3 }, (_, j) => ({
+      id: `android_new_${j + 1}`,
+      number: '+251911999999',
+      name: 'New Caller',
+      direction: 'outgoing' as const,
+      sim: 'SIM 1' as const,
+      timestamp: 1_760_000_000_000 + (4_200 + j) * 60_000,
+      duration: 42,
+      note: null,
+      tag: null,
+    })),
+  ];
+  const updated = chunkCallsForCloud(withNewCalls);
+  assert.equal(updated.totalCalls, 4_203);
+  for (let i = 0; i < chunked.batches.length - 1; i += 1) {
+    assert.equal(
+      updated.batches[i].hash,
+      chunked.batches[i].hash,
+      `Earlier batch ${i} should stay immutable when new calls are appended`,
+    );
+  }
+
+  // Commit waves must bound both op count and total byte payload per Firestore commit
+  const waves = partitionCommitWaves(chunked.batches);
+  assert.ok(waves.length >= Math.ceil(chunked.batches.length / CLOUD_CALL_SYNC_COMMIT_MAX_OPS));
+  for (const wave of waves) {
+    assert.ok(wave.length >= 1 && wave.length <= CLOUD_CALL_SYNC_COMMIT_MAX_OPS);
+    const waveBytes = wave.reduce((sum, item) => sum + item.estimatedBytes, 0);
+    assert.ok(waveBytes <= CLOUD_CALL_SYNC_COMMIT_MAX_BYTES);
+  }
+});
+
+
 
 
 

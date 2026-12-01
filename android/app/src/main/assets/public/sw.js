@@ -93,21 +93,21 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "03d51680ae0407a3a285604e60f008c4"
   }, {
     "url": "index.html",
-    "revision": "4109a34878eb9624552271d58a71848c"
+    "revision": "3ab97db9fe22cccbbf798a7b92bd61a5"
   }, {
     "url": "apple-touch-icon.png",
     "revision": "32eb893c0ecb5d830357a4c99941b9aa"
   }, {
-    "url": "assets/web-CbhBmkoN.js",
+    "url": "assets/web-Du1jbryG.js",
     "revision": null
   }, {
-    "url": "assets/web-CIEdly91.js",
+    "url": "assets/web-CgBVoXpR.js",
     "revision": null
   }, {
-    "url": "assets/web-BKQEVVqW.js",
+    "url": "assets/web-BYTzKYtf.js",
     "revision": null
   }, {
-    "url": "assets/vendor-recharts-DV2Utsxt.js",
+    "url": "assets/vendor-recharts-Dw0wVggs.js",
     "revision": null
   }, {
     "url": "assets/vendor-motion-DPPNDVKt.js",
@@ -116,7 +116,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/vendor-icons-CEWermxV.js",
     "revision": null
   }, {
-    "url": "assets/vendor-firebase-BTqKuq4A.js",
+    "url": "assets/vendor-firebase-DuYXWfsS.js",
     "revision": null
   }, {
     "url": "assets/useLockBodyScroll-CNhkR6VG.js",
@@ -128,7 +128,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/uicons-regular-rounded-J3WOUERV-0sU45oCT.woff2",
     "revision": null
   }, {
-    "url": "assets/schedule-CdWWXujx.js",
+    "url": "assets/schedule-CeU6UoNZ.js",
     "revision": null
   }, {
     "url": "assets/rolldown-runtime-BWaJ3C7D.js",
@@ -137,115 +137,115 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/purify.es-Chx6Wqs2.js",
     "revision": null
   }, {
-    "url": "assets/pdfExport-Bhw-KuWy.js",
+    "url": "assets/pdfExport-DCIAvqnF.js",
     "revision": null
   }, {
-    "url": "assets/milestoneShare-B-2OCtSm.js",
+    "url": "assets/milestoneShare-C2d3ZtfH.js",
     "revision": null
   }, {
     "url": "assets/jspdf.plugin.autotable-D3GmMTme.js",
     "revision": null
   }, {
-    "url": "assets/jspdf.es.min-BIuJ7Pkk.js",
+    "url": "assets/jspdf.es.min-Cmn9_-Jt.js",
     "revision": null
   }, {
-    "url": "assets/index.es-DU4XWMCy.js",
+    "url": "assets/index.es-UI1MXQH4.js",
     "revision": null
   }, {
     "url": "assets/index-D_Vj51hl.css",
     "revision": null
   }, {
-    "url": "assets/index-C7o7Nbj7.js",
+    "url": "assets/index-DYjo618l.js",
     "revision": null
   }, {
     "url": "assets/html2canvas-C3WgL5rV.js",
     "revision": null
   }, {
-    "url": "assets/esm-CAsBuSwt.js",
+    "url": "assets/esm-nmMY9Zem.js",
     "revision": null
   }, {
     "url": "assets/backNavigation-CIIDZUcq.js",
     "revision": null
   }, {
-    "url": "assets/WishComposerModal-CMKNfCJV.js",
+    "url": "assets/WishComposerModal-SOBczG88.js",
     "revision": null
   }, {
-    "url": "assets/WhatsNewModal-CAUdldBF.js",
+    "url": "assets/WhatsNewModal-KzRmKyvd.js",
     "revision": null
   }, {
-    "url": "assets/UsageTab-B76wxEFu.js",
+    "url": "assets/UsageTab-CRMCf3Kn.js",
     "revision": null
   }, {
-    "url": "assets/UpdateNoticeModal-BrNi5W_L.js",
+    "url": "assets/UpdateNoticeModal-CN1zCLaT.js",
     "revision": null
   }, {
-    "url": "assets/TrendChartV106-U662hsjv.js",
+    "url": "assets/TrendChartV106-DzEmrn9S.js",
     "revision": null
   }, {
-    "url": "assets/SpecialEventsEditor-CZQ1weJH.js",
+    "url": "assets/SpecialEventsEditor-tHzK-F0i.js",
     "revision": null
   }, {
-    "url": "assets/SettingsTab-CbkuCWJT.js",
+    "url": "assets/SettingsTab-D00FghTL.js",
     "revision": null
   }, {
-    "url": "assets/RemindersModal--xrp9nVu.js",
+    "url": "assets/RemindersModal-H7JhrpIK.js",
     "revision": null
   }, {
-    "url": "assets/PromoVideoStudio-C88IpF2D.js",
+    "url": "assets/PromoVideoStudio-DBnzhLje.js",
     "revision": null
   }, {
-    "url": "assets/PeopleViewV106-CnKtAv8G.js",
+    "url": "assets/PeopleViewV106-IxVGvjYe.js",
     "revision": null
   }, {
-    "url": "assets/LandingHeroV105-CIYJGtzG.js",
+    "url": "assets/LandingHeroV105-LwrWi5r6.js",
     "revision": null
   }, {
-    "url": "assets/HelpSupportModal-BQJ7UQoz.js",
+    "url": "assets/HelpSupportModal-LYdGfcTX.js",
     "revision": null
   }, {
-    "url": "assets/EthiopianCalendarView-Di17s5Gh.js",
+    "url": "assets/EthiopianCalendarView-CDykgbbV.js",
     "revision": null
   }, {
-    "url": "assets/DateTimePicker-DFFBo8Sh.js",
+    "url": "assets/DateTimePicker-CvbFBn84.js",
     "revision": null
   }, {
-    "url": "assets/DateRangePicker-CVBE_wGr.js",
+    "url": "assets/DateRangePicker-B0-QdcvV.js",
     "revision": null
   }, {
-    "url": "assets/ContactMilestoneModal-qwTWVC2l.js",
+    "url": "assets/ContactMilestoneModal-CtOGc-A1.js",
     "revision": null
   }, {
-    "url": "assets/ContactDetailModal-uDRhgevH.js",
+    "url": "assets/ContactDetailModal-D2ywTa_0.js",
     "revision": null
   }, {
-    "url": "assets/CallsContext-CsqO86Ls.js",
+    "url": "assets/CallsContext-DbEc62OJ.js",
     "revision": null
   }, {
-    "url": "assets/CallDetailModal-CkkoUXdM.js",
+    "url": "assets/CallDetailModal-ChC6ADo1.js",
     "revision": null
   }, {
-    "url": "assets/AppShellV110-Bhogazja.js",
+    "url": "assets/AppShellV110-B1-AiPg8.js",
     "revision": null
   }, {
-    "url": "assets/AppShellV107-WbdHBKCo.js",
+    "url": "assets/AppShellV107-DTiUK2q6.js",
     "revision": null
   }, {
-    "url": "assets/AppShellV106-BvfSkfxv.js",
+    "url": "assets/AppShellV106-D3AKadP7.js",
     "revision": null
   }, {
-    "url": "assets/AppGuideModal-D33NWlYN.js",
+    "url": "assets/AppGuideModal-CmRQRsdi.js",
     "revision": null
   }, {
-    "url": "assets/AndroidPermissionsModal-D3k1w53t.js",
+    "url": "assets/AndroidPermissionsModal-DgTYvwPS.js",
     "revision": null
   }, {
-    "url": "assets/AnalyticsTab-Ckt4LPTr.js",
+    "url": "assets/AnalyticsTab-BA2CiCFM.js",
     "revision": null
   }, {
-    "url": "assets/AdminTab-HHUQ1koA.js",
+    "url": "assets/AdminTab-B3dK81Bl.js",
     "revision": null
   }, {
-    "url": "assets/AchievementsModal-IasCkjUG.js",
+    "url": "assets/AchievementsModal-DKuCpTYh.js",
     "revision": null
   }, {
     "url": "assets/aistudio/image_fbb59671.png",
@@ -300,6 +300,9 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": null
   }, {
     "url": "assets/aistudio/image_46f7b5e5.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/image_40a0a7d4.png",
     "revision": null
   }, {
     "url": "assets/aistudio/image_3706b578.png",

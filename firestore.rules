@@ -46,7 +46,7 @@ service cloud.firestore {
 
     function isValidTariffs(t) {
       return t is map
-        && t.keys().hasAll(['sim1RatePerMin', 'sim2RatePerMin', 'billingMode', 'monthlyBudgetEtb'])
+        && t.size() == 4
         && t.keys().hasOnly(['sim1RatePerMin', 'sim2RatePerMin', 'billingMode', 'monthlyBudgetEtb'])
         && t.sim1RatePerMin is number && t.sim1RatePerMin >= 0 && t.sim1RatePerMin <= 1000
         && t.sim2RatePerMin is number && t.sim2RatePerMin >= 0 && t.sim2RatePerMin <= 1000
@@ -56,7 +56,7 @@ service cloud.firestore {
 
     function isValidSimLabels(s) {
       return s is map
-        && s.keys().hasAll(['sim1Label', 'sim2Label'])
+        && s.size() == 2
         && s.keys().hasOnly(['sim1Label', 'sim2Label'])
         && isBoundedString(s.sim1Label, 1, 40)
         && isBoundedString(s.sim2Label, 1, 40);
@@ -64,16 +64,16 @@ service cloud.firestore {
 
     function isValidCalendarPrefs(c) {
       return c is map
-        && c.keys().hasAll(['defaultLang', 'defaultGeezNumerals', 'dateDisplay'])
+        && c.size() == 3
         && c.keys().hasOnly(['defaultLang', 'defaultGeezNumerals', 'dateDisplay'])
         && c.defaultLang in ['english', 'amharic']
         && c.defaultGeezNumerals is bool
         && c.dateDisplay in ['ec-first', 'both'];
     }
 
-    function isValidReminderPrefs(r) {
-      return r is map
-        && r.keys().hasAll([
+    function isValidReminderPrefsMap(r) {
+      let k = r.keys();
+      return k.hasAll([
           'callbackDelayMinutes',
           'missedCallReminderEnabled',
           'missedCallReminderDelayMinutes',
@@ -83,7 +83,7 @@ service cloud.firestore {
           'quietStartHour',
           'quietEndHour'
         ])
-        && r.keys().hasOnly([
+        && k.hasOnly([
           'callbackDelayMinutes',
           'missedCallReminderEnabled',
           'missedCallReminderDelayMinutes',
@@ -97,8 +97,7 @@ service cloud.firestore {
         ])
         && r.callbackDelayMinutes is number && r.callbackDelayMinutes >= 5 && r.callbackDelayMinutes <= 1440
         && r.missedCallReminderEnabled is bool
-        && r.missedCallReminderDelayMinutes is number
-        && (r.missedCallReminderDelayMinutes == 5 || r.missedCallReminderDelayMinutes == 7 || r.missedCallReminderDelayMinutes == 10)
+        && r.missedCallReminderDelayMinutes in [5, 7, 10]
         && (!('onlySavedContactsReminder' in r) || r.onlySavedContactsReminder is bool)
         && (!('weeklyReconnectGoal' in r) || (r.weeklyReconnectGoal is number && r.weeklyReconnectGoal >= 1 && r.weeklyReconnectGoal <= 14))
         && r.eventLeadDays is number && r.eventLeadDays >= 0 && r.eventLeadDays <= 60
@@ -108,9 +107,13 @@ service cloud.firestore {
         && r.quietEndHour is number && r.quietEndHour >= 0 && r.quietEndHour <= 23;
     }
 
+    function isValidReminderPrefs(r) {
+      return r is map && isValidReminderPrefsMap(r);
+    }
+
     function isValidVoiceBundleSlot(b) {
       return b is map
-        && b.keys().hasAll(['enabled', 'name', 'totalMinutes', 'priceEtb', 'startedAt', 'expiresAt'])
+        && b.size() == 6
         && b.keys().hasOnly(['enabled', 'name', 'totalMinutes', 'priceEtb', 'startedAt', 'expiresAt'])
         && b.enabled is bool
         && isBoundedString(b.name, 0, 60)
@@ -122,14 +125,15 @@ service cloud.firestore {
 
     function isValidVoiceBundles(vb) {
       return vb is map
-        && vb.keys().hasAll(['sim1', 'sim2'])
+        && vb.size() == 2
         && vb.keys().hasOnly(['sim1', 'sim2'])
         && isValidVoiceBundleSlot(vb.sim1)
         && isValidVoiceBundleSlot(vb.sim2);
     }
 
-    function isValidUserWorkspace(data, userId) {
-      return data.keys().hasAll([
+    function isValidUserWorkspaceCore(data, userId) {
+      let k = data.keys();
+      return k.hasAll([
           'uid',
           'displayName',
           'email',
@@ -141,7 +145,7 @@ service cloud.firestore {
           'reminderPrefs',
           'syncedAt'
         ])
-        && data.keys().hasOnly([
+        && k.hasOnly([
           'uid',
           'displayName',
           'email',
@@ -173,13 +177,54 @@ service cloud.firestore {
         && (!('termsAcceptedAt' in data) || data.termsAcceptedAt == null || (data.termsAcceptedAt is number && data.termsAcceptedAt >= 0))
         && data.theme in ['dark', 'dark-gray', 'light']
         && data.notificationsEnabled is bool
+        && (!('callLogSyncEnabled' in data) || data.callLogSyncEnabled is bool)
+        && data.syncedAt is timestamp;
+    }
+
+    function isValidUserWorkspace(data, userId) {
+      return isValidUserWorkspaceCore(data, userId)
         && isValidTariffs(data.tariffs)
         && isValidSimLabels(data.simLabels)
         && isValidCalendarPrefs(data.calendarPrefs)
         && isValidReminderPrefs(data.reminderPrefs)
-        && (!('voiceBundles' in data) || isValidVoiceBundles(data.voiceBundles))
-        && (!('callLogSyncEnabled' in data) || data.callLogSyncEnabled is bool)
-        && data.syncedAt is timestamp;
+        && (!('voiceBundles' in data) || isValidVoiceBundles(data.voiceBundles));
+    }
+
+    function isAllowedUserWorkspaceUpdate(data, prev, userId) {
+      let diff = data.diff(prev);
+      let changed = diff.affectedKeys();
+      let mutableKeys = [
+        'displayName',
+        'email',
+        'phone',
+        'bio',
+        'photoURL',
+        'termsAccepted',
+        'termsAcceptedAt',
+        'theme',
+        'notificationsEnabled',
+        'tariffs',
+        'simLabels',
+        'calendarPrefs',
+        'reminderPrefs',
+        'voiceBundles',
+        'callLogSyncEnabled',
+        'syncedAt'
+      ];
+      let uidMissing = !('uid' in prev) || prev.uid == null || prev.uid == '';
+      let allowedKeys = uidMissing ? mutableKeys.concat(['uid']) : mutableKeys;
+      let keysAllowed = changed.hasOnly(mutableKeys)
+        || (diff.addedKeys().hasOnly(allowedKeys) && diff.changedKeys().hasOnly(allowedKeys));
+      return isValidUserWorkspaceCore(data, userId)
+        && (uidMissing || prev.uid == request.auth.uid)
+        && data.uid == request.auth.uid
+        && data.syncedAt == request.time
+        && keysAllowed
+        && (!('tariffs' in changed) || isValidTariffs(data.tariffs))
+        && (!('simLabels' in changed) || isValidSimLabels(data.simLabels))
+        && (!('calendarPrefs' in changed) || isValidCalendarPrefs(data.calendarPrefs))
+        && (!('reminderPrefs' in changed) || isValidReminderPrefs(data.reminderPrefs))
+        && (!('voiceBundles' in changed) || !('voiceBundles' in data) || isValidVoiceBundles(data.voiceBundles));
     }
 
     function isValidCallSyncBatch(data, userId) {
@@ -202,8 +247,8 @@ service cloud.firestore {
         && isValidId(data.uid)
         && data.uid == request.auth.uid
         && data.uid == userId
-        && data.batchIndex is int && data.batchIndex >= 0 && data.batchIndex <= 99
-        && data.totalBatches is int && data.totalBatches >= 1 && data.totalBatches <= 100
+        && data.batchIndex is int && data.batchIndex >= 0 && data.batchIndex <= 249
+        && data.totalBatches is int && data.totalBatches >= 1 && data.totalBatches <= 250
         && data.calls is list
         && data.calls.size() <= 300
         && (data.calls.size() == 0 || data.calls[0] is map)
@@ -620,124 +665,7 @@ service cloud.firestore {
         && incoming().syncedAt == request.time;
       allow update: if isValidId(userId)
         && isOwner(userId)
-        && isValidUserWorkspace(incoming(), userId)
-        && (!('uid' in existing()) || existing().uid == null || existing().uid == '' || existing().uid == request.auth.uid)
-        && incoming().uid == request.auth.uid
-        && incoming().syncedAt == request.time
-        && (
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'displayName',
-            'email',
-            'phone',
-            'bio',
-            'photoURL',
-            'termsAccepted',
-            'termsAcceptedAt',
-            'theme',
-            'notificationsEnabled',
-            'tariffs',
-            'simLabels',
-            'calendarPrefs',
-            'reminderPrefs',
-            'voiceBundles',
-            'callLogSyncEnabled',
-            'syncedAt'
-          ])
-          || incoming().diff(existing()).affectedKeys().hasOnly([
-            'displayName',
-            'email',
-            'phone',
-            'bio',
-            'photoURL',
-            'termsAccepted',
-            'termsAcceptedAt',
-            'theme',
-            'notificationsEnabled',
-            'tariffs',
-            'simLabels',
-            'calendarPrefs',
-            'reminderPrefs',
-            'voiceBundles',
-            'callLogSyncEnabled',
-            'syncedAt',
-            'passwordHint',
-            'privacyMode',
-            'favorites',
-            'dismissedMissedIds',
-            'mutedAlertKeys',
-            'calls',
-            'contacts',
-            'scheduledCalls',
-            'createdAt',
-            'updatedAt',
-            'profileName',
-            'userPhotoUrl',
-            'pinHash',
-            'streaks',
-            'badges',
-            'pointsHistory',
-            'contactMilestones',
-            'callsTabState',
-            'wishTemplates',
-            'sentWishes',
-            'snoozedQuietUntil',
-            'reconnectProgress',
-            'alertTypePrefs',
-            'alertSnoozedDate',
-            'readAlertKeys',
-            'fontSizeScale',
-            'expandedSettingsSections'
-          ])
-          || (
-            (!('uid' in existing()) || existing().uid == null || existing().uid == '')
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'uid',
-              'displayName',
-              'email',
-              'phone',
-              'bio',
-              'photoURL',
-              'termsAccepted',
-              'termsAcceptedAt',
-              'theme',
-              'notificationsEnabled',
-              'tariffs',
-              'simLabels',
-              'calendarPrefs',
-              'reminderPrefs',
-              'voiceBundles',
-              'callLogSyncEnabled',
-              'syncedAt',
-              'passwordHint',
-              'privacyMode',
-              'favorites',
-              'dismissedMissedIds',
-              'mutedAlertKeys',
-              'calls',
-              'contacts',
-              'scheduledCalls',
-              'createdAt',
-              'updatedAt',
-              'profileName',
-              'userPhotoUrl',
-              'pinHash',
-              'streaks',
-              'badges',
-              'pointsHistory',
-              'contactMilestones',
-              'callsTabState',
-              'wishTemplates',
-              'sentWishes',
-              'snoozedQuietUntil',
-              'reconnectProgress',
-              'alertTypePrefs',
-              'alertSnoozedDate',
-              'readAlertKeys',
-              'fontSizeScale',
-              'expandedSettingsSections'
-            ])
-          )
-        );
+        && isAllowedUserWorkspaceUpdate(incoming(), existing(), userId);
       allow delete: if isValidId(userId) && isOwner(userId) && (!('uid' in existing()) || existing().uid == null || existing().uid == '' || existing().uid == request.auth.uid);
 
       // Opt-in private owner-only phone-to-web call log batches (Admins have ZERO access).

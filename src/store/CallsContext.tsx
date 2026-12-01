@@ -167,6 +167,8 @@ import {
   computeCallsSyncFingerprint,
   pullCallLogsFromCloud,
   pushCallLogsToCloud,
+  resetCloudCallBatchCache,
+  type CloudCallSyncProgress,
 } from '@/src/lib/callLogCloudSync';
 import { fetchFirestoreReleaseConfig, isSafeHttpsUrl } from '@/src/lib/updateChecker';
 import {
@@ -584,6 +586,7 @@ type CallsContextValue = {
   syncNow: (options?: { silent?: boolean }) => Promise<boolean>;
   callLogSyncEnabled: boolean;
   callLogCloudSyncing: boolean;
+  callLogCloudSyncProgress: CloudCallSyncProgress | null;
   lastCallLogCloudSyncAt: number | null;
   setCallLogSyncEnabled: (enabled: boolean) => Promise<void>;
   syncCallLogsWithCloud: (options?: { silent?: boolean; forcePush?: boolean }) => Promise<void>;
@@ -1289,6 +1292,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const [includeHiddenCallNumbers, setIncludeHiddenCallNumbersState] = useState<boolean>(true);
   const [deviceCallLogStats, setDeviceCallLogStats] = useState<DeviceCallLogStats | null>(null);
   const [callLogCloudSyncing, setCallLogCloudSyncing] = useState<boolean>(false);
+  const [callLogCloudSyncProgress, setCallLogCloudSyncProgress] =
+    useState<CloudCallSyncProgress | null>(null);
   const [lastCallLogCloudSyncAt, setLastCallLogCloudSyncAt] = useState<number | null>(null);
   const lastPushedCallsFingerprintRef = useRef<string>('');
   const callLogCloudSyncingRef = useRef<boolean>(false);
@@ -1374,8 +1379,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     hasLegacyKeys: boolean;
     existingShape?: {
       theme: string | null;
+      tariffsKeys: string[];
+      simLabelsKeys: string[];
+      calendarPrefsKeys: string[];
       reminderKeys: string[];
       voiceBundleKeys: string[];
+      sim1BundleKeys: string[];
+      sim2BundleKeys: string[];
       syncedAtType: string;
     };
   }>({
@@ -2394,7 +2404,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         }
       };
 
-      const buildTargetedOverrideUpdate = (includeBio: boolean): Record<string, unknown> | null => {
+      const buildTargetedOverrideUpdate = (includeExtended: boolean): Record<string, unknown> | null => {
         if (!overrides) return null;
         const patch: Record<string, unknown> = { syncedAt: serverTimestamp() };
         let hasFields = false;
@@ -2406,7 +2416,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           patch.phone = cleanPhone ?? null;
           hasFields = true;
         }
-        if (includeBio && overrides.bio !== undefined) {
+        if (includeExtended && overrides.bio !== undefined) {
           patch.bio = cleanBio ?? null;
           hasFields = true;
         }
@@ -2450,21 +2460,50 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           patch.voiceBundles = cleanVoiceBundles;
           hasFields = true;
         }
+        if (includeExtended && overrides.callLogSyncEnabled !== undefined) {
+          patch.callLogSyncEnabled = cleanCallLogSyncEnabled;
+          hasFields = true;
+        }
         return hasFields ? patch : null;
       };
 
       try {
         setSyncStatus('syncing');
-        let writtenKeys: string[];
-        try {
-          writtenKeys = await writeCanonicalPayload(payload, useUpdateDoc, 'primary');
-        } catch (primaryErr) {
-          if (!isPermDenied(primaryErr)) {
-            throw primaryErr;
-          }
+        let writtenKeys: string[] | null = null;
+        let lastErr: unknown = null;
 
-          let recoveredKeys: string[] | null = null;
-          let lastErr: unknown = primaryErr;
+        // Fast path: when updating an existing clean workspace doc with specific overrides
+        // (e.g. toggling Voice Package & Bundle Tracker), send only the changed fields + syncedAt.
+        if (useUpdateDoc && overrides) {
+          const targetedPrimary = buildTargetedOverrideUpdate(true);
+          if (targetedPrimary) {
+            try {
+              writeMode = 'updateDoc';
+              await updateDoc(userDocRef, targetedPrimary);
+              attempts.push('targeted-primary:updateDoc:ok');
+              writtenKeys = Array.from(
+                new Set([...diag.existingKeys, ...Object.keys(targetedPrimary)]),
+              );
+            } catch (targetedErr) {
+              attempts.push(`targeted-primary:updateDoc:${errCodeOf(targetedErr)}`);
+              lastErr = targetedErr;
+              if (!isPermDenied(targetedErr) && errCodeOf(targetedErr) !== 'not-found') {
+                throw targetedErr;
+              }
+            }
+          }
+        }
+
+        if (!writtenKeys) {
+          try {
+            writtenKeys = await writeCanonicalPayload(payload, useUpdateDoc, 'primary');
+          } catch (primaryErr) {
+            if (!isPermDenied(primaryErr)) {
+              throw primaryErr;
+            }
+
+            let recoveredKeys: string[] | null = null;
+            lastErr = primaryErr;
 
           // Fallback 1: omit optional `bio` field in case live rules haven't propagated it yet.
           if (!recoveredKeys && 'bio' in payload) {
@@ -2492,14 +2531,18 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             }
           }
 
-          // Fallback 3: legacy-schema-compatible setDoc (maps dark-gray -> dark, omits optional bio & newer reminderPrefs keys).
+          // Fallback 3: legacy-schema-compatible setDoc (maps dark-gray -> dark, omits optional bio, callLogSyncEnabled & newer reminderPrefs keys).
           if (!recoveredKeys) {
             const {
               onlySavedContactsReminder: _omitSavedOnly,
               weeklyReconnectGoal: _omitGoal,
               ...legacyReminderPrefs
             } = cleanReminderPrefs;
-            const { bio: _omitBio2, ...basePayload } = payload;
+            const {
+              bio: _omitBio2,
+              callLogSyncEnabled: _omitCallLogSync,
+              ...basePayload
+            } = payload;
             const legacyCompatPayload: Record<string, unknown> = {
               ...basePayload,
               theme: safeTheme === 'light' ? 'light' : 'dark',
@@ -2517,6 +2560,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             throw lastErr;
           }
           writtenKeys = recoveredKeys;
+          }
         }
         userDocDiagRef.current = {
           exists: true,
@@ -2544,24 +2588,157 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         if (!/^[a-zA-Z0-9_-]{1,128}$/.test(user.uid)) preflightFailures.push('uidPattern');
         if (auth.currentUser?.uid !== user.uid) preflightFailures.push('authUidMismatch');
         if (!user.emailVerified) preflightFailures.push('emailNotVerified');
+        if (cleanDisplayName.length > 120) preflightFailures.push('displayNameLen');
+        if (cleanEmail.length > 254) preflightFailures.push('emailLen');
+        if (typeof cleanPhone === 'string' && cleanPhone.length > 40) preflightFailures.push('phoneLen');
+        if (typeof cleanBio === 'string' && cleanBio.length > 160) preflightFailures.push('bioLen');
+        if (typeof cleanPhotoURL === 'string' && cleanPhotoURL.length > 500) preflightFailures.push('photoLen');
+        if (!['dark', 'dark-gray', 'light'].includes(safeTheme)) preflightFailures.push('theme');
+        if (
+          !Number.isFinite(cleanTariffs.sim1RatePerMin) ||
+          cleanTariffs.sim1RatePerMin < 0 ||
+          cleanTariffs.sim1RatePerMin > 1000
+        ) {
+          preflightFailures.push('tariffs.sim1RatePerMin');
+        }
+        if (
+          !Number.isFinite(cleanTariffs.sim2RatePerMin) ||
+          cleanTariffs.sim2RatePerMin < 0 ||
+          cleanTariffs.sim2RatePerMin > 1000
+        ) {
+          preflightFailures.push('tariffs.sim2RatePerMin');
+        }
+        if (!['per-second', 'per-minute'].includes(cleanTariffs.billingMode)) {
+          preflightFailures.push('tariffs.billingMode');
+        }
+        if (
+          !Number.isFinite(cleanTariffs.monthlyBudgetEtb) ||
+          cleanTariffs.monthlyBudgetEtb < 0 ||
+          cleanTariffs.monthlyBudgetEtb > 1_000_000
+        ) {
+          preflightFailures.push('tariffs.monthlyBudgetEtb');
+        }
         if (!cleanSimLabels.sim1Label || cleanSimLabels.sim1Label.length > 40) {
           preflightFailures.push('sim1Label');
         }
         if (!cleanSimLabels.sim2Label || cleanSimLabels.sim2Label.length > 40) {
           preflightFailures.push('sim2Label');
         }
+        if (!['english', 'amharic'].includes(cleanCalendarPrefs.defaultLang)) {
+          preflightFailures.push('calendarPrefs.defaultLang');
+        }
+        if (typeof cleanCalendarPrefs.defaultGeezNumerals !== 'boolean') {
+          preflightFailures.push('calendarPrefs.defaultGeezNumerals');
+        }
+        if (!['ec-first', 'both'].includes(cleanCalendarPrefs.dateDisplay)) {
+          preflightFailures.push('calendarPrefs.dateDisplay');
+        }
+        if (
+          !Number.isFinite(cleanReminderPrefs.callbackDelayMinutes) ||
+          cleanReminderPrefs.callbackDelayMinutes < 5 ||
+          cleanReminderPrefs.callbackDelayMinutes > 1440
+        ) {
+          preflightFailures.push('reminderPrefs.callbackDelayMinutes');
+        }
         if (![5, 7, 10].includes(cleanReminderPrefs.missedCallReminderDelayMinutes)) {
           preflightFailures.push('missedCallReminderDelayMinutes');
         }
+        if (
+          !Number.isFinite(cleanReminderPrefs.eventLeadDays) ||
+          cleanReminderPrefs.eventLeadDays < 0 ||
+          cleanReminderPrefs.eventLeadDays > 60
+        ) {
+          preflightFailures.push('reminderPrefs.eventLeadDays');
+        }
+        if (
+          !Number.isFinite(cleanReminderPrefs.quietContactDays) ||
+          cleanReminderPrefs.quietContactDays < 3 ||
+          cleanReminderPrefs.quietContactDays > 180
+        ) {
+          preflightFailures.push('reminderPrefs.quietContactDays');
+        }
+        if (
+          !Number.isFinite(cleanReminderPrefs.quietStartHour) ||
+          cleanReminderPrefs.quietStartHour < 0 ||
+          cleanReminderPrefs.quietStartHour > 23
+        ) {
+          preflightFailures.push('reminderPrefs.quietStartHour');
+        }
+        if (
+          !Number.isFinite(cleanReminderPrefs.quietEndHour) ||
+          cleanReminderPrefs.quietEndHour < 0 ||
+          cleanReminderPrefs.quietEndHour > 23
+        ) {
+          preflightFailures.push('reminderPrefs.quietEndHour');
+        }
+        (['sim1', 'sim2'] as const).forEach((slotKey) => {
+          const slot = cleanVoiceBundles[slotKey];
+          if (typeof slot.enabled !== 'boolean') preflightFailures.push(`voiceBundles.${slotKey}.enabled`);
+          if (typeof slot.name !== 'string' || slot.name.length > 60) {
+            preflightFailures.push(`voiceBundles.${slotKey}.name`);
+          }
+          if (!Number.isFinite(slot.totalMinutes) || slot.totalMinutes < 0 || slot.totalMinutes > 100_000) {
+            preflightFailures.push(`voiceBundles.${slotKey}.totalMinutes`);
+          }
+          if (!Number.isFinite(slot.priceEtb) || slot.priceEtb < 0 || slot.priceEtb > 1_000_000) {
+            preflightFailures.push(`voiceBundles.${slotKey}.priceEtb`);
+          }
+          if (!Number.isFinite(slot.startedAt) || slot.startedAt < 0) {
+            preflightFailures.push(`voiceBundles.${slotKey}.startedAt`);
+          }
+          if (!Number.isFinite(slot.expiresAt) || slot.expiresAt < 0) {
+            preflightFailures.push(`voiceBundles.${slotKey}.expiresAt`);
+          }
+        });
         const tokenRes = await user.getIdTokenResult().catch(() => null);
         const tokenEmail =
           typeof tokenRes?.claims?.email === 'string' ? tokenRes.claims.email : null;
+        if (tokenEmail && tokenEmail.toLowerCase() !== cleanEmail.toLowerCase()) {
+          preflightFailures.push('tokenEmailMismatch');
+        }
+        let pingProbe = 'skipped';
+        let registryPingProbe = 'skipped';
+        if (isPermDenied(error) && diag.exists) {
+          try {
+            await updateDoc(userDocRef, { syncedAt: serverTimestamp() });
+            pingProbe = 'ok';
+          } catch (probeErr) {
+            pingProbe = errCodeOf(probeErr);
+          }
+          try {
+            await updateDoc(doc(db, 'userRegistry', user.uid), { lastActiveAt: serverTimestamp() });
+            registryPingProbe = 'ok';
+          } catch (regProbeErr) {
+            registryPingProbe = errCodeOf(regProbeErr);
+          }
+        }
         console.error(
           'Workspace write diagnostic:',
           JSON.stringify({
             writeMode,
+            preflightFailures,
+            pingProbe,
+            registryPingProbe,
+            overrideKeys: overrides ? Object.keys(overrides) : [],
             attempts,
-            docDiag: userDocDiagRef.current,
+            voiceBundlesMeta: {
+              sim1: {
+                enabled: cleanVoiceBundles.sim1.enabled,
+                nameLen: cleanVoiceBundles.sim1.name.length,
+                totalMinutes: cleanVoiceBundles.sim1.totalMinutes,
+                priceEtb: cleanVoiceBundles.sim1.priceEtb,
+                startedAt: cleanVoiceBundles.sim1.startedAt,
+                expiresAt: cleanVoiceBundles.sim1.expiresAt,
+              },
+              sim2: {
+                enabled: cleanVoiceBundles.sim2.enabled,
+                nameLen: cleanVoiceBundles.sim2.name.length,
+                totalMinutes: cleanVoiceBundles.sim2.totalMinutes,
+                priceEtb: cleanVoiceBundles.sim2.priceEtb,
+                startedAt: cleanVoiceBundles.sim2.startedAt,
+                expiresAt: cleanVoiceBundles.sim2.expiresAt,
+              },
+            },
             tokenDiag: tokenRes
               ? {
                   emailVerified: tokenRes.claims?.email_verified ?? null,
@@ -2572,24 +2749,19 @@ export function CallsProvider({ children }: { children: ReactNode }) {
                   signInProvider: tokenRes.signInProvider ?? null,
                 }
               : null,
-            payloadKeys: Object.keys(payload),
-            preflightFailures,
-            theme: safeTheme,
-            emailLen: cleanEmail.length,
-            displayNameLen: cleanDisplayName.length,
-            hasPhone: cleanPhone !== undefined,
-            phoneLen: typeof cleanPhone === 'string' ? cleanPhone.length : null,
-            hasBio: cleanBio !== undefined,
-            bioLen: typeof cleanBio === 'string' ? cleanBio.length : null,
-            hasPhoto: cleanPhotoURL !== undefined,
-            photoLen: typeof cleanPhotoURL === 'string' ? cleanPhotoURL.length : null,
-            hasTerms: cleanTermsAccepted !== undefined,
-            hasTermsAt: cleanTermsAcceptedAt !== undefined,
-            tariffs: cleanTariffs,
-            simLabelsLens: [cleanSimLabels.sim1Label.length, cleanSimLabels.sim2Label.length],
+            docDiag: {
+              exists: diag.exists,
+              hasUid: diag.hasUid,
+              uidMatches: diag.uidMatches,
+              emailMatches: diag.emailMatches,
+              hasLegacyKeys: diag.hasLegacyKeys,
+              existingKeyCount: diag.existingKeys.length,
+              existingShape: diag.existingShape,
+            },
             calendarPrefs: cleanCalendarPrefs,
-            reminderPrefs: cleanReminderPrefs,
-            voiceBundles: cleanVoiceBundles,
+            reminderKeys: Object.keys(cleanReminderPrefs),
+            simLabelsLens: [cleanSimLabels.sim1Label.length, cleanSimLabels.sim2Label.length],
+            theme: safeTheme,
           }),
         );
         setSyncStatus('error');
@@ -2973,6 +3145,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               'calendarPrefs',
               'reminderPrefs',
               'voiceBundles',
+              'callLogSyncEnabled',
               'syncedAt',
             ]);
             if (!snap.metadata.hasPendingWrites) {
@@ -2988,6 +3161,18 @@ export function CallsProvider({ children }: { children: ReactNode }) {
                 hasLegacyKeys: snapKeys.some((k) => !allowedSnapKeys.has(k)),
                 existingShape: {
                   theme: typeof data.theme === 'string' ? data.theme : null,
+                  tariffsKeys:
+                    data.tariffs && typeof data.tariffs === 'object'
+                      ? Object.keys(data.tariffs as Record<string, unknown>)
+                      : [],
+                  simLabelsKeys:
+                    data.simLabels && typeof data.simLabels === 'object'
+                      ? Object.keys(data.simLabels as Record<string, unknown>)
+                      : [],
+                  calendarPrefsKeys:
+                    data.calendarPrefs && typeof data.calendarPrefs === 'object'
+                      ? Object.keys(data.calendarPrefs as Record<string, unknown>)
+                      : [],
                   reminderKeys:
                     data.reminderPrefs && typeof data.reminderPrefs === 'object'
                       ? Object.keys(data.reminderPrefs as Record<string, unknown>)
@@ -2995,6 +3180,30 @@ export function CallsProvider({ children }: { children: ReactNode }) {
                   voiceBundleKeys:
                     data.voiceBundles && typeof data.voiceBundles === 'object'
                       ? Object.keys(data.voiceBundles as Record<string, unknown>)
+                      : [],
+                  sim1BundleKeys:
+                    data.voiceBundles &&
+                    typeof data.voiceBundles === 'object' &&
+                    (data.voiceBundles as Record<string, unknown>).sim1 &&
+                    typeof (data.voiceBundles as Record<string, unknown>).sim1 === 'object'
+                      ? Object.keys(
+                          (data.voiceBundles as Record<string, unknown>).sim1 as Record<
+                            string,
+                            unknown
+                          >,
+                        )
+                      : [],
+                  sim2BundleKeys:
+                    data.voiceBundles &&
+                    typeof data.voiceBundles === 'object' &&
+                    (data.voiceBundles as Record<string, unknown>).sim2 &&
+                    typeof (data.voiceBundles as Record<string, unknown>).sim2 === 'object'
+                      ? Object.keys(
+                          (data.voiceBundles as Record<string, unknown>).sim2 as Record<
+                            string,
+                            unknown
+                          >,
+                        )
                       : [],
                   syncedAtType: data.syncedAt instanceof Timestamp ? 'timestamp' : typeof data.syncedAt,
                 },
@@ -3244,6 +3453,18 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             hasLegacyKeys: hasLegacyFields,
             existingShape: {
               theme: typeof data.theme === 'string' ? data.theme : null,
+              tariffsKeys:
+                data.tariffs && typeof data.tariffs === 'object'
+                  ? Object.keys(data.tariffs as Record<string, unknown>)
+                  : [],
+              simLabelsKeys:
+                data.simLabels && typeof data.simLabels === 'object'
+                  ? Object.keys(data.simLabels as Record<string, unknown>)
+                  : [],
+              calendarPrefsKeys:
+                data.calendarPrefs && typeof data.calendarPrefs === 'object'
+                  ? Object.keys(data.calendarPrefs as Record<string, unknown>)
+                  : [],
               reminderKeys:
                 data.reminderPrefs && typeof data.reminderPrefs === 'object'
                   ? Object.keys(data.reminderPrefs as Record<string, unknown>)
@@ -3251,6 +3472,30 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               voiceBundleKeys:
                 data.voiceBundles && typeof data.voiceBundles === 'object'
                   ? Object.keys(data.voiceBundles as Record<string, unknown>)
+                  : [],
+              sim1BundleKeys:
+                data.voiceBundles &&
+                typeof data.voiceBundles === 'object' &&
+                (data.voiceBundles as Record<string, unknown>).sim1 &&
+                typeof (data.voiceBundles as Record<string, unknown>).sim1 === 'object'
+                  ? Object.keys(
+                      (data.voiceBundles as Record<string, unknown>).sim1 as Record<
+                        string,
+                        unknown
+                      >,
+                    )
+                  : [],
+              sim2BundleKeys:
+                data.voiceBundles &&
+                typeof data.voiceBundles === 'object' &&
+                (data.voiceBundles as Record<string, unknown>).sim2 &&
+                typeof (data.voiceBundles as Record<string, unknown>).sim2 === 'object'
+                  ? Object.keys(
+                      (data.voiceBundles as Record<string, unknown>).sim2 as Record<
+                        string,
+                        unknown
+                      >,
+                    )
                   : [],
               syncedAtType: data.syncedAt instanceof Timestamp ? 'timestamp' : typeof data.syncedAt,
             },
@@ -4115,6 +4360,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         Boolean(biometricStatusRef.current?.hasSavedLogin) &&
         biometricStatusRef.current?.savedProvider === 'google';
       lastPasswordCredRef.current = null;
+      lastPushedCallsFingerprintRef.current = '';
+      resetCloudCallBatchCache();
+      setCallLogCloudSyncProgress(null);
       hydratedUidRef.current = null;
       setHydratedUid(null);
       workspaceReadyRef.current = null;
@@ -6177,6 +6425,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       callLogCloudSyncingRef.current = true;
       setCallLogCloudSyncing(true);
+      setCallLogCloudSyncProgress(null);
       try {
         // Ensure parent user workspace exists before touching subcollection (Master Gate)
         await ensureWorkspaceReady(user.uid);
@@ -6184,13 +6433,16 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           await persistWorkspaceToCloud(user, undefined, { silentOnPermissionDenied: true });
         }
 
-        // 1. Pull latest calls from cloud and merge into local IndexedDB state
-        const pulled = await pullCallLogsFromCloud(user.uid, { preferServer: true });
+        // 1. Pull latest calls from cloud in paginated batch waves and merge into local IndexedDB state
+        const pulled = await pullCallLogsFromCloud(user.uid, {
+          preferServer: true,
+          onProgress: (progress) => setCallLogCloudSyncProgress(progress),
+        });
         if (pulled.calls.length > 0) {
           addCall(pulled.calls);
         }
 
-        // 2. Push merged/local calls back up if changed (or explicitly forced)
+        // 2. Push changed batches back up in byte-budgeted commit waves (skipping unchanged chunks)
         const currentCalls = stateRef.current.calls;
         const nextFingerprint = computeCallsSyncFingerprint(currentCalls);
         const shouldPush =
@@ -6198,7 +6450,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           (currentCalls.length > 0 && nextFingerprint !== lastPushedCallsFingerprintRef.current);
 
         if (shouldPush) {
-          const pushed = await pushCallLogsToCloud(user.uid, currentCalls);
+          const pushed = await pushCallLogsToCloud(user.uid, currentCalls, {
+            onProgress: (progress) => setCallLogCloudSyncProgress(progress),
+          });
           lastPushedCallsFingerprintRef.current = nextFingerprint;
           setLastCallLogCloudSyncAt(pushed.syncedAtMs);
         } else if (pulled.syncedAtMs) {
@@ -6211,6 +6465,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       } finally {
         callLogCloudSyncingRef.current = false;
         setCallLogCloudSyncing(false);
+        setCallLogCloudSyncProgress(null);
       }
     },
     [addCall, ensureWorkspaceReady, persistWorkspaceToCloud, showNotice],
@@ -7766,9 +8021,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       const clean = sanitizeTariffs(next);
       stateRef.current = { ...stateRef.current, tariffs: clean };
       setTariffsState(clean);
-      void ensureWorkspaceReady(user.uid).then(() =>
-        persistWorkspaceToCloud(user, { tariffs: clean }),
-      );
+      void ensureWorkspaceReady(user.uid)
+        .then(() => persistWorkspaceToCloud(user, { tariffs: clean }))
+        .catch(() => {});
       showNotice('Tariff settings saved.', 'success');
     },
     [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser, showNotice],
@@ -7781,9 +8036,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       const clean = sanitizeSimLabels(next);
       stateRef.current = { ...stateRef.current, simLabels: clean };
       setSimLabelsState(clean);
-      void ensureWorkspaceReady(user.uid).then(() =>
-        persistWorkspaceToCloud(user, { simLabels: clean }),
-      );
+      void ensureWorkspaceReady(user.uid)
+        .then(() => persistWorkspaceToCloud(user, { simLabels: clean }))
+        .catch(() => {});
       showNotice('SIM labels saved.', 'success');
     },
     [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser, showNotice],
@@ -7796,9 +8051,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       const clean = sanitizeCalendarPrefs(next);
       stateRef.current = { ...stateRef.current, calendarPrefs: clean };
       setCalendarPrefsState(clean);
-      void ensureWorkspaceReady(user.uid).then(() =>
-        persistWorkspaceToCloud(user, { calendarPrefs: clean }),
-      );
+      void ensureWorkspaceReady(user.uid)
+        .then(() => persistWorkspaceToCloud(user, { calendarPrefs: clean }))
+        .catch(() => {});
       showNotice('Calendar defaults saved.', 'success');
     },
     [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser, showNotice],
@@ -7811,9 +8066,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       const clean = sanitizeReminderPrefs(next);
       stateRef.current = { ...stateRef.current, reminderPrefs: clean };
       setReminderPrefsState(clean);
-      void ensureWorkspaceReady(user.uid).then(() =>
-        persistWorkspaceToCloud(user, { reminderPrefs: clean }),
-      );
+      void ensureWorkspaceReady(user.uid)
+        .then(() => persistWorkspaceToCloud(user, { reminderPrefs: clean }))
+        .catch(() => {});
       showNotice('Reminder timing saved.', 'success');
     },
     [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser, showNotice],
@@ -7887,9 +8142,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       const clean = sanitizeVoiceBundles(next);
       stateRef.current = { ...stateRef.current, voiceBundles: clean };
       setVoiceBundlesState(clean);
-      void ensureWorkspaceReady(user.uid).then(() =>
-        persistWorkspaceToCloud(user, { voiceBundles: clean }),
-      );
+      void ensureWorkspaceReady(user.uid)
+        .then(() => persistWorkspaceToCloud(user, { voiceBundles: clean }))
+        .catch(() => {});
       showNotice('Voice bundle tracker updated.', 'success');
     },
     [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser, showNotice],
@@ -7902,9 +8157,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       triggerHaptic('tap');
       stateRef.current = { ...stateRef.current, notificationsEnabled: enabled };
       setNotificationsEnabledState(enabled);
-      void ensureWorkspaceReady(user.uid).then(() =>
-        persistWorkspaceToCloud(user, { notificationsEnabled: enabled }),
-      );
+      void ensureWorkspaceReady(user.uid)
+        .then(() => persistWorkspaceToCloud(user, { notificationsEnabled: enabled }))
+        .catch(() => {});
     },
     [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser],
   );
@@ -7943,9 +8198,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setThemePreferenceState(mode);
       const user = auth.currentUser;
       if (user && user.emailVerified) {
-        void ensureWorkspaceReady(user.uid).then(() =>
-          persistWorkspaceToCloud(user, { theme: resolvedNext }),
-        );
+        void ensureWorkspaceReady(user.uid)
+          .then(() => persistWorkspaceToCloud(user, { theme: resolvedNext }))
+          .catch(() => {});
       }
     },
     [ensureWorkspaceReady, persistWorkspaceToCloud, systemIsDark],
@@ -7961,9 +8216,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     setThemePreferenceState(next);
     const user = auth.currentUser;
     if (user && user.emailVerified) {
-      void ensureWorkspaceReady(user.uid).then(() =>
-        persistWorkspaceToCloud(user, { theme: next }),
-      );
+      void ensureWorkspaceReady(user.uid)
+        .then(() => persistWorkspaceToCloud(user, { theme: next }))
+        .catch(() => {});
     }
   }, [ensureWorkspaceReady, persistWorkspaceToCloud]);
 
@@ -8652,6 +8907,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       syncNow,
       callLogSyncEnabled,
       callLogCloudSyncing,
+      callLogCloudSyncProgress,
       lastCallLogCloudSyncAt,
       setCallLogSyncEnabled,
       syncCallLogsWithCloud,
@@ -8846,6 +9102,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       syncNow,
       callLogSyncEnabled,
       callLogCloudSyncing,
+      callLogCloudSyncProgress,
       lastCallLogCloudSyncAt,
       setCallLogSyncEnabled,
       syncCallLogsWithCloud,

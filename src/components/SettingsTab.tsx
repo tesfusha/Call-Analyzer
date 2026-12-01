@@ -295,6 +295,7 @@ export function SettingsTab({
     syncNow,
     callLogSyncEnabled,
     callLogCloudSyncing,
+    callLogCloudSyncProgress,
     lastCallLogCloudSyncAt,
     setCallLogSyncEnabled,
     clearCloudCallLogs,
@@ -2364,13 +2365,15 @@ export function SettingsTab({
                     </h3>
                     <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug mt-0.5 break-words">
                       {!authUser
-                        ? 'Sign in to privately sync up to 25,000 recent calls between Android & web.'
+                        ? 'Sign in to privately sync up to 50,000 calls in chunked batches between Android & web.'
                         : callLogSyncEnabled
                           ? callLogCloudSyncing
-                            ? 'Syncing phone calls securely...'
+                            ? callLogCloudSyncProgress && callLogCloudSyncProgress.totalBatches > 0
+                              ? `${callLogCloudSyncProgress.phase === 'pull' ? 'Loading' : 'Syncing'} batch ${callLogCloudSyncProgress.completedBatches}/${callLogCloudSyncProgress.totalBatches} (${callLogCloudSyncProgress.processedCalls.toLocaleString()} calls)...`
+                              : 'Syncing phone calls in batches...'
                             : lastCallLogCloudSyncAt
                               ? `Private sync on · Updated ${formatTime(lastCallLogCloudSyncAt)} · Only you can read`
-                              : 'Private sync on · Up to 25,000 calls sync between phone & web'
+                              : 'Private sync on · Up to 50,000 calls sync in batches between phone & web'
                           : 'Keep calls on this device only, or turn on to view phone calls on web.'}
                     </p>
                   </div>
