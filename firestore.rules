@@ -202,8 +202,8 @@ service cloud.firestore {
         && isValidId(data.uid)
         && data.uid == request.auth.uid
         && data.uid == userId
-        && data.batchIndex is int && data.batchIndex >= 0 && data.batchIndex <= 19
-        && data.totalBatches is int && data.totalBatches >= 1 && data.totalBatches <= 20
+        && data.batchIndex is int && data.batchIndex >= 0 && data.batchIndex <= 99
+        && data.totalBatches is int && data.totalBatches >= 1 && data.totalBatches <= 100
         && data.calls is list
         && data.calls.size() <= 300
         && (data.calls.size() == 0 || data.calls[0] is map)

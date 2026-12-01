@@ -660,7 +660,7 @@ export function CallsCraftV110({
               }
               transition={{ duration: 0.2, ease: EASE_OUT }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full sm:max-w-md rounded-t-[24px] sm:rounded-[20px] bg-white dark:bg-[#15171C] border-t sm:border border-black/[0.08] dark:border-white/[0.1] shadow-2xl px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 max-h-[85dvh] overflow-y-auto overscroll-contain space-y-5"
+              className="w-full sm:max-w-md rounded-t-[24px] sm:rounded-[20px] bg-white dark:bg-[#15171C] border-t sm:border border-black/[0.08] dark:border-white/[0.1] shadow-2xl px-5 pt-3 pb-[calc(1.25rem+var(--ca-inset-bottom))] sm:pb-5 max-h-[85dvh] overflow-y-auto overscroll-contain space-y-5"
             >
               <div className="sm:hidden w-9 h-1 rounded-full bg-black/[0.15] dark:bg-white/[0.18] mx-auto" />
 

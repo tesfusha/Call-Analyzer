@@ -395,7 +395,7 @@
     },
     "CallSyncBatch": {
       "title": "CallSyncBatch",
-      "description": "Opt-in private owner-only chunk of recent call logs synced between Android and Web (max 300 calls per batch). Zero admin access.",
+      "description": "Opt-in private owner-only chunk of recent call logs synced between Android and Web (max 300 calls per batch, up to 100 batches). Zero admin access.",
       "type": "object",
       "properties": {
         "uid": {

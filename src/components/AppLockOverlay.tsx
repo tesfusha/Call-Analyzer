@@ -229,7 +229,7 @@ export function AppLockOverlay({
       role="dialog"
       aria-modal="true"
       aria-label={biometricEnabled && !showPinPad ? 'App Lock - Fingerprint' : 'App Lock PIN'}
-      className="fixed inset-0 z-50 bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] flex flex-col items-center justify-center px-6 py-8 overflow-y-auto overscroll-contain pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]"
+      className="fixed inset-0 z-50 bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] flex flex-col items-center justify-center px-6 py-8 overflow-y-auto overscroll-contain pt-[max(2rem,var(--ca-inset-top))] pb-[max(2rem,var(--ca-inset-bottom))]"
     >
       <div className="w-full max-w-xs space-y-6 text-center">
         <div className="flex flex-col items-center gap-3">

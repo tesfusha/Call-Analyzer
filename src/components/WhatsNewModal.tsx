@@ -106,7 +106,7 @@ export function WhatsNewModal({
           exit={{ opacity: 0 }}
           transition={{ duration: prefersReducedMotion ? 0.1 : 0.16 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-4 overscroll-contain"
+          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-3 pb-[calc(0.75rem+var(--ca-inset-bottom))] sm:p-4 overscroll-contain"
         >
           <motion.div
             initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.98 }}

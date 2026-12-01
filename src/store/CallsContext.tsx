@@ -44,6 +44,7 @@ import {
 } from 'firebase/firestore';
 import {
   type DeviceCallLogStats,
+  type NativeAlarmReliabilityStatus,
   type NativeBiometricStatus,
   type NotificationActionEvent,
   type NotificationCategory,
@@ -56,6 +57,7 @@ import {
   fetchNativeRecentCalls,
   getCallLogSyncPermissionStatus,
   getDeviceCallLogStats,
+  getNativeAlarmReliabilityStatus,
   getNativeBiometricStatus,
   getNativeNotificationPermission,
   hasNativeBiometricPlugin,
@@ -521,6 +523,8 @@ type CallsContextValue = {
   userBio: string;
   notificationsEnabled: boolean;
   notificationPermission: NotificationPermissionStatus;
+  nativeAlarmReliability: NativeAlarmReliabilityStatus;
+  refreshNativeAlarmReliability: () => Promise<NativeAlarmReliabilityStatus>;
   refreshNotificationPermission: () => Promise<NotificationPermissionStatus>;
   requestAlertPermissions: () => Promise<NotificationPermissionStatus>;
   sendTestAlertNotification: (
@@ -1290,6 +1294,16 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const callLogCloudSyncingRef = useRef<boolean>(false);
   const [notificationPermission, setNotificationPermission] =
     useState<NotificationPermissionStatus>('prompt');
+  const [nativeAlarmReliability, setNativeAlarmReliability] = useState<NativeAlarmReliabilityStatus>(
+    () => ({
+      ready: false,
+      notifications: 'unsupported',
+      exactAlarm: isNativeCapacitor() ? 'denied' : 'granted',
+      batteryOptimizationIgnored: !isNativeCapacitor(),
+      oemFamily: isNativeCapacitor() ? 'Android' : 'Web',
+      isAggressiveOem: false,
+    }),
+  );
   const [pinHash, setPinHash] = useState<string>('');
   const pinHashRef = useRef<string>('');
   pinHashRef.current = pinHash;
@@ -3345,6 +3359,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     };
   }, [applySnapshotToState, persistWorkspaceToCloud, recordDailyActiveClient, showNotice, syncUserRegistry, verifyRefreshKey]);
 
+  const refreshNativeAlarmReliability =
+    useCallback(async (): Promise<NativeAlarmReliabilityStatus> => {
+      const next = await getNativeAlarmReliabilityStatus();
+      setNativeAlarmReliability(next);
+      return next;
+    }, []);
+
   const refreshNotificationPermission =
     useCallback(async (): Promise<NotificationPermissionStatus> => {
       if (isNativeCapacitor()) {
@@ -3352,7 +3373,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           setNotificationPermission('unsupported');
           return 'unsupported';
         }
-        const st = await getNativeNotificationPermission();
+        const [st] = await Promise.all([
+          getNativeNotificationPermission(),
+          refreshNativeAlarmReliability(),
+        ]);
         setNotificationPermission(st);
         return st;
       }
@@ -3365,7 +3389,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       }
       setNotificationPermission('unsupported');
       return 'unsupported';
-    }, []);
+    }, [refreshNativeAlarmReliability]);
 
   useEffect(() => {
     void refreshNotificationPermission();
@@ -3591,16 +3615,19 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         const label = formatDisplayNameOrPhone(item.name, item.number);
         const title = `Call reminder: ${label}`;
         const body = item.note?.trim() || `Scheduled call to ${item.number}`;
-        const sig = `${item.scheduledFor}|${title}|${body}`;
+        const sig = `${item.scheduledFor}|${title}|${body}|${nativeAlarmReliability.exactAlarm}`;
         if (sigMap.get(item.id) === sig) continue;
 
-        sigMap.set(item.id, sig);
         void scheduleNativeNotificationDetailed(item.id, title, body, item.scheduledFor, {
           category: 'schedule',
           number: item.number,
           contactKey: getContactKey(item.number),
           eventId: item.id,
           muteKey: `sched:${item.id}`,
+        }).then((res) => {
+          if (!cancelled && res.scheduled) {
+            sigMap.set(item.id, sig);
+          }
         });
       }
 
@@ -3632,6 +3659,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     mutedAlertKeys,
     notificationsEnabled,
     alertTypePrefs.scheduledCalls,
+    nativeAlarmReliability.exactAlarm,
   ]);
 
   // Trigger callback reminders (toast + system notification) when scheduled time arrives
@@ -5909,7 +5937,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
           const hasFullHistorySynced = await getScopedWithLegacyMigration<boolean>(
             user.uid,
-            'fullHistorySyncedV4',
+            'fullHistorySyncedV5',
             false,
           );
           const effectiveFullResync = fullResync || !hasFullHistorySynced;
@@ -5921,7 +5949,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             fullResync: effectiveFullResync,
             includeHiddenNumbers,
             onProgress: (loadedCount, pageNum) => {
-              if (manual && pageNum >= 2 && loadedCount - lastProgressNoticeAt >= 10_000) {
+              if (manual && pageNum >= 2 && loadedCount - lastProgressNoticeAt >= 2_000) {
                 lastProgressNoticeAt = loadedCount;
                 showNotice(
                   `Syncing phone call logs… ${loadedCount.toLocaleString()} scanned so far`,
@@ -5938,7 +5966,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             }
           }
           if (!hasFullHistorySynced && perm?.callLog === 'granted' && !result.reachedPageCap) {
-            await idbSetScoped(user.uid, 'fullHistorySyncedV4', true);
+            await idbSetScoped(user.uid, 'fullHistorySyncedV5', true);
           }
           void refreshDeviceCallLogStats();
 
@@ -7122,7 +7150,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       ) {
         const title = `Call reminder: ${notifyLabel}`;
         const body = item.note || `Scheduled call to ${number}`;
-        nativeScheduledSigRef.current.set(item.id, `${item.scheduledFor}|${title}|${body}`);
+        const sig = `${item.scheduledFor}|${title}|${body}|${nativeAlarmReliability.exactAlarm}`;
         void scheduleNativeNotificationDetailed(
           item.id,
           title,
@@ -7136,20 +7164,35 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             muteKey: `sched:${item.id}`,
           },
         ).then((res) => {
-          if (res.mode === 'inexact') {
-            showNotice(
-              'Scheduled — allow Alarms & reminders in phone Settings for exact-minute alerts.',
-            );
+          if (res.scheduled) {
+            nativeScheduledSigRef.current.set(item.id, sig);
           }
+          if (!res.scheduled) {
+            showNotice(
+              `Saved reminder with ${notifyLabel}. Enable notifications for closed-app alerts.`,
+              'warning',
+            );
+          } else if (res.mode === 'inexact') {
+            showNotice(
+              `Scheduled with ${notifyLabel} — allow Alarms & reminders in App Permissions so closed-app alerts ring on time.`,
+              'warning',
+            );
+          } else {
+            showNotice(`Scheduled call with ${notifyLabel}.`, 'success');
+          }
+          void refreshNativeAlarmReliability();
         });
+      } else {
+        showNotice(`Scheduled call with ${notifyLabel}.`, 'success');
       }
 
-      showNotice(`Scheduled call with ${notifyLabel}.`, 'success');
       return item;
     },
     [
       contacts,
+      nativeAlarmReliability.exactAlarm,
       notificationsEnabled,
+      refreshNativeAlarmReliability,
       requireSignedInUser,
       showNotice,
     ],
@@ -7211,7 +7254,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         const snoozeLabel = formatDisplayNameOrPhone(updatedItem.name, updatedItem.number);
         const title = `Call reminder: ${snoozeLabel}`;
         const body = updatedItem.note || `Scheduled call to ${updatedItem.number}`;
-        nativeScheduledSigRef.current.set(id, `${nextTime}|${title}|${body}`);
+        const sig = `${nextTime}|${title}|${body}|${nativeAlarmReliability.exactAlarm}`;
         void scheduleNativeNotificationDetailed(
           id,
           title,
@@ -7224,11 +7267,16 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             eventId: id,
             muteKey: `sched:${id}`,
           },
-        );
+        ).then((res) => {
+          if (res.scheduled) {
+            nativeScheduledSigRef.current.set(id, sig);
+          }
+        });
       }
       showNotice(`Snoozed reminder by ${minutes} minutes.`, 'tap');
     },
     [
+      nativeAlarmReliability.exactAlarm,
       notificationsEnabled,
       requireSignedInUser,
       showNotice,
@@ -8544,6 +8592,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       userBio,
       notificationsEnabled,
       notificationPermission,
+      nativeAlarmReliability,
+      refreshNativeAlarmReliability,
       refreshNotificationPermission,
       requestAlertPermissions,
       sendTestAlertNotification,
@@ -8746,6 +8796,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       userBio,
       notificationsEnabled,
       notificationPermission,
+      nativeAlarmReliability,
+      refreshNativeAlarmReliability,
       refreshNotificationPermission,
       requestAlertPermissions,
       sendTestAlertNotification,

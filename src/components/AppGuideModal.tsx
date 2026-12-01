@@ -391,7 +391,7 @@ export function AppGuideModal({
             </div>
 
             {/* Footer Navigation */}
-            <div className="px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/80 dark:bg-[var(--dark-canvas)]/70 flex items-center justify-between gap-3 shrink-0">
+            <div className="px-5 pt-3.5 pb-[calc(0.875rem+var(--ca-inset-bottom))] sm:pb-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/80 dark:bg-[var(--dark-canvas)]/70 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-1.5" role="tablist" aria-label="Guide steps">
                 {GUIDE_STEPS.map((s, idx) => {
                   const active = idx === stepIndex;

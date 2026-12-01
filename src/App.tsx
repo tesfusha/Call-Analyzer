@@ -33,7 +33,6 @@ import { AuthForm } from '@/src/components/AuthForm';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { BroadcastBanners, BroadcastPopupModal } from '@/src/components/BroadcastOverlay';
 import { CallsTab } from '@/src/components/CallsTab';
-import { ContactDetailModal } from '@/src/components/ContactDetailModal';
 import { DarkModeToggle } from '@/src/components/DarkModeToggle';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
@@ -107,6 +106,11 @@ const AppGuideModal = lazyWithRetry(() =>
 );
 const CallDetailModal = lazyWithRetry(() =>
   import('@/src/components/CallDetailModal').then((m) => ({ default: m.CallDetailModal })),
+);
+const ContactDetailModal = lazyWithRetry(() =>
+  import('@/src/components/ContactDetailModal').then((m) => ({
+    default: m.ContactDetailModal,
+  })),
 );
 const ContactMilestoneModal = lazyWithRetry(() =>
   import('@/src/components/ContactMilestoneModal').then((m) => ({
@@ -330,6 +334,7 @@ function AppShell() {
       void import('@/src/components/RemindersModal');
       void import('@/src/components/HelpSupportModal');
       void import('@/src/components/CallDetailModal');
+      void import('@/src/components/ContactDetailModal');
       void import('@/src/components/WishComposerModal');
       void import('@/src/components/ContactMilestoneModal');
     };
@@ -1484,11 +1489,11 @@ function AppShell() {
 
   if (!authUser && !isGuest) {
     return (
-      <div className="min-h-screen bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[#08246B] dark:text-white flex flex-col ca-safe-pt ca-safe-pb">
-        <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <BrandLogo size={34} />
-            <span className="text-[15px] sm:text-base font-bold tracking-tight text-[#08246B] dark:text-white leading-tight">
+      <div className="min-h-dvh bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[#08246B] dark:text-white flex flex-col ca-safe-pt ca-safe-pb">
+        <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-2.5 sm:py-3.5 flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <BrandLogo size={30} />
+            <span className="text-[14px] sm:text-base font-bold tracking-tight text-[#08246B] dark:text-white leading-tight whitespace-nowrap">
               Call Analyzer - ETH
             </span>
           </div>
@@ -1498,16 +1503,16 @@ function AppShell() {
               type="button"
               onClick={() => setGuideOpen(true)}
               aria-label="Open app guide"
-              className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              className="min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <HelpCircle size={15} className="text-[#FF6A00]" />
+              <HelpCircle size={14} className="text-[#FF6A00]" />
               <span>Guide</span>
             </button>
             <DarkModeToggle isDark={isDark} mode={themePreference} onToggle={toggleTheme} compact />
           </div>
         </header>
 
-        <main className="flex-1 flex items-center justify-center pb-10">
+        <main className="flex-1 flex items-center justify-center pb-[calc(1.25rem+max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px)))] sm:pb-8">
           {designVersion === 'v1.0.5' ||
           designVersion === 'v1.0.6' ||
           designVersion === 'v1.0.7' ||
@@ -1519,6 +1524,11 @@ function AppShell() {
             <LandingHero onOpenGuide={() => setGuideOpen(true)} />
           )}
         </main>
+
+        <div
+          aria-hidden="true"
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 pointer-events-none ca-safe-pb bg-[#F5F7FA]/95 dark:bg-[var(--dark-canvas)]/95"
+        />
 
         <Suspense fallback={null}>
           {guideOpen && <AppGuideModal open={guideOpen} onClose={handleCloseGuide} />}
@@ -2225,20 +2235,24 @@ function AppShell() {
         )}
       </Suspense>
 
-      <ContactDetailModal
-        contactNumber={selectedContactNumber}
-        onClose={() => setSelectedContactNumber(null)}
-        onSelectCall={(call) => {
-          setSelectedContactNumber(null);
-          handleSelectCall(call);
-        }}
-        onCallBack={handleCallBack}
-        onOpenContact={handleSelectContact}
-        onShareMilestone={(m) => {
-          setSelectedContactNumber(null);
-          setManualMilestone(m);
-        }}
-      />
+      {selectedContactNumber && (
+        <Suspense fallback={null}>
+          <ContactDetailModal
+            contactNumber={selectedContactNumber}
+            onClose={() => setSelectedContactNumber(null)}
+            onSelectCall={(call) => {
+              setSelectedContactNumber(null);
+              handleSelectCall(call);
+            }}
+            onCallBack={handleCallBack}
+            onOpenContact={handleSelectContact}
+            onShareMilestone={(m) => {
+              setSelectedContactNumber(null);
+              setManualMilestone(m);
+            }}
+          />
+        </Suspense>
+      )}
 
       <ProfileEditModal
         open={profileEditOpen}
@@ -2297,7 +2311,7 @@ function AppShell() {
             animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.96 }}
             transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed top-[calc(4rem+env(safe-area-inset-top))] md:top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none"
+            className="fixed top-[calc(4rem+var(--ca-inset-top))] md:top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none"
           >
             <div className="inline-flex items-center gap-1.5 rounded-full bg-white dark:bg-[var(--dark-elevated)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-1.5 text-[11px] font-semibold text-[#08246B] dark:text-white shadow-md">
               {refreshPillPhase === 'refreshing' ? (
@@ -2325,7 +2339,7 @@ function AppShell() {
             exit={{ opacity: 0 }}
             transition={{ duration: prefersReducedMotion ? 0.1 : 0.16 }}
             onClick={closeAuthPrompt}
-            className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+            className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 ca-safe-pt ca-safe-pb overflow-y-auto overscroll-contain"
           >
             <motion.div
               initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }}
@@ -2333,7 +2347,7 @@ function AppShell() {
               exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.98 }}
               transition={{ duration: prefersReducedMotion ? 0.1 : 0.18 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md my-auto"
+              className="w-full max-w-[408px] my-auto flex justify-center"
             >
               <AuthForm
                 allowGuest={false}
@@ -2360,7 +2374,7 @@ function AppShell() {
             animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
             transition={{ duration: 0.16 }}
-            className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none max-w-[calc(100vw-2rem)]"
+            className="fixed bottom-[calc(5rem+var(--ca-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none max-w-[calc(100vw-2rem)]"
           >
             <div
               data-unslop-toast="true"

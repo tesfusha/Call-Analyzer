@@ -2,11 +2,15 @@ package com.callanalyzer.eth.notifications
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.callanalyzer.eth.calllog.NotificationHelper
+import com.callanalyzer.eth.calllog.OemSettingsHelper
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
@@ -18,6 +22,7 @@ import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import org.json.JSONObject
 import java.lang.ref.WeakReference
+import java.util.concurrent.Executors
 
 @CapacitorPlugin(
     name = "AppNotifications",
@@ -26,16 +31,27 @@ import java.lang.ref.WeakReference
     ]
 )
 class AppNotificationsPlugin : Plugin() {
+    private var lastExactAlarmAllowed: Boolean? = null
 
     override fun load() {
         super.load()
         activeInstance = WeakReference(this)
         NotificationHelper.ensureChannels(context)
+        lastExactAlarmAllowed = AppNotificationDisplay.canScheduleExactAlarms(context)
     }
 
     override fun handleOnResume() {
         super.handleOnResume()
         isResumed = true
+        val nowExact = AppNotificationDisplay.canScheduleExactAlarms(context)
+        val wasExact = lastExactAlarmAllowed
+        lastExactAlarmAllowed = nowExact
+        val appContext = context.applicationContext
+        if (wasExact == false && nowExact) {
+            executor.execute {
+                AppNotificationDisplay.rescheduleScheduleAlarms(appContext)
+            }
+        }
     }
 
     override fun handleOnPause() {
@@ -219,6 +235,55 @@ class AppNotificationsPlugin : Plugin() {
         )
     }
 
+    @PluginMethod
+    fun getAlarmReliabilityStatus(call: PluginCall) {
+        val exactGranted = AppNotificationDisplay.canScheduleExactAlarms(context)
+        val brandInfo = OemSettingsHelper.getDeviceBrandInfo(context)
+        val batteryIgnored = OemSettingsHelper.isIgnoringBatteryOptimizations(context)
+        call.resolve(
+            JSObject().apply {
+                put("notifications", resolvePermissionState())
+                put("exactAlarm", if (exactGranted) "granted" else "denied")
+                put("batteryOptimizationIgnored", batteryIgnored)
+                put("oemFamily", brandInfo.optString("oemFamily", "Android"))
+                put("isAggressiveOem", brandInfo.optBoolean("isAggressiveOem", false))
+            }
+        )
+    }
+
+    @PluginMethod
+    fun openExactAlarmSettings(call: PluginCall) {
+        var opened = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = Uri.parse("package:${context.packageName}")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                context.startActivity(intent)
+                opened = true
+            } catch (_: Exception) {
+                opened = OemSettingsHelper.openAppDetailsSettings(context)
+            }
+        }
+        call.resolve(JSObject().put("opened", opened))
+    }
+
+    @PluginMethod
+    fun openBatteryOptimizationSettings(call: PluginCall) {
+        val opened = OemSettingsHelper.openBatteryOptimizationSettings(context)
+        call.resolve(JSObject().put("opened", opened))
+    }
+
+    @PluginMethod
+    fun rescheduleScheduledAlarms(call: PluginCall) {
+        val appContext = context.applicationContext
+        executor.execute {
+            val count = AppNotificationDisplay.rescheduleScheduleAlarms(appContext)
+            call.resolve(JSObject().put("rescheduled", count))
+        }
+    }
+
     private fun resolvePermissionState(): String {
         val enabledInOs = NotificationManagerCompat.from(context).areNotificationsEnabled()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -239,6 +304,8 @@ class AppNotificationsPlugin : Plugin() {
     }
 
     companion object {
+        private val executor = Executors.newSingleThreadExecutor()
+
         @Volatile
         private var activeInstance: WeakReference<AppNotificationsPlugin>? = null
 

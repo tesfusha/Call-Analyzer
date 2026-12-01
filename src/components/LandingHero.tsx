@@ -30,37 +30,31 @@ export function LandingHero({
   const todayEc = formatEthiopianShort(new Date());
 
   return (
-    <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 py-3 sm:py-8">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-center">
+    <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 py-2 sm:py-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-10 items-center">
         {/* Compact, calm intro */}
         <motion.section
           initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className="lg:col-span-6 space-y-3 sm:space-y-5 text-center lg:text-left"
+          className="lg:col-span-6 space-y-1 lg:space-y-4 text-center lg:text-left"
         >
-          <p className="text-xs font-semibold text-[#FF6A00] tabular-nums">
+          <p className="text-[11px] sm:text-xs font-semibold text-[#FF6A00] tabular-nums">
             {todayEc} EC · Ethiopian Call Companion
           </p>
 
-          <div className="space-y-2">
-            <h1 className="text-2xl sm:text-3xl lg:text-[2.5rem] font-extrabold tracking-tight leading-[1.12] text-[#08246B] dark:text-white [text-wrap:balance]">
-              Understand every call and{' '}
+          <div className="space-y-1.5 lg:space-y-2.5">
+            <h1 className="text-[19px] sm:text-3xl lg:text-[2.35rem] font-extrabold tracking-tight leading-[1.15] text-[#08246B] dark:text-white [text-wrap:balance]">
+              Understand every call &amp;{' '}
               <span className="text-[#FF6A00]">Birr spent</span>, privately.
             </h1>
-            <p className="text-xs sm:text-sm text-[#4B5563] dark:text-[var(--dark-text-secondary)] max-w-md mx-auto lg:mx-0 leading-relaxed">
+            <p className="hidden lg:block text-sm text-[#4B5563] dark:text-[var(--dark-text-secondary)] max-w-md leading-relaxed">
               Dual-SIM call analytics, Ethiopian calendar wishes, and smart follow-up reminders — stored safely on your device.
             </p>
           </div>
 
-          {/* Mobile: ultra-quiet unboxed single-line trust summary */}
-          <p className="lg:hidden text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-            ETC &amp; SFC Spend <span aria-hidden="true" className="mx-1 text-[#8A93A0]">·</span> EC Calendar{' '}
-            <span aria-hidden="true" className="mx-1 text-[#8A93A0]">·</span> 100% On-Device
-          </p>
-
           {/* Desktop: clean unboxed hairline list (no heavy cards or clutter) */}
-          <div className="hidden lg:block pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3.5 max-w-md">
+          <div className="hidden lg:block pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3 max-w-md">
             {COMPACT_HIGHLIGHTS.map((item) => {
               const Icon = item.icon;
               return (
@@ -80,7 +74,7 @@ export function LandingHero({
           </div>
         </motion.section>
 
-        {/* Primary Focal Anchor: Big, Clear Sign-In Card */}
+        {/* Primary Focal Anchor: Compact, Organized Sign-In Card */}
         <motion.div
           id="hero-auth-card"
           initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}

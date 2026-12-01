@@ -75,10 +75,10 @@ export function AutoScrollText({
           className="ca-name-ticker-track"
           style={{ '--ca-ticker-duration': `${durationSeconds}s` } as CSSProperties}
         >
-          <span className={`whitespace-nowrap pr-10 ${className}`}>{text}</span>
+          <span className={`whitespace-nowrap pl-1.5 pr-10 ${className}`}>{text}</span>
           <span
             aria-hidden="true"
-            className={`ca-ticker-clone whitespace-nowrap pr-10 ${className}`}
+            className={`ca-ticker-clone whitespace-nowrap pl-1.5 pr-10 ${className}`}
           >
             {text}
           </span>

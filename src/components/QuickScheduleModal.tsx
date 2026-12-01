@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Clock, Search, X } from 'lucide-react';
+import { BellRing, Clock, Search, X } from 'lucide-react';
 import { ContactAvatar } from '@/src/components/ContactAvatar';
 import { SimpleScheduleTimePicker } from '@/src/components/SimpleScheduleTimePicker';
+import {
+  isNativeCapacitor,
+  openBatteryOptimizationSettings,
+  openExactAlarmSettings,
+} from '@/src/lib/capacitor';
 import { triggerHaptic } from '@/src/lib/haptics';
-import { toDateTimeLocalValue } from '@/src/lib/schedule';
+import { parseDateTimeLocalValue, toDateTimeLocalValue } from '@/src/lib/schedule';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
@@ -21,7 +26,17 @@ export function QuickScheduleModal({
   open?: boolean;
   onClose: () => void;
 }) {
-  const { contacts, scheduleCall, showNotice } = useCalls();
+  const {
+    contacts,
+    scheduleCall,
+    showNotice,
+    notificationsEnabled,
+    setNotificationsEnabled,
+    notificationPermission,
+    requestAlertPermissions,
+    nativeAlarmReliability,
+    refreshNativeAlarmReliability,
+  } = useCalls();
 
   const [pickedContact, setPickedContact] = useState<ContactProfile | null>(null);
   const [queryOrNumber, setQueryOrNumber] = useState('');
@@ -42,7 +57,10 @@ export function QuickScheduleModal({
     setQueryOrNumber('');
     setPickedContact(contact ?? null);
     setName(contact ? contact.name : '');
-  }, [contact, isVisible]);
+    if (isNativeCapacitor()) {
+      void refreshNativeAlarmReliability();
+    }
+  }, [contact, isVisible, refreshNativeAlarmReliability]);
 
   useEffect(() => {
     if (!isVisible) return;
@@ -95,7 +113,7 @@ export function QuickScheduleModal({
       showNotice('Pick a contact or enter a phone number.');
       return;
     }
-    const parsed = Date.parse(scheduledAt);
+    const parsed = parseDateTimeLocalValue(scheduledAt);
     if (Number.isNaN(parsed)) {
       showNotice('Choose a valid date and time.');
       return;
@@ -128,7 +146,7 @@ export function QuickScheduleModal({
             animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.985 }}
             transition={{ duration: prefersReducedMotion ? 0.08 : 0.14, ease: [0.16, 1, 0.3, 1] }}
-            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain shadow-xl"
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 pb-[calc(1.25rem+var(--ca-inset-bottom))] sm:pb-5 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain shadow-xl"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -159,6 +177,50 @@ export function QuickScheduleModal({
                 <X size={18} />
               </button>
             </div>
+
+            {isNativeCapacitor() &&
+              (!notificationsEnabled ||
+                notificationPermission !== 'granted' ||
+                (nativeAlarmReliability.ready &&
+                  (nativeAlarmReliability.exactAlarm !== 'granted' ||
+                    (!nativeAlarmReliability.batteryOptimizationIgnored &&
+                      nativeAlarmReliability.isAggressiveOem)))) && (
+                <div className="rounded-xl border border-[#FF6A00]/35 bg-[#FFF4EB] dark:bg-[#FF6A00]/12 px-3 py-2 flex items-center justify-between gap-2.5">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <BellRing size={15} className="text-[#FF6A00] shrink-0 mt-0.5" aria-hidden="true" />
+                    <p className="text-[11px] font-medium text-[#08246B] dark:text-white leading-snug">
+                      {!notificationsEnabled || notificationPermission !== 'granted'
+                        ? 'Notifications are off — reminders stay silent while closed.'
+                        : nativeAlarmReliability.exactAlarm !== 'granted'
+                          ? 'Allow Alarms & reminders so closed-app alerts ring on time.'
+                          : `Allow Unrestricted battery on ${nativeAlarmReliability.oemFamily} so background alarms stay active.`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!notificationsEnabled || notificationPermission !== 'granted') {
+                        const st = await requestAlertPermissions();
+                        if (st === 'granted') setNotificationsEnabled(true);
+                        void refreshNativeAlarmReliability();
+                      } else if (nativeAlarmReliability.exactAlarm !== 'granted') {
+                        await openExactAlarmSettings();
+                        window.setTimeout(() => void refreshNativeAlarmReliability(), 500);
+                      } else {
+                        await openBatteryOptimizationSettings();
+                        window.setTimeout(() => void refreshNativeAlarmReliability(), 600);
+                      }
+                    }}
+                    className="min-h-[36px] px-3 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
+                  >
+                    {!notificationsEnabled || notificationPermission !== 'granted'
+                      ? 'Enable'
+                      : nativeAlarmReliability.exactAlarm !== 'granted'
+                        ? 'Allow Alarms'
+                        : 'Battery'}
+                  </button>
+                </div>
+              )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Step 1: Who */}

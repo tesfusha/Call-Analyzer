@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -18,8 +18,13 @@ import {
   X,
 } from 'lucide-react';
 import { ContactAvatar } from '@/src/components/ContactAvatar';
-import { ContactMilestoneModal } from '@/src/components/ContactMilestoneModal';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
+
+const ContactMilestoneModal = lazy(() =>
+  import('@/src/components/ContactMilestoneModal').then((m) => ({
+    default: m.ContactMilestoneModal,
+  })),
+);
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import {
   BADGE_DEFINITIONS,
@@ -912,7 +917,7 @@ const LIST_PAGE_STEP = 12;
             </div>
 
             {/* Footer */}
-            <div className="px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/80 dark:bg-[var(--dark-canvas)]/70 flex items-center justify-end shrink-0">
+            <div className="px-5 pt-3.5 pb-[calc(0.875rem+var(--ca-inset-bottom))] sm:pb-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/80 dark:bg-[var(--dark-canvas)]/70 flex items-center justify-end shrink-0">
               <button
                 type="button"
                 onClick={onClose}
@@ -927,24 +932,27 @@ const LIST_PAGE_STEP = 12;
     </AnimatePresence>
   );
 
+  const milestonePortal = shareMilestone ? (
+    <Suspense fallback={null}>
+      <ContactMilestoneModal
+        milestone={shareMilestone}
+        onClose={() => setShareMilestone(null)}
+      />
+    </Suspense>
+  ) : null;
+
   if (typeof document === 'undefined') {
     return (
       <>
         {modalContent}
-        <ContactMilestoneModal
-          milestone={shareMilestone}
-          onClose={() => setShareMilestone(null)}
-        />
+        {milestonePortal}
       </>
     );
   }
   return (
     <>
       {createPortal(modalContent, document.body)}
-      <ContactMilestoneModal
-        milestone={shareMilestone}
-        onClose={() => setShareMilestone(null)}
-      />
+      {milestonePortal}
     </>
   );
 }

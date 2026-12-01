@@ -38,42 +38,33 @@ export function LandingHeroV105({
   });
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-5 sm:px-8 py-4 sm:py-10">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
+    <div className="w-full max-w-6xl mx-auto px-4 sm:px-8 py-2 sm:py-8">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-14 items-center">
         {/* Left editorial column */}
         <motion.section
           initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          className="lg:col-span-6 space-y-6 text-left"
+          className="lg:col-span-6 space-y-1 lg:space-y-6 text-center lg:text-left"
         >
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono tabular-nums text-[#5D626E] dark:text-[#989DA8]">
+          <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-2 gap-y-1 text-[11px] sm:text-xs font-mono tabular-nums text-[#5D626E] dark:text-[#989DA8]">
             <span className="font-semibold text-[#D95B16] dark:text-[#F0742B]">
               {todayEc} EC
             </span>
             <span aria-hidden="true">·</span>
             <span>{todayGc}</span>
-            <span aria-hidden="true">·</span>
-            <span>Ethiopian Call Ledger</span>
+            <span aria-hidden="true" className="hidden lg:inline">·</span>
+            <span className="hidden lg:inline">Ethiopian Call Ledger</span>
           </div>
 
-          <div className="space-y-3.5">
-            <h1 className="v105-display text-3xl sm:text-4xl lg:text-[2.85rem] font-bold tracking-[-0.03em] leading-[1.08] text-[#16181D] dark:text-[#F3F2EE] [text-wrap:balance]">
+          <div className="space-y-1.5 lg:space-y-3.5">
+            <h1 className="v105-display text-[19px] sm:text-3xl lg:text-[2.85rem] font-bold tracking-[-0.03em] leading-[1.12] lg:leading-[1.08] text-[#16181D] dark:text-[#F3F2EE] [text-wrap:balance]">
               Every call and Birr spent, accounted for privately.
             </h1>
-            <p className="text-sm sm:text-[15px] text-[#5D626E] dark:text-[#989DA8] max-w-lg leading-relaxed">
+            <p className="hidden lg:block text-sm sm:text-[15px] text-[#5D626E] dark:text-[#989DA8] max-w-lg leading-relaxed">
               A quiet personal ledger for dual-SIM call analytics, Ethiopian calendar wishes, and missed-call follow-ups—kept strictly on your device.
             </p>
           </div>
-
-          {/* Mobile compact unboxed summary */}
-          <p className="lg:hidden text-xs font-medium text-[#5D626E] dark:text-[#989DA8] pt-1 border-t border-[#E6E3DC] dark:border-white/[0.08]">
-            Ethio Telecom &amp; Safaricom
-            <span aria-hidden="true" className="mx-1.5 opacity-50">·</span>
-            13-Month EC Calendar
-            <span aria-hidden="true" className="mx-1.5 opacity-50">·</span>
-            On-Device Privacy
-          </p>
 
           {/* Desktop editorial hairline ledger */}
           <ol className="hidden lg:block pt-2 border-t border-[#E6E3DC] dark:border-white/[0.08] divide-y divide-[#E6E3DC] dark:divide-white/[0.08] max-w-lg">

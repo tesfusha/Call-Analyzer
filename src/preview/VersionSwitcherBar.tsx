@@ -63,7 +63,7 @@ export function VersionSwitcherBar() {
     return (
       <div
         data-version-switcher="true"
-        className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-4 right-3 sm:right-4 z-50 flex items-center gap-1.5"
+        className="fixed bottom-[calc(4.75rem+var(--ca-inset-bottom))] md:bottom-4 right-3 sm:right-4 z-50 flex items-center gap-1.5"
       >
         <button
           type="button"
@@ -107,7 +107,7 @@ export function VersionSwitcherBar() {
   return (
     <div
       data-version-switcher="true"
-      className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-4 right-3 sm:right-4 z-50 flex flex-col items-end gap-2 max-w-[calc(100vw-1.5rem)]"
+      className="fixed bottom-[calc(4.75rem+var(--ca-inset-bottom))] md:bottom-4 right-3 sm:right-4 z-50 flex flex-col items-end gap-2 max-w-[calc(100vw-1.5rem)]"
     >
       {notesOpen && (
         <div className="w-[310px] sm:w-[340px] rounded-xl border border-[#E6E3DC] dark:border-white/[0.12] bg-white/98 dark:bg-[#16191E]/98 backdrop-blur-md shadow-xl p-3.5 space-y-2.5 text-left">

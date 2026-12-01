@@ -456,7 +456,7 @@ export function HelpSupportModal({
             role="dialog"
             aria-modal="true"
             aria-labelledby="help-support-title"
-            className="w-full sm:max-w-lg h-[90dvh] sm:h-[660px] max-h-[92dvh] rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-2xl overflow-hidden flex flex-col pb-[env(safe-area-inset-bottom)]"
+            className="w-full sm:max-w-lg h-[90dvh] sm:h-[660px] max-h-[92dvh] rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-2xl overflow-hidden flex flex-col ca-safe-pb"
           >
             {/* Header */}
             <div className="px-4 py-3.5 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] shrink-0 space-y-3">

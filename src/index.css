@@ -16,6 +16,8 @@
   --dark-border-strong: rgba(255, 255, 255, 0.2);
   --dark-text-secondary: #9CA3AF;
   --dark-text-muted: #717680;
+  --ca-inset-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --ca-inset-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
 }
 
 html[data-font-family='jakarta'] {
@@ -92,15 +94,15 @@ html[data-font-scale='xlarge'] {
 }
 
 .ca-safe-pt {
-  padding-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  padding-top: var(--ca-inset-top);
 }
 
 .ca-safe-pb {
-  padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  padding-bottom: var(--ca-inset-bottom);
 }
 
 .ca-main-pb {
-  padding-bottom: calc(5.75rem + max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)));
+  padding-bottom: calc(5.75rem + var(--ca-inset-bottom));
 }
 
 .no-scrollbar {
@@ -432,7 +434,8 @@ html[data-design-version="v1.0.5"]:not(.dark) .shadow-sm {
 
 /* --- Broadcast Ticker Bar Marquee & Edge Fade --- */
 @keyframes ca-broadcast-marquee {
-  0% {
+  0%,
+  10% {
     transform: translate3d(0%, 0, 0);
   }
   100% {
@@ -444,14 +447,14 @@ html[data-design-version="v1.0.5"]:not(.dark) .shadow-sm {
   -webkit-mask-image: linear-gradient(
     to right,
     transparent 0%,
-    #000000 7%,
+    #000000 2.5%,
     #000000 94%,
     transparent 100%
   );
   mask-image: linear-gradient(
     to right,
     transparent 0%,
-    #000000 7%,
+    #000000 2.5%,
     #000000 94%,
     transparent 100%
   );
@@ -496,14 +499,14 @@ html[data-design-version="v1.0.5"]:not(.dark) .shadow-sm {
   -webkit-mask-image: linear-gradient(
     to right,
     transparent 0%,
-    #000000 3%,
+    #000000 2%,
     #000000 90%,
     transparent 100%
   );
   mask-image: linear-gradient(
     to right,
     transparent 0%,
-    #000000 3%,
+    #000000 2%,
     #000000 90%,
     transparent 100%
   );

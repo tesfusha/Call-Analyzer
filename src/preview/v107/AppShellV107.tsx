@@ -351,7 +351,7 @@ export function AppShellV107({
       </aside>
 
       {/* Compact Mobile Top Header */}
-      <header className="md:hidden sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-[#F6F7F8]/92 dark:bg-[#0D1014]/92 backdrop-blur-md border-b border-[#E2E5EA] dark:border-white/[0.08]">
+      <header className="md:hidden sticky top-0 z-30 ca-safe-pt bg-[#F6F7F8]/92 dark:bg-[#0D1014]/92 backdrop-blur-md border-b border-[#E2E5EA] dark:border-white/[0.08]">
         <div className="h-[52px] px-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <BrandLogo size={28} />
@@ -409,7 +409,7 @@ export function AppShellV107({
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-10 overflow-x-clip">
+      <main className="flex-1 min-w-0 pb-[calc(5.75rem+var(--ca-inset-bottom))] md:pb-10 overflow-x-clip">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
           <BroadcastBanners />
           {isGuest && (
@@ -513,7 +513,7 @@ export function AppShellV107({
       {/* Mobile Bottom Tab Bar */}
       <nav
         aria-label="Business mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/94 dark:bg-[#151921]/94 backdrop-blur-md border-t border-[#E2E5EA] dark:border-white/[0.08] pb-[env(safe-area-inset-bottom)]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/94 dark:bg-[#151921]/94 backdrop-blur-md border-t border-[#E2E5EA] dark:border-white/[0.08] ca-safe-pb"
       >
         <div className="h-[60px] grid grid-cols-5 items-center px-1">
           {MOBILE_TABS.map((tab) => {

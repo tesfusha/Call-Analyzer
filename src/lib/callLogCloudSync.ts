@@ -19,8 +19,9 @@ import {
 } from '@/src/lib/firebase';
 import type { CallDirection, CallRecord, SimSlot } from '@/src/types/call';
 
-export const CLOUD_CALL_SYNC_MAX_CALLS = 2500;
+export const CLOUD_CALL_SYNC_MAX_CALLS = 25000;
 export const CLOUD_CALL_SYNC_BATCH_SIZE = 250;
+const FIRESTORE_WRITE_BATCH_OP_LIMIT = 200;
 
 const VALID_DIRECTIONS: ReadonlySet<CallDirection> = new Set([
   'incoming',
@@ -122,34 +123,49 @@ export async function pushCallLogsToCloud(
   const sourcePlatform: 'android' | 'web' = isNativeCapacitor() ? 'android' : 'web';
 
   try {
-    // Check for leftover stale batch docs to delete atomically
+    // Check for leftover stale batch docs to delete cleanly
     const q = query(collection(db, 'users', uid, 'callSyncBatches'), where('uid', '==', uid));
     const existingSnap = await getDocs(q).catch(() => null);
 
-    const batch = writeBatch(db);
-    for (let i = 0; i < chunks.length; i += 1) {
-      const batchId = `batch_${i}`;
-      const ref = doc(db, 'users', uid, 'callSyncBatches', batchId);
-      batch.set(ref, {
+    type WriteOp =
+      | { kind: 'set'; ref: ReturnType<typeof doc>; data: Record<string, unknown> }
+      | { kind: 'delete'; ref: ReturnType<typeof doc> };
+
+    const ops: WriteOp[] = chunks.map((chunk, idx) => ({
+      kind: 'set',
+      ref: doc(db, 'users', uid, 'callSyncBatches', `batch_${idx}`),
+      data: {
         uid,
-        batchIndex: i,
+        batchIndex: idx,
         totalBatches,
-        calls: chunks[i],
+        calls: chunk,
         sourcePlatform,
         syncedAt: serverTimestamp(),
-      });
-    }
+      },
+    }));
 
     if (existingSnap) {
       const keepIds = new Set(chunks.map((_, idx) => `batch_${idx}`));
       existingSnap.docs.forEach((d) => {
         if (!keepIds.has(d.id)) {
-          batch.delete(d.ref);
+          ops.push({ kind: 'delete', ref: d.ref });
         }
       });
     }
 
-    await batch.commit();
+    for (let i = 0; i < ops.length; i += FIRESTORE_WRITE_BATCH_OP_LIMIT) {
+      const slice = ops.slice(i, i + FIRESTORE_WRITE_BATCH_OP_LIMIT);
+      const batch = writeBatch(db);
+      for (const op of slice) {
+        if (op.kind === 'set') {
+          batch.set(op.ref, op.data);
+        } else {
+          batch.delete(op.ref);
+        }
+      }
+      await batch.commit();
+    }
+
     return {
       uploadedCalls: recent.length,
       batches: totalBatches,
@@ -226,9 +242,12 @@ export async function clearCloudCallLogBatches(uid: string): Promise<void> {
     const q = query(collection(db, 'users', uid, 'callSyncBatches'), where('uid', '==', uid));
     const snap = await getDocs(q);
     if (snap.empty) return;
-    const batch = writeBatch(db);
-    snap.docs.forEach((d) => batch.delete(d.ref));
-    await batch.commit();
+    for (let i = 0; i < snap.docs.length; i += FIRESTORE_WRITE_BATCH_OP_LIMIT) {
+      const slice = snap.docs.slice(i, i + FIRESTORE_WRITE_BATCH_OP_LIMIT);
+      const batch = writeBatch(db);
+      slice.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
   } catch (error) {
     if (isFirestoreOfflineError(error)) {
       throw new Error('You are offline. Connect to clear cloud call logs.');

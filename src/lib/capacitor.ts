@@ -254,6 +254,16 @@ type NativeAppNotificationsPlugin = {
   cancelNotification?: (opts: { id: number }) => Promise<void>;
   getPendingActions?: () => Promise<{ actions?: NotificationActionEvent[] }>;
   getDeliveredKeys?: () => Promise<{ keys?: string[] }>;
+  getAlarmReliabilityStatus?: () => Promise<{
+    notifications?: string;
+    exactAlarm?: string;
+    batteryOptimizationIgnored?: boolean;
+    oemFamily?: string;
+    isAggressiveOem?: boolean;
+  }>;
+  openExactAlarmSettings?: () => Promise<{ opened?: boolean }>;
+  openBatteryOptimizationSettings?: () => Promise<{ opened?: boolean }>;
+  rescheduleScheduledAlarms?: () => Promise<{ rescheduled?: number }>;
   updateMorningSummarySettings?: (opts: {
     enabled: boolean;
     hour: number;
@@ -732,9 +742,10 @@ export async function syncNativeCallLogIncremental(opts?: {
     };
   }
 
-  const pageSize = Math.max(200, Math.min(5000, Math.round(opts?.pageSize ?? 2000)));
-  const maxPages = Math.max(50, Math.min(2000, Math.round(opts?.maxPages ?? 1000))); // Up to 2,000,000+ call logs
+  let pageSize = Math.max(100, Math.min(2000, Math.round(opts?.pageSize ?? 500)));
+  const maxPages = Math.max(50, Math.min(10000, Math.round(opts?.maxPages ?? 5000))); // Up to 2,500,000+ call logs
   const allCalls: CallRecord[] = [];
+  const seenIds = new Set<string>();
   const returnedIdSet = new Set<string>();
   let firstLastWebSyncedId = 0;
   let highestCallId = 0;
@@ -742,15 +753,41 @@ export async function syncNativeCallLogIncremental(opts?: {
   let reachedPageCap = false;
 
   for (let page = 0; page < maxPages; page += 1) {
-    const res = await plugin.syncCallLog({
-      ...(typeof opts?.sinceId === 'number' ? { sinceId: opts.sinceId } : {}),
-      ...(typeof opts?.fullResync === 'boolean' ? { fullResync: opts.fullResync } : {}),
-      ...(typeof opts?.includeHiddenNumbers === 'boolean'
-        ? { includeHiddenNumbers: opts.includeHiddenNumbers }
-        : {}),
-      ...(typeof cursorBeforeId === 'number' ? { beforeId: cursorBeforeId } : {}),
-      limit: pageSize,
-    });
+    let res: Awaited<ReturnType<NonNullable<typeof plugin.syncCallLog>>> | null = null;
+    let lastPageError: unknown = null;
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        res = await plugin.syncCallLog({
+          ...(typeof opts?.sinceId === 'number' ? { sinceId: opts.sinceId } : {}),
+          ...(typeof opts?.fullResync === 'boolean' ? { fullResync: opts.fullResync } : {}),
+          ...(typeof opts?.includeHiddenNumbers === 'boolean'
+            ? { includeHiddenNumbers: opts.includeHiddenNumbers }
+            : {}),
+          ...(typeof cursorBeforeId === 'number' ? { beforeId: cursorBeforeId } : {}),
+          limit: pageSize,
+        });
+        lastPageError = null;
+        break;
+      } catch (err) {
+        lastPageError = err;
+        if (pageSize > 200) {
+          pageSize = Math.max(200, Math.floor(pageSize / 2));
+        } else {
+          break;
+        }
+      }
+    }
+
+    if (lastPageError || !res) {
+      if (allCalls.length > 0) {
+        reachedPageCap = true;
+        break;
+      }
+      throw lastPageError instanceof Error
+        ? lastPageError
+        : new Error(String(lastPageError || 'Native call-log sync failed.'));
+    }
 
     const rawList = Array.isArray(res?.calls) ? res.calls : [];
     if (page === 0) {
@@ -770,7 +807,11 @@ export async function syncNativeCallLogIncremental(opts?: {
     if (rawList.length > 0) {
       const mapped = mapNativeCallEntries(rawList);
       for (let i = 0; i < mapped.length; i += 1) {
-        allCalls.push(mapped[i]);
+        const entry = mapped[i];
+        if (!seenIds.has(entry.id)) {
+          seenIds.add(entry.id);
+          allCalls.push(entry);
+        }
       }
       opts?.onProgress?.(allCalls.length, page + 1);
     }
@@ -852,25 +893,49 @@ export async function requestCallLogSyncPermissions(): Promise<NativeCallLogSync
 }
 
 export async function openExactAlarmSettings(): Promise<boolean> {
-  const plugin = getCapacitor()?.Plugins?.CallLogSync;
-  if (!plugin || typeof plugin.openExactAlarmSettings !== 'function') return false;
-  try {
-    const res = await plugin.openExactAlarmSettings();
-    return Boolean(res?.opened);
-  } catch {
-    return false;
+  const plugins = getCapacitor()?.Plugins;
+  const callLogSync = plugins?.CallLogSync;
+  if (callLogSync && typeof callLogSync.openExactAlarmSettings === 'function') {
+    try {
+      const res = await callLogSync.openExactAlarmSettings();
+      if (res?.opened) return true;
+    } catch {
+      // fall through to AppNotifications
+    }
   }
+  const appNotifs = plugins?.AppNotifications;
+  if (appNotifs && typeof appNotifs.openExactAlarmSettings === 'function') {
+    try {
+      const res = await appNotifs.openExactAlarmSettings();
+      return Boolean(res?.opened);
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 export async function openBatteryOptimizationSettings(): Promise<boolean> {
-  const plugin = getCapacitor()?.Plugins?.CallLogSync;
-  if (!plugin || typeof plugin.openBatteryOptimizationSettings !== 'function') return false;
-  try {
-    const res = await plugin.openBatteryOptimizationSettings();
-    return Boolean(res?.opened);
-  } catch {
-    return false;
+  const plugins = getCapacitor()?.Plugins;
+  const callLogSync = plugins?.CallLogSync;
+  if (callLogSync && typeof callLogSync.openBatteryOptimizationSettings === 'function') {
+    try {
+      const res = await callLogSync.openBatteryOptimizationSettings();
+      if (res?.opened) return true;
+    } catch {
+      // fall through to AppNotifications
+    }
   }
+  const appNotifs = plugins?.AppNotifications;
+  if (appNotifs && typeof appNotifs.openBatteryOptimizationSettings === 'function') {
+    try {
+      const res = await appNotifs.openBatteryOptimizationSettings();
+      return Boolean(res?.opened);
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 export async function openAutostartSettings(): Promise<boolean> {
@@ -1171,6 +1236,80 @@ export async function consumeDeliveredNativeNotificationKeys(): Promise<string[]
       : [];
   } catch {
     return [];
+  }
+}
+
+export type NativeAlarmReliabilityStatus = {
+  ready: boolean;
+  notifications: NativeAppNotificationPermissionState | 'unsupported';
+  exactAlarm: 'granted' | 'denied';
+  batteryOptimizationIgnored: boolean;
+  oemFamily: string;
+  isAggressiveOem: boolean;
+};
+
+export async function getNativeAlarmReliabilityStatus(): Promise<NativeAlarmReliabilityStatus> {
+  if (!isNativeCapacitor()) {
+    return {
+      ready: false,
+      notifications: 'unsupported',
+      exactAlarm: 'granted',
+      batteryOptimizationIgnored: true,
+      oemFamily: 'Web',
+      isAggressiveOem: false,
+    };
+  }
+  const appNotifs = getCapacitor()?.Plugins?.AppNotifications;
+  if (appNotifs && typeof appNotifs.getAlarmReliabilityStatus === 'function') {
+    try {
+      const res = await appNotifs.getAlarmReliabilityStatus();
+      return {
+        ready: true,
+        notifications: normalisePermState(res?.notifications),
+        exactAlarm: res?.exactAlarm === 'granted' ? 'granted' : 'denied',
+        batteryOptimizationIgnored: Boolean(res?.batteryOptimizationIgnored),
+        oemFamily: String(res?.oemFamily || 'Android'),
+        isAggressiveOem: Boolean(res?.isAggressiveOem),
+      };
+    } catch {
+      // fall through to CallLogSync
+    }
+  }
+  const [perm, brand, notif] = await Promise.all([
+    getCallLogSyncPermissionStatus(),
+    getNativeDeviceBrandInfo(),
+    getNativeNotificationPermission(),
+  ]);
+  if (perm || brand) {
+    return {
+      ready: true,
+      notifications: perm ? perm.notifications : notif,
+      exactAlarm: perm?.exactAlarm === 'granted' ? 'granted' : 'denied',
+      batteryOptimizationIgnored: Boolean(
+        perm?.batteryOptimizationIgnored ?? brand?.batteryOptimizationIgnored,
+      ),
+      oemFamily: brand?.oemFamily || 'Android',
+      isAggressiveOem: Boolean(brand?.isAggressiveOem),
+    };
+  }
+  return {
+    ready: false,
+    notifications: notif,
+    exactAlarm: 'denied',
+    batteryOptimizationIgnored: false,
+    oemFamily: 'Android',
+    isAggressiveOem: false,
+  };
+}
+
+export async function rescheduleNativeScheduledAlarms(): Promise<number> {
+  const plugin = getCapacitor()?.Plugins?.AppNotifications;
+  if (!plugin || typeof plugin.rescheduleScheduledAlarms !== 'function') return 0;
+  try {
+    const res = await plugin.rescheduleScheduledAlarms();
+    return typeof res?.rescheduled === 'number' ? res.rescheduled : 0;
+  } catch {
+    return 0;
   }
 }
 

@@ -202,7 +202,7 @@ export function CarrierUssdModal({
             </div>
 
             {/* Dedicated Scrollable Body */}
-            <div ref={bodyScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-5">
+            <div ref={bodyScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 pb-[calc(1.5rem+var(--ca-inset-bottom))] sm:pb-5">
               <CategoryPanel activeKey={activeCategory} label={activeMeta.title} transitionStyle="fade">
                 <div className="pb-2 border-b border-[#DDE4EA]/70 dark:border-[var(--dark-border)]">
                   <h3 className="text-sm font-bold text-[#08246B] dark:text-white">

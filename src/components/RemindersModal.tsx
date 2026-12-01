@@ -5,6 +5,7 @@ import {
   BarChart3,
   Bell,
   BellOff,
+  BellRing,
   Cake,
   Check,
   CheckCheck,
@@ -29,6 +30,11 @@ import { ContactAvatar } from '@/src/components/ContactAvatar';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
 import { SimpleScheduleTimePicker } from '@/src/components/SimpleScheduleTimePicker';
+import {
+  isNativeCapacitor,
+  openBatteryOptimizationSettings,
+  openExactAlarmSettings,
+} from '@/src/lib/capacitor';
 import {
   DEFAULT_RELATIONSHIP_TAGS,
   getContactKey,
@@ -130,6 +136,8 @@ export function RemindersModal({
     setNotificationsEnabled,
     notificationPermission,
     requestAlertPermissions,
+    nativeAlarmReliability,
+    refreshNativeAlarmReliability,
     sentWishes,
     snoozedQuietUntil,
     snoozeQuietContact,
@@ -172,8 +180,11 @@ export function RemindersModal({
       setDormantOpen(false);
       setMutedUndo(null);
       setSwipeState(null);
+      if (isNativeCapacitor()) {
+        void refreshNativeAlarmReliability();
+      }
     }
-  }, [open, initialCategory]);
+  }, [open, initialCategory, refreshNativeAlarmReliability]);
 
   useEffect(() => {
     if (!open) return;
@@ -604,7 +615,7 @@ export function RemindersModal({
         </div>
 
         {/* Dedicated Scrollable Body — fixed height prevents jump between tall & short tabs */}
-        <div ref={bodyScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-5">
+        <div ref={bodyScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 pb-[calc(1.5rem+var(--ca-inset-bottom))] sm:pb-5">
         <CategoryPanel
           activeKey={activeCategory}
           label={activeMeta.title}
@@ -1018,6 +1029,49 @@ export function RemindersModal({
                 {newSchedOpen ? 'Close' : 'Schedule call'}
               </button>
             </div>
+
+            {isNativeCapacitor() &&
+              (!notificationsEnabled ||
+                notificationPermission !== 'granted' ||
+                (nativeAlarmReliability.ready &&
+                  (nativeAlarmReliability.exactAlarm !== 'granted' ||
+                    (!nativeAlarmReliability.batteryOptimizationIgnored &&
+                      nativeAlarmReliability.isAggressiveOem)))) && (
+                <div className="rounded-xl border border-[#FF6A00]/35 bg-[#FFF4EB] dark:bg-[#FF6A00]/12 px-3 py-2 flex items-center justify-between gap-2.5">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <BellRing size={15} className="text-[#FF6A00] shrink-0 mt-0.5" aria-hidden="true" />
+                    <p className="text-[11px] font-medium text-[#08246B] dark:text-white leading-snug">
+                      {!notificationsEnabled || notificationPermission !== 'granted'
+                        ? 'Notifications are off — scheduled reminders stay silent while the app is closed.'
+                        : nativeAlarmReliability.exactAlarm !== 'granted'
+                          ? 'Closed-app reminders require Alarms & reminders permission.'
+                          : `Allow Unrestricted battery on ${nativeAlarmReliability.oemFamily} so background alarms ring on time.`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!notificationsEnabled || notificationPermission !== 'granted') {
+                        await handleAlertAction();
+                        void refreshNativeAlarmReliability();
+                      } else if (nativeAlarmReliability.exactAlarm !== 'granted') {
+                        await openExactAlarmSettings();
+                        window.setTimeout(() => void refreshNativeAlarmReliability(), 500);
+                      } else {
+                        await openBatteryOptimizationSettings();
+                        window.setTimeout(() => void refreshNativeAlarmReliability(), 600);
+                      }
+                    }}
+                    className="min-h-[36px] px-3 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
+                  >
+                    {!notificationsEnabled || notificationPermission !== 'granted'
+                      ? 'Allow alerts'
+                      : nativeAlarmReliability.exactAlarm !== 'granted'
+                        ? 'Allow Alarms'
+                        : 'Battery'}
+                  </button>
+                </div>
+              )}
 
             {newSchedOpen && (
               <form

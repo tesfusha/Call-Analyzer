@@ -376,7 +376,7 @@ export function ContactMilestoneModal({
             </div>
 
             {/* Footer Actions */}
-            <div className="px-4 sm:px-5 pt-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-4 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/90 dark:bg-[var(--dark-canvas)]/85 grid grid-cols-3 gap-2 sm:flex sm:items-center sm:justify-between shrink-0">
+            <div className="px-4 sm:px-5 pt-3.5 pb-[calc(1.25rem+var(--ca-inset-bottom))] sm:pb-4 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/90 dark:bg-[var(--dark-canvas)]/85 grid grid-cols-3 gap-2 sm:flex sm:items-center sm:justify-between shrink-0">
               <button
                 type="button"
                 disabled={saving}

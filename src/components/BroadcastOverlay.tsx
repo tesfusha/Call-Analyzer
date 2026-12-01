@@ -120,7 +120,7 @@ export function BroadcastTickerCard({
   const durationSeconds = Math.min(34, Math.max(14, Math.round(combinedText.length * 0.24)));
 
   const tickerText = (
-    <span className="inline-flex items-center gap-2 text-[13px] font-semibold tracking-[0.01em] whitespace-nowrap pr-14">
+    <span className="inline-flex items-center gap-2 text-[13px] font-semibold tracking-[0.01em] whitespace-nowrap pl-2 pr-14">
       <span>{combinedText}</span>
       {safeUrl && (
         <span className="inline-flex items-center gap-1 text-[#FF8A33] font-bold underline underline-offset-2">

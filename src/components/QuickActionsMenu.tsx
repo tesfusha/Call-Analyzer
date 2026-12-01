@@ -262,7 +262,7 @@ export const QuickActionsMenu = memo(function QuickActionsMenu({
               dragConstraints={{ top: 0 }}
               dragElastic={{ top: 0.04, bottom: 0.35 }}
               onDragEnd={handleSheetDragEnd}
-              className="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-lg rounded-t-3xl bg-white dark:bg-[var(--dark-surface)] border-t border-x border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-2xl px-4 pt-2.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-3.5"
+              className="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-lg rounded-t-3xl bg-white dark:bg-[var(--dark-surface)] border-t border-x border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-2xl px-4 pt-2.5 pb-[calc(1.25rem+var(--ca-inset-bottom))] space-y-3.5"
             >
               {/* Drag affordance */}
               <div className="w-10 h-1.5 rounded-full bg-[#CBD5E1] dark:bg-[var(--dark-border)] mx-auto" />
@@ -339,7 +339,7 @@ export const QuickActionsMenu = memo(function QuickActionsMenu({
       )}
 
       {/* Bottom-Right Floating Anchor (FAB + Morph Card / Speed-Dial Stack) */}
-      <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40 flex flex-col items-end gap-2.5">
+      <div className="fixed bottom-[calc(5rem+var(--ca-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40 flex flex-col items-end gap-2.5">
         {/* STYLE 2: Morphing Floating Card */}
         {style === 'morph' && (
           <AnimatePresence>

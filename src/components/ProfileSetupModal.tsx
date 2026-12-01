@@ -506,7 +506,7 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
             </div>
 
             {/* Pinned Footer Actions: Back, Skip, Next / Done */}
-            <div className="shrink-0 px-5 pt-4 pb-[calc(1.125rem+env(safe-area-inset-bottom))] sm:pb-4 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between gap-2 bg-white dark:bg-[var(--dark-surface)]">
+            <div className="shrink-0 px-5 pt-4 pb-[calc(1.125rem+var(--ca-inset-bottom))] sm:pb-4 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between gap-2 bg-white dark:bg-[var(--dark-surface)]">
               <div className="flex items-center gap-2">
                 {stepIdx > 0 && (
                   <button

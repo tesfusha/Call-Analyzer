@@ -69,7 +69,11 @@ export function AndroidPermissionsModal({
   onCompleted: () => void;
 }) {
   useLockBodyScroll(open);
-  const { notificationPermission, requestAlertPermissions } = useCalls();
+  const {
+    notificationPermission,
+    requestAlertPermissions,
+    refreshNativeAlarmReliability,
+  } = useCalls();
 
   const [status, setStatus] = useState<NativeCallLogSyncPermissionStatus | null>(null);
   const [contactsPerm, setContactsPerm] = useState<SimplePermState>('prompt');
@@ -102,7 +106,8 @@ export function AndroidPermissionsModal({
         setShowAutostartHint(true);
       }
     }
-  }, [hasCallSync, hasContactsSync]);
+    void refreshNativeAlarmReliability();
+  }, [hasCallSync, hasContactsSync, refreshNativeAlarmReliability]);
 
   useEffect(() => {
     if (!open) return;
@@ -225,13 +230,14 @@ export function AndroidPermissionsModal({
   };
 
   const handleFinish = () => {
+    void refreshNativeAlarmReliability();
     onCompleted();
     onClose();
   };
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-50 bg-[#08246B]/55 dark:bg-black/75 flex items-end sm:items-center justify-center p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-50 bg-[#08246B]/55 dark:bg-black/75 flex items-end sm:items-center justify-center p-3 pb-[calc(0.75rem+var(--ca-inset-bottom))] overflow-y-auto overscroll-contain"
       onClick={onClose}
     >
       <div
@@ -353,9 +359,11 @@ export function AndroidPermissionsModal({
                       Alarms &amp; Battery
                     </p>
                     <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
-                      {brandInfo?.oemFamily
-                        ? `Keep alerts on time · ${brandInfo.oemFamily}`
-                        : 'Keep background alerts on time'}
+                      {!exactAlarmGranted
+                        ? 'Allow Exact Alarms so scheduled calls ring when closed'
+                        : brandInfo?.oemFamily
+                          ? `Keep alerts on time · ${brandInfo.oemFamily}`
+                          : 'Keep background alerts on time'}
                     </p>
                   </div>
                 </div>
@@ -420,7 +428,7 @@ export function AndroidPermissionsModal({
               onClick={handleFinish}
               className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap active:scale-[0.98] transition-all"
             >
-              {allReady ? 'Done' : 'Continue'}
+              {allReady ? 'Done' : exactAlarmGranted ? 'Continue' : 'Continue anyway'}
             </button>
           ) : (
             <button

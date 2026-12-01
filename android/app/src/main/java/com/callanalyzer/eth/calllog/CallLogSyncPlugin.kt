@@ -164,8 +164,8 @@ class CallLogSyncPlugin : Plugin() {
         val appContext = context.applicationContext
         val fullResync = call.getBoolean("fullResync") ?: false
         val includeHiddenNumbers = call.getBoolean("includeHiddenNumbers") ?: false
-        val explicitSinceId = call.getDouble("sinceId")?.toLong()
-        val beforeId = call.getDouble("beforeId")?.toLong()?.takeIf { it > 0L }
+        val explicitSinceId = getLongArg(call, "sinceId")
+        val beforeId = getLongArg(call, "beforeId")?.takeIf { it > 0L }
         val requestedLimit = call.getInt("limit")
 
         syncExecutor.execute {
@@ -186,7 +186,7 @@ class CallLogSyncPlugin : Plugin() {
                 val pageLimit = when {
                     requestedLimit == null -> DEFAULT_SYNC_PAGE_SIZE
                     requestedLimit <= 0 -> null
-                    else -> requestedLimit.coerceAtMost(5000)
+                    else -> requestedLimit.coerceIn(100, 2000)
                 }
 
                 val page = CallLogReader.queryCallsPage(
@@ -253,7 +253,7 @@ class CallLogSyncPlugin : Plugin() {
 
     @PluginMethod
     fun acknowledgeSyncedCalls(call: PluginCall) {
-        val maxCallId = call.getDouble("maxCallId")?.toLong() ?: 0L
+        val maxCallId = getLongArg(call, "maxCallId") ?: 0L
         val reset = call.getBoolean("reset") ?: false
         val store = CallLogSyncStore(context)
         if (reset) {
@@ -387,8 +387,17 @@ class CallLogSyncPlugin : Plugin() {
         }
     }
 
+    private fun getLongArg(call: PluginCall, key: String): Long? {
+        val raw = call.data.opt(key) ?: return null
+        return when (raw) {
+            is Number -> raw.toLong()
+            is String -> raw.trim().toLongOrNull()
+            else -> null
+        }
+    }
+
     companion object {
-        private const val DEFAULT_SYNC_PAGE_SIZE = 2000
+        private const val DEFAULT_SYNC_PAGE_SIZE = 500
 
         @Volatile
         private var activeInstance: WeakReference<CallLogSyncPlugin>? = null

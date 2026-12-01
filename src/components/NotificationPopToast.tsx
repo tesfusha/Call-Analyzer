@@ -111,7 +111,7 @@ export function NotificationPopToast({
   }, [item, onDismiss]);
 
   return (
-    <div className="fixed top-[calc(0.75rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-[65] w-[calc(100vw-1.25rem)] max-w-md pointer-events-none">
+    <div className="fixed top-[calc(0.75rem+var(--ca-inset-top))] left-1/2 -translate-x-1/2 z-[65] w-[calc(100vw-1.25rem)] max-w-md pointer-events-none">
       <AnimatePresence mode="wait">
         {item && (
           <motion.div

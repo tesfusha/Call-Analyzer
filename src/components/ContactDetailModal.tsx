@@ -721,7 +721,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
             {/* Dedicated Scrollable Body */}
             <div
               ref={bodyScrollRef}
-              className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] p-5 pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:pb-6"
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] p-5 pb-[calc(4.5rem+var(--ca-inset-bottom))] sm:pb-6"
             >
               <CategoryPanel activeKey={activeCategory} label={activeHeading} transitionStyle="fade">
                 <div className="pb-2 border-b border-[#DDE4EA]/70 dark:border-[var(--dark-border)]">
@@ -1875,7 +1875,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
             </div>
 
             {activeCategory === 'profile' && (
-              <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/90 dark:bg-[var(--dark-canvas)]/90">
+              <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-5 pt-3.5 pb-[calc(0.875rem+var(--ca-inset-bottom))] sm:pb-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/90 dark:bg-[var(--dark-canvas)]/90">
                 {profile ? (
                   confirmDelete ? (
                     <div className="flex items-center gap-2">

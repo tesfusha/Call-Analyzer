@@ -418,7 +418,7 @@ export function BusinessCallsV107({
             aria-modal="true"
             aria-label="Log call outcome"
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#151921] border-t sm:border border-[#E2E5EA] dark:border-white/[0.1] p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-4 shadow-2xl"
+            className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#151921] border-t sm:border border-[#E2E5EA] dark:border-white/[0.1] p-5 pb-[calc(1.5rem+var(--ca-inset-bottom))] sm:pb-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <div>

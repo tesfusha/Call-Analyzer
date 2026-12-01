@@ -170,7 +170,7 @@ export function PrivacyPolicyModal({
             </div>
 
             {/* Footer */}
-            <div className="shrink-0 px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/90 dark:bg-[var(--dark-canvas)]/90 flex justify-end">
+            <div className="shrink-0 px-5 pt-3 pb-[calc(0.875rem+var(--ca-inset-bottom))] sm:pb-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/90 dark:bg-[var(--dark-canvas)]/90 flex justify-end">
               <button
                 type="button"
                 onClick={onClose}

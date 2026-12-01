@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowUpDown,
@@ -42,8 +42,13 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { AchievementsModal } from '@/src/components/AchievementsModal';
 import { BrandLogo } from '@/src/components/BrandLogo';
+
+const AchievementsModal = lazy(() =>
+  import('@/src/components/AchievementsModal').then((m) => ({
+    default: m.AchievementsModal,
+  })),
+);
 import { CustomSelect } from '@/src/components/CustomSelect';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
 import { ImportPreviewModal, type PendingImportState } from '@/src/components/ImportPreviewModal';
@@ -261,6 +266,7 @@ export function SettingsTab({
     notificationsEnabled,
     setNotificationsEnabled,
     notificationPermission,
+    nativeAlarmReliability,
     requestAlertPermissions,
     pinEnabled,
     autoLockMinutes,
@@ -2041,8 +2047,25 @@ export function SettingsTab({
                   <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug">
                     App Permissions
                   </p>
-                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
-                    Calls, contacts, alerts &amp; battery
+                  <p
+                    className={`text-[11px] leading-snug ${
+                      isNativeCapacitor() &&
+                      nativeAlarmReliability.ready &&
+                      nativeAlarmReliability.exactAlarm !== 'granted'
+                        ? 'font-medium text-[#FF6A00]'
+                        : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                    }`}
+                  >
+                    {isNativeCapacitor() &&
+                    nativeAlarmReliability.ready &&
+                    nativeAlarmReliability.exactAlarm !== 'granted'
+                      ? 'Exact alarms off · Needed when app is closed'
+                      : isNativeCapacitor() &&
+                          nativeAlarmReliability.ready &&
+                          !nativeAlarmReliability.batteryOptimizationIgnored &&
+                          nativeAlarmReliability.isAggressiveOem
+                        ? 'Battery restricted · May delay closed-app alarms'
+                        : 'Calls, contacts, alerts & battery'}
                   </p>
                 </div>
                 <button
@@ -2244,6 +2267,16 @@ export function SettingsTab({
                           {deviceCallLogStats.hiddenCount.toLocaleString()} private/hidden
                         </p>
                       )}
+                      {deviceCallLogStats &&
+                        (deviceCallLogStats.totalRows === 2000 ||
+                          deviceCallLogStats.totalRows === 500) && (
+                          <p className="text-[10.5px] text-[#64748B] dark:text-[var(--dark-text-muted)] leading-snug pt-0.5">
+                            Your phone OS keeps only the latest{' '}
+                            {deviceCallLogStats.totalRows.toLocaleString()} calls on device; Call
+                            Analyzer keeps older synced calls in app storage so your total grows
+                            past {deviceCallLogStats.totalRows.toLocaleString()}.
+                          </p>
+                        )}
                     </div>
                   </div>
 
@@ -2331,13 +2364,13 @@ export function SettingsTab({
                     </h3>
                     <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug mt-0.5 break-words">
                       {!authUser
-                        ? 'Sign in to privately sync your recent 2,500 calls between Android & web.'
+                        ? 'Sign in to privately sync up to 25,000 recent calls between Android & web.'
                         : callLogSyncEnabled
                           ? callLogCloudSyncing
-                            ? 'Syncing recent phone calls securely...'
+                            ? 'Syncing phone calls securely...'
                             : lastCallLogCloudSyncAt
                               ? `Private sync on · Updated ${formatTime(lastCallLogCloudSyncAt)} · Only you can read`
-                              : 'Private sync on · Last 2,500 calls sync between phone & web'
+                              : 'Private sync on · Up to 25,000 calls sync between phone & web'
                           : 'Keep calls on this device only, or turn on to view phone calls on web.'}
                     </p>
                   </div>
@@ -3195,78 +3228,6 @@ export function SettingsTab({
                 <LogOut size={14} />
                 Sign out
               </button>
-
-              {/* Opt-in Private Phone <-> Web Call Log Sync */}
-              <div className="col-span-2 mt-1.5 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                        callLogSyncEnabled
-                          ? 'bg-[#ECFDF5] dark:bg-[#10B981]/15 text-[#059669] dark:text-[#34D399]'
-                          : 'bg-[#EEF2F6] dark:bg-[var(--dark-elevated)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                      }`}
-                    >
-                      <Cloud size={15} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug">
-                        Sync Call Logs to Web
-                      </p>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug mt-0.5 break-words">
-                        {callLogSyncEnabled
-                          ? callLogCloudSyncing
-                            ? 'Syncing recent phone calls securely...'
-                            : lastCallLogCloudSyncAt
-                              ? `Private sync on · Updated ${formatTime(lastCallLogCloudSyncAt)} · Only you can read`
-                              : 'Private sync on · Last 2,500 calls sync between phone & web'
-                          : 'Keep calls on this device only, or turn on to view phone calls on web.'}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={callLogSyncEnabled}
-                    aria-label="Toggle Sync Call Logs to Web"
-                    disabled={callLogCloudSyncing}
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      void setCallLogSyncEnabled(!callLogSyncEnabled);
-                    }}
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
-                      callLogSyncEnabled
-                        ? 'bg-[#FF6A00]'
-                        : 'bg-[#CBD5E1] dark:bg-[#3A3D45]'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4.5 w-4.5 rounded-full bg-white shadow-sm transition-transform ${
-                        callLogSyncEnabled ? 'translate-x-[22px]' : 'translate-x-[3px]'
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                {callLogSyncEnabled && (
-                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#DDE4EA]/70 dark:border-[var(--dark-border)]">
-                    <span className="text-[10.5px] text-[#64748B] dark:text-[var(--dark-text-muted)]">
-                      Owner-only private storage · Admins cannot view
-                    </span>
-                    <button
-                      type="button"
-                      disabled={callLogCloudSyncing}
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        void clearCloudCallLogs();
-                      }}
-                      className="text-[11px] font-semibold text-[#DC2626] dark:text-[#F28B82] hover:underline disabled:opacity-50 shrink-0"
-                    >
-                      Clear cloud copy
-                    </button>
-                  </div>
-                )}
-              </div>
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
@@ -3639,12 +3600,16 @@ export function SettingsTab({
         onConfirm={handleConfirmImport}
       />
 
-      <AchievementsModal
-        open={achievementsOpen}
-        onClose={() => setAchievementsOpen(false)}
-        initialTab={achievementsTab}
-        onSelectContact={onSelectContact}
-      />
+      {achievementsOpen && (
+        <Suspense fallback={null}>
+          <AchievementsModal
+            open={achievementsOpen}
+            onClose={() => setAchievementsOpen(false)}
+            initialTab={achievementsTab}
+            onSelectContact={onSelectContact}
+          />
+        </Suspense>
+      )}
 
       <PrivacyPolicyModal
         open={privacyPolicyOpen}

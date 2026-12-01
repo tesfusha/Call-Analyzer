@@ -16,7 +16,9 @@ import {
   APP_VERSION_NAME,
   LATEST_RELEASE_NOTES,
 } from '@/src/lib/appInfo';
+import { CLOUD_CALL_SYNC_MAX_CALLS } from '@/src/lib/callLogCloudSync';
 import { clusterConsecutiveCalls, filterCalls, groupCalls } from '@/src/lib/calls';
+import { syncNativeCallLogIncremental } from '@/src/lib/capacitor';
 import {
   countLinkedNumbersByName,
   findSiblingContactProfiles,
@@ -76,6 +78,11 @@ import {
   getStoryScenePromoCopy,
 } from '@/src/lib/promoStories';
 import { quietContactsAnalysis, typicalIntervalDays } from '@/src/lib/reminders';
+import {
+  formatScheduledCountdown,
+  parseDateTimeLocalValue,
+  toDateTimeLocalValue,
+} from '@/src/lib/schedule';
 import {
   getPinLockoutDelayMs,
   hashPin,
@@ -773,12 +780,138 @@ test('multi-number contacts (e.g. Abel with 3 phones) combine stats and per-phon
   assert.equal(breakdown.missedCalls[0]?.returned, true);
 });
 
-test('Settings Contacts & Call History Backup section exposes Sync Call Logs to Web', () => {
+test('Settings Contacts & Call History Backup section exposes Sync Call Logs to Web and Profile card hides it', () => {
   const settingsSrc = fs.readFileSync(path.join(ROOT, 'src/components/SettingsTab.tsx'), 'utf8');
   const backupMatch = /case 'backup':([\s\S]*?)case 'about':/.exec(settingsSrc);
   assert.ok(backupMatch, 'Could not locate backup section in SettingsTab.tsx');
   assert.match(backupMatch[1], /Sync Call Logs to Web/);
   assert.match(backupMatch[1], /setCallLogSyncEnabled/);
+
+  const profileIdx = settingsSrc.indexOf('Edit profile');
+  assert.ok(profileIdx > 0, 'Could not locate Profile card in SettingsTab.tsx');
+  const profileTail = settingsSrc.slice(profileIdx);
+  assert.doesNotMatch(profileTail, /Sync Call Logs to Web/);
 });
+
+test('scheduled call local datetime parsing preserves 15-minute local offsets accurately', () => {
+  const base = new Date(2026, 10, 15, 14, 10, 0, 0).getTime();
+  const in15Min = base + 15 * 60_000;
+  const formatted = toDateTimeLocalValue(in15Min);
+  assert.equal(formatted, '2026-11-15T14:25');
+  assert.equal(parseDateTimeLocalValue(formatted), in15Min);
+  assert.equal(formatScheduledCountdown(in15Min, base), 'In 15m');
+  assert.equal(Number.isNaN(parseDateTimeLocalValue('not-a-date')), true);
+});
+
+test('closed-app scheduled call reminders include WorkManager backup, deduplication, and QuickSchedule local parsing', () => {
+  const quickSchedSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/QuickScheduleModal.tsx'),
+    'utf8',
+  );
+  assert.doesNotMatch(quickSchedSrc, /Date\.parse\(/);
+  assert.match(quickSchedSrc, /parseDateTimeLocalValue/);
+
+  const displayKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/notifications/AppNotificationDisplay.kt'),
+    'utf8',
+  );
+  assert.match(displayKt, /ScheduledNotificationWorker\.enqueueBackup/);
+  assert.match(displayKt, /deliverDueNotifications/);
+  assert.match(displayKt, /rescheduleScheduleAlarms/);
+  assert.match(displayKt, /com\.callanalyzer\.eth\.notif\.ALARM_/);
+
+  const workerKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/notifications/ScheduledNotificationWorker.kt'),
+    'utf8',
+  );
+  assert.match(workerKt, /ExistingWorkPolicy\.REPLACE/);
+  assert.match(workerKt, /deliverDueNotifications/);
+
+  const syncWorkerKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/calllog/CallLogSyncWorker.kt'),
+    'utf8',
+  );
+  assert.match(syncWorkerKt, /deliverDueNotifications/);
+
+  const pluginKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/notifications/AppNotificationsPlugin.kt'),
+    'utf8',
+  );
+  assert.match(pluginKt, /getAlarmReliabilityStatus/);
+  assert.match(pluginKt, /rescheduleScheduleAlarms/);
+});
+
+test('native and cloud call-log sync support well beyond 2,000 call logs with safe pagination', async () => {
+  assert.ok(CLOUD_CALL_SYNC_MAX_CALLS >= 25_000);
+
+  const rulesSrc = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
+  assert.match(rulesSrc, /data\.batchIndex <= 99/);
+  assert.match(rulesSrc, /data\.totalBatches <= 100/);
+
+  const syncPluginKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/calllog/CallLogSyncPlugin.kt'),
+    'utf8',
+  );
+  assert.match(syncPluginKt, /DEFAULT_SYNC_PAGE_SIZE = 500/);
+  assert.match(syncPluginKt, /getLongArg\(call, "beforeId"\)/);
+
+  // Mock 3,200 native call log rows (ordered DESC by _ID) and simulate a transient failure on page 2
+  const totalNativeRows = 3200;
+  const allRows = Array.from({ length: totalNativeRows }, (_, idx) => {
+    const rawId = totalNativeRows - idx;
+    return {
+      id: `android_${rawId}`,
+      rawId,
+      number: `+251911${String(rawId).padStart(6, '0')}`,
+      name: `Caller ${rawId}`,
+      direction: rawId % 3 === 0 ? 'missed' : rawId % 2 === 0 ? 'outgoing' : 'incoming',
+      sim: rawId % 2 === 0 ? 'SIM 1' : 'SIM 2',
+      timestamp: 1_760_000_000_000 - idx * 60_000,
+      duration: rawId % 3 === 0 ? 0 : 45,
+    };
+  });
+
+  let callCount = 0;
+  const prevWin = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = {
+    Capacitor: {
+      Plugins: {
+        CallLogSync: {
+          syncCallLog: async (opts: { beforeId?: number; limit?: number }) => {
+            callCount += 1;
+            if (callCount === 3) {
+              throw new Error('Simulated IPC size error');
+            }
+            const limit = opts.limit ?? 500;
+            const filtered =
+              typeof opts.beforeId === 'number'
+                ? allRows.filter((r) => r.rawId < opts.beforeId!)
+                : allRows;
+            const slice = filtered.slice(0, limit);
+            return {
+              calls: slice,
+              returnedCallIds: [],
+              lastWebSyncedId: 0,
+              maxCallId: slice[0]?.rawId ?? 0,
+              minCallId: slice[slice.length - 1]?.rawId ?? 0,
+              hasMore: filtered.length > slice.length,
+            };
+          },
+        },
+      },
+    },
+  };
+
+  try {
+    const result = await syncNativeCallLogIncremental({ fullResync: true });
+    assert.equal(result.calls.length, 3200);
+    assert.equal(result.maxCallId, 3200);
+    assert.equal(result.reachedPageCap, false);
+  } finally {
+    (globalThis as { window?: unknown }).window = prevWin;
+  }
+});
+
+
 
 

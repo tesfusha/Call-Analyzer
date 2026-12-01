@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
@@ -37,8 +37,13 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { AchievementsModal } from '@/src/components/AchievementsModal';
 import { CarrierUssdModal, type UssdCategory } from '@/src/components/CarrierUssdModal';
+
+const AchievementsModal = lazy(() =>
+  import('@/src/components/AchievementsModal').then((m) => ({
+    default: m.AchievementsModal,
+  })),
+);
 import { CategoryPanel } from '@/src/components/CategoryTabs';
 import { AutoScrollText } from '@/src/components/AutoScrollText';
 import { ContactAvatar } from '@/src/components/ContactAvatar';
@@ -2136,12 +2141,16 @@ export const CallsTab = memo(function CallsTab({
         onClose={() => setPendingImport(null)}
         onConfirm={handleConfirmImport}
       />
-      <AchievementsModal
-        open={achievementsOpen}
-        onClose={() => setAchievementsOpen(false)}
-        initialTab={achievementsTab}
-        onSelectContact={onSelectContact}
-      />
+      {achievementsOpen && (
+        <Suspense fallback={null}>
+          <AchievementsModal
+            open={achievementsOpen}
+            onClose={() => setAchievementsOpen(false)}
+            initialTab={achievementsTab}
+            onSelectContact={onSelectContact}
+          />
+        </Suspense>
+      )}
     </div>
   );
 });

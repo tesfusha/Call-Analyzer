@@ -484,7 +484,7 @@ export function CallsHomeV106({
             aria-modal="true"
             aria-label="Filter calls"
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#15181D] border-t sm:border border-[#E5E2DC] dark:border-white/[0.1] p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-5 shadow-2xl"
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#15181D] border-t sm:border border-[#E5E2DC] dark:border-white/[0.1] p-5 pb-[calc(1.5rem+var(--ca-inset-bottom))] sm:pb-5 space-y-5 shadow-2xl"
           >
             <div className="sm:hidden w-10 h-1 rounded-full bg-[#D5D2CA] dark:bg-white/20 mx-auto -mt-1 mb-2" />
 

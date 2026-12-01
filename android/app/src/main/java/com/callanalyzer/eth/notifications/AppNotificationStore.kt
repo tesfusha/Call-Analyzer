@@ -104,6 +104,7 @@ class AppNotificationStore(context: Context) {
         remaining.add(record)
         val capped = if (remaining.size > 200) remaining.takeLast(200) else remaining
         saveScheduledList(capped)
+        clearAlarmProcessedLocked(record.id)
     }
 
     @Synchronized
@@ -115,6 +116,47 @@ class AppNotificationStore(context: Context) {
     fun removeScheduled(id: Int) {
         val remaining = getScheduledNotifications().filterNot { it.id == id }
         saveScheduledList(remaining)
+    }
+
+    @Synchronized
+    fun isAlarmProcessed(id: Int): Boolean {
+        return readProcessedAlarmIds().contains(id)
+    }
+
+    @Synchronized
+    fun markAlarmProcessed(id: Int) {
+        val current = readProcessedAlarmIds().filterNot { it == id }.toMutableList()
+        current.add(id)
+        val capped = if (current.size > 150) current.takeLast(150) else current
+        saveProcessedAlarmIds(capped)
+    }
+
+    private fun clearAlarmProcessedLocked(id: Int) {
+        val current = readProcessedAlarmIds()
+        if (current.contains(id)) {
+            saveProcessedAlarmIds(current.filterNot { it == id })
+        }
+    }
+
+    private fun readProcessedAlarmIds(): List<Int> {
+        val raw = prefs.getString(KEY_PROCESSED_ALARM_IDS, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<Int>()
+            for (i in 0 until arr.length()) {
+                val item = arr.optInt(i, -1)
+                if (item >= 0) list.add(item)
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveProcessedAlarmIds(ids: List<Int>) {
+        val arr = JSONArray()
+        ids.forEach { arr.put(it) }
+        prefs.edit().putString(KEY_PROCESSED_ALARM_IDS, arr.toString()).commit()
     }
 
     @Synchronized
@@ -243,6 +285,7 @@ class AppNotificationStore(context: Context) {
         private const val KEY_SCHEDULED = "scheduled_notifications"
         private const val KEY_PENDING_ACTIONS = "pending_notification_actions"
         private const val KEY_DELIVERED_KEYS = "delivered_notification_keys"
+        private const val KEY_PROCESSED_ALARM_IDS = "processed_alarm_ids"
         private const val KEY_MORNING_SUMMARY_CONFIG = "morning_summary_config"
         private const val KEY_MORNING_SUMMARY_LAST_SENT = "morning_summary_last_sent_date"
     }

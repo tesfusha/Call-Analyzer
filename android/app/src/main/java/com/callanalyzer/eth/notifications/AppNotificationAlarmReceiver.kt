@@ -29,39 +29,8 @@ class AppNotificationAlarmReceiver : BroadcastReceiver() {
                     return@execute
                 }
 
-                val store = AppNotificationStore(appContext)
-                val storedRecord = store.getScheduledById(id)
-                store.removeScheduled(id)
-
-                val record = storedRecord ?: buildRecordFromIntent(id, intent) ?: return@execute
-
-                // Explicit user-scheduled call reminders ("schedule") must always fire at the
-                // exact time the user chose. Quiet hours only mute automatic background alerts.
-                if (record.category != "schedule") {
-                    val syncStore = CallLogSyncStore(appContext)
-                    if (NotificationHelper.isWithinQuietHours(syncStore)) {
-                        return@execute
-                    }
-                }
-
-                val shown = AppNotificationDisplay.showNotification(
-                    context = appContext,
-                    id = record.id,
-                    idKey = record.idKey,
-                    title = record.title,
-                    body = record.body,
-                    category = record.category,
-                    number = record.number,
-                    contactKey = record.contactKey,
-                    eventId = record.eventId,
-                    muteKey = record.muteKey,
-                    wishText = record.wishText,
-                    occasionType = record.occasionType,
-                    occasionKey = record.occasionKey
-                )
-                if (shown) {
-                    store.markDelivered(record.idKey)
-                }
+                val fallbackRecord = buildRecordFromIntent(id, intent)
+                AppNotificationDisplay.deliverScheduledFromReceiver(appContext, id, fallbackRecord)
             } finally {
                 try {
                     if (wakeLock?.isHeld == true) {

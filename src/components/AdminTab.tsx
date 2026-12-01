@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -43,8 +43,11 @@ import { CategoryPanel, CategoryTabs } from '@/src/components/CategoryTabs';
 import { CollapsibleSection } from '@/src/components/CollapsibleSection';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
-import { PromoVideoStudio } from '@/src/components/PromoVideoStudio';
 import { TelegramBotAdminCard } from '@/src/components/TelegramBotAdminCard';
+
+const PromoVideoStudio = lazy(() =>
+  import('@/src/components/PromoVideoStudio').then((m) => ({ default: m.PromoVideoStudio })),
+);
 import {
   APP_TELEGRAM_HANDLE,
   APP_TELEGRAM_URL,
@@ -2745,7 +2748,17 @@ export function AdminTab() {
           </div>
         )}
 
-        {activeCategory === 'promo' && <PromoVideoStudio />}
+        {activeCategory === 'promo' && (
+          <Suspense
+            fallback={
+              <div className="rounded-2xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] p-6 text-center text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                Loading Promo Studio...
+              </div>
+            }
+          >
+            <PromoVideoStudio />
+          </Suspense>
+        )}
 
         {activeCategory === 'telegram' && (
           <TelegramBotAdminCard

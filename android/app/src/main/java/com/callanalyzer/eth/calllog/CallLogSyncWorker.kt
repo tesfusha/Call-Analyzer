@@ -8,6 +8,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import com.callanalyzer.eth.notifications.AppNotificationDisplay
 import java.util.concurrent.TimeUnit
 
 class CallLogSyncWorker(
@@ -19,6 +20,7 @@ class CallLogSyncWorker(
         return try {
             NotificationHelper.ensureChannels(applicationContext)
             CallLogSyncEngine.evaluateNewCalls(applicationContext)
+            AppNotificationDisplay.deliverDueNotifications(applicationContext)
             CallLogSyncPlugin.notifyCallLogChanged()
             Result.success()
         } catch (_: Exception) {
