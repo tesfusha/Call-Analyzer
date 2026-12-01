@@ -43,8 +43,10 @@ import {
   where,
 } from 'firebase/firestore';
 import {
+  type DeviceCallLogStats,
   type NativeBiometricStatus,
   type NotificationActionEvent,
+  type NotificationCategory,
   type NotificationMeta,
   acknowledgeNativeSyncedCalls,
   authenticateNativeBiometric,
@@ -53,6 +55,7 @@ import {
   consumeDeliveredNativeNotificationKeys,
   fetchNativeRecentCalls,
   getCallLogSyncPermissionStatus,
+  getDeviceCallLogStats,
   getNativeBiometricStatus,
   getNativeNotificationPermission,
   hasNativeBiometricPlugin,
@@ -106,6 +109,7 @@ import {
   getHolidaysInGregorianYearOrUpcoming,
 } from '@/src/lib/ethiopianCalendar';
 import {
+  isHiddenCallerNumber,
   normaliseEthPhone,
   type TariffConfig,
 } from '@/src/lib/ethiopia';
@@ -157,6 +161,13 @@ import {
 } from '@/src/lib/security';
 import { APP_VERSION_NAME, GUIDE_SEEN_KEY, WHATS_NEW_SEEN_KEY } from '@/src/lib/appInfo';
 import {
+  clearCloudCallLogBatches,
+  computeCallsSyncFingerprint,
+  pullCallLogsFromCloud,
+  pushCallLogsToCloud,
+} from '@/src/lib/callLogCloudSync';
+import { fetchFirestoreReleaseConfig, isSafeHttpsUrl } from '@/src/lib/updateChecker';
+import {
   clearLegacyUserLocalStorage,
   idbClearUser,
   idbDeleteScoped,
@@ -202,6 +213,8 @@ import {
 } from '@/src/store/sanitizers';
 import type {
   AlertTypePrefs,
+  AppReleaseConfig,
+  AppReleaseInput,
   AuthProviderType,
   BadgeRecord,
   BroadcastAudience,
@@ -231,6 +244,7 @@ import type {
   SimLabels,
   StreakRecord,
   TabKey,
+  TimeRange,
   VoiceBundles,
   WishChannel,
   WishComposerContext,
@@ -441,6 +455,10 @@ export type NotificationActionTarget = {
   tab?: TabKey;
   openReminders?: 'action' | 'wishes' | 'quiet';
   contactNumber?: string;
+  analyticsRange?: TimeRange;
+  analyticsHighlight?: boolean;
+  openHelpSupport?: 'bot' | 'admin';
+  openUpdateCheck?: boolean;
 };
 
 type CallsContextValue = {
@@ -505,7 +523,11 @@ type CallsContextValue = {
   notificationPermission: NotificationPermissionStatus;
   refreshNotificationPermission: () => Promise<NotificationPermissionStatus>;
   requestAlertPermissions: () => Promise<NotificationPermissionStatus>;
-  sendTestAlertNotification: (customBody?: string, delaySeconds?: number) => Promise<boolean>;
+  sendTestAlertNotification: (
+    customBody?: string,
+    delaySeconds?: number,
+    options?: { title?: string; category?: NotificationCategory },
+  ) => Promise<boolean>;
   pinEnabled: boolean;
   isLocked: boolean;
   pinLockoutUntil: number;
@@ -555,9 +577,19 @@ type CallsContextValue = {
   signOutAccount: () => Promise<void>;
   deleteAllLocalData: () => Promise<void>;
   deleteUserAccount: (password?: string) => Promise<AuthActionResult>;
-  syncNow: () => Promise<void>;
+  syncNow: (options?: { silent?: boolean }) => Promise<boolean>;
+  callLogSyncEnabled: boolean;
+  callLogCloudSyncing: boolean;
+  lastCallLogCloudSyncAt: number | null;
+  setCallLogSyncEnabled: (enabled: boolean) => Promise<void>;
+  syncCallLogsWithCloud: (options?: { silent?: boolean; forcePush?: boolean }) => Promise<void>;
+  clearCloudCallLogs: () => Promise<void>;
   canSyncPhoneCalls: boolean;
-  syncPhoneCalls: (options?: { fullResync?: boolean }) => Promise<void>;
+  includeHiddenCallNumbers: boolean;
+  setIncludeHiddenCallNumbers: (enabled: boolean) => Promise<void>;
+  deviceCallLogStats: DeviceCallLogStats | null;
+  refreshDeviceCallLogStats: () => Promise<DeviceCallLogStats | null>;
+  syncPhoneCalls: (options?: { fullResync?: boolean; silent?: boolean }) => Promise<void>;
   syncPhoneContacts: () => Promise<void>;
   fetchRegisteredUsers: () => Promise<RegisteredUserRecord[]>;
   subscribeRegisteredUsers: (
@@ -574,6 +606,8 @@ type CallsContextValue = {
   updateBroadcast: (id: string, input: BroadcastInput) => Promise<void>;
   toggleBroadcastActive: (id: string, active: boolean) => Promise<void>;
   deleteBroadcast: (id: string) => Promise<void>;
+  fetchLatestReleaseConfig: () => Promise<AppReleaseConfig | null>;
+  saveLatestReleaseConfig: (input: AppReleaseInput) => Promise<AppReleaseConfig>;
   setAppPin: (pin: string) => Promise<void>;
   clearAppPin: () => void;
   unlockWithPin: (pin: string) => Promise<boolean>;
@@ -716,6 +750,8 @@ type ScopedUserSnapshot = {
   alertSnoozedDate: string | null;
   readAlertKeys: string[];
   voiceBundles: VoiceBundles;
+  callLogSyncEnabled: boolean;
+  includeHiddenCallNumbers: boolean;
   profileName: string;
   userPhone: string | null;
   userPhoneExplicitlySet: boolean;
@@ -759,6 +795,8 @@ function createEmptySnapshot(): ScopedUserSnapshot {
     alertSnoozedDate: null,
     readAlertKeys: [],
     voiceBundles: sanitizeVoiceBundles(DEFAULT_VOICE_BUNDLES),
+    callLogSyncEnabled: false,
+    includeHiddenCallNumbers: true,
     profileName: '',
     userPhone: null,
     userPhoneExplicitlySet: false,
@@ -924,6 +962,8 @@ async function readScopedUserStateAsync(uid: string): Promise<HydratedScopedUser
       voiceBundles: sanitizeVoiceBundles(
         pick<Partial<VoiceBundles>>('voiceBundles', DEFAULT_VOICE_BUNDLES),
       ),
+      callLogSyncEnabled: Boolean(pick<boolean>('callLogSyncEnabled', false)),
+      includeHiddenCallNumbers: pick<boolean>('includeHiddenCallNumbers', true) !== false,
       profileName: typeof rawProfile === 'string' ? rawProfile : '',
       userPhone:
         typeof rawPhone === 'string' && rawPhone !== PHOTO_CLEARED_SENTINEL && rawPhone.trim().length > 0
@@ -1241,6 +1281,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const lastLocalProfileChangeAtRef = useRef<number>(0);
   const localProfileUpdatedAtRef = useRef<number>(0);
   const [notificationsEnabled, setNotificationsEnabledState] = useState<boolean>(true);
+  const [callLogSyncEnabled, setCallLogSyncEnabledState] = useState<boolean>(false);
+  const [includeHiddenCallNumbers, setIncludeHiddenCallNumbersState] = useState<boolean>(true);
+  const [deviceCallLogStats, setDeviceCallLogStats] = useState<DeviceCallLogStats | null>(null);
+  const [callLogCloudSyncing, setCallLogCloudSyncing] = useState<boolean>(false);
+  const [lastCallLogCloudSyncAt, setLastCallLogCloudSyncAt] = useState<number | null>(null);
+  const lastPushedCallsFingerprintRef = useRef<string>('');
+  const callLogCloudSyncingRef = useRef<boolean>(false);
   const [notificationPermission, setNotificationPermission] =
     useState<NotificationPermissionStatus>('prompt');
   const [pinHash, setPinHash] = useState<string>('');
@@ -1362,6 +1409,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     alertSnoozedDate,
     readAlertKeys,
     voiceBundles,
+    callLogSyncEnabled,
+    includeHiddenCallNumbers,
     theme,
     profileName,
     userPhotoUrl,
@@ -1395,6 +1444,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       alertSnoozedDate,
       readAlertKeys,
       voiceBundles,
+      callLogSyncEnabled,
+      includeHiddenCallNumbers,
       theme,
       profileName,
       userPhotoUrl,
@@ -1426,6 +1477,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     alertSnoozedDate,
     readAlertKeys,
     voiceBundles,
+    callLogSyncEnabled,
+    includeHiddenCallNumbers,
     theme,
     profileName,
     userPhotoUrl,
@@ -1472,6 +1525,24 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       });
       writeJson(THEME_KEY, themePreference);
     }
+
+    let cancelled = false;
+    let cleanupResume: (() => void) | null = null;
+    if (isNativeCapacitor()) {
+      void subscribeNativeAppResume(() => {
+        void syncNativeStatusBar(isDark, activeColor);
+      }).then((unsub) => {
+        if (cancelled) {
+          unsub();
+        } else {
+          cleanupResume = unsub;
+        }
+      });
+    }
+    return () => {
+      cancelled = true;
+      cleanupResume?.();
+    };
   }, [theme, themePreference]);
 
   const applySnapshotToState = useCallback((snap: ScopedUserSnapshot) => {
@@ -1489,6 +1560,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     setAlertSnoozedDate(snap.alertSnoozedDate);
     setReadAlertKeys(snap.readAlertKeys);
     setVoiceBundlesState(snap.voiceBundles);
+    setCallLogSyncEnabledState(snap.callLogSyncEnabled);
+    setIncludeHiddenCallNumbersState(snap.includeHiddenCallNumbers);
     setProfileNameState(snap.profileName);
     setUserPhotoUrlState(snap.userPhotoUrl);
     setUserBioState(snap.userBio);
@@ -1523,6 +1596,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       alertSnoozedDate: snap.alertSnoozedDate,
       readAlertKeys: snap.readAlertKeys,
       voiceBundles: snap.voiceBundles,
+      callLogSyncEnabled: snap.callLogSyncEnabled,
+      includeHiddenCallNumbers: snap.includeHiddenCallNumbers,
       theme: stateRef.current.theme,
       profileName: snap.profileName,
       userPhotoUrl: snap.userPhotoUrl,
@@ -1609,6 +1684,16 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       void idbSetScoped(hydratedUid, 'voiceBundles', voiceBundles);
     }
   }, [voiceBundles, hydratedUid]);
+  useEffect(() => {
+    if (canPersistScoped(hydratedUid)) {
+      void idbSetScoped(hydratedUid, 'callLogSyncEnabled', callLogSyncEnabled);
+    }
+  }, [callLogSyncEnabled, hydratedUid]);
+  useEffect(() => {
+    if (canPersistScoped(hydratedUid)) {
+      void idbSetScoped(hydratedUid, 'includeHiddenCallNumbers', includeHiddenCallNumbers);
+    }
+  }, [includeHiddenCallNumbers, hydratedUid]);
   useEffect(() => {
     if (canPersistScoped(hydratedUid)) {
       void idbSetScoped(hydratedUid, 'profile', profileName);
@@ -2130,6 +2215,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         calendarPrefs: CalendarPrefs;
         reminderPrefs: ReminderPrefs;
         voiceBundles: VoiceBundles;
+        callLogSyncEnabled: boolean;
       }>,
       options?: { silentOnPermissionDenied?: boolean },
     ): Promise<boolean> => {
@@ -2198,6 +2284,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       const cleanCalendarPrefs = sanitizeCalendarPrefs(overrides?.calendarPrefs ?? s.calendarPrefs);
       const cleanReminderPrefs = sanitizeReminderPrefs(overrides?.reminderPrefs ?? s.reminderPrefs);
       const cleanVoiceBundles = sanitizeVoiceBundles(overrides?.voiceBundles ?? s.voiceBundles);
+      const cleanCallLogSyncEnabled = Boolean(
+        overrides?.callLogSyncEnabled ?? s.callLogSyncEnabled,
+      );
       const cleanNotificationsEnabled = Boolean(
         overrides?.notificationsEnabled ?? s.notificationsEnabled,
       );
@@ -2218,6 +2307,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         calendarPrefs: cleanCalendarPrefs,
         reminderPrefs: cleanReminderPrefs,
         voiceBundles: cleanVoiceBundles,
+        callLogSyncEnabled: cleanCallLogSyncEnabled,
         syncedAt: serverTimestamp(),
       };
 
@@ -2973,6 +3063,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             if (data.voiceBundles && typeof data.voiceBundles === 'object') {
               setVoiceBundlesState(sanitizeVoiceBundles(data.voiceBundles as Partial<VoiceBundles>));
             }
+            if (typeof data.callLogSyncEnabled === 'boolean') {
+              setCallLogSyncEnabledState(data.callLogSyncEnabled);
+              stateRef.current = {
+                ...stateRef.current,
+                callLogSyncEnabled: data.callLogSyncEnabled,
+              };
+            }
             setSyncStatus('synced');
             setLastSyncedAt(Date.now());
           },
@@ -3116,6 +3213,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             'calendarPrefs',
             'reminderPrefs',
             'voiceBundles',
+            'callLogSyncEnabled',
             'syncedAt',
           ]);
           const existingKeys = Object.keys(data);
@@ -3165,7 +3263,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           setSimLabelsState(nextSimLabels);
           setCalendarPrefsState(nextCalPrefs);
           setReminderPrefsState(nextRemPrefs);
+          const nextCallLogSyncEnabled =
+            typeof data.callLogSyncEnabled === 'boolean'
+              ? data.callLogSyncEnabled
+              : local.callLogSyncEnabled;
+
           setVoiceBundlesState(nextBundles);
+          setCallLogSyncEnabledState(nextCallLogSyncEnabled);
           stateRef.current = {
             ...stateRef.current,
             tariffs: nextTariffs,
@@ -3173,6 +3277,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             calendarPrefs: nextCalPrefs,
             reminderPrefs: nextRemPrefs,
             voiceBundles: nextBundles,
+            callLogSyncEnabled: nextCallLogSyncEnabled,
             theme:
               themePreferenceRef.current !== 'system' && Date.now() - lastLocalThemeChangeAtRef.current >= 5000
                 ? nextTheme
@@ -3200,6 +3305,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               calendarPrefs: nextCalPrefs,
               reminderPrefs: nextRemPrefs,
               voiceBundles: nextBundles,
+              callLogSyncEnabled: nextCallLogSyncEnabled,
             });
           }
 
@@ -3358,9 +3464,19 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   );
 
   const sendTestAlertNotification = useCallback(
-    async (customBody?: string, delaySeconds = 0): Promise<boolean> => {
+    async (
+      customBody?: string,
+      delaySeconds = 0,
+      options?: { title?: string; category?: NotificationCategory },
+    ): Promise<boolean> => {
+      if (!isAdminRef.current) return false;
       const status = await requestAlertPermissions();
       if (status !== 'granted') return false;
+      const category: NotificationCategory =
+        options?.category ?? (delaySeconds > 0 ? 'schedule' : 'other');
+      const title =
+        options?.title?.trim() ||
+        (delaySeconds > 0 ? 'Test Contact' : 'Call Analyzer - ETH');
       const body =
         customBody?.trim() ||
         'Missed call 7 minutes ago · Tap to call back or view details.';
@@ -3369,11 +3485,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         if (isNativeCapacitor() && hasNativeNotificationsPlugin()) {
           const scheduled = await scheduleNativeNotification(
             `test-alert-${triggerAt}`,
-            'Test Contact',
+            title,
             body,
             triggerAt,
             {
-              category: 'schedule',
+              category,
               number: '0911000000',
               contactKey: '911000000',
               muteKey: 'test-alert',
@@ -3388,8 +3504,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           }
         }
         window.setTimeout(() => {
-          void deliverSystemNotification(`test-alert-${triggerAt}`, 'Test Contact', body, {
-            category: 'schedule',
+          void deliverSystemNotification(`test-alert-${triggerAt}`, title, body, {
+            category,
             number: '0911000000',
             contactKey: '911000000',
             muteKey: 'test-alert',
@@ -3402,8 +3518,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         return true;
       }
 
-      const sent = await deliverSystemNotification('test-alert', 'Call Analyzer - ETH', body, {
-        category: 'other',
+      const sent = await deliverSystemNotification(`test-alert-${Date.now()}`, title, body, {
+        category,
         muteKey: 'test-alert',
       });
       if (sent) {
@@ -3681,7 +3797,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               `Check in with ${quietLabel}`,
               quietMessage(topQuiet),
               {
-                category: 'other',
+                category: 'reconnect',
                 number: topQuiet.number,
                 contactKey: cKey,
                 muteKey,
@@ -4028,34 +4144,48 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     }
   }, [applySnapshotToState, requireSignedInUser, showNotice]);
 
-  const syncNow = useCallback(async () => {
-    const user = requireSignedInUser();
-    if (!user) return;
-    let synced = false;
-    try {
-      synced = await persistWorkspaceToCloud(user, undefined, { silentOnPermissionDenied: true });
-    } catch {
-      synced = false;
-    }
-    let registrySynced = false;
-    try {
-      await syncUserRegistry(
-        user,
-        stateRef.current.profileName || user.displayName || '',
-        accountMetaRef.current.phone,
-        accountMetaRef.current.photoURL,
-        accountMetaRef.current.bio,
-      );
-      registrySynced = true;
-    } catch {
-      registrySynced = false;
-    }
-    if (!synced && !registrySynced) {
-      showNotice('You are offline. Settings remain saved locally on this device.', 'warning');
-      return;
-    }
-    showNotice('Account settings synced. Calls & contacts stay local on this device.', 'success');
-  }, [persistWorkspaceToCloud, requireSignedInUser, showNotice, syncUserRegistry]);
+  const syncNow = useCallback(
+    async (options?: { silent?: boolean }): Promise<boolean> => {
+      const user = requireSignedInUser();
+      if (!user) return false;
+      const silent = Boolean(options?.silent);
+      let synced = false;
+      try {
+        synced = await persistWorkspaceToCloud(user, undefined, { silentOnPermissionDenied: true });
+      } catch {
+        synced = false;
+      }
+      let registrySynced = false;
+      try {
+        await syncUserRegistry(
+          user,
+          stateRef.current.profileName || user.displayName || '',
+          accountMetaRef.current.phone,
+          accountMetaRef.current.photoURL,
+          accountMetaRef.current.bio,
+        );
+        registrySynced = true;
+      } catch {
+        registrySynced = false;
+      }
+      if (!synced && !registrySynced) {
+        if (!silent) {
+          showNotice('You are offline. Settings remain saved locally on this device.', 'warning');
+        }
+        return false;
+      }
+      if (!silent) {
+        showNotice(
+          stateRef.current.callLogSyncEnabled
+            ? 'Account & call log cloud sync up to date.'
+            : 'Account settings synced. Calls & contacts stay local on this device.',
+          'success',
+        );
+      }
+      return true;
+    },
+    [persistWorkspaceToCloud, requireSignedInUser, showNotice, syncUserRegistry],
+  );
 
   const mapRegisteredUserDoc = useCallback((id: string, raw: Record<string, unknown>): RegisteredUserRecord => {
     const toMs = (val: unknown): number => {
@@ -4675,7 +4805,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       if (stateRef.current.notificationsEnabled) {
         void deliverSystemNotification(`broadcast-${newest.id}`, newest.title, newest.message, {
-          category: 'other',
+          category: newest.kind === 'update' ? 'update' : 'broadcast',
         });
       }
     },
@@ -4932,6 +5062,63 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       void refreshActiveBroadcasts();
     },
     [refreshActiveBroadcasts],
+  );
+
+  const fetchLatestReleaseConfig = useCallback(async (): Promise<AppReleaseConfig | null> => {
+    return fetchFirestoreReleaseConfig({ preferServer: true });
+  }, []);
+
+  const saveLatestReleaseConfig = useCallback(
+    async (input: AppReleaseInput): Promise<AppReleaseConfig> => {
+      const user = auth.currentUser;
+      if (!user || !user.emailVerified || !isAdminRef.current) {
+        throw new Error('Admin access required.');
+      }
+      const versionCode = Math.round(Number(input.versionCode));
+      const versionName = clampStr(input.versionName.trim(), 40);
+      const apkUrl = clampStr(input.apkUrl.trim(), 300);
+      const notes = clampStr(input.notes.trim(), 1000);
+      const mandatory = Boolean(input.mandatory);
+
+      if (!Number.isInteger(versionCode) || versionCode < 1 || versionCode > 100000) {
+        throw new Error('Build code must be a whole number between 1 and 100000.');
+      }
+      if (!versionName) {
+        throw new Error('Version name is required (e.g. 1.0.10).');
+      }
+      if (!isSafeHttpsUrl(apkUrl)) {
+        throw new Error('Download / Telegram link must start with https://');
+      }
+
+      const path = 'appConfig/release';
+      try {
+        await setDoc(doc(db, 'appConfig', 'release'), {
+          versionCode,
+          versionName,
+          apkUrl,
+          notes,
+          mandatory,
+          updatedBy: user.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        if (isFirestoreOfflineError(error)) {
+          throw new Error('You are offline. Connect to save the latest release.');
+        }
+        handleFirestoreError(error, OperationType.WRITE, path);
+      }
+
+      return {
+        versionCode,
+        versionName,
+        apkUrl,
+        notes,
+        mandatory,
+        updatedBy: user.uid,
+        updatedAtMs: Date.now(),
+      };
+    },
+    [],
   );
 
   const setAppPin = useCallback(
@@ -5646,7 +5833,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           `Back in touch: ${displayName}`,
           `${verb} after ${newest.gapDays} day${newest.gapDays === 1 ? '' : 's'} · Tap to view or say hi.`,
           {
-            category: 'other',
+            category: 'reconnect',
             number: newest.number,
             contactKey: newest.contactKey,
             eventId: newest.id,
@@ -5674,8 +5861,25 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const canSyncPhoneCalls = isNativeCapacitor() && hasNativeCallLogPlugin();
   const nativeSyncingRef = useRef(false);
 
+  const refreshDeviceCallLogStats = useCallback(async (): Promise<DeviceCallLogStats | null> => {
+    if (!isNativeCapacitor() || !hasNativeCallLogSyncPlugin()) return null;
+    const stats = await getDeviceCallLogStats();
+    if (stats) {
+      setDeviceCallLogStats(stats);
+    }
+    return stats;
+  }, []);
+
   const runPhoneCallSync = useCallback(
-    async ({ fullResync = false, manual = false }: { fullResync?: boolean; manual?: boolean } = {}) => {
+    async ({
+      fullResync = false,
+      manual = false,
+      includeHiddenOverride,
+    }: {
+      fullResync?: boolean;
+      manual?: boolean;
+      includeHiddenOverride?: boolean;
+    } = {}) => {
       const user = requireSignedInUser(
         'Login and verify your email to sync real call logs from your phone.',
       );
@@ -5705,14 +5909,17 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
           const hasFullHistorySynced = await getScopedWithLegacyMigration<boolean>(
             user.uid,
-            'fullHistorySyncedV3',
+            'fullHistorySyncedV4',
             false,
           );
           const effectiveFullResync = fullResync || !hasFullHistorySynced;
+          const includeHiddenNumbers =
+            includeHiddenOverride ?? stateRef.current.includeHiddenCallNumbers;
 
           let lastProgressNoticeAt = 0;
           const result = await syncNativeCallLogIncremental({
             fullResync: effectiveFullResync,
+            includeHiddenNumbers,
             onProgress: (loadedCount, pageNum) => {
               if (manual && pageNum >= 2 && loadedCount - lastProgressNoticeAt >= 10_000) {
                 lastProgressNoticeAt = loadedCount;
@@ -5730,9 +5937,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               await acknowledgeNativeSyncedCalls(result.maxCallId);
             }
           }
-          if (!hasFullHistorySynced && (result.calls.length > 0 || perm?.callLog === 'granted')) {
-            await idbSetScoped(user.uid, 'fullHistorySyncedV3', true);
+          if (!hasFullHistorySynced && perm?.callLog === 'granted' && !result.reachedPageCap) {
+            await idbSetScoped(user.uid, 'fullHistorySyncedV4', true);
           }
+          void refreshDeviceCallLogStats();
 
           if (result.returnedCallIds.length > 0) {
             const currentDismissed = stateRef.current.dismissedMissedArray;
@@ -5861,7 +6069,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
                 `Missed call from ${label}`,
                 'Open Call Analyzer to call back or schedule a reminder.',
                 {
-                  category: 'other',
+                  category: 'missed',
                   number: latestNewMissed.number,
                   contactKey: cKey,
                   eventId: latestNewMissed.id,
@@ -5885,6 +6093,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       deliverSystemNotification,
       notificationsEnabled,
       reminderPrefs,
+      refreshDeviceCallLogStats,
       requireSignedInUser,
       showNotice,
       triggerLongGapAlertsForAdded,
@@ -5892,11 +6101,152 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   );
 
   const syncPhoneCalls = useCallback(
-    async (options?: { fullResync?: boolean }) => {
-      await runPhoneCallSync({ fullResync: options?.fullResync ?? true, manual: true });
+    async (options?: { fullResync?: boolean; silent?: boolean }) => {
+      await runPhoneCallSync({
+        fullResync: options?.fullResync ?? true,
+        manual: !options?.silent,
+      });
     },
     [runPhoneCallSync],
   );
+
+  const setIncludeHiddenCallNumbers = useCallback(
+    async (enabled: boolean) => {
+      const user = requireSignedInUser('Sign in to change call-log sync preferences.');
+      if (!user) return;
+      setIncludeHiddenCallNumbersState(enabled);
+      stateRef.current = { ...stateRef.current, includeHiddenCallNumbers: enabled };
+      await idbSetScoped(user.uid, 'includeHiddenCallNumbers', enabled);
+
+      if (enabled) {
+        showNotice('Including private & unknown numbers. Syncing full history...', 'tap');
+        await runPhoneCallSync({
+          fullResync: true,
+          manual: true,
+          includeHiddenOverride: true,
+        });
+      } else {
+        setCalls((prev) => {
+          const filtered = prev.filter(
+            (c) => !(c.id.startsWith('android_') && isHiddenCallerNumber(c.number)),
+          );
+          stateRef.current = { ...stateRef.current, calls: filtered };
+          return filtered;
+        });
+        showNotice('Private & unknown numbers hidden from synced calls.', 'tap');
+        void refreshDeviceCallLogStats();
+      }
+    },
+    [refreshDeviceCallLogStats, requireSignedInUser, runPhoneCallSync, showNotice],
+  );
+
+  const syncCallLogsWithCloud = useCallback(
+    async (options?: { silent?: boolean; forcePush?: boolean }) => {
+      const user = auth.currentUser;
+      if (!user || !user.emailVerified || !stateRef.current.callLogSyncEnabled) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (callLogCloudSyncingRef.current) return;
+
+      callLogCloudSyncingRef.current = true;
+      setCallLogCloudSyncing(true);
+      try {
+        // Ensure parent user workspace exists before touching subcollection (Master Gate)
+        await ensureWorkspaceReady(user.uid);
+        if (!userDocDiagRef.current.exists) {
+          await persistWorkspaceToCloud(user, undefined, { silentOnPermissionDenied: true });
+        }
+
+        // 1. Pull latest calls from cloud and merge into local IndexedDB state
+        const pulled = await pullCallLogsFromCloud(user.uid, { preferServer: true });
+        if (pulled.calls.length > 0) {
+          addCall(pulled.calls);
+        }
+
+        // 2. Push merged/local calls back up if changed (or explicitly forced)
+        const currentCalls = stateRef.current.calls;
+        const nextFingerprint = computeCallsSyncFingerprint(currentCalls);
+        const shouldPush =
+          Boolean(options?.forcePush) ||
+          (currentCalls.length > 0 && nextFingerprint !== lastPushedCallsFingerprintRef.current);
+
+        if (shouldPush) {
+          const pushed = await pushCallLogsToCloud(user.uid, currentCalls);
+          lastPushedCallsFingerprintRef.current = nextFingerprint;
+          setLastCallLogCloudSyncAt(pushed.syncedAtMs);
+        } else if (pulled.syncedAtMs) {
+          setLastCallLogCloudSyncAt(pulled.syncedAtMs);
+        }
+      } catch (err) {
+        if (!options?.silent && err instanceof Error && err.message !== 'OFFLINE') {
+          showNotice('Could not sync call logs to cloud right now.', 'warning');
+        }
+      } finally {
+        callLogCloudSyncingRef.current = false;
+        setCallLogCloudSyncing(false);
+      }
+    },
+    [addCall, ensureWorkspaceReady, persistWorkspaceToCloud, showNotice],
+  );
+
+  const setCallLogSyncEnabled = useCallback(
+    async (enabled: boolean) => {
+      const user = requireSignedInUser('Sign in to sync call logs between phone and web.');
+      if (!user) return;
+      setCallLogSyncEnabledState(enabled);
+      stateRef.current = { ...stateRef.current, callLogSyncEnabled: enabled };
+      void idbSetScoped(user.uid, 'callLogSyncEnabled', enabled);
+      await persistWorkspaceToCloud(
+        user,
+        { callLogSyncEnabled: enabled },
+        { silentOnPermissionDenied: true },
+      );
+      if (enabled) {
+        showNotice('Call log cloud sync enabled. Syncing now...', 'success');
+        await syncCallLogsWithCloud({ silent: true, forcePush: true });
+      } else {
+        showNotice('Call log cloud sync turned off. New calls stay only on this device.', 'tap');
+      }
+    },
+    [persistWorkspaceToCloud, requireSignedInUser, showNotice, syncCallLogsWithCloud],
+  );
+
+  const clearCloudCallLogs = useCallback(async () => {
+    const user = requireSignedInUser();
+    if (!user) return;
+    try {
+      await clearCloudCallLogBatches(user.uid);
+      lastPushedCallsFingerprintRef.current = '';
+      setLastCallLogCloudSyncAt(null);
+      showNotice('Cloud copy of call logs deleted. Local phone logs untouched.', 'success');
+    } catch (err) {
+      showNotice(
+        err instanceof Error ? err.message : 'Could not clear cloud call logs.',
+        'warning',
+      );
+    }
+  }, [requireSignedInUser, showNotice]);
+
+  // Auto-pull cloud call logs when signed in & opt-in sync is enabled (Phone -> Web)
+  useEffect(() => {
+    if (!authUser?.emailVerified || !hydratedUid || hydratedUid !== authUser.uid) return;
+    if (!callLogSyncEnabled) return;
+    const timer = window.setTimeout(() => {
+      void syncCallLogsWithCloud({ silent: true });
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [authUser?.uid, authUser?.emailVerified, hydratedUid, callLogSyncEnabled, syncCallLogsWithCloud]);
+
+  // Auto-push updated call logs when calls change while opt-in sync is enabled (debounced & fingerprinted)
+  useEffect(() => {
+    if (!authUser?.emailVerified || !hydratedUid || hydratedUid !== authUser.uid) return;
+    if (!callLogSyncEnabled || calls.length === 0) return;
+    const fp = computeCallsSyncFingerprint(calls);
+    if (fp === lastPushedCallsFingerprintRef.current) return;
+    const timer = window.setTimeout(() => {
+      void syncCallLogsWithCloud({ silent: true });
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [authUser?.uid, authUser?.emailVerified, hydratedUid, callLogSyncEnabled, calls, syncCallLogsWithCloud]);
 
   // Sync missed-call reminder preferences (toggle, 5/7/10 min delay, saved-contacts filter, quiet hours) to native Android CallLogSync
   useEffect(() => {
@@ -7296,7 +7646,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           dismissMissedCall(targetId);
         }
         if (event.idKey) void cancelNativeNotification(event.idKey);
-        showNotice('Reminder cleared.');
+        if (
+          event.category !== 'update' &&
+          event.category !== 'support' &&
+          event.category !== 'broadcast'
+        ) {
+          showNotice('Reminder cleared.');
+        }
         return;
       }
 
@@ -7316,11 +7672,25 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       // Default 'view' / 'open'
       if (event.category === 'summary') {
-        setNotificationActionTarget({ tab: 'analytics' });
+        setNotificationActionTarget({
+          tab: 'analytics',
+          analyticsRange: 'yesterday',
+          analyticsHighlight: true,
+        });
+      } else if (event.category === 'update') {
+        setNotificationActionTarget({ openUpdateCheck: true });
+      } else if (event.category === 'support') {
+        if (isAdminRef.current) {
+          setNotificationActionTarget({ tab: 'admin' });
+        } else {
+          setNotificationActionTarget({ openHelpSupport: 'admin' });
+        }
       } else if (event.category === 'holiday') {
         setNotificationActionTarget({ openReminders: 'wishes' });
       } else if (number) {
         setNotificationActionTarget({ contactNumber: number });
+      } else if (event.category === 'reconnect') {
+        setNotificationActionTarget({ openReminders: 'quiet' });
       } else if (event.category === 'birthday') {
         setNotificationActionTarget({ openReminders: 'wishes' });
       } else {
@@ -8230,7 +8600,17 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       deleteAllLocalData,
       deleteUserAccount,
       syncNow,
+      callLogSyncEnabled,
+      callLogCloudSyncing,
+      lastCallLogCloudSyncAt,
+      setCallLogSyncEnabled,
+      syncCallLogsWithCloud,
+      clearCloudCallLogs,
       canSyncPhoneCalls,
+      includeHiddenCallNumbers,
+      setIncludeHiddenCallNumbers,
+      deviceCallLogStats,
+      refreshDeviceCallLogStats,
       syncPhoneCalls,
       syncPhoneContacts,
       fetchRegisteredUsers,
@@ -8242,6 +8622,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       updateBroadcast,
       toggleBroadcastActive,
       deleteBroadcast,
+      fetchLatestReleaseConfig,
+      saveLatestReleaseConfig,
       setAppPin,
       clearAppPin,
       unlockWithPin,
@@ -8410,7 +8792,17 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       deleteAllLocalData,
       deleteUserAccount,
       syncNow,
+      callLogSyncEnabled,
+      callLogCloudSyncing,
+      lastCallLogCloudSyncAt,
+      setCallLogSyncEnabled,
+      syncCallLogsWithCloud,
+      clearCloudCallLogs,
       canSyncPhoneCalls,
+      includeHiddenCallNumbers,
+      setIncludeHiddenCallNumbers,
+      deviceCallLogStats,
+      refreshDeviceCallLogStats,
       syncPhoneCalls,
       syncPhoneContacts,
       fetchRegisteredUsers,
@@ -8422,6 +8814,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       updateBroadcast,
       toggleBroadcastActive,
       deleteBroadcast,
+      fetchLatestReleaseConfig,
+      saveLatestReleaseConfig,
       setAppPin,
       clearAppPin,
       unlockWithPin,

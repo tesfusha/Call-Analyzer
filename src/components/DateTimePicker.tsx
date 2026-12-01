@@ -590,7 +590,7 @@ export function DateTimePicker({
                     e.stopPropagation();
                     setOpen(false);
                   }}
-                  className="fixed inset-0 z-[94] flex items-center justify-center bg-[#08246B]/45 dark:bg-black/65 backdrop-blur-[2px] p-3"
+                  className="fixed inset-0 z-[94] flex items-center justify-center bg-[#08246B]/55 dark:bg-black/75 p-3"
                 >
                   {popoverDialog}
                 </motion.div>
@@ -872,7 +872,7 @@ export function DatePickerField({
                     e.stopPropagation();
                     setOpen(false);
                   }}
-                  className="fixed inset-0 z-[94] flex items-center justify-center bg-[#08246B]/45 dark:bg-black/65 backdrop-blur-[2px] p-3"
+                  className="fixed inset-0 z-[94] flex items-center justify-center bg-[#08246B]/55 dark:bg-black/75 p-3"
                 >
                   {dateDialog}
                 </motion.div>

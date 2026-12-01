@@ -1,3 +1,4 @@
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/react';
 import {
   ChevronRight,
@@ -9,7 +10,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
+import { useBackHandler } from '@/src/lib/backNavigation';
 import { triggerHaptic } from '@/src/lib/haptics';
+import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
 import type { QuickActionsStyle } from '@/src/types/call';
 
 export interface QuickActionsHandlers {
@@ -135,36 +138,84 @@ export function QuickActionsTopStrip({ handlers }: { handlers: QuickActionsHandl
  * - 'morph': Spring-expanding floating 2-column command card anchored to bottom-right
  * - 'speed-dial': Staggered floating labeled action stack above the FAB
  */
-export function QuickActionsMenu({
+export const QuickActionsMenu = memo(function QuickActionsMenu({
   style,
-  open,
-  isScrolling,
-  onToggle,
-  onClose,
-  onClearScrolling,
+  isActive = true,
   handlers,
 }: {
   style: Exclude<QuickActionsStyle, 'top-strip'>;
-  open: boolean;
-  isScrolling: boolean;
-  onToggle: () => void;
-  onClose: () => void;
-  onClearScrolling: () => void;
+  isActive?: boolean;
   handlers: QuickActionsHandlers;
 }) {
   const prefersReducedMotion = useReducedMotion();
+  const [open, setOpen] = useState(false);
+  const [isScrolling, setIsScrolling] = useState(false);
+  const scrollTimerRef = useRef<number | null>(null);
+  const lastScrollYRef = useRef<number>(typeof window !== 'undefined' ? window.scrollY : 0);
+
+  const handleClose = useCallback(() => setOpen(false), []);
+  const handleToggle = useCallback(() => setOpen((prev) => !prev), []);
+  const handleClearScrolling = useCallback(() => setIsScrolling(false), []);
+
+  useLockBodyScroll(open);
+  useBackHandler({
+    id: 'calls-quick-actions-drawer',
+    active: open,
+    priority: 40,
+    onBack: handleClose,
+  });
+
+  useEffect(() => {
+    if (!isActive) {
+      setOpen(false);
+      setIsScrolling(false);
+      return;
+    }
+    const handleScroll = () => {
+      const currentY = window.scrollY;
+      if (Math.abs(currentY - lastScrollYRef.current) <= 4) return;
+      lastScrollYRef.current = currentY;
+      setIsScrolling(true);
+      if (scrollTimerRef.current !== null) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
+      scrollTimerRef.current = window.setTimeout(() => {
+        setIsScrolling(false);
+        scrollTimerRef.current = null;
+      }, 650);
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (scrollTimerRef.current !== null) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, [isActive]);
+
+  useEffect(() => {
+    if (!open) return;
+    setIsScrolling(false);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
+
   const primaryItems = buildPrimaryItems(handlers);
 
   const runAction = (fn: () => void) => {
     triggerHaptic('tap');
-    onClose();
+    setOpen(false);
     fn();
   };
 
   const handleSheetDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     if (info.offset.y > 72 || info.velocity.y > 360) {
       triggerHaptic('tap');
-      onClose();
+      setOpen(false);
     }
   };
 
@@ -178,14 +229,14 @@ export function QuickActionsMenu({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0.08 : 0.12 }}
+            transition={{ duration: prefersReducedMotion ? 0.06 : 0.1 }}
             className={`fixed inset-0 z-40 touch-none overscroll-contain ${
               style === 'sheet'
                 ? 'bg-black/45 dark:bg-black/65'
                 : 'bg-black/30 dark:bg-black/50'
             }`}
             aria-hidden="true"
-            onClick={onClose}
+            onClick={handleClose}
           />
         )}
       </AnimatePresence>
@@ -199,13 +250,13 @@ export function QuickActionsMenu({
               role="dialog"
               aria-modal="true"
               aria-label="Quick actions"
-              initial={prefersReducedMotion ? { opacity: 0 } : { y: '100%', opacity: 0.92 }}
+              initial={prefersReducedMotion ? { opacity: 0 } : { y: '100%', opacity: 0.96 }}
               animate={prefersReducedMotion ? { opacity: 1 } : { y: 0, opacity: 1 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { y: '100%', opacity: 0.92 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { y: '100%', opacity: 0.96 }}
               transition={
                 prefersReducedMotion
-                  ? { duration: 0.12 }
-                  : { type: 'spring', stiffness: 420, damping: 36, mass: 0.85 }
+                  ? { duration: 0.08 }
+                  : { duration: 0.14, ease: [0.16, 1, 0.3, 1] }
               }
               drag={prefersReducedMotion ? false : 'y'}
               dragConstraints={{ top: 0 }}
@@ -227,7 +278,7 @@ export function QuickActionsMenu({
                 </div>
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={handleClose}
                   aria-label="Close Quick Actions"
                   className="w-10 h-10 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center transition-colors"
                 >
@@ -300,24 +351,24 @@ export function QuickActionsMenu({
                 initial={
                   prefersReducedMotion
                     ? { opacity: 0 }
-                    : { opacity: 0, scale: 0.72, y: 18, borderRadius: 28 }
+                    : { opacity: 0, scale: 0.86, y: 12 }
                 }
                 animate={
                   prefersReducedMotion
                     ? { opacity: 1 }
-                    : { opacity: 1, scale: 1, y: 0, borderRadius: 20 }
+                    : { opacity: 1, scale: 1, y: 0 }
                 }
                 exit={
                   prefersReducedMotion
                     ? { opacity: 0 }
-                    : { opacity: 0, scale: 0.78, y: 14, borderRadius: 28 }
+                    : { opacity: 0, scale: 0.9, y: 8 }
                 }
                 transition={
                   prefersReducedMotion
-                    ? { duration: 0.12 }
-                    : { type: 'spring', stiffness: 480, damping: 32, mass: 0.8 }
+                    ? { duration: 0.08 }
+                    : { duration: 0.12, ease: [0.16, 1, 0.3, 1] }
                 }
-                className="w-[292px] max-w-[calc(100vw-2rem)] bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-2xl p-3 space-y-2.5 origin-bottom-right"
+                className="w-[292px] max-w-[calc(100vw-2rem)] rounded-[20px] bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-2xl p-3 space-y-2.5 origin-bottom-right"
               >
                 <div className="flex items-center justify-between gap-2 px-0.5">
                   <span className="text-xs font-bold text-[#08246B] dark:text-white flex items-center gap-1.5">
@@ -326,7 +377,7 @@ export function QuickActionsMenu({
                   </span>
                   <button
                     type="button"
-                    onClick={onClose}
+                    onClick={handleClose}
                     aria-label="Close Quick Actions"
                     className="w-7 h-7 rounded-lg text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center transition-colors"
                   >
@@ -411,23 +462,20 @@ export function QuickActionsMenu({
                   })),
                 ]
                   .reverse()
-                  .map((entry, idx, arr) => {
-                    const reverseIdx = arr.length - 1 - idx;
-                    return (
+                  .map((entry) => (
                       <motion.button
                         key={entry.id}
                         type="button"
                         role="menuitem"
-                        initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.94 }}
+                        initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
                         animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-                        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.96 }}
+                        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.97 }}
                         transition={
                           prefersReducedMotion
-                            ? { duration: 0.08 }
+                            ? { duration: 0.06 }
                             : {
-                                duration: 0.14,
+                                duration: 0.11,
                                 ease: [0.16, 1, 0.3, 1],
-                                delay: reverseIdx * 0.014,
                               }
                         }
                         onClick={() => runAction(entry.onClick)}
@@ -444,8 +492,7 @@ export function QuickActionsMenu({
                           {entry.renderIcon()}
                         </span>
                       </motion.button>
-                    );
-                  })}
+                    ))}
               </div>
             )}
           </AnimatePresence>
@@ -457,11 +504,11 @@ export function QuickActionsMenu({
             type="button"
             onClick={() => {
               triggerHaptic('tap');
-              onClearScrolling();
-              onToggle();
+              handleClearScrolling();
+              handleToggle();
             }}
-            onMouseEnter={onClearScrolling}
-            onFocus={onClearScrolling}
+            onMouseEnter={handleClearScrolling}
+            onFocus={handleClearScrolling}
             animate={
               isScrolling && !open
                 ? prefersReducedMotion
@@ -470,7 +517,7 @@ export function QuickActionsMenu({
                 : { opacity: 1, scale: 1, y: 0 }
             }
             transition={{
-              duration: prefersReducedMotion ? 0.08 : 0.14,
+              duration: prefersReducedMotion ? 0.06 : 0.12,
               ease: [0.16, 1, 0.3, 1],
             }}
             aria-expanded={open}
@@ -481,7 +528,7 @@ export function QuickActionsMenu({
           >
             <motion.span
               animate={{ rotate: open ? 90 : 0 }}
-              transition={{ duration: prefersReducedMotion ? 0.06 : 0.12, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: prefersReducedMotion ? 0.05 : 0.1, ease: [0.16, 1, 0.3, 1] }}
               className="flex items-center justify-center"
             >
               {open ? <X size={18} /> : <Zap size={18} />}
@@ -491,4 +538,4 @@ export function QuickActionsMenu({
       </div>
     </>
   );
-}
+});

@@ -193,7 +193,7 @@ const ACCORDION_SECTIONS: AccordionSectionMeta[] = [
     title: 'Contacts & Call History Backup',
     icon: ArrowUpDown,
     keywords:
-      'backup export import csv json pdf html vcf vcard contacts birthdays clear history delete local data',
+      'backup export import csv json pdf html vcf vcard contacts birthdays clear history delete local data private hidden unknown phone sync device total resync',
   },
   {
     id: 'about',
@@ -212,6 +212,8 @@ export function SettingsTab({
   onCheckForUpdates,
   onOpenHelpSupport,
   onOpenProfileEdit,
+  onHardRefresh,
+  isHardRefreshing = false,
 }: {
   onOpenReminders: () => void;
   onOpenGuide?: () => void;
@@ -221,6 +223,8 @@ export function SettingsTab({
   onCheckForUpdates?: () => Promise<void>;
   onOpenHelpSupport?: (initialTab?: 'bot' | 'admin') => void;
   onOpenProfileEdit?: () => void;
+  onHardRefresh?: () => Promise<void>;
+  isHardRefreshing?: boolean;
 }) {
   const {
     calls,
@@ -258,7 +262,6 @@ export function SettingsTab({
     setNotificationsEnabled,
     notificationPermission,
     requestAlertPermissions,
-    sendTestAlertNotification,
     pinEnabled,
     autoLockMinutes,
     setAutoLockMinutes,
@@ -284,7 +287,17 @@ export function SettingsTab({
     deleteAllLocalData,
     deleteUserAccount,
     syncNow,
+    callLogSyncEnabled,
+    callLogCloudSyncing,
+    lastCallLogCloudSyncAt,
+    setCallLogSyncEnabled,
+    clearCloudCallLogs,
     canSyncPhoneCalls,
+    includeHiddenCallNumbers,
+    setIncludeHiddenCallNumbers,
+    deviceCallLogStats,
+    refreshDeviceCallLogStats,
+    syncPhoneCalls,
     availableTags,
     customTags,
     streaks,
@@ -329,6 +342,8 @@ export function SettingsTab({
   const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(() => isHapticsEnabled());
   const [uiSoundsEnabled, setUiSoundsEnabled] = useState<boolean>(() => isUiSoundsEnabled());
   const [biometricBusy, setBiometricBusy] = useState(false);
+  const [syncingPhoneHistory, setSyncingPhoneHistory] = useState(false);
+  const [refreshingCallStats, setRefreshingCallStats] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const contactsFileInputRef = useRef<HTMLInputElement>(null);
@@ -502,29 +517,15 @@ export function SettingsTab({
     );
   };
 
-  const handleAlertSetup = async () => {
+  const handleAllowAlerts = async () => {
     if (notificationPermission === 'granted') {
-      await sendTestAlertNotification(
-        'Callback, birthday, and Ethiopian holiday alerts are active.',
-      );
+      setNotificationsEnabled(true);
       return;
     }
     const nextPermission = await requestAlertPermissions();
     if (nextPermission === 'granted') {
       setNotificationsEnabled(true);
-      await sendTestAlertNotification(
-        'Callback, birthday, and Ethiopian holiday alerts are active.',
-      );
     }
-  };
-
-  const handleDelayedTestNotification = async () => {
-    if (notificationPermission !== 'granted') {
-      const nextPermission = await requestAlertPermissions();
-      if (nextPermission !== 'granted') return;
-      setNotificationsEnabled(true);
-    }
-    await sendTestAlertNotification(undefined, 10);
   };
 
   const handleSavePin = async () => {
@@ -648,6 +649,27 @@ export function SettingsTab({
         sectionSummaries[sec.id].toLowerCase().includes(normalizedQuery),
     );
   }, [isSearching, normalizedQuery, sectionSummaries]);
+
+  const backupSectionOpen = isSearching
+    ? visibleSections.some((sec) => sec.id === 'backup')
+    : expandedSettingsSections.includes('backup');
+
+  useEffect(() => {
+    if (!backupSectionOpen || !canSyncPhoneCalls || deviceCallLogStats) return;
+    void refreshDeviceCallLogStats();
+  }, [backupSectionOpen, canSyncPhoneCalls, deviceCallLogStats, refreshDeviceCallLogStats]);
+
+  const handleFullPhoneCallSync = async () => {
+    if (syncingPhoneHistory) return;
+    setSyncingPhoneHistory(true);
+    triggerHaptic('tap');
+    try {
+      await syncPhoneCalls({ fullResync: true });
+      await refreshDeviceCallLogStats();
+    } finally {
+      setSyncingPhoneHistory(false);
+    }
+  };
 
   const toggleSection = (id: SettingsSectionId) => {
     triggerHaptic('tap');
@@ -1458,7 +1480,7 @@ export function SettingsTab({
 
         return (
           <div className="space-y-3">
-            {/* Master permission & 1-row test strip */}
+            {/* Master permission & alert toggle */}
             <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]">
               <div className="pb-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -1475,33 +1497,53 @@ export function SettingsTab({
                           : 'Not requested'}
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                  <button
-                    type="button"
-                    onClick={() => void handleAlertSetup()}
-                    className="min-h-[34px] px-1 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap transition-colors"
-                  >
-                    {notificationPermission === 'granted' ? 'Test now' : 'Allow'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDelayedTestNotification()}
-                    className="min-h-[34px] px-1 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap transition-colors"
-                  >
-                    Test 10s
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNotificationsEnabled(!notificationsEnabled)}
-                    className={`min-h-[34px] px-1 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                      notificationsEnabled
-                        ? 'bg-[#FF6A00] text-white'
-                        : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                    }`}
-                  >
-                    {notificationsEnabled ? 'Alerts: On' : 'Alerts: Off'}
-                  </button>
-                </div>
+                {notificationPermission === 'granted' ? (
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                    <button
+                      type="button"
+                      onClick={() => setNotificationsEnabled(true)}
+                      className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                        notificationsEnabled
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                      }`}
+                    >
+                      Alerts: On
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNotificationsEnabled(false)}
+                      className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                        !notificationsEnabled
+                          ? 'bg-[#08246B] dark:bg-white/15 text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                      }`}
+                    >
+                      Alerts: Off
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                    <button
+                      type="button"
+                      onClick={() => void handleAllowAlerts()}
+                      className="min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap transition-colors"
+                    >
+                      Allow alerts
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNotificationsEnabled(!notificationsEnabled)}
+                      className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                        notificationsEnabled
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                      }`}
+                    >
+                      {notificationsEnabled ? 'Alerts: On' : 'Alerts: Off'}
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Callback Delay (1 row static) */}
@@ -2177,6 +2219,98 @@ export function SettingsTab({
                 </button>
               </div>
             </div>
+
+            {/* Native Android Device Call Log Sync */}
+            {canSyncPhoneCalls && (
+              <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0 mt-0.5">
+                      <Smartphone size={16} />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <h3 className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug">
+                        Device Call Log Sync
+                      </h3>
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums leading-snug">
+                        In app: <span className="font-semibold text-[#08246B] dark:text-white">{calls.length.toLocaleString()}</span> · On phone:{' '}
+                        <span className="font-semibold text-[#08246B] dark:text-white">
+                          {deviceCallLogStats ? deviceCallLogStats.totalRows.toLocaleString() : '—'}
+                        </span>
+                      </p>
+                      {deviceCallLogStats && (
+                        <p className="text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] tabular-nums leading-snug">
+                          {deviceCallLogStats.withNumberCount.toLocaleString()} numbered ·{' '}
+                          {deviceCallLogStats.hiddenCount.toLocaleString()} private/hidden
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={refreshingCallStats || syncingPhoneHistory}
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        setRefreshingCallStats(true);
+                        void refreshDeviceCallLogStats().finally(() => setRefreshingCallStats(false));
+                      }}
+                      aria-label="Refresh phone call log totals"
+                      className="min-h-[36px] px-2.5 py-1 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] disabled:opacity-50 flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      <RefreshCw
+                        size={12}
+                        className={refreshingCallStats ? 'animate-spin text-[#FF6A00]' : 'text-[#FF6A00]'}
+                      />
+                      Totals
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncingPhoneHistory}
+                      onClick={() => void handleFullPhoneCallSync()}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-60 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      <RefreshCw size={13} className={syncingPhoneHistory ? 'animate-spin' : ''} />
+                      {syncingPhoneHistory ? 'Syncing...' : 'Sync All'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="pt-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                      Include Private / Hidden Calls
+                    </p>
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                      Sync restricted &amp; unknown callers to history (excluded from reminders)
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={includeHiddenCallNumbers}
+                    aria-label="Include Private / Hidden Calls"
+                    disabled={syncingPhoneHistory}
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      void setIncludeHiddenCallNumbers(!includeHiddenCallNumbers);
+                    }}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors disabled:opacity-60 ${
+                      includeHiddenCallNumbers
+                        ? 'bg-[#FF6A00] border-[#FF6A00]'
+                        : 'bg-[#DDE4EA] dark:bg-[var(--dark-elevated)] border-[#CBD5E1] dark:border-[var(--dark-border)]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4.5 w-4.5 rounded-full bg-white shadow transition-transform ${
+                        includeHiddenCallNumbers ? 'translate-x-5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Import & Export */}
             <div className="space-y-3">
@@ -2953,12 +3087,15 @@ export function SettingsTab({
               </button>
               <button
                 type="button"
-                onClick={() => void syncNow()}
-                disabled={syncStatus === 'syncing'}
+                onClick={() => (onHardRefresh ? void onHardRefresh() : void syncNow())}
+                disabled={syncStatus === 'syncing' || isHardRefreshing}
                 className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-50 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
               >
-                <RefreshCw size={14} className={syncStatus === 'syncing' ? 'animate-spin' : ''} />
-                Sync now
+                <RefreshCw
+                  size={14}
+                  className={syncStatus === 'syncing' || isHardRefreshing ? 'animate-spin' : ''}
+                />
+                {isHardRefreshing ? 'Refreshing...' : 'Sync now'}
               </button>
               <button
                 type="button"
@@ -2968,6 +3105,78 @@ export function SettingsTab({
                 <LogOut size={14} />
                 Sign out
               </button>
+
+              {/* Opt-in Private Phone <-> Web Call Log Sync */}
+              <div className="col-span-2 mt-1.5 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <div
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                        callLogSyncEnabled
+                          ? 'bg-[#ECFDF5] dark:bg-[#10B981]/15 text-[#059669] dark:text-[#34D399]'
+                          : 'bg-[#EEF2F6] dark:bg-[var(--dark-elevated)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                      }`}
+                    >
+                      <Cloud size={15} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug">
+                        Sync Call Logs to Web
+                      </p>
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug mt-0.5 break-words">
+                        {callLogSyncEnabled
+                          ? callLogCloudSyncing
+                            ? 'Syncing recent phone calls securely...'
+                            : lastCallLogCloudSyncAt
+                              ? `Private sync on · Updated ${formatTime(lastCallLogCloudSyncAt)} · Only you can read`
+                              : 'Private sync on · Last 2,500 calls sync between phone & web'
+                          : 'Keep calls on this device only, or turn on to view phone calls on web.'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={callLogSyncEnabled}
+                    aria-label="Toggle Sync Call Logs to Web"
+                    disabled={callLogCloudSyncing}
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      void setCallLogSyncEnabled(!callLogSyncEnabled);
+                    }}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+                      callLogSyncEnabled
+                        ? 'bg-[#FF6A00]'
+                        : 'bg-[#CBD5E1] dark:bg-[#3A3D45]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4.5 w-4.5 rounded-full bg-white shadow-sm transition-transform ${
+                        callLogSyncEnabled ? 'translate-x-[22px]' : 'translate-x-[3px]'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {callLogSyncEnabled && (
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#DDE4EA]/70 dark:border-[var(--dark-border)]">
+                    <span className="text-[10.5px] text-[#64748B] dark:text-[var(--dark-text-muted)]">
+                      Owner-only private storage · Admins cannot view
+                    </span>
+                    <button
+                      type="button"
+                      disabled={callLogCloudSyncing}
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        void clearCloudCallLogs();
+                      }}
+                      className="text-[11px] font-semibold text-[#DC2626] dark:text-[#F28B82] hover:underline disabled:opacity-50 shrink-0"
+                    >
+                      Clear cloud copy
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">

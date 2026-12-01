@@ -90,8 +90,8 @@ export function CollapsibleSection({
             animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
             transition={{
-              duration: prefersReducedMotion ? 0.1 : 0.2,
-              ease: [0.22, 1, 0.36, 1],
+              duration: prefersReducedMotion ? 0.08 : 0.14,
+              ease: [0.16, 1, 0.3, 1],
             }}
             className="overflow-hidden"
           >

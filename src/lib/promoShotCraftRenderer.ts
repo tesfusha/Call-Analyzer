@@ -136,21 +136,21 @@ export const PROMO_SHOTCRAFT_SCENE_CATALOG: Record<PromoShotCraftSceneId, PromoS
     shortTitle: `v${APP_VERSION} Release Hero`,
     recipeName: 'kinetic-badge-burst',
     durationSec: 4.0,
-    summary: `Kinetic v${APP_VERSION} badge pop introducing Quick Actions, clean layout & offline-first upgrades`,
+    summary: `Kinetic v${APP_VERSION} badge pop introducing Guided Profile, Auto App Lock & clean Saved Contacts`,
   },
   shotcraft_update_speed: {
     id: 'shotcraft_update_speed',
-    shortTitle: 'Instant Offline Launch',
+    shortTitle: 'Instant Profile & Local Sync',
     recipeName: 'split-speed-wipe',
     durationSec: 4.0,
-    summary: '0ms preboot shell & resilient offline-to-cloud recovery sweep across devices',
+    summary: 'Instant local-first profile & avatar saving with seamless background cloud sync',
   },
   shotcraft_update_ui: {
     id: 'shotcraft_update_ui',
-    shortTitle: 'Compact Permissions & Heatmap',
+    shortTitle: 'Contacts, Auto Lock & Defaults',
     recipeName: 'staggered-feature-cards',
     durationSec: 4.0,
-    summary: 'Staggered release cards highlighting all-in-one permissions, peak heatmap & slim banner',
+    summary: 'Staggered release cards highlighting Compact/Labeled contacts, Auto 5-min lock & Outfit defaults',
   },
 };
 
@@ -212,8 +212,8 @@ export const PROMO_SHOTCRAFT_PACKS: ReadonlyArray<PromoShotCraftPackDef> = [
     id: 'newVersionUpdate',
     title: `05. New Update v${APP_VERSION} Drop`,
     shortLabel: `v${APP_VERSION} Update`,
-    tagline: `Present v${APP_VERSION} upgrades: instant offline startup, all-in-one permissions, clearer heatmap & biometric lock.`,
-    defaultHeadline: `v${APP_VERSION} is here. Faster. Smarter.`,
+    tagline: `Present v${APP_VERSION} upgrades: Guided Profile & instant save, Compact/Labeled Contacts, Auto 5-min lock & Large Outfit defaults.`,
+    defaultHeadline: `v${APP_VERSION} is here. Faster. Cleaner.`,
     scenes: [
       PROMO_SHOTCRAFT_SCENE_CATALOG.shotcraft_update_hero,
       PROMO_SHOTCRAFT_SCENE_CATALOG.shotcraft_update_speed,
@@ -246,9 +246,9 @@ export const AMHARIC_SHOTCRAFT_SCENE_LINES: Record<PromoShotCraftSceneId, string
   shotcraft_quiet_stack: 'ያመለጡ ጥሪዎችን እና ረጅም ጊዜ ያላገኟቸውን ወዳጆች እንዳይረሱ ወዲያው ያስታውስዎታል።',
   shotcraft_top_callers: 'በብዛት የሚያናግሯቸውን ሰዎች እና የጥሪ ልምድዎን በግልጽ ደረጃ ይመልከቱ።',
   shotcraft_privacy_vault: 'የጥሪ ታሪክዎ መቶ በመቶ በስልክዎ ላይ ብቻ በፒን እና በጣት አሻራ ተጠብቆ ይቀመጣል።',
-  shotcraft_update_hero: 'አዲሱ ቨርዥን ደርሷል — ፈጣን አጀማመር፣ ንጹህ ገጽታ እና ዘመናዊ የጥሪ መቆጣጠሪያ።',
-  shotcraft_update_speed: 'ያለ ኢንተርኔትም በቅጽበት ይከፈታል፤ ኢንተርኔት ሲመጣ ውሂብዎን በራሱ ያስተካክላል።',
-  shotcraft_update_ui: 'አንድ ላይ የቀረበ ፈቃድ፣ ግልጽ የሰዓት ካርታ እና አዲስ ቀላል የማስታወቂያ ባነር።',
+  shotcraft_update_hero: 'አዲሱ ቨርዥን ደርሷል — ፈጣን ፕሮፋይል፣ ንጹሕ እውቂያዎች እና ራስ-ሰር የአምስት ደቂቃ መቆለፊያ።',
+  shotcraft_update_speed: 'ስምዎን፣ ስልክዎን፣ ባዮ እና አቫታር በቅጽበት ያስቀምጡ — ያለ ኢንተርኔትም በፍጥነት ይሰራል።',
+  shotcraft_update_ui: 'በSaved Contacts ላይ Wish፣ Schedule እና Details ከፊት፤ Compact ወይም Labeled መልክ በራስዎ ይምረጡ።',
 };
 
 export const ENGLISH_SHOTCRAFT_SCENE_LINES: Record<PromoShotCraftSceneId, string> = {
@@ -264,9 +264,9 @@ export const ENGLISH_SHOTCRAFT_SCENE_LINES: Record<PromoShotCraftSceneId, string
   shotcraft_quiet_stack: 'Clear missed callbacks fast and get gentle nudges to reconnect with quiet friends.',
   shotcraft_top_callers: 'Discover your top callers, talk-time leaders, and keep your calling streak alive.',
   shotcraft_privacy_vault: 'Zero cloud call uploads — protected strictly on your phone with 4-digit PIN and biometrics.',
-  shotcraft_update_hero: `Version ${APP_VERSION} is out now — faster startup, quick actions, and a cleaner modern interface.`,
-  shotcraft_update_speed: 'Launches instantly even offline, then seamlessly catches up with cloud sync once online.',
-  shotcraft_update_ui: 'All-in-one compact permissions, clearer peak-hour heatmap, and a slim uncluttered banner.',
+  shotcraft_update_hero: `Version ${APP_VERSION} is out now — guided profile setup, cleaner contacts, and automatic 5-minute app lock.`,
+  shotcraft_update_speed: 'Save your username, phone, bio, and avatar instantaneously on-device with quiet background sync.',
+  shotcraft_update_ui: 'Front-row Wish, Schedule, and Details in Compact or Labeled contacts, plus Large Outfit defaults and 1-tap Dial.',
 };
 
 const SHOTCRAFT_SET = new Set<string>(Object.keys(PROMO_SHOTCRAFT_SCENE_CATALOG));
@@ -1601,9 +1601,9 @@ function drawShotUpdateHero(
   ctx.stroke();
 
   const items = [
-    { tag: 'FAST', label: 'Instant Launch & Offline PWA', accent: '#10B981' },
-    { tag: 'NEW', label: 'All-in-One App Permissions', accent: '#FF6A00' },
-    { tag: 'CLEAN', label: 'Quick Actions & Slim Banner', accent: '#4FA3F7' },
+    { tag: 'NEW', label: 'Guided Profile & Instant Save', accent: '#FF6A00' },
+    { tag: 'CLEAN', label: 'Compact & Labeled Contacts', accent: '#4FA3F7' },
+    { tag: 'LOCK', label: 'Auto 5-Min Fingerprint / PIN', accent: '#10B981' },
   ];
   const pad = Math.round(cardW * 0.068);
   const rowGap = Math.round(cardH * 0.06);
@@ -1679,7 +1679,7 @@ function drawShotUpdateSpeed(
   ctx.fillStyle = '#10B981';
   drawFittedText(ctx, '0ms', W / 2, meterY, cardW * 0.72, 900, Math.round(unit * 0.13), MONO);
   ctx.fillStyle = isBright ? '#4B5563' : '#94A3B8';
-  drawFittedText(ctx, 'Cached Shell & Local Call Log', W / 2, meterY + unit * 0.095, cardW * 0.84, 700, Math.round(unit * 0.025), SANS);
+  drawFittedText(ctx, 'Instant Local Profile & Call Log Save', W / 2, meterY + unit * 0.095, cardW * 0.84, 700, Math.round(unit * 0.025), SANS);
 
   // Sync progress track
   const barW = cardW * 0.78;
@@ -1728,9 +1728,9 @@ function drawShotUpdateUi(
   ctx.restore();
 
   const cards = [
-    { icon: '✓', title: 'All-in-One Permissions', detail: 'Calls, Contacts & Alerts in one compact tap', color: '#FF6A00' },
-    { icon: '◐', title: 'Clearer Activity Heatmap', detail: 'Peak hour labels & sharper daily readability', color: '#4FA3F7' },
-    { icon: '▬', title: 'Slim Update Banner', detail: 'Uncluttered home screen right on first open', color: '#10B981' },
+    { icon: '★', title: 'Saved Contacts Choice', detail: 'Front Wish, Schedule & Details · Compact or Labeled', color: '#FF6A00' },
+    { icon: 'Aa', title: 'Large Outfit & 1-Tap Dial', detail: 'Crisp defaults, clearer heatmap & faster modals', color: '#4FA3F7' },
+    { icon: '🔒', title: 'Auto 5-Min App Lock', detail: 'Fingerprint ON automatically with PIN fallback', color: '#10B981' },
   ];
   const cardW = Math.min(W * 0.88, unit * 0.84);
   const cardH = Math.round(unit * 0.142);

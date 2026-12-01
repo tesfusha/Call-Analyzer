@@ -1,5 +1,11 @@
 import { getContactKey } from '@/src/lib/contacts';
-import { estimateCallCostEtb, formatEtb, normaliseEthPhone, type TariffConfig } from '@/src/lib/ethiopia';
+import {
+  estimateCallCostEtb,
+  formatEtb,
+  isHiddenCallerNumber,
+  normaliseEthPhone,
+  type TariffConfig,
+} from '@/src/lib/ethiopia';
 import { formatDuration } from '@/src/lib/format';
 import { eatDateDiffDays, toEatDateString } from '@/src/lib/gamification';
 import { EAT_UTC_OFFSET_MS } from '@/src/lib/gamificationConstants';
@@ -113,6 +119,7 @@ export function quietContactsAnalysis(
 
   const byContact = new Map<string, CallRecord[]>();
   calls.forEach((call) => {
+    if (isHiddenCallerNumber(call.number)) return;
     // Only answered incoming/outgoing calls with duration > 0 count toward rhythm & last connected call.
     if (
       (call.direction !== 'incoming' && call.direction !== 'outgoing') ||
@@ -279,6 +286,7 @@ export function unreturnedMissedCalls(
   const latestMissedByContact = new Map<string, CallRecord>();
 
   calls.forEach((call) => {
+    if (isHiddenCallerNumber(call.number)) return;
     const key = normaliseEthPhone(call.number);
     if (!key) return;
     if (
@@ -345,6 +353,7 @@ export function findLongGapReturnCalls(
 
   const byContact = new Map<string, CallRecord[]>();
   calls.forEach((call) => {
+    if (isHiddenCallerNumber(call.number)) return;
     const key = getContactKey(call.number);
     if (!key) return;
     const list = byContact.get(key) ?? [];

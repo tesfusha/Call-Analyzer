@@ -231,7 +231,7 @@ export function AndroidPermissionsModal({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-50 bg-[#08246B]/55 dark:bg-black/75 flex items-end sm:items-center justify-center p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain"
       onClick={onClose}
     >
       <div

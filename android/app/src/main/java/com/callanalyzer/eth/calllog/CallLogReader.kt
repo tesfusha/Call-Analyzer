@@ -59,6 +59,73 @@ object CallLogReader {
         val hasMore: Boolean
     )
 
+    data class CallLogStats(
+        val totalRows: Int,
+        val withNumberCount: Int,
+        val hiddenCount: Int,
+        val maxCallId: Long
+    )
+
+    private fun isAnonymousNumberToken(rawNumber: String?): Boolean {
+        if (rawNumber.isNullOrBlank()) return true
+        val trimmed = rawNumber.trim()
+        return trimmed == "-1" || trimmed == "-2" || trimmed == "-3"
+    }
+
+    private fun resolveHiddenCallerLabel(rawNumber: String?, presentation: Int?): String {
+        val trimmed = rawNumber?.trim()
+        if (trimmed == "-2" || presentation == CallLog.Calls.PRESENTATION_RESTRICTED) {
+            return "Private Number"
+        }
+        if (trimmed == "-3" || presentation == CallLog.Calls.PRESENTATION_PAYPHONE) {
+            return "Payphone"
+        }
+        return "Unknown"
+    }
+
+    fun getCallLogStats(context: Context): CallLogStats {
+        if (!hasReadCallLogPermission(context)) {
+            return CallLogStats(0, 0, 0, 0L)
+        }
+        var totalRows = 0
+        var withNumberCount = 0
+        var hiddenCount = 0
+        var maxCallId = 0L
+        try {
+            context.contentResolver.query(
+                CallLog.Calls.CONTENT_URI,
+                arrayOf(CallLog.Calls._ID, CallLog.Calls.NUMBER),
+                null,
+                null,
+                "${CallLog.Calls._ID} DESC"
+            )?.use { cursor ->
+                totalRows = cursor.count
+                val idIdx = cursor.getColumnIndex(CallLog.Calls._ID)
+                val numIdx = cursor.getColumnIndex(CallLog.Calls.NUMBER)
+                while (cursor.moveToNext()) {
+                    if (idIdx >= 0) {
+                        val id = cursor.getLong(idIdx)
+                        if (id > maxCallId) maxCallId = id
+                    }
+                    val rawNum = if (numIdx >= 0) cursor.getString(numIdx) else null
+                    if (isAnonymousNumberToken(rawNum)) {
+                        hiddenCount += 1
+                    } else {
+                        withNumberCount += 1
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Return best partial stats on provider exception
+        }
+        return CallLogStats(
+            totalRows = totalRows,
+            withNumberCount = withNumberCount,
+            hiddenCount = hiddenCount,
+            maxCallId = maxCallId
+        )
+    }
+
     fun getMaxCallId(context: Context): Long {
         if (!hasReadCallLogPermission(context)) return 0L
         return try {
@@ -100,13 +167,14 @@ object CallLogReader {
         context: Context,
         afterId: Long,
         limit: Int? = null,
-        beforeId: Long? = null
+        beforeId: Long? = null,
+        includeHiddenNumbers: Boolean = false
     ): CallLogPageResult {
         if (!hasReadCallLogPermission(context)) {
             return CallLogPageResult(emptyList(), 0L, 0L, false)
         }
 
-        val simLookup = buildSimLookup(context)
+        val simLookup = getSimLookupCached(context)
         val fullProjection = arrayOf(
             CallLog.Calls._ID,
             CallLog.Calls.NUMBER,
@@ -114,7 +182,8 @@ object CallLogReader {
             CallLog.Calls.TYPE,
             CallLog.Calls.DATE,
             CallLog.Calls.DURATION,
-            CallLog.Calls.PHONE_ACCOUNT_ID
+            CallLog.Calls.PHONE_ACCOUNT_ID,
+            CallLog.Calls.NUMBER_PRESENTATION
         )
         val baseProjection = arrayOf(
             CallLog.Calls._ID,
@@ -176,6 +245,7 @@ object CallLogReader {
             val dateIdx = cursor.getColumnIndex(CallLog.Calls.DATE)
             val durIdx = cursor.getColumnIndex(CallLog.Calls.DURATION)
             val acctIdx = cursor.getColumnIndex(CallLog.Calls.PHONE_ACCOUNT_ID)
+            val presIdx = cursor.getColumnIndex(CallLog.Calls.NUMBER_PRESENTATION)
 
             while (cursor.moveToNext()) {
                 val rawId = if (idIdx >= 0) cursor.getLong(idIdx) else continue
@@ -187,8 +257,17 @@ object CallLogReader {
                 if (rawId < minScannedRawId) minScannedRawId = rawId
                 if (rawId > maxScannedRawId) maxScannedRawId = rawId
 
-                val number = (if (numIdx >= 0) cursor.getString(numIdx) else null)?.trim()
-                if (number.isNullOrEmpty()) continue
+                val rawNumber = (if (numIdx >= 0) cursor.getString(numIdx) else null)?.trim()
+                val isHidden = isAnonymousNumberToken(rawNumber)
+                if (isHidden && !includeHiddenNumbers) continue
+
+                val presentation = if (presIdx >= 0) cursor.getInt(presIdx) else null
+                val number = if (isHidden) {
+                    resolveHiddenCallerLabel(rawNumber, presentation)
+                } else {
+                    rawNumber!!
+                }
+                val normalizedNumber = if (isHidden) "" else PhoneNormalizer.normalize(number)
 
                 val cachedName = (if (nameIdx >= 0) cursor.getString(nameIdx) else null)
                     ?.trim()
@@ -205,7 +284,7 @@ object CallLogReader {
                     NativeCallEntry(
                         rawId = rawId,
                         number = number,
-                        normalizedNumber = PhoneNormalizer.normalize(number),
+                        normalizedNumber = normalizedNumber,
                         name = cachedName,
                         direction = direction,
                         sim = sim,
@@ -347,6 +426,24 @@ object CallLogReader {
         val idToSlot: Map<String, String>,
         val orderedIds: List<String>
     )
+
+    @Volatile
+    private var cachedSimLookup: SimLookup? = null
+
+    @Volatile
+    private var cachedSimLookupAtMs: Long = 0L
+
+    private fun getSimLookupCached(context: Context): SimLookup {
+        val now = System.currentTimeMillis()
+        val existing = cachedSimLookup
+        if (existing != null && now - cachedSimLookupAtMs < 15_000L) {
+            return existing
+        }
+        val built = buildSimLookup(context)
+        cachedSimLookup = built
+        cachedSimLookupAtMs = now
+        return built
+    }
 
     private fun buildSimLookup(context: Context): SimLookup {
         val map = mutableMapOf<String, String>()

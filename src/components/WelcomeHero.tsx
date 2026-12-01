@@ -4,6 +4,7 @@ import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import type { UpcomingHoliday } from '@/src/lib/ethiopianCalendar';
 import { useDesignVersion } from '@/src/preview/designVersion';
 import { WelcomeHeroV105 } from '@/src/preview/WelcomeHeroV105';
+import { useCalls } from '@/src/store/CallsContext';
 
 function getTimeGreeting(name: string): string {
   const hour = new Date().getHours();
@@ -41,7 +42,9 @@ export function WelcomeHero({
   onImportFile: () => void;
   onDismiss: () => void;
 }) {
-  const designVersion = useDesignVersion();
+  const { isAdmin } = useCalls();
+  const rawDesignVersion = useDesignVersion();
+  const designVersion = isAdmin ? rawDesignVersion : 'v1.0.3';
   if (designVersion === 'v1.0.5') {
     return (
       <WelcomeHeroV105

@@ -16,7 +16,6 @@ import {
   HeartPulse,
   Layers,
   ListFilter,
-  Loader2,
   Phone,
   PhoneIncoming,
   PhoneMissed,
@@ -79,7 +78,6 @@ import { formatScheduledCountdown, formatScheduledLabel } from '@/src/lib/schedu
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { filterByRange, totalSpendEtb } from '@/src/lib/stats';
 import { useBackHandler } from '@/src/lib/backNavigation';
-import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
 import { useCalls } from '@/src/store/CallsContext';
 import type { CallDirection, CallRecord } from '@/src/types/call';
 
@@ -178,7 +176,6 @@ export const CallsTab = memo(function CallsTab({
     importBackupPackage,
     canSyncPhoneCalls,
     syncPhoneCalls,
-    refreshNotificationPermission,
     scheduleCall,
     completeScheduledCall,
     snoozeScheduledCall,
@@ -203,7 +200,6 @@ export const CallsTab = memo(function CallsTab({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [expandedClusters, setExpandedClusters] = useState<Record<string, boolean>>({});
   const [visibleClusterLimit, setVisibleClusterLimit] = useState(CALLS_PAGE_SIZE);
-  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
   const [quickScheduleOpen, setQuickScheduleOpen] = useState(false);
   const [ussdOpen, setUssdOpen] = useState(false);
   const [ussdInitialCategory, setUssdInitialCategory] = useState<UssdCategory>('all');
@@ -211,27 +207,9 @@ export const CallsTab = memo(function CallsTab({
   const [achievementsTab, setAchievementsTab] = useState<'general' | 'contacts'>('general');
   const [budgetAlertDismissed, setBudgetAlertDismissed] = useState(false);
   const [pendingImport, setPendingImport] = useState<PendingImportState | null>(null);
-  const [isScrolling, setIsScrolling] = useState(false);
   const [syncingPhone, setSyncingPhone] = useState(false);
-  const [pullDistance, setPullDistance] = useState(0);
-  const [pullRefreshing, setPullRefreshing] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const pullDistanceRef = useRef(0);
-  const pullRefreshingRef = useRef(false);
-  const pullStartRef = useRef<{
-    x: number;
-    y: number;
-    active: boolean;
-    hapticFired: boolean;
-  } | null>(null);
   const prefersReducedMotion = useReducedMotion();
-  useLockBodyScroll(quickActionsOpen);
-  useBackHandler({
-    id: 'calls-quick-actions-drawer',
-    active: quickActionsOpen,
-    priority: 40,
-    onBack: () => setQuickActionsOpen(false),
-  });
   useBackHandler({
     id: 'calls-filters-panel',
     active: filtersOpen,
@@ -273,196 +251,6 @@ export const CallsTab = memo(function CallsTab({
     }
   }, [authUser?.uid]);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const scrollTimerRef = useRef<number | null>(null);
-  const lastScrollYRef = useRef<number>(typeof window !== 'undefined' ? window.scrollY : 0);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      const currentY = window.scrollY;
-      if (Math.abs(currentY - lastScrollYRef.current) <= 4) return;
-      lastScrollYRef.current = currentY;
-      setIsScrolling(true);
-      if (scrollTimerRef.current !== null) {
-        window.clearTimeout(scrollTimerRef.current);
-      }
-      scrollTimerRef.current = window.setTimeout(() => {
-        setIsScrolling(false);
-        scrollTimerRef.current = null;
-      }, 700);
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-      if (scrollTimerRef.current !== null) {
-        window.clearTimeout(scrollTimerRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (quickActionsStyle === 'top-strip' && quickActionsOpen) {
-      setQuickActionsOpen(false);
-    }
-  }, [quickActionsOpen, quickActionsStyle]);
-
-  useEffect(() => {
-    if (!quickActionsOpen) return;
-    setIsScrolling(false);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setQuickActionsOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [quickActionsOpen]);
-
-  const PULL_THRESHOLD = 64;
-  const PULL_MAX = 96;
-
-  const triggerPullRefresh = useCallback(async () => {
-    if (pullRefreshingRef.current || syncingPhone) return;
-    pullRefreshingRef.current = true;
-    setPullRefreshing(true);
-    setPullDistance(52);
-    triggerHaptic('tap');
-
-    const minSpin = new Promise<void>((resolve) => {
-      window.setTimeout(resolve, 480);
-    });
-
-    try {
-      if (canSyncPhoneCalls && authUser && !needsEmailVerification) {
-        await Promise.all([syncPhoneCalls({ fullResync: false }), minSpin]);
-      } else {
-        await Promise.all([
-          refreshNotificationPermission().catch(() => undefined),
-          minSpin,
-        ]);
-        showNotice('Calls refreshed.', 'tap');
-      }
-    } finally {
-      pullRefreshingRef.current = false;
-      setPullRefreshing(false);
-      pullDistanceRef.current = 0;
-      setPullDistance(0);
-    }
-  }, [
-    authUser,
-    canSyncPhoneCalls,
-    needsEmailVerification,
-    refreshNotificationPermission,
-    showNotice,
-    syncPhoneCalls,
-    syncingPhone,
-  ]);
-
-  useEffect(() => {
-    if (!isActive || typeof window === 'undefined') return;
-
-    const isBlockedByOverlay = (target: EventTarget | null) => {
-      if (
-        document.body.style.position === 'fixed' ||
-        quickActionsOpen ||
-        quickScheduleOpen ||
-        ussdOpen ||
-        achievementsOpen ||
-        pendingImport !== null
-      ) {
-        return true;
-      }
-      if (
-        target instanceof Element &&
-        target.closest('[role="dialog"], [aria-modal="true"], input, textarea, select')
-      ) {
-        return true;
-      }
-      return false;
-    };
-
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1 || pullRefreshingRef.current) return;
-      if (window.scrollY > 2 || isBlockedByOverlay(e.target)) {
-        pullStartRef.current = null;
-        return;
-      }
-      pullStartRef.current = {
-        x: e.touches[0].clientX,
-        y: e.touches[0].clientY,
-        active: false,
-        hapticFired: false,
-      };
-    };
-
-    const onTouchMove = (e: TouchEvent) => {
-      const start = pullStartRef.current;
-      if (!start || e.touches.length !== 1 || pullRefreshingRef.current) return;
-      if (isBlockedByOverlay(e.target)) {
-        pullStartRef.current = null;
-        if (pullDistanceRef.current !== 0) {
-          pullDistanceRef.current = 0;
-          setPullDistance(0);
-        }
-        return;
-      }
-
-      const dx = e.touches[0].clientX - start.x;
-      const dy = e.touches[0].clientY - start.y;
-
-      if (!start.active) {
-        if (window.scrollY > 2 || dy < -6 || (Math.abs(dx) > 10 && Math.abs(dx) >= Math.abs(dy))) {
-          pullStartRef.current = null;
-          return;
-        }
-        if (dy > 8 && dy > Math.abs(dx) * 1.2 && window.scrollY <= 2) {
-          start.active = true;
-        } else {
-          return;
-        }
-      }
-
-      if (e.cancelable) e.preventDefault();
-      const clamped = Math.max(0, Math.min(PULL_MAX, Math.round(dy * 0.55)));
-      pullDistanceRef.current = clamped;
-      setPullDistance(clamped);
-
-      if (clamped >= PULL_THRESHOLD && !start.hapticFired) {
-        start.hapticFired = true;
-        triggerHaptic('tap');
-      }
-    };
-
-    const finishPull = () => {
-      const start = pullStartRef.current;
-      pullStartRef.current = null;
-      if (!start?.active || pullRefreshingRef.current) return;
-      if (pullDistanceRef.current >= PULL_THRESHOLD) {
-        void triggerPullRefresh();
-      } else {
-        pullDistanceRef.current = 0;
-        setPullDistance(0);
-      }
-    };
-
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: false });
-    window.addEventListener('touchend', finishPull, { passive: true });
-    window.addEventListener('touchcancel', finishPull, { passive: true });
-
-    return () => {
-      window.removeEventListener('touchstart', onTouchStart);
-      window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('touchend', finishPull);
-      window.removeEventListener('touchcancel', finishPull);
-    };
-  }, [
-    isActive,
-    quickActionsOpen,
-    quickScheduleOpen,
-    ussdOpen,
-    achievementsOpen,
-    pendingImport,
-    triggerPullRefresh,
-  ]);
 
   const dismissBanner = () => {
     setBannerDismissed(true);
@@ -762,78 +550,26 @@ export const CallsTab = memo(function CallsTab({
     fileInputRef.current?.click();
   };
 
+  const quickActionsHandlers = useMemo<QuickActionsHandlers>(
+    () => ({
+      onScheduleCall: () => setQuickScheduleOpen(true),
+      onOpenAnalytics,
+      onOpenReminders,
+      onOpenEmergency: () => {
+        setUssdInitialCategory('emergency');
+        setUssdOpen(true);
+      },
+      onOpenUssd: () => {
+        setUssdInitialCategory('all');
+        setUssdOpen(true);
+      },
+    }),
+    [onOpenAnalytics, onOpenReminders],
+  );
+
   return (
     <div className="relative pb-16 md:pb-14">
-      {(pullDistance > 0 || pullRefreshing) && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="pointer-events-none relative z-20 flex h-0 justify-center overflow-visible"
-        >
-          <motion.div
-            initial={false}
-            animate={{
-              y: pullRefreshing ? 4 : Math.min(40, Math.round(pullDistance * 0.5)) - 12,
-              opacity: pullRefreshing ? 1 : Math.min(1, pullDistance / 34),
-              scale: pullRefreshing ? 1 : 0.78 + Math.min(0.22, (pullDistance / PULL_THRESHOLD) * 0.22),
-            }}
-            transition={
-              pullRefreshing || pullDistance === 0
-                ? { type: 'spring', stiffness: 420, damping: 30 }
-                : { duration: 0 }
-            }
-            className="w-9 h-9 rounded-full bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-md flex items-center justify-center"
-          >
-            {pullRefreshing ? (
-              <Loader2 size={17} className="animate-spin text-[#FF6A00]" aria-hidden="true" />
-            ) : (
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                aria-hidden="true"
-                className={`transition-colors ${
-                  pullDistance >= PULL_THRESHOLD
-                    ? 'text-[#FF6A00]'
-                    : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                }`}
-              >
-                <circle
-                  cx="12"
-                  cy="12"
-                  r="8.5"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeDasharray="53.4"
-                  strokeDashoffset={Math.max(
-                    12,
-                    53.4 - Math.min(1, pullDistance / PULL_THRESHOLD) * 41,
-                  )}
-                  transform={`rotate(${Math.round((pullDistance / PULL_THRESHOLD) * 240 - 90)} 12 12)`}
-                />
-              </svg>
-            )}
-            <span className="sr-only">
-              {pullRefreshing ? 'Refreshing calls' : 'Pull down to refresh calls'}
-            </span>
-          </motion.div>
-        </div>
-      )}
-
-      <motion.div
-        initial={false}
-        animate={{
-          y: pullRefreshing ? 44 : Math.round(pullDistance * 0.48),
-        }}
-        transition={
-          pullDistance > 0 && !pullRefreshing
-            ? { duration: 0 }
-            : { type: 'spring', stiffness: 420, damping: 32 }
-        }
-        className="space-y-5"
-      >
+      <div className="space-y-5">
       <input
         ref={fileInputRef}
         type="file"
@@ -2375,25 +2111,13 @@ export const CallsTab = memo(function CallsTab({
           </div>
         )}
       </CategoryPanel>
-      </motion.div>
+      </div>
 
       {quickActionsStyle !== 'top-strip' && (
         <QuickActionsMenu
           style={quickActionsStyle}
-          open={quickActionsOpen}
-          isScrolling={isScrolling}
-          onToggle={() => setQuickActionsOpen((prev) => !prev)}
-          onClose={() => setQuickActionsOpen(false)}
-          onClearScrolling={() => setIsScrolling(false)}
-          handlers={
-            {
-              onScheduleCall: () => setQuickScheduleOpen(true),
-              onOpenAnalytics,
-              onOpenReminders,
-              onOpenEmergency: () => openUssdModal('emergency'),
-              onOpenUssd: () => openUssdModal('all'),
-            } satisfies QuickActionsHandlers
-          }
+          isActive={isActive}
+          handlers={quickActionsHandlers}
         />
       )}
 

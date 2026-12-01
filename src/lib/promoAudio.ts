@@ -57,6 +57,8 @@ export const AMHARIC_SCENE_LINES: Record<string, string> = {
   birthdayWish: 'ለቤተሰብ እና ለጓደኞች፣ የልደት እና የበዓል መልካም ምኞት በአማርኛ ይላኩ!',
   missedReminders: 'ያመለጡ ጥሪዎችን እና ረጅም ጊዜ ያላገኟቸውን ወዳጆች፣ እንዳይረሱ ያስታውስዎታል።',
   reports: 'የጥሪ ሪፖርትዎን፣ በፒ ዲ ኤፍ እና በሲ ኤስ ቪ በቀላሉ ያውርዱ።',
+  profileSetup: 'ስምዎን፣ ስልክዎን፣ አጭር ባዮ እና አቫታር በቅጽበት ያስቀምጡ — ከአምስት ደቂቃ በኋላ በራሱ በጣት አሻራ ወይም ፒን ይቆለፋል።',
+  savedContacts: 'በSaved Contacts ላይ Wish፣ Schedule እና Details ከፊት ይገኛሉ — Compact ወይም Labeled መልክ በራስዎ ይምረጡ።',
   privacy: 'መረጃዎ ሙሉ በሙሉ በስልክዎ ላይ በሚስጥር ይቀመጣል። አሁኑኑ ይጫኑት!',
   ...AMHARIC_STORY_SCENE_LINES,
   ...AMHARIC_SHOTCRAFT_SCENE_LINES,
@@ -75,6 +77,8 @@ export const ENGLISH_SCENE_LINES: Record<string, string> = {
   birthdayWish: 'Send warm Amharic or English birthday and holiday wishes in seconds.',
   missedReminders: 'Never miss a callback or forget to reconnect with quiet contacts.',
   reports: 'Export clean PDF statements, CSV files, and private backups anytime.',
+  profileSetup: 'Set up your username, phone, short bio, and avatar with instant saving and automatic 5-minute Fingerprint or PIN app lock.',
+  savedContacts: 'Access Wish, Schedule, and Details right up front on Saved Contacts — switch between Compact icons or Labeled buttons anytime.',
   privacy: 'Your call logs and contacts stay strictly on your device. Download today.',
   ...ENGLISH_STORY_SCENE_LINES,
   ...ENGLISH_SHOTCRAFT_SCENE_LINES,
@@ -191,6 +195,8 @@ export const ENGLISH_INTERACTIVE_DUO_LINES: Record<string, string> = {
   birthdayWish: 'Host: Never miss a friend’s birthday again! || CoHost: Get an 8 AM alert and send a heartfelt Amharic or English wish in seconds.',
   missedReminders: 'Host: Missed an important call or let a close friend go quiet? || CoHost: Smart callback reminders and Quiet Contacts gently nudge you at the right time.',
   reports: 'Host: Need a clean call statement for work or personal backup? || CoHost: Export polished PDF reports, CSV spreadsheets, and private JSON backups anytime.',
+  profileSetup: 'Host: Setting up your profile and security is now effortless! || CoHost: |yeah| Add your name, phone, bio, and avatar with instant saving — plus automatic 5-minute Fingerprint or PIN lock.',
+  savedContacts: 'Host: Saved Contacts just got cleaner and faster too. || CoHost: |mhm| Wish, Schedule, and Details sit right up front, and you can switch between Compact icons or Labeled buttons in Appearance.',
   privacy: 'Host: Best part? Every single call log stays strictly private on your phone. || CoHost: Zero cloud tracking — download Call Analyzer Ethiopia today!',
 
   // Story 1: Job Interview Saved

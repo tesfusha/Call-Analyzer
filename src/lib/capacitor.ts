@@ -115,6 +115,14 @@ export type InstalledMessagingApps = {
   instagram: boolean;
 };
 
+export type DeviceCallLogStats = {
+  totalRows: number;
+  withNumberCount: number;
+  hiddenCount: number;
+  maxCallId: number;
+  lastWebSyncedId: number;
+};
+
 type NativeCallLogSyncPlugin = {
   getPermissionStatus?: () => Promise<Partial<NativeCallLogSyncPermissionStatus>>;
   requestPermissions?: () => Promise<Partial<NativeCallLogSyncPermissionStatus>>;
@@ -128,6 +136,7 @@ type NativeCallLogSyncPlugin = {
     beforeId?: number;
     limit?: number;
     fullResync?: boolean;
+    includeHiddenNumbers?: boolean;
   }) => Promise<{
     calls?: NativeCallLogEntry[];
     returnedCallIds?: string[];
@@ -136,6 +145,7 @@ type NativeCallLogSyncPlugin = {
     minCallId?: number;
     hasMore?: boolean;
   }>;
+  getDeviceCallLogStats?: () => Promise<Partial<DeviceCallLogStats>>;
   acknowledgeSyncedCalls?: (opts: { maxCallId?: number; reset?: boolean }) => Promise<{
     lastWebSyncedId?: number;
   }>;
@@ -167,7 +177,17 @@ type NativeCallLogPlugin = {
   ) => Promise<CapacitorPluginHandle> | CapacitorPluginHandle;
 };
 
-export type NotificationCategory = 'schedule' | 'birthday' | 'holiday' | 'summary' | 'other';
+export type NotificationCategory =
+  | 'schedule'
+  | 'missed'
+  | 'birthday'
+  | 'holiday'
+  | 'summary'
+  | 'update'
+  | 'reconnect'
+  | 'support'
+  | 'broadcast'
+  | 'other';
 
 export type NotificationActionId =
   | 'call'
@@ -659,9 +679,27 @@ function mapNativeCallEntries(rawList: NativeCallLogEntry[]): CallRecord[] {
     });
 }
 
+export async function getDeviceCallLogStats(): Promise<DeviceCallLogStats | null> {
+  const plugin = getCapacitor()?.Plugins?.CallLogSync;
+  if (!plugin || typeof plugin.getDeviceCallLogStats !== 'function') return null;
+  try {
+    const res = await plugin.getDeviceCallLogStats();
+    return {
+      totalRows: Math.max(0, Number(res?.totalRows) || 0),
+      withNumberCount: Math.max(0, Number(res?.withNumberCount) || 0),
+      hiddenCount: Math.max(0, Number(res?.hiddenCount) || 0),
+      maxCallId: Math.max(0, Number(res?.maxCallId) || 0),
+      lastWebSyncedId: Math.max(0, Number(res?.lastWebSyncedId) || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function syncNativeCallLogIncremental(opts?: {
   sinceId?: number;
   fullResync?: boolean;
+  includeHiddenNumbers?: boolean;
   pageSize?: number;
   maxPages?: number;
   onProgress?: (loadedCount: number, page: number) => void;
@@ -696,6 +734,9 @@ export async function syncNativeCallLogIncremental(opts?: {
     const res = await plugin.syncCallLog({
       ...(typeof opts?.sinceId === 'number' ? { sinceId: opts.sinceId } : {}),
       ...(typeof opts?.fullResync === 'boolean' ? { fullResync: opts.fullResync } : {}),
+      ...(typeof opts?.includeHiddenNumbers === 'boolean'
+        ? { includeHiddenNumbers: opts.includeHiddenNumbers }
+        : {}),
       ...(typeof cursorBeforeId === 'number' ? { beforeId: cursorBeforeId } : {}),
       limit: pageSize,
     });

@@ -163,6 +163,7 @@ class CallLogSyncPlugin : Plugin() {
 
         val appContext = context.applicationContext
         val fullResync = call.getBoolean("fullResync") ?: false
+        val includeHiddenNumbers = call.getBoolean("includeHiddenNumbers") ?: false
         val explicitSinceId = call.getDouble("sinceId")?.toLong()
         val beforeId = call.getDouble("beforeId")?.toLong()?.takeIf { it > 0L }
         val requestedLimit = call.getInt("limit")
@@ -192,7 +193,8 @@ class CallLogSyncPlugin : Plugin() {
                     context = appContext,
                     afterId = lastWebId,
                     limit = pageLimit,
-                    beforeId = beforeId
+                    beforeId = beforeId,
+                    includeHiddenNumbers = includeHiddenNumbers
                 )
 
                 val callsArr = JSArray()
@@ -220,6 +222,31 @@ class CallLogSyncPlugin : Plugin() {
                 call.resolve(res)
             } catch (e: Exception) {
                 call.reject("Failed to read Android call log: ${e.message ?: "Unknown error"}")
+            }
+        }
+    }
+
+    @PluginMethod
+    fun getDeviceCallLogStats(call: PluginCall) {
+        if (!CallLogReader.hasReadCallLogPermission(context)) {
+            call.reject("READ_CALL_LOG permission not granted.")
+            return
+        }
+        val appContext = context.applicationContext
+        syncExecutor.execute {
+            try {
+                val stats = CallLogReader.getCallLogStats(appContext)
+                val store = CallLogSyncStore(appContext)
+                val res = JSObject().apply {
+                    put("totalRows", stats.totalRows)
+                    put("withNumberCount", stats.withNumberCount)
+                    put("hiddenCount", stats.hiddenCount)
+                    put("maxCallId", stats.maxCallId)
+                    put("lastWebSyncedId", store.getLastWebSyncedId())
+                }
+                call.resolve(res)
+            } catch (e: Exception) {
+                call.reject("Failed to inspect Android call log stats: ${e.message ?: "Unknown error"}")
             }
         }
     }

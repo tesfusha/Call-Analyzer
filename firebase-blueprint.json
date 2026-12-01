@@ -58,6 +58,10 @@
         "voiceBundles": {
           "type": "object"
         },
+        "callLogSyncEnabled": {
+          "type": "boolean",
+          "description": "Opt-in toggle allowing private owner-only phone-to-web call log syncing."
+        },
         "syncedAt": {
           "type": "string",
           "format": "date-time"
@@ -388,6 +392,90 @@
         "text",
         "createdAt"
       ]
+    },
+    "CallSyncBatch": {
+      "title": "CallSyncBatch",
+      "description": "Opt-in private owner-only chunk of recent call logs synced between Android and Web (max 300 calls per batch). Zero admin access.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "batchIndex": {
+          "type": "integer"
+        },
+        "totalBatches": {
+          "type": "integer"
+        },
+        "calls": {
+          "type": "array"
+        },
+        "sourcePlatform": {
+          "type": "string",
+          "enum": ["android", "web"]
+        },
+        "syncedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "batchIndex",
+        "totalBatches",
+        "calls",
+        "sourcePlatform",
+        "syncedAt"
+      ]
+    },
+    "AppReleaseConfig": {
+      "title": "AppReleaseConfig",
+      "description": "Admin-managed latest release metadata used by the in-app update checker (/appConfig/release).",
+      "type": "object",
+      "properties": {
+        "versionCode": {
+          "type": "integer"
+        },
+        "versionName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "apkUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^https://.*"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "mandatory": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "versionCode",
+        "versionName",
+        "apkUrl",
+        "notes",
+        "mandatory",
+        "updatedBy",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -395,7 +483,19 @@
       "schema": {
         "$ref": "#/entities/UserWorkspace"
       },
-      "description": "User workspace preferences (tariffs, SIM labels, calendar defaults, reminder controls, theme). Call logs, contacts, and scheduled calls are never stored in Firestore."
+      "description": "User workspace preferences (tariffs, SIM labels, calendar defaults, reminder controls, theme, opt-in callLogSyncEnabled)."
+    },
+    "/users/{userId}/callSyncBatches/{batchId}": {
+      "schema": {
+        "$ref": "#/entities/CallSyncBatch"
+      },
+      "description": "Private owner-only batched call log snapshots synced between Android and Web when the user opts in. Admins have zero access."
+    },
+    "/appConfig/{configId}": {
+      "schema": {
+        "$ref": "#/entities/AppReleaseConfig"
+      },
+      "description": "Admin-managed app configuration documents such as /appConfig/release for latest version checking."
     },
     "/userRegistry/{userId}": {
       "schema": {

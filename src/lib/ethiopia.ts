@@ -159,7 +159,25 @@ export function normaliseEthPhone(raw: string): string {
   return hasLeadingPlus ? `+${digitsOnly}` : digitsOnly;
 }
 
+export function isHiddenCallerNumber(value: string | null | undefined): boolean {
+  const lower = (value ?? '').trim().toLowerCase();
+  if (!lower) return true;
+  return (
+    lower === 'private number' ||
+    lower === 'private' ||
+    lower === 'unknown' ||
+    lower === 'hidden' ||
+    lower === 'restricted' ||
+    lower === 'anonymous' ||
+    lower === 'payphone' ||
+    lower === '-1' ||
+    lower === '-2' ||
+    lower === '-3'
+  );
+}
+
 export function detectCarrier(number: string): CarrierName {
+  if (isHiddenCallerNumber(number)) return 'International / Other';
   const local = normaliseEthPhone(number);
   if (/^09\d{8}$/.test(local)) return 'ETC';
   if (/^07\d{8}$/.test(local)) return 'SFC';

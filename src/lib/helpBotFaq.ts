@@ -568,11 +568,11 @@ export const HELP_FAQ_ENTRIES: HelpFaqEntry[] = [
     category: 'reminders',
     title: 'Troubleshooting: Reminders or Sync Not Working',
     shortLabel: 'Troubleshooting',
-    whereToFind: 'Settings → Reminders → Test Notification & Android Permissions',
+    whereToFind: 'Settings → Notifications & Reminders & Android Permissions',
     answer:
-      'Most Android sync or notification issues come from missing permissions or aggressive battery savers. You can test and fix both in under a minute.',
+      'Most Android sync or notification issues come from missing permissions or aggressive battery savers. You can check and fix both in under a minute.',
     steps: [
-      'Open Settings → Reminders and tap "Send Test Notification" to confirm alerts work.',
+      'Open Settings → Notifications & Reminders and make sure Alerts are set to On (tap "Allow alerts" if needed).',
       'Open Android Settings → Apps → Call Analyzer - ETH → Battery → set to "Unrestricted".',
       'Ensure "Notifications", "Call logs", "Contacts", and "Alarms & reminders" are allowed.',
       'Still stuck? Switch to the "Chat with Admin" tab and tell us your phone model.',

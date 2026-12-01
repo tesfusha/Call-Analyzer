@@ -9,6 +9,8 @@ import type { DateRangeFilter, TimeRange } from '@/src/types/call';
 
 const PRESETS: Array<{ value: TimeRange; label: string }> = [
   { value: 'all', label: 'All' },
+  { value: 'today', label: 'Today' },
+  { value: 'yesterday', label: 'Yesterday' },
   { value: '7d', label: '7d' },
   { value: '30d', label: '30d' },
   { value: '90d', label: '90d' },
@@ -47,13 +49,13 @@ export function DateRangePicker({
 
   return (
     <div className="space-y-2.5">
-      <div className="grid grid-cols-6 items-center gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+      <div className="grid grid-cols-4 sm:grid-cols-8 items-center gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
         {PRESETS.map((item) => (
           <button
             key={item.value}
             type="button"
             onClick={() => selectPreset(item.value)}
-            className={`min-h-[36px] px-1.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center whitespace-nowrap transition-colors ${
+            className={`min-h-[34px] px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center whitespace-nowrap transition-colors ${
               range === item.value
                 ? 'bg-[#FF6A00] text-white'
                 : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'

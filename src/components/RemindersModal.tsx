@@ -130,7 +130,6 @@ export function RemindersModal({
     setNotificationsEnabled,
     notificationPermission,
     requestAlertPermissions,
-    sendTestAlertNotification,
     sentWishes,
     snoozedQuietUntil,
     snoozeQuietContact,
@@ -208,37 +207,35 @@ export function RemindersModal({
     unsavedMessage: 'You have an unsaved scheduled call draft. Discard it and go back?',
   });
 
-  const pendingScheduled = useMemo(
-    () =>
-      scheduledCalls
-        .filter((s) => s.status === 'pending' && !mutedAlertSet.has(`sched:${s.id}`))
-        .sort((a, b) => a.scheduledFor - b.scheduledFor),
-    [scheduledCalls, mutedAlertSet],
-  );
+  const pendingScheduled = useMemo(() => {
+    if (!open) return [];
+    return scheduledCalls
+      .filter((s) => s.status === 'pending' && !mutedAlertSet.has(`sched:${s.id}`))
+      .sort((a, b) => a.scheduledFor - b.scheduledFor);
+  }, [open, scheduledCalls, mutedAlertSet]);
 
-  const upcomingHolidays = useMemo(
-    () =>
-      getHolidaysInGregorianYearOrUpcoming(
-        new Date(),
-        Math.max(365, reminderPrefs.eventLeadDays),
-        calendarPrefs.defaultLang,
-      ).filter((h) => !mutedAlertSet.has(`holiday:${h.key}`)),
-    [reminderPrefs.eventLeadDays, calendarPrefs.defaultLang, mutedAlertSet],
-  );
-  const upcomingEvents = useMemo(
-    () =>
-      getUpcomingContactEvents(
-        contacts,
-        calls,
-        Math.max(14, reminderPrefs.eventLeadDays),
-      ).filter((evt) => !mutedAlertSet.has(`bday:${evt.contactKey}`)),
-    [contacts, calls, reminderPrefs.eventLeadDays, mutedAlertSet],
-  );
-  const frequentAndLong = useMemo(
-    () => getFrequentAndLongCallers(calls, contacts),
-    [calls, contacts],
-  );
+  const upcomingHolidays = useMemo(() => {
+    if (!open) return [];
+    return getHolidaysInGregorianYearOrUpcoming(
+      new Date(),
+      Math.max(365, reminderPrefs.eventLeadDays),
+      calendarPrefs.defaultLang,
+    ).filter((h) => !mutedAlertSet.has(`holiday:${h.key}`));
+  }, [open, reminderPrefs.eventLeadDays, calendarPrefs.defaultLang, mutedAlertSet]);
+  const upcomingEvents = useMemo(() => {
+    if (!open) return [];
+    return getUpcomingContactEvents(
+      contacts,
+      calls,
+      Math.max(14, reminderPrefs.eventLeadDays),
+    ).filter((evt) => !mutedAlertSet.has(`bday:${evt.contactKey}`));
+  }, [open, contacts, calls, reminderPrefs.eventLeadDays, mutedAlertSet]);
+  const frequentAndLong = useMemo(() => {
+    if (!open || activeCategory !== 'wishes') return [];
+    return getFrequentAndLongCallers(calls, contacts);
+  }, [open, activeCategory, calls, contacts]);
   const quietAnalysis = useMemo(() => {
+    if (!open) return { active: [], dormant: [] };
     const now = new Date();
     const nowMs = now.getTime();
     const analysis = quietContactsAnalysis(calls, {
@@ -255,11 +252,14 @@ export function RemindersModal({
       (q) => !mutedAlertSet.has(`quiet:${q.contactKey}`),
     );
     return { active, dormant };
-  }, [calls, contacts, favorites, reminderPrefs.quietContactDays, mutedAlertSet, snoozedQuietUntil]);
+  }, [open, calls, contacts, favorites, reminderPrefs.quietContactDays, mutedAlertSet, snoozedQuietUntil]);
 
   const quiet = quietAnalysis.active;
 
   const quietCategoryCounts = useMemo(() => {
+    if (!open || activeCategory !== 'quiet') {
+      return { all: quiet.length, family: 0, friends: 0, business: 0 };
+    }
     let family = 0;
     let friends = 0;
     let business = 0;
@@ -272,9 +272,10 @@ export function RemindersModal({
       }
     });
     return { all: quiet.length, family, friends, business };
-  }, [quiet]);
+  }, [open, activeCategory, quiet]);
 
   const filteredQuiet = useMemo(() => {
+    if (!open || activeCategory !== 'quiet') return [];
     if (quietFilter === 'all') return quiet;
     return quiet.filter((q) => {
       const lower = q.tag.trim().toLowerCase();
@@ -282,12 +283,12 @@ export function RemindersModal({
       if (quietFilter === 'friends') return lower.includes('friend');
       return lower.includes('business') || lower.includes('work') || lower.includes('coworker');
     });
-  }, [quiet, quietFilter]);
+  }, [open, activeCategory, quiet, quietFilter]);
 
-  const displayedQuiet = useMemo(
-    () => (showAllQuiet ? filteredQuiet : filteredQuiet.slice(0, 5)),
-    [filteredQuiet, showAllQuiet],
-  );
+  const displayedQuiet = useMemo(() => {
+    if (!open || activeCategory !== 'quiet') return [];
+    return showAllQuiet ? filteredQuiet : filteredQuiet.slice(0, 5);
+  }, [open, activeCategory, filteredQuiet, showAllQuiet]);
 
   const currentYear = new Date().getFullYear();
   const weekKey = getEatWeekKey();
@@ -300,15 +301,14 @@ export function RemindersModal({
       (w) => w.contactKey === cKey && w.occasionKey === occKey && w.year === currentYear,
     );
 
-  const unreturned = useMemo(
-    () =>
-      unreturnedMissedCalls(calls, dismissedMissedIds).filter(
-        (m) => !mutedAlertSet.has(`missed:${getContactKey(m.number)}`),
-      ),
-    [calls, dismissedMissedIds, mutedAlertSet],
-  );
+  const unreturned = useMemo(() => {
+    if (!open) return [];
+    return unreturnedMissedCalls(calls, dismissedMissedIds).filter(
+      (m) => !mutedAlertSet.has(`missed:${getContactKey(m.number)}`),
+    );
+  }, [open, calls, dismissedMissedIds, mutedAlertSet]);
   const longGapReturnCalls = useMemo(() => {
-    if (alertTypePrefs.longGapCalls === false) return [];
+    if (!open || alertTypePrefs.longGapCalls === false) return [];
     return findLongGapReturnCalls(calls, {
       contacts,
       favorites: Array.from(favorites),
@@ -320,6 +320,7 @@ export function RemindersModal({
         !mutedAlertSet.has(`longgap:${item.contactKey}`),
     );
   }, [
+    open,
     alertTypePrefs.longGapCalls,
     alertTypePrefs.longGapDays,
     calls,
@@ -329,15 +330,16 @@ export function RemindersModal({
     mutedAlertSet,
   ]);
   const weekly = useMemo(
-    () => buildPeriodReport(calls, 'weekly', tariffs, new Date()),
-    [calls, tariffs],
+    () => (open && activeCategory === 'reports' ? buildPeriodReport(calls, 'weekly', tariffs, new Date()) : null),
+    [open, activeCategory, calls, tariffs],
   );
   const monthly = useMemo(
-    () => buildPeriodReport(calls, 'monthly', tariffs, new Date()),
-    [calls, tariffs],
+    () => (open && activeCategory === 'reports' ? buildPeriodReport(calls, 'monthly', tariffs, new Date()) : null),
+    [open, activeCategory, calls, tariffs],
   );
 
   const allActiveAlertKeys = useMemo(() => {
+    if (!open) return [];
     const keys: string[] = [];
     longGapReturnCalls.forEach((item) => keys.push(`longgap:${item.id}`));
     unreturned.forEach((m) => keys.push(`missed:${m.id}`));
@@ -345,14 +347,15 @@ export function RemindersModal({
     upcomingEvents.forEach((e) => keys.push(`bday:${e.id}:${e.daysUntil}`));
     upcomingHolidays.forEach((h) => keys.push(`holiday:${h.key}:${h.daysUntil}`));
     return keys;
-  }, [longGapReturnCalls, unreturned, pendingScheduled, upcomingEvents, upcomingHolidays]);
+  }, [open, longGapReturnCalls, unreturned, pendingScheduled, upcomingEvents, upcomingHolidays]);
 
-  const unreadAlertKeys = useMemo(
-    () => allActiveAlertKeys.filter((k) => !readAlertSet.has(k)),
-    [allActiveAlertKeys, readAlertSet],
-  );
+  const unreadAlertKeys = useMemo(() => {
+    if (!open) return [];
+    return allActiveAlertKeys.filter((k) => !readAlertSet.has(k));
+  }, [open, allActiveAlertKeys, readAlertSet]);
 
   const unifiedContacts = useMemo(() => {
+    if (!open || activeCategory !== 'wishes') return [];
     const byKey = new Map<
       string,
       {
@@ -412,9 +415,10 @@ export function RemindersModal({
       if (b.count !== a.count) return b.count - a.count;
       return a.name.localeCompare(b.name);
     });
-  }, [frequentAndLong, contacts]);
+  }, [open, activeCategory, frequentAndLong, contacts]);
 
   const filteredWishRecipients = useMemo(() => {
+    if (!open || activeCategory !== 'wishes') return [];
     const q = wishSearch.trim().toLowerCase();
     return unifiedContacts.filter((item) => {
       if (
@@ -430,9 +434,10 @@ export function RemindersModal({
         item.tag.toLowerCase().includes(q)
       );
     });
-  }, [unifiedContacts, recipientFilter, wishSearch]);
+  }, [open, activeCategory, unifiedContacts, recipientFilter, wishSearch]);
 
   const filteredScheduleContacts = useMemo(() => {
+    if (!open || !newSchedOpen) return [];
     const q = schedContactQuery.trim().toLowerCase();
     const list = Object.values(contacts).sort((a, b) => a.name.localeCompare(b.name));
     if (!q) return list;
@@ -442,7 +447,7 @@ export function RemindersModal({
         c.number.toLowerCase().includes(q) ||
         c.tag.toLowerCase().includes(q),
     );
-  }, [contacts, schedContactQuery]);
+  }, [open, newSchedOpen, contacts, schedContactQuery]);
 
   const holidayUid = (h: (typeof upcomingHolidays)[number]) =>
     `${h.key}-${h.ethiopian.year}-${h.ethiopian.month}-${h.ethiopian.day}`;
@@ -468,20 +473,7 @@ export function RemindersModal({
       if (permission !== 'granted') return;
     }
     setNotificationsEnabled(true);
-    const lines: string[] = [];
-    if (upcomingEvents[0]) {
-      const e = upcomingEvents[0];
-      lines.push(`${e.name}'s ${e.title} (${e.isToday ? 'Today' : `in ${e.daysUntil}d`})`);
-    }
-    if (activeHoliday) {
-      lines.push(`${activeHoliday.name} (${activeHoliday.isToday ? 'Today' : `in ${activeHoliday.daysUntil}d`})`);
-    }
-    if (unreturned.length > 0) {
-      lines.push(`${unreturned.length} unreturned missed call${unreturned.length === 1 ? '' : 's'}`);
-    }
-    await sendTestAlertNotification(
-      lines.length > 0 ? lines.join(' · ') : 'All caught up — no urgent reminders today.',
-    );
+    showNotice('Alerts enabled.', 'success');
   };
 
   const categories: Array<CategoryItem<RemindersCategory>> = [
@@ -520,16 +512,16 @@ export function RemindersModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: prefersReducedMotion ? 0.1 : 0.18 }}
+          transition={{ duration: prefersReducedMotion ? 0.08 : 0.12 }}
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#08246B]/55 dark:bg-black/75 p-0 sm:p-4 overscroll-contain"
           onClick={onClose}
         >
           <motion.div
             key="reminders-dialog"
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 18, scale: 0.985 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.985 }}
             animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.985 }}
-            transition={{ duration: prefersReducedMotion ? 0.12 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.985 }}
+            transition={{ duration: prefersReducedMotion ? 0.08 : 0.14, ease: [0.16, 1, 0.3, 1] }}
             className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-col h-[84dvh] sm:h-[640px] max-h-[90dvh] overflow-hidden shadow-xl"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
@@ -553,15 +545,15 @@ export function RemindersModal({
               </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => void handleAlertAction()}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap shrink-0"
-              >
-                {notificationPermission === 'granted' && notificationsEnabled
-                  ? 'Test alert'
-                  : 'Allow alerts'}
-              </button>
+              {(notificationPermission !== 'granted' || !notificationsEnabled) && (
+                <button
+                  type="button"
+                  onClick={() => void handleAlertAction()}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap shrink-0"
+                >
+                  Allow alerts
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onClose}
@@ -1755,7 +1747,7 @@ export function RemindersModal({
         )}
 
         {/* Period Reports */}
-        {activeCategory === 'reports' && (
+        {activeCategory === 'reports' && weekly && monthly && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[weekly, monthly].map((rep) => (

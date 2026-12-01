@@ -1,7 +1,7 @@
 {
-  "versionCode": 19,
+  "versionCode": 20,
   "versionName": "1.0.9",
   "apkUrl": "https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.9.apk",
-  "notes": "Call Analyzer - ETH v1.0.9 (Build 19): Guided profile setup with instant local-first saving, Compact & Labeled Saved Contacts layouts in Appearance with front Wish/Schedule/Details actions, automatic 5-minute App Lock (fingerprint or PIN), Large Outfit defaults with smooth 1-tap Dial, and improved Android navigation-bar spacing.",
+  "notes": "Call Analyzer - ETH v1.0.9 (Build 20): Yesterday & Today Analytics with Top Caller, Longest Call, Most Callers & Missed Calls; Android vector category notification icons & deep links; cleaner collapsible layouts; guided profile setup and 5-minute auto App Lock.",
   "mandatory": false
 }

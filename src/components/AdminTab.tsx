@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   BarChart3,
+  Bell,
   CalendarDays,
   CheckCircle2,
   Clock,
@@ -11,12 +12,15 @@ import {
   ExternalLink,
   Eye,
   Film,
+  FlaskConical,
+  Gift,
   Layers,
   Lightbulb,
   Megaphone,
   MessageSquare,
   PauseCircle,
   Pencil,
+  PhoneMissed,
   PlayCircle,
   RefreshCw,
   Search,
@@ -41,7 +45,15 @@ import { CustomSelect } from '@/src/components/CustomSelect';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
 import { PromoVideoStudio } from '@/src/components/PromoVideoStudio';
 import { TelegramBotAdminCard } from '@/src/components/TelegramBotAdminCard';
-import { APP_TELEGRAM_HANDLE, APP_TELEGRAM_URL, APP_VERSION_NAME } from '@/src/lib/appInfo';
+import {
+  APP_TELEGRAM_HANDLE,
+  APP_TELEGRAM_URL,
+  APP_VERSION,
+  APP_VERSION_CODE,
+  APP_VERSION_NAME,
+} from '@/src/lib/appInfo';
+import type { NotificationCategory, NotificationMeta } from '@/src/lib/capacitor';
+import { buildYesterdayCallSummary } from '@/src/lib/dailyDigest';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import { downloadTextFile } from '@/src/lib/export';
 import { firstGraphemes, formatDateTime } from '@/src/lib/format';
@@ -71,7 +83,14 @@ import type {
   SupportThread,
 } from '@/src/types/call';
 
-type AdminCategory = 'stats' | 'users' | 'chat' | 'broadcasts' | 'promo' | 'telegram';
+type AdminCategory =
+  | 'stats'
+  | 'users'
+  | 'chat'
+  | 'broadcasts'
+  | 'promo'
+  | 'telegram'
+  | 'test';
 type Granularity = 'daily' | 'weekly' | 'monthly';
 type UserPeriodFilter = 'all' | 'today' | '7d' | '30d';
 type UserStatusFilter = 'all' | 'today' | '7d' | 'inactive';
@@ -374,6 +393,13 @@ export function AdminTab() {
     isAdmin,
     serverClockOffsetMs,
     profileName,
+    calls,
+    tariffs,
+    notificationPermission,
+    requestAlertPermissions,
+    deliverSystemNotification,
+    sendTestAlertNotification,
+    pushPopNotification,
     fetchRegisteredUsers,
     subscribeRegisteredUsers,
     fetchDailyActiveRecords,
@@ -383,6 +409,8 @@ export function AdminTab() {
     updateBroadcast,
     toggleBroadcastActive,
     deleteBroadcast,
+    fetchLatestReleaseConfig,
+    saveLatestReleaseConfig,
     calendarPrefs,
     pendingAdminChatThreadUid,
     setPendingAdminChatThreadUid,
@@ -395,7 +423,9 @@ export function AdminTab() {
   const [granularity, setGranularity] = useState<Granularity>('daily');
   const [logExpanded, setLogExpanded] = useState<boolean>(false);
   const [showAllDailyLogRows, setShowAllDailyLogRows] = useState<boolean>(false);
-  const [previewLabExpanded, setPreviewLabExpanded] = useState<boolean>(false);
+  const [previewLabExpanded, setPreviewLabExpanded] = useState<boolean>(true);
+  const [notifTestLabExpanded, setNotifTestLabExpanded] = useState<boolean>(true);
+  const [notifSendingKey, setNotifSendingKey] = useState<string | null>(null);
 
   const [users, setUsers] = useState<RegisteredUserRecord[]>([]);
   const [dailyActive, setDailyActive] = useState<DailyActiveRecord[]>([]);
@@ -432,15 +462,31 @@ export function AdminTab() {
   const [bcConfirmDeleteId, setBcConfirmDeleteId] = useState<string | null>(null);
   const bcComposerRef = useRef<HTMLFormElement>(null);
 
+  // Latest App Release (Smart Update Checker) manager state
+  const [relVersionName, setRelVersionName] = useState<string>(APP_VERSION);
+  const [relVersionCode, setRelVersionCode] = useState<string>(String(APP_VERSION_CODE));
+  const [relApkUrl, setRelApkUrl] = useState<string>(APP_TELEGRAM_URL);
+  const [relNotes, setRelNotes] = useState<string>('');
+  const [relMandatory, setRelMandatory] = useState<boolean>(false);
+  const [relUpdatedAt, setRelUpdatedAt] = useState<number | null>(null);
+  const [relUpdatedBy, setRelUpdatedBy] = useState<string | null>(null);
+  const [relLoadedFromCloud, setRelLoadedFromCloud] = useState<boolean>(false);
+  const [relSaving, setRelSaving] = useState<boolean>(false);
+  const [relError, setRelError] = useState<string | null>(null);
+  const [releaseManagerOpen, setReleaseManagerOpen] = useState<boolean>(false);
+  const [bcComposerOpen, setBcComposerOpen] = useState<boolean>(false);
+  const [bcListOpen, setBcListOpen] = useState<boolean>(true);
+
   const loadAdminData = useCallback(async () => {
     if (!isAdmin) return;
     setLoading(true);
     setLoadError(null);
     try {
-      const [usersRes, activeRes, broadcastsRes] = await Promise.allSettled([
+      const [usersRes, activeRes, broadcastsRes, releaseRes] = await Promise.allSettled([
         fetchRegisteredUsers(),
         fetchDailyActiveRecords(),
         fetchAllBroadcasts(),
+        fetchLatestReleaseConfig(),
       ]);
       if (usersRes.status === 'fulfilled') {
         setUsers(usersRes.value);
@@ -450,6 +496,17 @@ export function AdminTab() {
       }
       if (broadcastsRes.status === 'fulfilled') {
         setBroadcasts(broadcastsRes.value);
+      }
+      if (releaseRes.status === 'fulfilled' && releaseRes.value) {
+        const cfg = releaseRes.value;
+        setRelVersionName(cfg.versionName);
+        setRelVersionCode(String(cfg.versionCode));
+        setRelApkUrl(cfg.apkUrl);
+        setRelNotes(cfg.notes ?? '');
+        setRelMandatory(Boolean(cfg.mandatory));
+        setRelUpdatedAt(cfg.updatedAtMs ?? null);
+        setRelUpdatedBy(cfg.updatedBy ?? null);
+        setRelLoadedFromCloud(true);
       }
       if (
         usersRes.status === 'rejected' ||
@@ -477,7 +534,58 @@ export function AdminTab() {
     } finally {
       setLoading(false);
     }
-  }, [fetchAllBroadcasts, fetchDailyActiveRecords, fetchRegisteredUsers, isAdmin, showNotice]);
+  }, [
+    fetchAllBroadcasts,
+    fetchDailyActiveRecords,
+    fetchLatestReleaseConfig,
+    fetchRegisteredUsers,
+    isAdmin,
+    showNotice,
+  ]);
+
+  const handleSaveLatestRelease = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRelError(null);
+    const trimmedName = relVersionName.trim();
+    const parsedCode = Number.parseInt(relVersionCode.trim(), 10);
+    const trimmedUrl = relApkUrl.trim();
+    if (!trimmedName) {
+      setRelError('Version name is required (e.g. 1.0.9).');
+      return;
+    }
+    if (!Number.isInteger(parsedCode) || parsedCode < 1 || parsedCode > 100000) {
+      setRelError('Build code must be a whole number (e.g. 19).');
+      return;
+    }
+    if (!/^https?:\/\//i.test(trimmedUrl)) {
+      setRelError('Telegram / APK URL must start with https:// or http://.');
+      return;
+    }
+    setRelSaving(true);
+    try {
+      const saved = await saveLatestReleaseConfig({
+        versionName: trimmedName,
+        versionCode: parsedCode,
+        apkUrl: trimmedUrl,
+        notes: relNotes.trim(),
+        mandatory: relMandatory,
+      });
+      setRelVersionName(saved.versionName);
+      setRelVersionCode(String(saved.versionCode));
+      setRelApkUrl(saved.apkUrl);
+      setRelNotes(saved.notes ?? '');
+      setRelMandatory(Boolean(saved.mandatory));
+      setRelUpdatedAt(saved.updatedAtMs);
+      setRelUpdatedBy(saved.updatedBy);
+      setRelLoadedFromCloud(true);
+      triggerHaptic('success');
+      showNotice(`Latest release saved: v${saved.versionName} (Build ${saved.versionCode}).`);
+    } catch (err) {
+      setRelError(`Failed to save release config: ${parseFirestoreReason(err)}`);
+    } finally {
+      setRelSaving(false);
+    }
+  };
 
   useEffect(() => {
     void loadAdminData();
@@ -594,7 +702,7 @@ export function AdminTab() {
       {
         key: 'stats' as AdminCategory,
         label: 'Stats',
-        description: 'Active clients, retention health, growth trends, and admin preview lab',
+        description: 'Active clients, retention health, and daily growth trends',
         icon: BarChart3,
       },
       {
@@ -629,6 +737,12 @@ export function AdminTab() {
         label: 'Telegram',
         description: 'Manage Telegram bot hosting, polling status, Cloud Run webhook, and admin test messages',
         icon: Send,
+      },
+      {
+        key: 'test' as AdminCategory,
+        label: 'Test',
+        description: 'Admin-only UI test versions, Android notification icons, and deep-link tests',
+        icon: FlaskConical,
       },
     ],
     [users.length, unreadSupportCount, activeBroadcastCount],
@@ -980,7 +1094,10 @@ export function AdminTab() {
     setBcActionUrl(item.actionUrl ?? '');
     setBcError(null);
     setBcConfirmDeleteId(null);
-    bcComposerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    setBcComposerOpen(true);
+    window.setTimeout(() => {
+      bcComposerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 120);
   };
 
   const handleCancelEditBroadcast = () => {
@@ -1142,7 +1259,10 @@ export function AdminTab() {
               {activeMeta.description}
             </p>
           </div>
-          {activeCategory !== 'promo' && activeCategory !== 'telegram' && activeCategory !== 'chat' && (
+          {activeCategory !== 'promo' &&
+            activeCategory !== 'telegram' &&
+            activeCategory !== 'chat' &&
+            activeCategory !== 'test' && (
             <button
               type="button"
               disabled={loading}
@@ -1164,7 +1284,10 @@ export function AdminTab() {
         />
       </div>
 
-      {activeCategory !== 'promo' && activeCategory !== 'telegram' && loadError && (
+      {activeCategory !== 'promo' &&
+        activeCategory !== 'telegram' &&
+        activeCategory !== 'test' &&
+        loadError && (
         <div className="rounded-2xl bg-[#FEF2F2] dark:bg-[#EF4444]/10 border border-[#EF4444]/35 px-4 py-3 flex items-center justify-between gap-2 text-xs text-[#B91C1C] dark:text-[#FCA5A5]">
           <span className="break-words">{loadError}</span>
           <button
@@ -1475,58 +1598,6 @@ export function AdminTab() {
                   </>
                 );
               })()}
-            </CollapsibleSection>
-
-            {/* Accordion: Admin-Only UI Preview Lab */}
-            <CollapsibleSection
-              title="UI Preview Lab (Admin Only)"
-              summary={`Active: ${PREVIEW_VARIANTS.find((v) => v.version === designVersion)?.label ?? 'Main v1.0.4'} · Hidden from normal users & APK`}
-              icon={Layers}
-              open={previewLabExpanded}
-              onToggle={() => setPreviewLabExpanded((v) => !v)}
-              rightHint={previewLabExpanded ? 'Hide' : 'Open'}
-              contentClassName="px-4 sm:px-5 pb-4 pt-3"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {PREVIEW_VARIANTS.map((variant) => {
-                  const active = designVersion === variant.version;
-                  return (
-                    <button
-                      key={variant.version}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        setDesignVersion(variant.version);
-                        showNotice(`Switched admin preview to ${variant.label}.`, 'tap');
-                      }}
-                      className={`rounded-xl border p-3 text-left transition-colors ${
-                        active
-                          ? 'border-[#FF6A00] bg-[#FFF0E6]/70 dark:bg-[#FF6A00]/15'
-                          : 'border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] hover:border-[#FF6A00]/60'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#08246B] dark:text-white flex items-center gap-1.5">
-                          <Eye size={13} className={active ? 'text-[#FF6A00]' : 'text-[#8A93A0]'} />
-                          {variant.label}
-                        </span>
-                        <span
-                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${
-                            active
-                              ? 'bg-[#FF6A00] text-white'
-                              : 'bg-[#EEF2F6] dark:bg-[var(--dark-surface)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                          }`}
-                        >
-                          {active ? 'Active' : variant.tag}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
-                        {variant.note}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
             </CollapsibleSection>
           </>
         )}
@@ -2056,48 +2127,161 @@ export function AdminTab() {
 
         {activeCategory === 'broadcasts' && (
           <div className="space-y-4">
-            {/* Compose / Edit Broadcast Form */}
-            <form
-              ref={bcComposerRef}
-              onSubmit={handlePublishBroadcast}
-              className={`rounded-2xl bg-white dark:bg-[var(--dark-surface)] border p-5 space-y-4 transition-colors ${
-                bcEditingId
-                  ? 'border-[#FF6A00] ring-1 ring-[#FF6A00]/25'
-                  : 'border-[#DDE4EA] dark:border-[var(--dark-border)]'
-              }`}
+            {/* Latest App Release (Smart Update Checker) */}
+            <CollapsibleSection
+              title="Latest App Release (Update Checker)"
+              summary={
+                relLoadedFromCloud
+                  ? `Live: v${relVersionName} (#${relVersionCode})${relMandatory ? ' · Mandatory' : ''}`
+                  : `This build: v${APP_VERSION} (#${APP_VERSION_CODE})`
+              }
+              flaticon="fi-rr-rocket-lunch"
+              rightHint={relLoadedFromCloud ? 'Live' : 'Draft'}
+              open={releaseManagerOpen}
+              onToggle={() => setReleaseManagerOpen((v) => !v)}
+              contentClassName="p-4 sm:p-5"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                    {bcEditingId ? <Pencil size={17} /> : <Megaphone size={18} />}
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                      {bcEditingId ? 'Edit Broadcast Message' : 'New Broadcast Message'}
-                    </h3>
-                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      {bcEditingId
-                        ? 'Update any field below and save your changes live'
-                        : 'Users see active broadcasts on launch until they dismiss them'}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {bcEditingId && (
-                    <button
-                      type="button"
-                      onClick={handleCancelEditBroadcast}
-                      className="min-h-[30px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white inline-flex items-center gap-1 transition-colors"
-                    >
-                      <X size={12} />
-                      Cancel Edit
-                    </button>
-                  )}
-                  <span className="text-[11px] font-mono tabular-nums text-[#FF6A00] font-semibold shrink-0">
-                    {activeBroadcastCount} live
+              <form onSubmit={handleSaveLatestRelease} className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Only users on an older build code get prompted to update via Telegram.
+                  </p>
+                  <span className="text-[11px] font-mono tabular-nums px-2.5 py-1 rounded-lg bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white shrink-0">
+                    This build: v{APP_VERSION} (#{APP_VERSION_CODE})
                   </span>
                 </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Version Name
+                  </label>
+                  <input
+                    type="text"
+                    value={relVersionName}
+                    onChange={(e) => setRelVersionName(e.target.value)}
+                    placeholder="1.0.9"
+                    maxLength={32}
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-mono text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Build Code (integer)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100000}
+                    step={1}
+                    value={relVersionCode}
+                    onChange={(e) => setRelVersionCode(e.target.value)}
+                    placeholder="19"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Telegram / APK Link
+                  </label>
+                  <input
+                    type="url"
+                    value={relApkUrl}
+                    onChange={(e) => setRelApkUrl(e.target.value)}
+                    placeholder={APP_TELEGRAM_URL}
+                    maxLength={300}
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                  />
+                </div>
               </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  Release Notes (shown in update prompt)
+                </label>
+                <textarea
+                  value={relNotes}
+                  onChange={(e) => setRelNotes(e.target.value)}
+                  rows={2}
+                  maxLength={500}
+                  placeholder="Optional short highlights for users updating from an older version..."
+                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00] resize-none"
+                />
+              </div>
+
+              {relError && (
+                <p className="text-xs text-[#DC2626] dark:text-[#FCA5A5]">{relError}</p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label className="inline-flex items-center gap-2 text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={relMandatory}
+                    onChange={(e) => setRelMandatory(e.target.checked)}
+                    className="rounded border-[#CBD5E1] text-[#FF6A00] focus:ring-[#FF6A00]"
+                  />
+                  Mark as mandatory update
+                </label>
+
+                <div className="flex items-center gap-2.5">
+                  {relLoadedFromCloud && relUpdatedAt && (
+                    <span className="text-[11px] text-[#64748B] dark:text-[var(--dark-text-muted)]">
+                      Live · {formatDateTime(relUpdatedAt)}
+                      {relUpdatedBy ? ` by ${relUpdatedBy}` : ''}
+                    </span>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={relSaving}
+                    className="min-h-[40px] px-4 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <Download size={14} />
+                    {relSaving ? 'Saving...' : 'Save Latest Release'}
+                  </button>
+                </div>
+              </div>
+              </form>
+            </CollapsibleSection>
+
+            {/* Compose / Edit Broadcast Form */}
+            <CollapsibleSection
+              title={bcEditingId ? 'Edit Broadcast Message' : 'New Broadcast Message'}
+              summary={
+                bcEditingId
+                  ? `Editing: ${bcTitle.trim() || 'Broadcast'}`
+                  : `${activeBroadcastCount} live · Tap to compose & publish`
+              }
+              icon={bcEditingId ? Pencil : Megaphone}
+              rightHint={bcEditingId ? 'Editing' : `${activeBroadcastCount} live`}
+              open={bcComposerOpen}
+              onToggle={() => setBcComposerOpen((v) => !v)}
+              className={bcEditingId ? 'border-[#FF6A00] ring-1 ring-[#FF6A00]/25' : ''}
+              contentClassName="p-4 sm:p-5"
+            >
+              <form ref={bcComposerRef} onSubmit={handlePublishBroadcast} className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    {bcEditingId
+                      ? 'Update any field below and save your changes live'
+                      : 'Users see active broadcasts on launch until they dismiss them'}
+                  </p>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {bcEditingId && (
+                      <button
+                        type="button"
+                        onClick={handleCancelEditBroadcast}
+                        className="min-h-[30px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white inline-flex items-center gap-1 transition-colors"
+                      >
+                        <X size={12} />
+                        Cancel Edit
+                      </button>
+                    )}
+                    <span className="text-[11px] font-mono tabular-nums text-[#FF6A00] font-semibold shrink-0">
+                      {activeBroadcastCount} live
+                    </span>
+                  </div>
+                </div>
 
               {/* Quick Sample Presets (click to load & edit) */}
               <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#EEF2F6] dark:border-[var(--dark-border)] p-2.5 space-y-1.5">
@@ -2376,18 +2560,18 @@ export function AdminTab() {
                   </button>
                 </div>
               </div>
-            </form>
+              </form>
+            </CollapsibleSection>
 
             {/* Broadcast History */}
-            <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                  Published Broadcasts ({broadcasts.length})
-                </h3>
-                <span className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  {activeBroadcastCount} active · {broadcasts.length - activeBroadcastCount} paused
-                </span>
-              </div>
+            <CollapsibleSection
+              title={`Published Broadcasts (${broadcasts.length})`}
+              summary={`${activeBroadcastCount} active · ${broadcasts.length - activeBroadcastCount} paused`}
+              icon={Layers}
+              open={bcListOpen}
+              onToggle={() => setBcListOpen((v) => !v)}
+              contentClassName="p-4 sm:p-5 space-y-3"
+            >
 
               {broadcasts.length === 0 ? (
                 <p className="py-6 text-center text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
@@ -2557,7 +2741,7 @@ export function AdminTab() {
                   })}
                 </div>
               )}
-            </div>
+            </CollapsibleSection>
           </div>
         )}
 
@@ -2569,6 +2753,373 @@ export function AdminTab() {
               showNotice(msg, kind === 'success' ? 'success' : kind === 'error' ? 'warning' : 'tap')
             }
           />
+        )}
+
+        {activeCategory === 'test' && (
+          <div className="space-y-4">
+            {/* Collapsible 1: Admin-Only UI Test Versions */}
+            <CollapsibleSection
+              title="UI Test Versions (Admin Only)"
+              summary={`Active: ${PREVIEW_VARIANTS.find((v) => v.version === designVersion)?.label ?? 'Main v1.0.4'} · Hidden from normal users & APK`}
+              icon={Layers}
+              open={previewLabExpanded}
+              onToggle={() => setPreviewLabExpanded((v) => !v)}
+              rightHint={previewLabExpanded ? 'Hide' : 'Open'}
+              contentClassName="px-4 sm:px-5 pb-4 pt-3 space-y-3"
+            >
+              {designVersion !== 'v1.0.3' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FF6A00]/40 bg-[#FFF0E6]/60 dark:bg-[#FF6A00]/10 px-3 py-2">
+                  <span className="text-xs font-medium text-[#08246B] dark:text-white">
+                    Currently testing{' '}
+                    <span className="font-bold">
+                      {PREVIEW_VARIANTS.find((v) => v.version === designVersion)?.label ?? designVersion}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      setDesignVersion('v1.0.3');
+                      showNotice('Returned to Main v1.0.4 production layout.', 'tap');
+                    }}
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-[11px] font-semibold text-white whitespace-nowrap transition-colors"
+                  >
+                    Return to Live v1.0.4
+                  </button>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {PREVIEW_VARIANTS.map((variant) => {
+                  const active = designVersion === variant.version;
+                  return (
+                    <button
+                      key={variant.version}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        setDesignVersion(variant.version);
+                        showNotice(`Switched admin preview to ${variant.label}.`, 'tap');
+                      }}
+                      className={`rounded-xl border p-3 text-left transition-colors ${
+                        active
+                          ? 'border-[#FF6A00] bg-[#FFF0E6]/70 dark:bg-[#FF6A00]/15'
+                          : 'border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] hover:border-[#FF6A00]/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[#08246B] dark:text-white flex items-center gap-1.5">
+                          <Eye size={13} className={active ? 'text-[#FF6A00]' : 'text-[#8A93A0]'} />
+                          {variant.label}
+                        </span>
+                        <span
+                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${
+                            active
+                              ? 'bg-[#FF6A00] text-white'
+                              : 'bg-[#EEF2F6] dark:bg-[var(--dark-surface)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                          }`}
+                        >
+                          {active ? 'Active' : variant.tag}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                        {variant.note}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </CollapsibleSection>
+
+            {/* Collapsible 2: Notification Icon & Deep-Link Tester (Admin Only) */}
+            <CollapsibleSection
+              title="Notification Icon & Deep-Link Tester"
+              summary="Test vector category icons, background 10s alarm, and Morning Summary toast (Admin only)"
+              icon={Bell}
+              open={notifTestLabExpanded}
+              onToggle={() => setNotifTestLabExpanded((v) => !v)}
+              rightHint={notifTestLabExpanded ? 'Hide' : 'Open'}
+              contentClassName="px-4 sm:px-5 pb-4 pt-3 space-y-3.5"
+            >
+              {/* Permission status & quick timing controls */}
+              <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                    System Permission:{' '}
+                    <span className="font-mono text-[#FF6A00]">
+                      {notificationPermission === 'granted'
+                        ? 'Allowed'
+                        : notificationPermission === 'denied'
+                          ? 'Blocked in phone settings'
+                          : notificationPermission === 'unsupported'
+                            ? 'Unavailable here'
+                            : 'Not requested'}
+                    </span>
+                  </span>
+                  {notificationPermission !== 'granted' && (
+                    <button
+                      type="button"
+                      onClick={() => void requestAlertPermissions()}
+                      className="min-h-[34px] px-3 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white transition-colors"
+                    >
+                      Allow Alerts
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      void sendTestAlertNotification(
+                        'Admin test alert · Tap to verify notification display.',
+                      );
+                    }}
+                    className="min-h-[38px] px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Bell size={14} className="text-[#FF6A00]" />
+                    Test Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      void sendTestAlertNotification(
+                        'Scheduled 10s background alarm test · Tap to verify actions.',
+                        10,
+                      );
+                    }}
+                    className="min-h-[38px] px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Clock size={14} className="text-[#FF6A00]" />
+                    Test 10s Alarm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      const realSummary = buildYesterdayCallSummary(
+                        calls,
+                        tariffs,
+                        calendarPrefs.defaultLang,
+                        new Date(),
+                      );
+                      pushPopNotification({
+                        id: `admin-test-summary-pop-${Date.now()}`,
+                        kind: 'morning-summary',
+                        title: realSummary?.title ?? "Yesterday's Call Summary",
+                        body:
+                          realSummary?.body ??
+                          '25 calls · 11m talk time · ~2.00 ETB · 5 missed',
+                        badgeLabel: realSummary?.badgeLabel ?? 'Morning Summary (Test)',
+                        actionLabel: realSummary?.actionLabel ?? 'Open Analytics',
+                      });
+                      showNotice('Opened Morning Summary toast — tap "Open Analytics" to test Yesterday breakdown.', 'success');
+                    }}
+                    className="min-h-[38px] px-3 py-2 rounded-xl bg-[#08246B] hover:bg-[#0D328E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <BarChart3 size={14} />
+                    Morning Toast
+                  </button>
+                </div>
+              </div>
+
+              {/* Per-category vector icon & deep-link grid */}
+              {(() => {
+                const realYesterday = buildYesterdayCallSummary(
+                  calls,
+                  tariffs,
+                  calendarPrefs.defaultLang,
+                  new Date(),
+                );
+                const categoryTests: Array<{
+                  key: NotificationCategory;
+                  label: string;
+                  hint: string;
+                  title: string;
+                  body: string;
+                  icon: typeof Bell;
+                  meta: NotificationMeta;
+                }> = [
+                  {
+                    key: 'summary',
+                    label: 'Yesterday Summary',
+                    hint: 'Chart icon · Opens Analytics → Yesterday',
+                    title: realYesterday?.title ?? "Yesterday's Call Summary",
+                    body:
+                      realYesterday?.body ??
+                      '25 calls · 11m talk time · ~2.00 ETB · 5 missed',
+                    icon: BarChart3,
+                    meta: { category: 'summary' },
+                  },
+                  {
+                    key: 'missed',
+                    label: 'Missed Call',
+                    hint: 'Missed phone icon · Call Back / Snooze / Dismiss',
+                    title: 'Missed Call · Abebe Bekele',
+                    body: '0911 000 000 · Missed 5 minutes ago',
+                    icon: PhoneMissed,
+                    meta: {
+                      category: 'missed',
+                      number: '0911000000',
+                      contactKey: '911000000',
+                      muteKey: 'admin-test-missed',
+                    },
+                  },
+                  {
+                    key: 'schedule',
+                    label: 'Scheduled Callback',
+                    hint: 'Calendar clock icon · Call / 15m / 1h',
+                    title: 'Call Reminder · Selam Tesfaye',
+                    body: 'Scheduled follow-up call due now',
+                    icon: CalendarDays,
+                    meta: {
+                      category: 'schedule',
+                      number: '0911000000',
+                      contactKey: '911000000',
+                      muteKey: 'admin-test-schedule',
+                    },
+                  },
+                  {
+                    key: 'update',
+                    label: 'Update Available',
+                    hint: 'Download/update icon · Opens About & Updates',
+                    title: `Call Analyzer v${APP_VERSION_NAME} Ready`,
+                    body: 'New update is available on Telegram. Tap to review changes.',
+                    icon: RefreshCw,
+                    meta: { category: 'update' },
+                  },
+                  {
+                    key: 'support',
+                    label: 'Support Reply',
+                    hint: 'Chat bubble icon · Opens Support Inbox',
+                    title: 'Reply from Admin Support',
+                    body: 'Hi! Your issue is resolved — tap to open chat.',
+                    icon: MessageSquare,
+                    meta: { category: 'support' },
+                  },
+                  {
+                    key: 'birthday',
+                    label: 'Birthday Wish',
+                    hint: 'Gift icon · Wish / Remind Later',
+                    title: 'Birthday Today · Tigist Tadesse',
+                    body: 'Tap Wish to send a birthday greeting.',
+                    icon: Gift,
+                    meta: {
+                      category: 'birthday',
+                      number: '0911000000',
+                      contactKey: '911000000',
+                      occasionType: 'birthday',
+                    },
+                  },
+                  {
+                    key: 'holiday',
+                    label: 'Ethiopian Holiday',
+                    hint: 'Sparkles icon · Wish / Remind Later',
+                    title: 'Ethiopian Holiday Greeting',
+                    body: 'Send holiday wishes to your contacts.',
+                    icon: Sparkles,
+                    meta: {
+                      category: 'holiday',
+                      occasionType: 'holiday',
+                    },
+                  },
+                  {
+                    key: 'reconnect',
+                    label: 'Reconnect',
+                    hint: 'People icon · Quiet check-in reminder',
+                    title: 'Time to Reconnect · Dawit',
+                    body: 'You have not spoken in 21 days.',
+                    icon: UserCheck,
+                    meta: {
+                      category: 'reconnect',
+                      number: '0911000000',
+                      contactKey: '911000000',
+                      occasionType: 'reconnect',
+                    },
+                  },
+                  {
+                    key: 'broadcast',
+                    label: 'Broadcast',
+                    hint: 'Megaphone icon · Admin announcement',
+                    title: 'Call Analyzer Announcement',
+                    body: 'Carrier tariff & sync tips are live in the app.',
+                    icon: Megaphone,
+                    meta: { category: 'broadcast' },
+                  },
+                  {
+                    key: 'other',
+                    label: 'General Alert',
+                    hint: 'Bell icon · Default notification style',
+                    title: 'Call Analyzer - ETH',
+                    body: 'Sample general notification alert.',
+                    icon: Bell,
+                    meta: { category: 'other' },
+                  },
+                ];
+
+                const handleTriggerCategoryTest = async (item: (typeof categoryTests)[number]) => {
+                  triggerHaptic('tap');
+                  setNotifSendingKey(item.key);
+                  try {
+                    if (notificationPermission !== 'granted') {
+                      const next = await requestAlertPermissions();
+                      if (next !== 'granted') return;
+                    }
+                    const ok = await deliverSystemNotification(
+                      `admin-test-${item.key}-${Date.now()}`,
+                      item.title,
+                      item.body,
+                      item.meta,
+                    );
+                    if (ok) {
+                      showNotice(`Sent "${item.label}" test notification.`, 'success');
+                    } else {
+                      showNotice('Could not display system notification here.');
+                    }
+                  } finally {
+                    setNotifSendingKey(null);
+                  }
+                };
+
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {categoryTests.map((item) => {
+                      const Icon = item.icon;
+                      const busy = notifSendingKey === item.key;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleTriggerCategoryTest(item)}
+                          className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] hover:border-[#FF6A00] p-3 text-left flex items-center justify-between gap-2.5 disabled:opacity-60 transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                              <Icon size={15} />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                                {item.label}
+                              </p>
+                              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
+                                {item.hint}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white">
+                            {busy ? 'Sending...' : 'Test'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </CollapsibleSection>
+          </div>
         )}
       </CategoryPanel>
     </div>

@@ -22,7 +22,7 @@ export type CallRecord = {
 
 export type CallPatch = Partial<Pick<CallRecord, 'note' | 'tag' | 'name'>>;
 
-export type TimeRange = 'all' | '7d' | '30d' | '90d' | 'year' | 'custom';
+export type TimeRange = 'all' | 'today' | 'yesterday' | '7d' | '30d' | '90d' | 'year' | 'custom';
 
 export type DateRangeFilter = {
   start: string; // YYYY-MM-DD
@@ -377,6 +377,24 @@ export type AppUpdateNotice = {
   fromBroadcast?: boolean;
   broadcastTitle?: string;
   actionLabel?: string | null;
+};
+
+export type AppReleaseConfig = {
+  versionCode: number;
+  versionName: string;
+  apkUrl: string;
+  notes: string;
+  mandatory: boolean;
+  updatedBy: string;
+  updatedAtMs: number;
+};
+
+export type AppReleaseInput = {
+  versionCode: number;
+  versionName: string;
+  apkUrl: string;
+  notes: string;
+  mandatory: boolean;
 };
 
 export type InAppNotificationPop = {

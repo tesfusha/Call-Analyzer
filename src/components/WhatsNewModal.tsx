@@ -8,6 +8,7 @@ import {
   Film,
   Fingerprint,
   Flame,
+  FlaskConical,
   HeartHandshake,
   LayoutGrid,
   LogIn,
@@ -60,6 +61,7 @@ const NOTE_ICONS = {
   'notification-actions': BellRing,
   'smart-rules': HeartHandshake,
   'profile-avatars': UserCog,
+  'admin-test-lab': FlaskConical,
 } as const;
 
 export function WhatsNewModal({

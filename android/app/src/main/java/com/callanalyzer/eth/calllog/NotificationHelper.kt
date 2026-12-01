@@ -11,7 +11,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -104,6 +106,229 @@ object NotificationHelper {
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
+    fun createCategoryIconBitmap(
+        context: Context,
+        category: String,
+        accentColor: Int = 0xFF059669.toInt()
+    ): Bitmap {
+        val density = context.resources.displayMetrics.density
+        val sizePx = (48f * density).toInt().coerceIn(96, 192)
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val s = sizePx.toFloat()
+        val r = s / 2f
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColor
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(r, r, r, bgPaint)
+
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(48, 255, 255, 255)
+            style = Paint.Style.STROKE
+            strokeWidth = s * 0.025f
+        }
+        canvas.drawCircle(r, r, r - s * 0.02f, ringPaint)
+
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+        }
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = s * 0.072f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        when (category.trim().lowercase()) {
+            "summary" -> {
+                // Bar chart (3 ascending rounded bars + subtle baseline)
+                val rad = s * 0.028f
+                canvas.drawRoundRect(RectF(s * 0.27f, s * 0.50f, s * 0.38f, s * 0.70f), rad, rad, fillPaint)
+                canvas.drawRoundRect(RectF(s * 0.445f, s * 0.29f, s * 0.555f, s * 0.70f), rad, rad, fillPaint)
+                canvas.drawRoundRect(RectF(s * 0.62f, s * 0.40f, s * 0.73f, s * 0.70f), rad, rad, fillPaint)
+                strokePaint.strokeWidth = s * 0.048f
+                canvas.drawLine(s * 0.24f, s * 0.75f, s * 0.76f, s * 0.75f, strokePaint)
+            }
+
+            "missed" -> {
+                // Missed call: bounced V-arrow above a phone handset arc
+                strokePaint.strokeWidth = s * 0.068f
+                val arrowPath = Path().apply {
+                    moveTo(s * 0.30f, s * 0.33f)
+                    lineTo(s * 0.49f, s * 0.49f)
+                    lineTo(s * 0.69f, s * 0.30f)
+                }
+                canvas.drawPath(arrowPath, strokePaint)
+                val headPath = Path().apply {
+                    moveTo(s * 0.57f, s * 0.30f)
+                    lineTo(s * 0.69f, s * 0.30f)
+                    lineTo(s * 0.69f, s * 0.42f)
+                }
+                canvas.drawPath(headPath, strokePaint)
+                // Handset silhouette along bottom
+                val handset = Path().apply {
+                    moveTo(s * 0.24f, s * 0.65f)
+                    quadTo(s * 0.50f, s * 0.53f, s * 0.76f, s * 0.65f)
+                }
+                strokePaint.strokeWidth = s * 0.095f
+                canvas.drawPath(handset, strokePaint)
+            }
+
+            "schedule" -> {
+                // Clock face with alarm bells
+                strokePaint.strokeWidth = s * 0.068f
+                canvas.drawCircle(s * 0.50f, s * 0.52f, s * 0.23f, strokePaint)
+                canvas.drawLine(s * 0.50f, s * 0.52f, s * 0.50f, s * 0.38f, strokePaint)
+                canvas.drawLine(s * 0.50f, s * 0.52f, s * 0.60f, s * 0.58f, strokePaint)
+                strokePaint.strokeWidth = s * 0.060f
+                canvas.drawLine(s * 0.28f, s * 0.32f, s * 0.36f, s * 0.25f, strokePaint)
+                canvas.drawLine(s * 0.72f, s * 0.32f, s * 0.64f, s * 0.25f, strokePaint)
+            }
+
+            "update" -> {
+                // Download / App Update arrow into tray
+                strokePaint.strokeWidth = s * 0.072f
+                canvas.drawLine(s * 0.50f, s * 0.26f, s * 0.50f, s * 0.58f, strokePaint)
+                val chevron = Path().apply {
+                    moveTo(s * 0.36f, s * 0.46f)
+                    lineTo(s * 0.50f, s * 0.60f)
+                    lineTo(s * 0.64f, s * 0.46f)
+                }
+                canvas.drawPath(chevron, strokePaint)
+                val tray = Path().apply {
+                    moveTo(s * 0.27f, s * 0.64f)
+                    lineTo(s * 0.27f, s * 0.72f)
+                    lineTo(s * 0.73f, s * 0.72f)
+                    lineTo(s * 0.73f, s * 0.64f)
+                }
+                canvas.drawPath(tray, strokePaint)
+            }
+
+            "birthday" -> {
+                // Gift box + ribbon bow
+                val rad = s * 0.03f
+                canvas.drawRoundRect(RectF(s * 0.27f, s * 0.38f, s * 0.73f, s * 0.47f), rad, rad, fillPaint)
+                canvas.drawRoundRect(RectF(s * 0.31f, s * 0.49f, s * 0.475f, s * 0.73f), rad, rad, fillPaint)
+                canvas.drawRoundRect(RectF(s * 0.525f, s * 0.49f, s * 0.69f, s * 0.73f), rad, rad, fillPaint)
+                strokePaint.strokeWidth = s * 0.055f
+                val bowLeft = Path().apply {
+                    moveTo(s * 0.50f, s * 0.37f)
+                    cubicTo(s * 0.36f, s * 0.37f, s * 0.33f, s * 0.24f, s * 0.44f, s * 0.26f)
+                    lineTo(s * 0.50f, s * 0.37f)
+                }
+                val bowRight = Path().apply {
+                    moveTo(s * 0.50f, s * 0.37f)
+                    cubicTo(s * 0.64f, s * 0.37f, s * 0.67f, s * 0.24f, s * 0.56f, s * 0.26f)
+                    lineTo(s * 0.50f, s * 0.37f)
+                }
+                canvas.drawPath(bowLeft, strokePaint)
+                canvas.drawPath(bowRight, strokePaint)
+            }
+
+            "holiday" -> {
+                // Festive 4-point sparkle + small secondary sparkle
+                val bigStar = Path().apply {
+                    moveTo(s * 0.47f, s * 0.23f)
+                    quadTo(s * 0.50f, s * 0.47f, s * 0.74f, s * 0.50f)
+                    quadTo(s * 0.50f, s * 0.53f, s * 0.47f, s * 0.77f)
+                    quadTo(s * 0.44f, s * 0.53f, s * 0.20f, s * 0.50f)
+                    quadTo(s * 0.44f, s * 0.47f, s * 0.47f, s * 0.23f)
+                    close()
+                }
+                canvas.drawPath(bigStar, fillPaint)
+                val miniStar = Path().apply {
+                    moveTo(s * 0.70f, s * 0.22f)
+                    quadTo(s * 0.71f, s * 0.30f, s * 0.79f, s * 0.31f)
+                    quadTo(s * 0.71f, s * 0.32f, s * 0.70f, s * 0.40f)
+                    quadTo(s * 0.69f, s * 0.32f, s * 0.61f, s * 0.31f)
+                    quadTo(s * 0.69f, s * 0.30f, s * 0.70f, s * 0.22f)
+                    close()
+                }
+                canvas.drawPath(miniStar, fillPaint)
+            }
+
+            "reconnect" -> {
+                // Reconnect loop arrows
+                strokePaint.strokeWidth = s * 0.068f
+                val arcRect = RectF(s * 0.28f, s * 0.28f, s * 0.72f, s * 0.72f)
+                canvas.drawArc(arcRect, -155f, 130f, false, strokePaint)
+                canvas.drawArc(arcRect, 25f, 130f, false, strokePaint)
+                val topHead = Path().apply {
+                    moveTo(s * 0.63f, s * 0.30f)
+                    lineTo(s * 0.71f, s * 0.39f)
+                    lineTo(s * 0.59f, s * 0.42f)
+                }
+                canvas.drawPath(topHead, strokePaint)
+                val botHead = Path().apply {
+                    moveTo(s * 0.37f, s * 0.70f)
+                    lineTo(s * 0.29f, s * 0.61f)
+                    lineTo(s * 0.41f, s * 0.58f)
+                }
+                canvas.drawPath(botHead, strokePaint)
+            }
+
+            "support" -> {
+                // Chat / Support bubble
+                val bubble = Path().apply {
+                    addRoundRect(RectF(s * 0.26f, s * 0.29f, s * 0.74f, s * 0.62f), s * 0.09f, s * 0.09f, Path.Direction.CW)
+                }
+                canvas.drawPath(bubble, fillPaint)
+                val tail = Path().apply {
+                    moveTo(s * 0.34f, s * 0.60f)
+                    lineTo(s * 0.28f, s * 0.73f)
+                    lineTo(s * 0.47f, s * 0.61f)
+                    close()
+                }
+                canvas.drawPath(tail, fillPaint)
+                val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accentColor
+                    style = Paint.Style.FILL
+                }
+                val dotR = s * 0.036f
+                canvas.drawCircle(s * 0.39f, s * 0.455f, dotR, dotPaint)
+                canvas.drawCircle(s * 0.50f, s * 0.455f, dotR, dotPaint)
+                canvas.drawCircle(s * 0.61f, s * 0.455f, dotR, dotPaint)
+            }
+
+            "broadcast" -> {
+                // Megaphone announcement icon
+                val horn = Path().apply {
+                    moveTo(s * 0.25f, s * 0.45f)
+                    lineTo(s * 0.61f, s * 0.29f)
+                    lineTo(s * 0.61f, s * 0.67f)
+                    lineTo(s * 0.25f, s * 0.55f)
+                    close()
+                }
+                canvas.drawPath(horn, fillPaint)
+                strokePaint.strokeWidth = s * 0.07f
+                canvas.drawLine(s * 0.34f, s * 0.57f, s * 0.39f, s * 0.72f, strokePaint)
+                strokePaint.strokeWidth = s * 0.055f
+                canvas.drawArc(RectF(s * 0.59f, s * 0.37f, s * 0.76f, s * 0.59f), -50f, 100f, false, strokePaint)
+            }
+
+            else -> {
+                // Classic Bell icon for general alerts
+                val bell = Path().apply {
+                    moveTo(s * 0.50f, s * 0.24f)
+                    cubicTo(s * 0.36f, s * 0.25f, s * 0.33f, s * 0.38f, s * 0.33f, s * 0.51f)
+                    lineTo(s * 0.26f, s * 0.62f)
+                    lineTo(s * 0.74f, s * 0.62f)
+                    lineTo(s * 0.67f, s * 0.51f)
+                    cubicTo(s * 0.67f, s * 0.38f, s * 0.64f, s * 0.25f, s * 0.50f, s * 0.24f)
+                    close()
+                }
+                canvas.drawPath(bell, fillPaint)
+                canvas.drawCircle(s * 0.50f, s * 0.70f, s * 0.06f, fillPaint)
+            }
+        }
+
+        return bitmap
+    }
+
     fun createInitialsAvatarBitmap(
         context: Context,
         label: String,
@@ -180,7 +405,7 @@ object NotificationHelper {
             putExtra(AppNotificationDisplay.EXTRA_ID_KEY, "missed_${alarm.callId}")
             putExtra(AppNotificationDisplay.EXTRA_TITLE, label)
             putExtra(AppNotificationDisplay.EXTRA_BODY, bodyText)
-            putExtra(AppNotificationDisplay.EXTRA_CATEGORY, "other")
+            putExtra(AppNotificationDisplay.EXTRA_CATEGORY, "missed")
             putExtra(AppNotificationDisplay.EXTRA_NUMBER, alarm.number)
             putExtra(AppNotificationDisplay.EXTRA_CONTACT_KEY, alarm.normalizedNumber)
         }
@@ -228,7 +453,7 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val largeIcon = createInitialsAvatarBitmap(context, label, 0xFFE11D48.toInt())
+        val largeIcon = createCategoryIconBitmap(context, "missed", 0xFFE11D48.toInt())
 
         val builder = NotificationCompat.Builder(context, CHANNEL_MISSED_CALL_REMINDERS)
             .setSmallIcon(R.mipmap.ic_launcher)

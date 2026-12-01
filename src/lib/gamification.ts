@@ -1,5 +1,5 @@
 import { getContactKey } from '@/src/lib/contacts';
-import { normaliseEthPhone } from '@/src/lib/ethiopia';
+import { isHiddenCallerNumber, normaliseEthPhone } from '@/src/lib/ethiopia';
 import {
   BADGE_DEFINITIONS,
   CONTACT_BADGE_DEFINITIONS,
@@ -220,6 +220,7 @@ export function detectQuickMissedCallbacks(
 
   const byNumber = new Map<string, { missed: CallRecord[]; outgoing: CallRecord[] }>();
   calls.forEach((call) => {
+    if (isHiddenCallerNumber(call.number)) return;
     const norm = normaliseEthPhone(call.number);
     if (!norm) return;
     let bucket = byNumber.get(norm);
@@ -456,6 +457,7 @@ export function computeContactStatuses(
   });
 
   calls.forEach((call) => {
+    if (isHiddenCallerNumber(call.number)) return;
     const key = getContactKey(call.number);
     if (!key) return;
     const bucket = ensureBucket(key, call.number);

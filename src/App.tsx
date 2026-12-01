@@ -4,6 +4,7 @@ import {
   BarChart3,
   Bell,
   Calendar,
+  Check,
   ChevronRight,
   HelpCircle,
   Lock,
@@ -126,6 +127,7 @@ import {
   isNativeCapacitor,
   markNativeMissedCallReturned,
 } from '@/src/lib/capacitor';
+import { isHiddenCallerNumber } from '@/src/lib/ethiopia';
 import { getContactKey } from '@/src/lib/contacts';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import { firstGraphemes } from '@/src/lib/format';
@@ -137,6 +139,7 @@ import {
 } from '@/src/lib/supportChat';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
 import { CallsProvider, useCalls } from '@/src/store/CallsContext';
+import type { AnalyticsLaunchRequest } from '@/src/components/AnalyticsTab';
 import type { AppUpdateNotice, CallRecord, ContactMilestoneRecord, TabKey } from '@/src/types/call';
 
 const ANDROID_SETUP_SEEN_KEY = 'callanalyzer.androidSetupSeen.v1';
@@ -222,6 +225,10 @@ function AppShell() {
     pushPopNotification,
     dismissPopNotification,
     setPendingAdminChatThreadUid,
+    syncNow,
+    callLogSyncEnabled,
+    syncCallLogsWithCloud,
+    canSyncPhoneCalls,
     syncPhoneCalls,
     syncPhoneContacts,
     toggleFavorite,
@@ -266,6 +273,10 @@ function AppShell() {
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [profileSetupOpen, setProfileSetupOpen] = useState(false);
   const [updateNotice, setUpdateNotice] = useState<AppUpdateNotice | null>(null);
+  const [refreshPillPhase, setRefreshPillPhase] = useState<'idle' | 'refreshing' | 'refreshed'>('idle');
+  const [pullDistance, setPullDistance] = useState(0);
+  const hardRefreshingRef = useRef(false);
+  const refreshPillTimerRef = useRef<number | null>(null);
   const [checkingVerify, setCheckingVerify] = useState(false);
   const [resendingVerify, setResendingVerify] = useState(false);
   const mainContentRef = useRef<HTMLDivElement>(null);
@@ -282,26 +293,69 @@ function AppShell() {
   canUseMainTabsRef.current = canUseMainTabs;
   const exitingWebRef = useRef(false);
 
-  // Check remote version.json on app start and once every 24 hours (fails silently offline)
+  // Silently prefetch frequently opened lazy modal chunks after first paint so first tap is instant
+  useEffect(() => {
+    if (!canUseMainTabs) return;
+    const prefetch = () => {
+      void import('@/src/components/RemindersModal');
+      void import('@/src/components/HelpSupportModal');
+      void import('@/src/components/CallDetailModal');
+      void import('@/src/components/WishComposerModal');
+      void import('@/src/components/ContactMilestoneModal');
+    };
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(prefetch, { timeout: 1800 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(prefetch, 900);
+    return () => window.clearTimeout(timer);
+  }, [canUseMainTabs]);
+
+  const notifiedUpdateVersionsRef = useRef<Set<number>>(new Set());
+  const [analyticsLaunchRequest, setAnalyticsLaunchRequest] = useState<AnalyticsLaunchRequest | null>(
+    null,
+  );
+
+  const notifyUpdateAvailableSystem = useCallback(
+    (notice: AppUpdateNotice) => {
+      if (!notificationsEnabledRef.current || !isNativeCapacitor()) return;
+      if (notifiedUpdateVersionsRef.current.has(notice.versionCode)) return;
+      notifiedUpdateVersionsRef.current.add(notice.versionCode);
+      void deliverSystemNotification(
+        `update-v${notice.versionCode}`,
+        `Update Available: v${notice.versionName}`,
+        notice.notes?.trim() || 'Tap to download and install the latest version.',
+        { category: 'update' },
+      );
+    },
+    [deliverSystemNotification],
+  );
+
+  // Check remote release (/appConfig/release -> version.json) on app start, every 24h, and immediately on reconnect
   useEffect(() => {
     let cancelled = false;
-    const runCheck = async () => {
-      const result = await checkForAppUpdate();
+    const runCheck = async (force = false) => {
+      const result = await checkForAppUpdate({ force });
       if (!cancelled && result) {
         setUpdateNotice(result);
+        notifyUpdateAvailableSystem(result);
       }
     };
-    void runCheck();
+    void runCheck(false);
 
     const intervalId = window.setInterval(() => {
       if (isUpdateCheckDue()) {
-        void runCheck();
+        void runCheck(false);
       }
     }, UPDATE_CHECK_INTERVAL_MS);
 
     const onVisible = () => {
       if (document.visibilityState === 'visible' && isUpdateCheckDue()) {
-        void runCheck();
+        void runCheck(false);
       }
     };
     document.addEventListener('visibilitychange', onVisible);
@@ -311,7 +365,7 @@ function AppShell() {
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, []);
+  }, [authUser?.uid, authUser?.emailVerified, notifyUpdateAvailableSystem]);
 
   const handleDismissUpdate = useCallback(() => {
     setUpdateNotice((prev) => {
@@ -321,12 +375,157 @@ function AppShell() {
     });
   }, []);
 
-  const handleManualUpdateCheck = useCallback(async () => {
-    const refreshed = await refreshActiveBroadcasts();
-    const runningBroadcasts = refreshed.length > 0 ? refreshed : activeBroadcasts;
-    const updateBroadcast =
-      runningBroadcasts.find((b) => b.kind === 'update') ?? runningBroadcasts[0] ?? null;
+  // Fast auto-sync & update check the moment internet reconnects
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let timer: number | null = null;
+    const onOnline = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (navigator.onLine === false) return;
+        const tasks: Array<Promise<unknown>> = [
+          refreshActiveBroadcasts().catch(() => []),
+          checkForAppUpdateDetailed({ force: true })
+            .then((res) => {
+              if (res.status === 'update-available') {
+                setUpdateNotice(res.notice);
+                notifyUpdateAvailableSystem(res.notice);
+              }
+            })
+            .catch(() => undefined),
+        ];
+        if (authUser && !needsEmailVerification) {
+          tasks.push(syncNow({ silent: true }).catch(() => false));
+          if (callLogSyncEnabled) {
+            tasks.push(syncCallLogsWithCloud({ silent: true }).catch(() => undefined));
+          }
+        }
+        void Promise.all(tasks);
+      }, 280);
+    };
 
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [
+    authUser,
+    needsEmailVerification,
+    callLogSyncEnabled,
+    refreshActiveBroadcasts,
+    syncNow,
+    syncCallLogsWithCloud,
+  ]);
+
+  const handleHardRefreshAll = useCallback(async () => {
+    if (hardRefreshingRef.current) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showNotice("You're offline. Connect to sync & check updates.", 'warning');
+      return;
+    }
+
+    hardRefreshingRef.current = true;
+    if (refreshPillTimerRef.current !== null) {
+      window.clearTimeout(refreshPillTimerRef.current);
+      refreshPillTimerRef.current = null;
+    }
+    setRefreshPillPhase('refreshing');
+    triggerHaptic('tap');
+
+    const minDuration = new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 420);
+    });
+
+    let foundUpdate: AppUpdateNotice | null = null;
+    try {
+      const tasks: Array<Promise<unknown>> = [
+        minDuration,
+        refreshActiveBroadcasts().catch(() => []),
+        checkForAppUpdateDetailed({ force: true })
+          .then((res) => {
+            if (res.status === 'update-available') {
+              foundUpdate = res.notice;
+            }
+          })
+          .catch(() => undefined),
+      ];
+
+      if (authUser && !needsEmailVerification) {
+        if (canSyncPhoneCalls) {
+          tasks.push(syncPhoneCalls({ fullResync: false, silent: true }).catch(() => undefined));
+        }
+        tasks.push(syncNow({ silent: true }).catch(() => false));
+        if (callLogSyncEnabled) {
+          tasks.push(syncCallLogsWithCloud({ silent: true }).catch(() => undefined));
+        }
+      }
+
+      await Promise.all(tasks);
+    } finally {
+      hardRefreshingRef.current = false;
+      setRefreshPillPhase('refreshed');
+      triggerHaptic('success');
+      if (foundUpdate) {
+        setUpdateNotice(foundUpdate);
+        notifyUpdateAvailableSystem(foundUpdate);
+      }
+      refreshPillTimerRef.current = window.setTimeout(() => {
+        refreshPillTimerRef.current = null;
+        setRefreshPillPhase('idle');
+      }, 1500);
+    }
+  }, [
+    authUser,
+    needsEmailVerification,
+    canSyncPhoneCalls,
+    callLogSyncEnabled,
+    refreshActiveBroadcasts,
+    syncPhoneCalls,
+    syncNow,
+    syncCallLogsWithCloud,
+    showNotice,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (refreshPillTimerRef.current !== null) {
+        window.clearTimeout(refreshPillTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleManualUpdateCheck = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showNotice('You are offline. Connect to the internet to check for updates.', 'warning');
+      return;
+    }
+
+    const [result, refreshed] = await Promise.all([
+      checkForAppUpdateDetailed({ force: true, ignoreDismissed: true }),
+      refreshActiveBroadcasts().catch(() => activeBroadcasts),
+    ]);
+
+    if (result.status === 'update-available') {
+      setUpdateNotice(result.notice);
+      showNotice(`Update v${result.notice.versionName} is available!`, 'success');
+      return;
+    }
+
+    if (result.status === 'up-to-date') {
+      showNotice(`You're up to date (v${APP_VERSION}).`, 'success');
+      return;
+    }
+
+    if (result.status === 'offline') {
+      showNotice('You are offline. Connect to the internet to check for updates.', 'warning');
+      return;
+    }
+
+    // Only fall back to an active update broadcast if both /appConfig/release and version.json were unreachable
+    const runningBroadcasts = refreshed.length > 0 ? refreshed : activeBroadcasts;
+    const updateBroadcast = runningBroadcasts.find((b) => b.kind === 'update') ?? null;
     if (updateBroadcast) {
       const safeActionUrl =
         updateBroadcast.actionUrl && /^https:\/\/[^\s]+$/i.test(updateBroadcast.actionUrl.trim())
@@ -344,18 +543,10 @@ function AppShell() {
           updateBroadcast.actionLabel?.trim() ||
           (updateBroadcast.actionUrl ? 'Open Update' : 'Open Telegram'),
       });
-      showNotice('New update available.', 'success');
       return;
     }
 
-    const result = await checkForAppUpdateDetailed({ force: true, ignoreDismissed: true });
-    if (result.status === 'update-available') {
-      setUpdateNotice(result.notice);
-    } else if (result.status === 'offline') {
-      showNotice('You are offline. Connect to the internet to check for updates.', 'warning');
-    } else {
-      showNotice(`App is updated (v${APP_VERSION}).`, 'success');
-    }
+    showNotice(`You're up to date (v${APP_VERSION}).`, 'success');
   }, [activeBroadcasts, refreshActiveBroadcasts, showNotice]);
 
   const visibleTabs = useMemo(
@@ -422,7 +613,7 @@ function AppShell() {
               `support-reply-${thread.lastMessageAtMs}`,
               'Admin Support',
               preview,
-              { category: 'other' },
+              { category: 'support' },
             );
           }
         }
@@ -491,7 +682,7 @@ function AppShell() {
                 `support-admin-${t.uid}-${t.lastMessageAtMs}`,
                 `${sender} · Support Inbox`,
                 preview,
-                { category: 'other' },
+                { category: 'support' },
               );
             }
           } else if (t.lastMessageAtMs > prevAt) {
@@ -810,7 +1001,12 @@ function AppShell() {
 
   useEffect(() => {
     if (!notificationActionTarget || authLoading || (!authUser && !isGuest)) return;
-    if (notificationActionTarget.contactNumber) {
+    if (notificationActionTarget.openUpdateCheck) {
+      void handleManualUpdateCheck();
+    } else if (notificationActionTarget.openHelpSupport) {
+      setHelpSupportTab(notificationActionTarget.openHelpSupport);
+      setHelpSupportOpen(true);
+    } else if (notificationActionTarget.contactNumber) {
       setRemindersOpen(false);
       setSelectedContactNumber(notificationActionTarget.contactNumber);
     } else if (notificationActionTarget.openReminders) {
@@ -822,6 +1018,13 @@ function AppShell() {
       setDetailId(null);
       setSelectedContactNumber(null);
       setRemindersOpen(false);
+      if (notificationActionTarget.analyticsRange) {
+        setAnalyticsLaunchRequest({
+          range: notificationActionTarget.analyticsRange,
+          highlight: Boolean(notificationActionTarget.analyticsHighlight),
+          nonce: Date.now(),
+        });
+      }
       handleSwitchTab(notificationActionTarget.tab);
     }
     clearNotificationActionTarget();
@@ -831,161 +1034,115 @@ function AppShell() {
     authUser,
     isGuest,
     clearNotificationActionTarget,
+    handleManualUpdateCheck,
     handleSwitchTab,
   ]);
 
+  // Unified Pull-to-Refresh across ALL tabs
   useEffect(() => {
-    if (prefersReducedMotion || authLoading || needsEmailVerification || isLocked) return;
+    if (authLoading || needsEmailVerification || isLocked) return;
     if (!authUser && !isGuest) return;
 
     const modalOpen =
       Boolean(detailId) ||
       Boolean(selectedContactNumber) ||
       remindersOpen ||
+      helpSupportOpen ||
       guideOpen ||
       whatsNewOpen ||
+      androidSetupOpen ||
       profileEditOpen ||
       profileSetupOpen ||
+      Boolean(updateNotice) ||
       authPromptMode !== 'closed';
-    if (modalOpen) return;
+    if (modalOpen) {
+      setPullDistance(0);
+      return;
+    }
 
-    let lastY = 0;
-    let pullAnchorY: number | null = null;
-    let currentOffset = 0;
-    let wasAtBottom = false;
-    let clearTransformTimer: number | null = null;
+    const PULL_THRESHOLD = 64;
+    const PULL_MAX = 92;
+    let startX = 0;
+    let startY = 0;
+    let pulling = false;
+    let pulledDist = 0;
+    let thresholdHapticFired = false;
 
-    const clearInlineTransform = () => {
-      if (clearTransformTimer !== null) {
-        window.clearTimeout(clearTransformTimer);
-        clearTransformTimer = null;
+    const isBlockedByOverlay = (target?: EventTarget | null) => {
+      if (document.body.style.overflow === 'hidden' || document.body.style.position === 'fixed') {
+        return true;
       }
-      const el = mainContentRef.current;
-      if (el) {
-        el.style.transform = '';
-        el.style.transition = '';
-      }
-    };
-
-    const resetTransform = () => {
-      const el = mainContentRef.current;
-      if (!el || currentOffset === 0) {
-        pullAnchorY = null;
-        return;
-      }
-      if (clearTransformTimer !== null) {
-        window.clearTimeout(clearTransformTimer);
-      }
-      el.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
-      el.style.transform = 'translate3d(0, 0, 0)';
-      currentOffset = 0;
-      pullAnchorY = null;
-      clearTransformTimer = window.setTimeout(() => {
-        clearTransformTimer = null;
-        const target = mainContentRef.current;
-        if (target && currentOffset === 0) {
-          target.style.transform = '';
-          target.style.transition = '';
-        }
-      }, 280);
-    };
-
-    const isOverlayActive = (target?: EventTarget | null) => {
-      if (document.body.style.overflow === 'hidden' || document.body.style.position === 'fixed') return true;
-      if (target instanceof Element && target.closest('[role="dialog"], [aria-modal="true"]')) {
+      if (
+        target instanceof Element &&
+        target.closest('[role="dialog"], [aria-modal="true"], input, textarea, select')
+      ) {
         return true;
       }
       return false;
     };
 
     const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1 || isOverlayActive(e.target)) return;
-      lastY = e.touches[0].clientY;
-      pullAnchorY = null;
-      if (clearTransformTimer !== null) {
-        window.clearTimeout(clearTransformTimer);
-        clearTransformTimer = null;
+      if (e.touches.length !== 1 || hardRefreshingRef.current) return;
+      if (window.scrollY > 2 || isBlockedByOverlay(e.target)) {
+        pulling = false;
+        return;
       }
-      const el = mainContentRef.current;
-      if (el) el.style.transition = 'none';
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      pulling = true;
+      pulledDist = 0;
+      thresholdHapticFired = false;
     };
 
     const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return;
-      if (isOverlayActive(e.target)) {
-        if (currentOffset !== 0) resetTransform();
+      if (!pulling || e.touches.length !== 1 || hardRefreshingRef.current) return;
+      if (window.scrollY > 2 || isBlockedByOverlay(e.target)) {
+        pulling = false;
+        pulledDist = 0;
+        setPullDistance(0);
         return;
       }
-      const el = mainContentRef.current;
-      if (!el) return;
-
-      const y = e.touches[0].clientY;
-      const stepY = y - lastY;
-      lastY = y;
-
-      const docEl = document.documentElement;
-      const scrollY = window.scrollY;
-      const maxScroll = Math.max(0, docEl.scrollHeight - window.innerHeight);
-      const atTop = scrollY <= 1;
-      const atBottom = maxScroll > 0 && scrollY >= maxScroll - 2;
-
-      if (pullAnchorY === null) {
-        if ((atTop && stepY > 0 && activeTabRef.current !== 'calls') || (atBottom && stepY < 0)) {
-          pullAnchorY = y;
-        } else {
-          return;
+      const dx = e.touches[0].clientX - startX;
+      const dy = e.touches[0].clientY - startY;
+      if (dy <= 6 || Math.abs(dx) > Math.abs(dy) * 1.15) {
+        if (pulledDist === 0 && Math.abs(dx) > 14) {
+          pulling = false;
         }
+        return;
       }
-
-      const rawPull = y - pullAnchorY;
-      if ((atTop && rawPull > 0 && activeTabRef.current !== 'calls') || (atBottom && rawPull < 0)) {
-        const damped = Math.sign(rawPull) * Math.min(28, Math.pow(Math.abs(rawPull), 0.72) * 1.25);
-        currentOffset = damped;
-        el.style.transition = 'none';
-        el.style.transform = `translate3d(0, ${damped.toFixed(1)}px, 0)`;
-      } else if (currentOffset !== 0) {
-        resetTransform();
+      const damped = Math.min(PULL_MAX, Math.round(Math.pow(dy, 0.82) * 1.15));
+      pulledDist = damped;
+      setPullDistance(damped);
+      if (damped >= PULL_THRESHOLD && !thresholdHapticFired) {
+        thresholdHapticFired = true;
+        triggerHaptic('tap');
       }
     };
 
-    const onScroll = () => {
-      if (isOverlayActive()) return;
-      const docEl = document.documentElement;
-      const maxScroll = Math.max(0, docEl.scrollHeight - window.innerHeight);
-      const atBottomNow = maxScroll > 120 && window.scrollY >= maxScroll - 2;
-
-      if (atBottomNow && !wasAtBottom && currentOffset === 0) {
-        const el = mainContentRef.current;
-        if (el && typeof el.animate === 'function') {
-          el.animate(
-            [
-              { transform: 'translate3d(0, 0, 0)' },
-              { transform: 'translate3d(0, -7px, 0)' },
-              { transform: 'translate3d(0, 0, 0)' },
-            ],
-            { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-          );
-        }
+    const onTouchEnd = () => {
+      if (!pulling) return;
+      const finalDist = pulledDist;
+      pulling = false;
+      pulledDist = 0;
+      thresholdHapticFired = false;
+      setPullDistance(0);
+      if (finalDist >= PULL_THRESHOLD && !hardRefreshingRef.current) {
+        void handleHardRefreshAll();
       }
-      wasAtBottom = maxScroll > 120 && window.scrollY >= maxScroll - 24;
     };
 
     window.addEventListener('touchstart', onTouchStart, { passive: true });
     window.addEventListener('touchmove', onTouchMove, { passive: true });
-    window.addEventListener('touchend', resetTransform, { passive: true });
-    window.addEventListener('touchcancel', resetTransform, { passive: true });
-    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true });
 
     return () => {
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('touchend', resetTransform);
-      window.removeEventListener('touchcancel', resetTransform);
-      window.removeEventListener('scroll', onScroll);
-      clearInlineTransform();
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
     };
   }, [
-    prefersReducedMotion,
     authLoading,
     needsEmailVerification,
     isLocked,
@@ -994,11 +1151,15 @@ function AppShell() {
     detailId,
     selectedContactNumber,
     remindersOpen,
+    helpSupportOpen,
     guideOpen,
     whatsNewOpen,
+    androidSetupOpen,
     profileEditOpen,
     profileSetupOpen,
+    updateNotice,
     authPromptMode,
+    handleHardRefreshAll,
   ]);
 
   const handleSelectCall = useCallback((call: CallRecord) => {
@@ -1095,6 +1256,10 @@ function AppShell() {
 
   const handleCallBack = useCallback(
     (number: string) => {
+      if (isHiddenCallerNumber(number)) {
+        showNotice('Private or unknown numbers cannot be dialed back.', 'warning');
+        return;
+      }
       triggerHaptic('tap');
       void markNativeMissedCallReturned(number);
       window.location.href = `tel:${number}`;
@@ -1732,6 +1897,22 @@ function AppShell() {
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-8 overflow-x-clip">
+        {pullDistance > 8 && (
+          <div
+            aria-hidden="true"
+            style={{ height: `${Math.min(52, Math.round(pullDistance * 0.65))}px` }}
+            className="flex items-center justify-center overflow-hidden transition-[height] duration-75"
+          >
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-1 text-[11px] font-semibold text-[#08246B] dark:text-white shadow-sm">
+              <RefreshCw
+                size={12}
+                className="text-[#FF6A00]"
+                style={{ transform: `rotate(${Math.min(270, pullDistance * 3)}deg)` }}
+              />
+              <span>{pullDistance >= 64 ? 'Release to refresh' : 'Pull to refresh'}</span>
+            </div>
+          </div>
+        )}
         <div
           ref={mainContentRef}
           className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-7"
@@ -1808,7 +1989,12 @@ function AppShell() {
           {visitedTabs.has('analytics') && (
             <div className={activeTab === 'analytics' ? 'block' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
-                <AnalyticsTab onSelectContact={handleSelectContact} />
+                <AnalyticsTab
+                  onSelectContact={handleSelectContact}
+                  onSelectCall={handleSelectCall}
+                  onCallBack={handleCallBack}
+                  launchRequest={analyticsLaunchRequest}
+                />
               </Suspense>
             </div>
           )}
@@ -1844,6 +2030,8 @@ function AppShell() {
                   onOpenProfileEdit={handleOpenProfileEdit}
                   onSelectContact={handleSelectContact}
                   onCheckForUpdates={handleManualUpdateCheck}
+                  onHardRefresh={handleHardRefreshAll}
+                  isHardRefreshing={refreshPillPhase === 'refreshing'}
                 />
               </Suspense>
             </div>
@@ -2053,12 +2241,50 @@ function AppShell() {
             setDetailId(null);
             setSelectedContactNumber(null);
             setRemindersOpen(false);
+            setAnalyticsLaunchRequest({
+              range: 'yesterday',
+              highlight: true,
+              nonce: Date.now(),
+            });
             handleSwitchTab('analytics');
           }
         }}
       />
 
-      <OfflineIndicator />
+      <OfflineIndicator
+        onRetry={() => void handleHardRefreshAll()}
+        reconnecting={refreshPillPhase === 'refreshing'}
+      />
+
+      {/* Tiny Unified Refresh Status Pill ("Refreshing..." -> "Refreshed!") */}
+      <AnimatePresence>
+        {refreshPillPhase !== 'idle' && (
+          <motion.div
+            key="global-refresh-status-pill"
+            role="status"
+            aria-live="polite"
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.96 }}
+            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.96 }}
+            transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed top-[calc(4rem+env(safe-area-inset-top))] md:top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none"
+          >
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-white dark:bg-[var(--dark-elevated)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-1.5 text-[11px] font-semibold text-[#08246B] dark:text-white shadow-md">
+              {refreshPillPhase === 'refreshing' ? (
+                <>
+                  <RefreshCw size={12} className="text-[#FF6A00] animate-spin shrink-0" />
+                  <span>Refreshing...</span>
+                </>
+              ) : (
+                <>
+                  <Check size={12} className="text-[#10B981] shrink-0" />
+                  <span>Refreshed!</span>
+                </>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {authPromptMode !== 'closed' && (

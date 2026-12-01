@@ -157,6 +157,7 @@ service cloud.firestore {
           'calendarPrefs',
           'reminderPrefs',
           'voiceBundles',
+          'callLogSyncEnabled',
           'syncedAt'
         ])
         && isValidId(data.uid)
@@ -177,7 +178,66 @@ service cloud.firestore {
         && isValidCalendarPrefs(data.calendarPrefs)
         && isValidReminderPrefs(data.reminderPrefs)
         && (!('voiceBundles' in data) || isValidVoiceBundles(data.voiceBundles))
+        && (!('callLogSyncEnabled' in data) || data.callLogSyncEnabled is bool)
         && data.syncedAt is timestamp;
+    }
+
+    function isValidCallSyncBatch(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'batchIndex',
+          'totalBatches',
+          'calls',
+          'sourcePlatform',
+          'syncedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'batchIndex',
+          'totalBatches',
+          'calls',
+          'sourcePlatform',
+          'syncedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.batchIndex is int && data.batchIndex >= 0 && data.batchIndex <= 19
+        && data.totalBatches is int && data.totalBatches >= 1 && data.totalBatches <= 20
+        && data.calls is list
+        && data.calls.size() <= 300
+        && (data.calls.size() == 0 || data.calls[0] is map)
+        && data.sourcePlatform in ['android', 'web']
+        && data.syncedAt is timestamp;
+    }
+
+    function isValidAppReleaseConfig(data) {
+      return data.keys().hasAll([
+          'versionCode',
+          'versionName',
+          'apkUrl',
+          'notes',
+          'mandatory',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'versionCode',
+          'versionName',
+          'apkUrl',
+          'notes',
+          'mandatory',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.versionCode is int && data.versionCode >= 1 && data.versionCode <= 100000
+        && isBoundedString(data.versionName, 1, 40)
+        && data.apkUrl is string && data.apkUrl.size() <= 300 && data.apkUrl.matches('^https://.*')
+        && isBoundedString(data.notes, 0, 1000)
+        && data.mandatory is bool
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp;
     }
 
     function isValidRegisteredUser(data, userId) {
@@ -399,6 +459,35 @@ service cloud.firestore {
       allow delete: if isValidId(broadcastId) && isAdmin();
     }
 
+    // Admin-managed app configuration (latest release metadata for the in-app update checker).
+    // Verified users can read /appConfig/release; only admins can create or update it.
+    match /appConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'release' && isVerifiedUser();
+      allow list: if false;
+      allow create: if isValidId(configId)
+        && configId == 'release'
+        && isAdmin()
+        && isValidAppReleaseConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && configId == 'release'
+        && isAdmin()
+        && isValidAppReleaseConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'versionCode',
+          'versionName',
+          'apkUrl',
+          'notes',
+          'mandatory',
+          'updatedBy',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
     // Direct user-to-admin support chat threads (/supportThreads/{threadUid}).
     // Strictly isolated to the verified thread owner and admins.
     match /supportThreads/{threadUid} {
@@ -551,6 +640,7 @@ service cloud.firestore {
             'calendarPrefs',
             'reminderPrefs',
             'voiceBundles',
+            'callLogSyncEnabled',
             'syncedAt'
           ])
           || incoming().diff(existing()).affectedKeys().hasOnly([
@@ -568,6 +658,7 @@ service cloud.firestore {
             'calendarPrefs',
             'reminderPrefs',
             'voiceBundles',
+            'callLogSyncEnabled',
             'syncedAt',
             'passwordHint',
             'privacyMode',
@@ -615,6 +706,7 @@ service cloud.firestore {
               'calendarPrefs',
               'reminderPrefs',
               'voiceBundles',
+              'callLogSyncEnabled',
               'syncedAt',
               'passwordHint',
               'privacyMode',
@@ -647,6 +739,43 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(userId) && isOwner(userId) && (!('uid' in existing()) || existing().uid == null || existing().uid == '' || existing().uid == request.auth.uid);
+
+      // Opt-in private owner-only phone-to-web call log batches (Admins have ZERO access).
+      match /callSyncBatches/{batchId} {
+        allow get: if isValidId(userId)
+          && isValidId(batchId)
+          && isOwner(userId)
+          && (resource == null || existing().uid == request.auth.uid)
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && resource.data.uid == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(batchId)
+          && isOwner(userId)
+          && isValidCallSyncBatch(incoming(), userId)
+          && incoming().syncedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(batchId)
+          && isOwner(userId)
+          && isValidCallSyncBatch(incoming(), userId)
+          && existing().uid == request.auth.uid
+          && incoming().uid == existing().uid
+          && incoming().syncedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'batchIndex',
+            'totalBatches',
+            'calls',
+            'sourcePlatform',
+            'syncedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isValidId(userId)
+          && isValidId(batchId)
+          && isOwner(userId)
+          && existing().uid == request.auth.uid;
+      }
     }
   }
 }

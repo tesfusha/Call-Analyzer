@@ -295,6 +295,16 @@ export function buildPromoSfxTimeline(
         at(0.38, 'cameraShutter', 0.8);
         at(0.76, 'success', 0.8);
         break;
+      case 'profileSetup':
+        at(0.36, 'tap', 0.78);
+        at(0.49, 'success', 0.84);
+        at(0.68, 'chime', 0.72);
+        break;
+      case 'savedContacts':
+        at(0.20, 'smsPop', 0.72);
+        at(0.52, 'tap', 0.8);
+        at(0.66, 'chime', 0.74);
+        break;
       case 'privacy':
         at(0.14, 'tap', 0.65);
         at(0.26, 'tap', 0.68);
@@ -568,8 +578,8 @@ const SHOTCRAFT_PACK_SOCIAL_COPY: Record<
     extraTags: ['#PrivacyFirst', '#ZeroCloud', '#StayConnected'],
   },
   newVersionUpdate: {
-    am: `🚀 አዲሱ የCall Analyzer - ETH v${APP_VERSION} ማሻሻያ ወጥቷል! ያለ ኢንተርኔት ፈጣን አጀማመር፣ አንድ ላይ የቀረበ ዘመናዊ ፈቃድ፣ ግልጽ የሰዓት ካርታ እና በጣት አሻራ የPIN ጥበቃ — ዛሬውኑ ያዘምኑ!`,
-    en: `🚀 Call Analyzer - ETH v${APP_VERSION} Update is live! Instant offline startup, compact all-in-one permissions, clearer peak heatmap, slim release banner & biometric PIN protection — update today!`,
+    am: `🚀 አዲሱ የCall Analyzer - ETH v${APP_VERSION} ማሻሻያ ወጥቷል! ፈጣን የፕሮፋይል ዝግጅት (ስም፣ ስልክ፣ ባዮ እና አቫታር)፣ በSaved Contacts ላይ Wish/Schedule/Details ከፊት (Compact ወይም Labeled)፣ ራስ-ሰር የ5 ደቂቃ Fingerprint/PIN መቆለፊያ እና ትልቅ Outfit ፊደል — ዛሬውኑ ያዘምኑ!`,
+    en: `🚀 Call Analyzer - ETH v${APP_VERSION} is live! Guided profile setup with instant saving, cleaner Saved Contacts with front Wish/Schedule/Details (Compact or Labeled in Appearance), auto 5-min Fingerprint/PIN App Lock & Large Outfit defaults — update today!`,
     extraTags: [`#v${APP_VERSION.replace(/\./g, '')}`, '#NewUpdate', '#AppUpdate'],
   },
 };

@@ -48,25 +48,32 @@ object AppNotificationDisplay {
         NotificationHelper.ensureChannels(appContext)
         if (!NotificationHelper.canPostNotifications(appContext)) return false
 
-        val isSchedule = category == "schedule"
-        val isWishCategory = category == "birthday" || category == "holiday"
-        val isSummary = category == "summary"
+        val iconCategory = resolveIconCategory(category, idKey, occasionType)
+        val isMissed = iconCategory == "missed"
+        val isSchedule = iconCategory == "schedule"
+        val isWishCategory = iconCategory == "birthday" || iconCategory == "holiday"
+        val isSummary = iconCategory == "summary"
         val channelId = when {
-            isSchedule -> NotificationHelper.CHANNEL_MISSED_CALL_REMINDERS
+            isSchedule || isMissed -> NotificationHelper.CHANNEL_MISSED_CALL_REMINDERS
             isWishCategory -> NotificationHelper.CHANNEL_WISHES_AND_BIRTHDAYS
             isSummary -> NotificationHelper.CHANNEL_DAILY_SUMMARY
             else -> NotificationHelper.CHANNEL_GENERAL_ALERTS
         }
-        val priority = if (isSchedule || isWishCategory || isSummary) {
+        val priority = if (isSchedule || isMissed || isWishCategory || isSummary || iconCategory == "update") {
             NotificationCompat.PRIORITY_HIGH
         } else {
             NotificationCompat.PRIORITY_DEFAULT
         }
-        val accentColor = when {
-            isSchedule -> 0xFFE11D48.toInt()
-            category == "birthday" -> 0xFFDB2777.toInt()
-            category == "holiday" -> 0xFFD97706.toInt()
-            isSummary -> 0xFFFF6A00.toInt()
+        val accentColor = when (iconCategory) {
+            "missed" -> 0xFFE11D48.toInt()
+            "schedule" -> 0xFFEA580C.toInt()
+            "birthday" -> 0xFFDB2777.toInt()
+            "holiday" -> 0xFFD97706.toInt()
+            "summary" -> 0xFFFF6A00.toInt()
+            "update" -> 0xFF2563EB.toInt()
+            "reconnect" -> 0xFF0D9488.toInt()
+            "support" -> 0xFF4F46E5.toInt()
+            "broadcast" -> 0xFF08246B.toInt()
             else -> 0xFF059669.toInt()
         }
 
@@ -79,7 +86,7 @@ object AppNotificationDisplay {
             idKey = idKey,
             title = title,
             body = body,
-            category = category,
+            category = iconCategory,
             number = number,
             contactKey = contactKey,
             eventId = eventId,
@@ -89,7 +96,7 @@ object AppNotificationDisplay {
             occasionKey = occasionKey
         )
 
-        val largeIcon = NotificationHelper.createInitialsAvatarBitmap(appContext, title, accentColor)
+        val largeIcon = NotificationHelper.createCategoryIconBitmap(appContext, iconCategory, accentColor)
 
         val builder = NotificationCompat.Builder(appContext, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
@@ -99,14 +106,14 @@ object AppNotificationDisplay {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setShowWhen(true)
             .setPriority(priority)
-            .setDefaults(if (isSchedule) NotificationCompat.DEFAULT_ALL else NotificationCompat.DEFAULT_SOUND)
+            .setDefaults(if (isSchedule || isMissed) NotificationCompat.DEFAULT_ALL else NotificationCompat.DEFAULT_SOUND)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setCategory(if (isSchedule) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_EVENT)
+            .setCategory(if (isSchedule || isMissed) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_EVENT)
             .setAutoCancel(true)
             .setContentIntent(viewPendingIntent)
 
-        when (category) {
-            "schedule" -> {
+        when (iconCategory) {
+            "schedule", "missed" -> {
                 if (!number.isNullOrBlank()) {
                     builder.addAction(
                         0,
@@ -115,20 +122,22 @@ object AppNotificationDisplay {
                             appContext,
                             requestCodeFor(id, 2),
                             "call",
-                            id, idKey, title, body, category, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
+                            id, idKey, title, body, iconCategory, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
                         )
                     )
                 }
-                builder.addAction(
-                    0,
-                    "+15m",
-                    buildBroadcastActionPendingIntent(
-                        appContext,
-                        requestCodeFor(id, 3),
-                        "snooze_15m",
-                        id, idKey, title, body, category, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
+                if (iconCategory == "schedule") {
+                    builder.addAction(
+                        0,
+                        "+15m",
+                        buildBroadcastActionPendingIntent(
+                            appContext,
+                            requestCodeFor(id, 3),
+                            "snooze_15m",
+                            id, idKey, title, body, iconCategory, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
+                        )
                     )
-                )
+                }
                 builder.addAction(
                     0,
                     "Clear",
@@ -136,7 +145,7 @@ object AppNotificationDisplay {
                         appContext,
                         requestCodeFor(id, 4),
                         "clear",
-                        id, idKey, title, body, category, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
+                        id, idKey, title, body, iconCategory, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
                     )
                 )
             }
@@ -149,7 +158,7 @@ object AppNotificationDisplay {
                         appContext,
                         requestCodeFor(id, 5),
                         "wish",
-                        id, idKey, title, body, category, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
+                        id, idKey, title, body, iconCategory, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
                     )
                 )
                 builder.addAction(
@@ -159,7 +168,7 @@ object AppNotificationDisplay {
                         appContext,
                         requestCodeFor(id, 6),
                         "remind_later",
-                        id, idKey, title, body, category, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
+                        id, idKey, title, body, iconCategory, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
                     )
                 )
                 builder.addAction(
@@ -169,7 +178,7 @@ object AppNotificationDisplay {
                         appContext,
                         requestCodeFor(id, 7),
                         "clear",
-                        id, idKey, title, body, category, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
+                        id, idKey, title, body, iconCategory, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
                     )
                 )
             }
@@ -183,7 +192,35 @@ object AppNotificationDisplay {
                         appContext,
                         requestCodeFor(id, 9),
                         "clear",
-                        id, idKey, title, body, category, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
+                        id, idKey, title, body, iconCategory, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
+                    )
+                )
+            }
+
+            "update" -> {
+                builder.addAction(0, "Open Update", viewPendingIntent)
+                builder.addAction(
+                    0,
+                    "Dismiss",
+                    buildBroadcastActionPendingIntent(
+                        appContext,
+                        requestCodeFor(id, 10),
+                        "clear",
+                        id, idKey, title, body, iconCategory, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
+                    )
+                )
+            }
+
+            "support" -> {
+                builder.addAction(0, "Reply", viewPendingIntent)
+                builder.addAction(
+                    0,
+                    "Dismiss",
+                    buildBroadcastActionPendingIntent(
+                        appContext,
+                        requestCodeFor(id, 11),
+                        "clear",
+                        id, idKey, title, body, iconCategory, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
                     )
                 )
             }
@@ -197,7 +234,7 @@ object AppNotificationDisplay {
                         appContext,
                         requestCodeFor(id, 8),
                         "clear",
-                        id, idKey, title, body, category, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
+                        id, idKey, title, body, iconCategory, number, contactKey, eventId, muteKey, wishText, occasionType, occasionKey
                     )
                 )
             }
@@ -559,6 +596,29 @@ object AppNotificationDisplay {
         putExtra(EXTRA_WISH_TEXT, wishText)
         putExtra(EXTRA_OCCASION_TYPE, occasionType)
         putExtra(EXTRA_OCCASION_KEY, occasionKey)
+    }
+
+    private fun resolveIconCategory(category: String, idKey: String, occasionType: String?): String {
+        val normalizedCat = category.trim().lowercase()
+        when (normalizedCat) {
+            "summary", "missed", "schedule", "birthday", "holiday", "update", "reconnect", "support", "broadcast" -> {
+                return normalizedCat
+            }
+        }
+        val normalizedOccasion = occasionType?.trim()?.lowercase().orEmpty()
+        if (normalizedOccasion == "reconnect" || normalizedOccasion == "birthday" || normalizedOccasion == "holiday") {
+            return normalizedOccasion
+        }
+        val key = idKey.trim().lowercase()
+        return when {
+            key.startsWith("morning-summary") -> "summary"
+            key.startsWith("missed") -> "missed"
+            key.startsWith("longgap-") || key.startsWith("daily-quiet-") -> "reconnect"
+            key.startsWith("support-") -> "support"
+            key.startsWith("broadcast-") -> "broadcast"
+            key.startsWith("update-") -> "update"
+            else -> "other"
+        }
     }
 
     private fun alarmRequestCode(id: Int): Int {

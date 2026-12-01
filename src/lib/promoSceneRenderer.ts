@@ -37,6 +37,8 @@ export type PromoFeatureId =
   | 'birthdayWish'
   | 'missedReminders'
   | 'reports'
+  | 'profileSetup'
+  | 'savedContacts'
   | 'privacy';
 
 export type PromoSceneId =
@@ -624,12 +626,28 @@ function getScenePromoCopy(id: PromoSceneId, headline: string): ScenePromoCopy {
         bullet1: 'Formatted PDF reports with charts & totals',
         bullet2: 'Zero-duplicate JSON & CSV restore',
       };
+    case 'profileSetup':
+      return {
+        kicker: `New in v${APP_VERSION} · Profile & Auto Lock`,
+        title: 'Guided Profile & Auto 5-Min Lock',
+        subtitle: 'Set Username, Phone, Short BIO & Avatar with instant saving and automatic Fingerprint or PIN lock.',
+        bullet1: 'Instant local-first profile & avatar saving',
+        bullet2: 'Auto 5-min Fingerprint lock with PIN fallback',
+      };
+    case 'savedContacts':
+      return {
+        kicker: `New in v${APP_VERSION} · Saved Contacts`,
+        title: 'Compact & Labeled Contact Cards',
+        subtitle: 'Put Wish, Schedule & Details right up front — pick Compact or Labeled in Appearance.',
+        bullet1: 'Clean cards with zero import-note clutter',
+        bullet2: 'Switch Compact icons or Labeled buttons anytime',
+      };
     case 'privacy':
       return {
         kicker: '100% On-Device Privacy',
-        title: 'Protected by 4-Digit App PIN Lock',
-        subtitle: 'Your call history and contacts never leave your phone. Unlock privately in seconds.',
-        bullet1: 'Local salted PIN lock with lockout protection',
+        title: 'Protected by Fingerprint & 4-Digit PIN',
+        subtitle: 'Your call history and contacts never leave your phone. Auto-locks privately after 5 minutes.',
+        bullet1: 'Auto 5-min Fingerprint or salted PIN lock',
         bullet2: 'No cloud tracking of your personal call logs',
       };
   }
@@ -2966,7 +2984,312 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
   }
 
   // =========================================================================
-  // SCENE 12: PRIVACY, LIVE 4-DIGIT PIN UNLOCK & DOWNLOAD CTA
+  // SCENE 12: v1.0.9 PROFILE CARD, INSTANT SAVE & AUTO 5-MIN APP LOCK
+  // =========================================================================
+  if (scene.id === 'profileSetup') {
+    const { bodyX, bodyY, bodyW, bodyH } = drawPhoneAppChrome({
+      activeTab: 'Settings',
+      pageTitle: 'Profile & Security',
+      pageSub: `New in v${APP_VERSION} · Instant Save & Auto Lock`,
+      subTabs: ['Profile', 'Security', 'Appearance'],
+      activeSubTabFloat: localT > 0.62 ? easeInOutCubic(clamp01((localT - 0.62) / 0.16)) : 0,
+    });
+
+    const cardR = Math.round(u * 0.036);
+    const profCardH = Math.round(bodyH * 0.56);
+    const profRev = easeOutCubic(clamp01(localT / 0.22));
+    ctx.save();
+    ctx.globalAlpha *= profRev;
+    roundRectPath(ctx, bodyX, bodyY, bodyW, profCardH, cardR);
+    ctx.fillStyle = palette.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = localT >= 0.42 && localT < 0.68 ? palette.accent : palette.cardBorder;
+    ctx.lineWidth = localT >= 0.42 && localT < 0.68 ? 2 : 1.2;
+    ctx.stroke();
+
+    const pad = Math.round(u * 0.036);
+    const avS = Math.round(u * 0.135);
+    const avX = bodyX + pad;
+    const avY = bodyY + pad;
+    roundRectPath(ctx, avX, avY, avS, avS, avS / 2);
+    ctx.fillStyle = '#FF6A00';
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFFFFF';
+    drawFittedLine(ctx, 'TS', avX + avS / 2, avY + avS / 2, avS * 0.72, 800, avS * 0.42, SANS);
+
+    const tx = avX + avS + u * 0.032;
+    const tw = bodyW - pad * 2 - avS - u * 0.032;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = palette.textPrimary;
+    drawFittedLine(ctx, 'Tesfish · +251 911 234 567', tx, avY + u * 0.01, tw, 800, u * 0.034, SANS);
+    ctx.fillStyle = palette.textSecondary;
+    drawFittedLine(ctx, 'Digital Creator · Addis Ababa', tx, avY + u * 0.06, tw, 500, u * 0.026, SANS);
+    ctx.fillStyle = palette.accent;
+    drawFittedLine(ctx, 'Outfit · Large · Smooth 1-Tap Dial', tx, avY + u * 0.102, tw, 700, u * 0.022, MONO);
+
+    // Hairline divider
+    const divY = avY + avS + u * 0.034;
+    ctx.strokeStyle = palette.cardBorder;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bodyX + pad, divY);
+    ctx.lineTo(bodyX + bodyW - pad, divY);
+    ctx.stroke();
+
+    // 2x2 action grid: Edit profile, Share contact, Sync now, Sign out
+    const actions = ['Edit profile', 'Share contact', 'Sync now', 'Sign out'];
+    const btnGap = Math.round(u * 0.02);
+    const btnW = Math.round((bodyW - pad * 2 - btnGap) / 2);
+    const btnH = Math.round((bodyY + profCardH - pad - (divY + u * 0.024) - btnGap) / 2);
+    actions.forEach((label, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const bx = bodyX + pad + col * (btnW + btnGap);
+      const by = divY + u * 0.024 + row * (btnH + btnGap);
+      const isActive = idx === 0 && localT >= 0.34 && localT < 0.62;
+      roundRectPath(ctx, bx, by, btnW, btnH, Math.round(u * 0.022));
+      ctx.fillStyle = isActive ? palette.accent : palette.elevatedBg;
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = isActive ? '#FFFFFF' : palette.textPrimary;
+      drawFittedLine(ctx, label, bx + btnW / 2, by + btnH / 2, btnW - 12, 700, u * 0.026, SANS);
+    });
+    ctx.restore();
+
+    // Auto 5-Min App Lock Card
+    const lockY = bodyY + profCardH + u * 0.028;
+    const lockH = Math.max(u * 0.22, bodyH - profCardH - u * 0.028);
+    const lockRev = easeOutCubic(clamp01((localT - 0.16) / 0.24));
+    ctx.save();
+    ctx.globalAlpha *= lockRev;
+    roundRectPath(ctx, bodyX, lockY, bodyW, lockH, cardR);
+    ctx.fillStyle = palette.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = localT >= 0.62 ? palette.emerald : palette.cardBorder;
+    ctx.lineWidth = localT >= 0.62 ? 2 : 1.2;
+    ctx.stroke();
+
+    const badgeS = Math.round(Math.min(lockH * 0.56, u * 0.11));
+    const bx = bodyX + pad;
+    const by = lockY + (lockH - badgeS) / 2;
+    roundRectPath(ctx, bx, by, badgeS, badgeS, Math.round(badgeS * 0.3));
+    ctx.fillStyle = palette.emerald;
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFFFFF';
+    drawFittedLine(ctx, '5m', bx + badgeS / 2, by + badgeS / 2, badgeS * 0.8, 800, badgeS * 0.42, MONO);
+
+    const ltx = bx + badgeS + u * 0.03;
+    const ltw = bodyW - pad * 2 - badgeS - u * 0.03;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = palette.textPrimary;
+    drawFittedLine(ctx, 'Auto App Lock · ON (5 Min)', ltx, lockY + lockH * 0.22, ltw, 800, u * 0.033, SANS);
+    ctx.fillStyle = palette.textSecondary;
+    drawFittedLine(ctx, 'Fingerprint primary · PIN fallback ready', ltx, lockY + lockH * 0.56, ltw, 600, u * 0.024, SANS);
+    ctx.restore();
+
+    // Instant Saved Toast Banner
+    if (localT >= 0.48) {
+      const toastP = easeOutBack(clamp01((localT - 0.48) / 0.16));
+      const tw2 = bodyW * 0.86;
+      const th2 = Math.round(u * 0.088);
+      const tx2 = sx + (sw - tw2) / 2;
+      const ty2 = bodyY + bodyH - th2 - u * 0.02 + lerp(16, 0, toastP);
+      ctx.save();
+      ctx.globalAlpha *= clamp01(toastP);
+      roundRectPath(ctx, tx2, ty2, tw2, th2, th2 / 2);
+      ctx.fillStyle = palette.emerald;
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFFFFF';
+      drawFittedLine(ctx, '✓ Profile & Avatar Saved Instantly', sx + sw / 2, ty2 + th2 / 2, tw2 - 20, 800, u * 0.026, SANS);
+      ctx.restore();
+    }
+
+    drawBottomNavAndGesture('Settings');
+
+    const touch = computeTouchMotion(
+      localT,
+      bodyX + bodyW * 0.72,
+      bodyY + bodyH * 0.76,
+      bodyX + pad + btnW * 0.5,
+      divY + u * 0.024 + btnH * 0.5,
+      0.2,
+      0.38,
+      0.56,
+    );
+    drawTouchPointer(ctx, touch.x, touch.y, u, {
+      visibleAlpha: touch.visibleAlpha,
+      pressProgress: touch.pressProgress,
+      rippleColor: palette.accent,
+    });
+  }
+
+  // =========================================================================
+  // SCENE 13: v1.0.9 SAVED CONTACTS — COMPACT FRONT ICONS vs LABELED CHOICE
+  // =========================================================================
+  if (scene.id === 'savedContacts') {
+    const isLabeledMode = localT >= 0.54;
+    const { bodyX, bodyY, bodyW, bodyH } = drawPhoneAppChrome({
+      activeTab: 'Usage',
+      pageTitle: 'Saved Contacts',
+      pageSub: 'Clean cards · Compact or Labeled in Appearance',
+      subTabs: ['SIM & Usage', 'Bundles', 'Saved Contacts'],
+      activeSubTabFloat: 2,
+    });
+
+    // Live Appearance mode toggle strip at top of Saved Contacts preview
+    const togH = Math.round(u * 0.088);
+    roundRectPath(ctx, bodyX, bodyY, bodyW, togH, Math.round(u * 0.026));
+    ctx.fillStyle = palette.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = palette.cardBorder;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    const segPad = 4;
+    const segW = (bodyW - segPad * 2) / 2;
+    const segX = bodyX + segPad + (isLabeledMode ? segW : 0);
+    roundRectPath(ctx, segX, bodyY + segPad, segW, togH - segPad * 2, Math.round(u * 0.02));
+    ctx.fillStyle = palette.accent;
+    ctx.fill();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isLabeledMode ? palette.textSecondary : '#FFFFFF';
+    drawFittedLine(ctx, 'Compact (Front Icons)', bodyX + segPad + segW * 0.5, bodyY + togH / 2, segW - 10, 700, u * 0.024, SANS);
+    ctx.fillStyle = isLabeledMode ? '#FFFFFF' : palette.textSecondary;
+    drawFittedLine(ctx, 'Labeled (Text Row)', bodyX + segPad + segW * 1.5, bodyY + togH / 2, segW - 10, 700, u * 0.024, SANS);
+
+    const contactsDemo = [
+      { initials: 'AT', name: 'Abdi Tariku', phone: '+251 94 638 1404 · ETC', stat: '4 calls (8m 12s)', bg: '#14B8A6' },
+      { initials: 'AI', name: 'Abdu Insta', phone: '+251 98 376 7447 · ETC', stat: '12 calls (26m)', bg: '#2563EB' },
+      { initials: 'AG', name: 'Abel · Gofere Sport', phone: '094-009-3173 · ETC', stat: 'Birthday in 3d', bg: '#1D4ED8' },
+      { initials: 'AZ', name: 'Abel · Zembel Promo', phone: '+251 93 029 5070 · ETC', stat: 'No calls logged yet', bg: '#65A30D' },
+    ];
+
+    const listTop = bodyY + togH + u * 0.022;
+    const listH = bodyH - togH - u * 0.022;
+    const shown = isLabeledMode ? contactsDemo.slice(0, 3) : contactsDemo;
+    const rowGap = Math.round(u * 0.018);
+    const rowH = Math.round((listH - rowGap * (shown.length - 1)) / shown.length);
+
+    shown.forEach((c, idx) => {
+      const ry = listTop + idx * (rowH + rowGap);
+      const rev = easeOutCubic(clamp01((localT - idx * 0.06) / 0.22));
+      ctx.save();
+      ctx.globalAlpha *= rev;
+      roundRectPath(ctx, bodyX, ry, bodyW, rowH, Math.round(u * 0.03));
+      ctx.fillStyle = palette.cardBg;
+      ctx.fill();
+      ctx.strokeStyle = palette.cardBorder;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      const ip = Math.round(u * 0.028);
+      const avS = Math.round(Math.min(u * 0.095, rowH * (isLabeledMode ? 0.38 : 0.6)));
+      const avX = bodyX + ip;
+      const avY = isLabeledMode ? ry + ip : ry + (rowH - avS) / 2;
+      roundRectPath(ctx, avX, avY, avS, avS, avS / 2);
+      ctx.fillStyle = c.bg;
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFFFFF';
+      drawFittedLine(ctx, c.initials, avX + avS / 2, avY + avS / 2, avS * 0.72, 800, avS * 0.42, SANS);
+
+      const tx = avX + avS + u * 0.024;
+      if (!isLabeledMode) {
+        // Compact: front-row icon buttons (Wish, Schedule, Details) on the right
+        const iconS = Math.round(Math.min(u * 0.076, rowH * 0.56));
+        const iconGap = Math.round(u * 0.012);
+        const iconsTotalW = iconS * 3 + iconGap * 2;
+        const tw = bodyW - ip * 2 - avS - u * 0.028 - iconsTotalW - u * 0.016;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = palette.textPrimary;
+        drawFittedLine(ctx, c.name, tx, ry + rowH * 0.16, tw, 700, u * 0.03, SANS);
+        ctx.fillStyle = palette.textSecondary;
+        drawFittedLine(ctx, c.phone, tx, ry + rowH * 0.46, tw, 500, u * 0.022, MONO);
+        ctx.fillStyle = idx === 2 ? palette.accent : palette.textMuted;
+        drawFittedLine(ctx, c.stat, tx, ry + rowH * 0.71, tw, 600, u * 0.02, SANS);
+
+        const icons = ['🎁', '🕒', '👤'];
+        const ixStart = bodyX + bodyW - ip - iconsTotalW;
+        const iy = ry + (rowH - iconS) / 2;
+        icons.forEach((glyph, gIdx) => {
+          const ix = ixStart + gIdx * (iconS + iconGap);
+          roundRectPath(ctx, ix, iy, iconS, iconS, Math.round(iconS * 0.28));
+          ctx.fillStyle = gIdx === 2 ? palette.elevatedBg : palette.shellBg;
+          ctx.fill();
+          ctx.strokeStyle = palette.cardBorder;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = palette.accent;
+          drawFittedLine(ctx, glyph, ix + iconS / 2, iy + iconS / 2, iconS * 0.7, 700, iconS * 0.46, SANS);
+        });
+      } else {
+        // Labeled: Wish, Schedule, Details buttons below contact info
+        const tw = bodyW - ip * 2 - avS - u * 0.024;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = palette.textPrimary;
+        drawFittedLine(ctx, c.name, tx, avY, tw, 700, u * 0.031, SANS);
+        ctx.fillStyle = palette.textSecondary;
+        drawFittedLine(ctx, `${c.phone} · ${c.stat}`, tx, avY + u * 0.044, tw, 500, u * 0.021, MONO);
+
+        const labels = ['Wish', 'Schedule', 'Details'];
+        const bGap = Math.round(u * 0.016);
+        const bH = Math.round(u * 0.068);
+        const bY = ry + rowH - ip - bH;
+        const bW = Math.round((bodyW - ip * 2 - bGap * 2) / 3);
+        labels.forEach((lbl, lIdx) => {
+          const bx = bodyX + ip + lIdx * (bW + bGap);
+          roundRectPath(ctx, bx, bY, bW, bH, Math.round(u * 0.018));
+          ctx.fillStyle = lIdx === 2 ? palette.elevatedBg : palette.shellBg;
+          ctx.fill();
+          ctx.strokeStyle = palette.cardBorder;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = lIdx === 0 ? palette.accent : palette.textPrimary;
+          drawFittedLine(ctx, lbl, bx + bW / 2, bY + bH / 2, bW - 10, 700, u * 0.022, SANS);
+        });
+      }
+      ctx.restore();
+    });
+
+    drawBottomNavAndGesture('Usage');
+
+    const touch = computeTouchMotion(
+      localT,
+      bodyX + bodyW * 0.35,
+      bodyY + bodyH * 0.48,
+      bodyX + segPad + segW * 1.5,
+      bodyY + togH / 2,
+      0.34,
+      0.52,
+      0.66,
+    );
+    drawTouchPointer(ctx, touch.x, touch.y, u, {
+      visibleAlpha: touch.visibleAlpha,
+      pressProgress: touch.pressProgress,
+      rippleColor: palette.accent,
+    });
+  }
+
+  // =========================================================================
+  // SCENE 14: PRIVACY, LIVE 4-DIGIT PIN UNLOCK & DOWNLOAD CTA
   // =========================================================================
   if (scene.id === 'privacy') {
     const unlocked = localT >= 0.58;

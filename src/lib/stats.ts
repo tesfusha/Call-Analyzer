@@ -1,6 +1,8 @@
 import {
   detectCarrier,
   estimateCallCostEtb,
+  isHiddenCallerNumber,
+  normaliseEthPhone,
   type CarrierName,
   type TariffConfig,
 } from '@/src/lib/ethiopia';
@@ -16,6 +18,15 @@ export function filterByRange(
   customRange: DateRangeFilter = null,
 ): CallRecord[] {
   if (range === 'all') return calls;
+  if (range === 'today') {
+    const startMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    return calls.filter((call) => call.timestamp >= startMs);
+  }
+  if (range === 'yesterday') {
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const yesterdayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
+    return calls.filter((call) => call.timestamp >= yesterdayStart && call.timestamp < todayStart);
+  }
   if (range === 'custom') {
     if (!customRange || (!customRange.start && !customRange.end)) return calls;
     const startMs = customRange.start
@@ -304,4 +315,144 @@ export function totalSpendEtb(calls: CallRecord[], tariffs: TariffConfig): numbe
   return Number(
     calls.reduce((sum, call) => sum + estimateCallCostEtb(call, tariffs), 0).toFixed(2),
   );
+}
+
+export type PeriodCallerRank = {
+  key: string;
+  number: string;
+  name: string;
+  count: number;
+  duration: number;
+  incoming: number;
+  outgoing: number;
+  missed: number;
+  lastTimestamp: number;
+};
+
+export type PeriodMissedCallItem = {
+  call: CallRecord;
+  returned: boolean;
+};
+
+export type PeriodBreakdown = {
+  topCaller: PeriodCallerRank | null;
+  longestCall: CallRecord | null;
+  mostCallers: PeriodCallerRank[];
+  missedCalls: PeriodMissedCallItem[];
+  unreturnedMissedCount: number;
+};
+
+function periodCallerKey(rawNumber: string): string {
+  if (isHiddenCallerNumber(rawNumber)) {
+    return `__hidden__:${rawNumber.trim().toLowerCase()}`;
+  }
+  return normaliseEthPhone(rawNumber) || rawNumber.trim();
+}
+
+export function computePeriodBreakdown(
+  scopedCalls: readonly CallRecord[],
+  allCalls: readonly CallRecord[] = scopedCalls,
+): PeriodBreakdown {
+  const callerMap = new Map<string, PeriodCallerRank>();
+  let longestCall: CallRecord | null = null;
+
+  for (const call of scopedCalls) {
+    if (call.duration > 0) {
+      if (
+        !longestCall ||
+        call.duration > longestCall.duration ||
+        (call.duration === longestCall.duration && call.timestamp > longestCall.timestamp)
+      ) {
+        longestCall = call;
+      }
+    }
+
+    const key = periodCallerKey(call.number);
+    const trimmedName = call.name?.trim() || '';
+    let entry = callerMap.get(key);
+    if (!entry) {
+      entry = {
+        key,
+        number: call.number,
+        name: trimmedName || call.number,
+        count: 0,
+        duration: 0,
+        incoming: 0,
+        outgoing: 0,
+        missed: 0,
+        lastTimestamp: call.timestamp,
+      };
+      callerMap.set(key, entry);
+    } else {
+      if (call.timestamp >= entry.lastTimestamp) {
+        entry.lastTimestamp = call.timestamp;
+        if (!isHiddenCallerNumber(call.number)) {
+          entry.number = call.number;
+        }
+      }
+      if ((entry.name === entry.number || !entry.name) && trimmedName) {
+        entry.name = trimmedName;
+      }
+    }
+
+    entry.count += 1;
+    if (call.duration > 0) {
+      entry.duration += call.duration;
+    }
+    if (call.direction === 'incoming') entry.incoming += 1;
+    else if (call.direction === 'outgoing') entry.outgoing += 1;
+    else if (call.direction === 'missed') entry.missed += 1;
+  }
+
+  const allCallers = [...callerMap.values()];
+  const namedOrDialable = allCallers.filter((c) => !isHiddenCallerNumber(c.number));
+  const pool = namedOrDialable.length > 0 ? namedOrDialable : allCallers;
+
+  const byDuration = [...pool]
+    .filter((c) => c.duration > 0)
+    .sort((a, b) => b.duration - a.duration || b.count - a.count || b.lastTimestamp - a.lastTimestamp);
+  const topCaller = byDuration[0] ?? null;
+
+  const mostCallers = [...pool].sort(
+    (a, b) => b.count - a.count || b.duration - a.duration || b.lastTimestamp - a.lastTimestamp,
+  );
+
+  // Track latest outgoing or answered incoming call per contact key across full history
+  // so missed calls returned even after midnight are marked "Returned".
+  const latestConnectedByKey = new Map<string, number>();
+  for (const call of allCalls) {
+    if (isHiddenCallerNumber(call.number)) continue;
+    if (call.direction === 'outgoing' || (call.direction === 'incoming' && call.duration > 0)) {
+      const key = periodCallerKey(call.number);
+      const prev = latestConnectedByKey.get(key) ?? 0;
+      if (call.timestamp > prev) {
+        latestConnectedByKey.set(key, call.timestamp);
+      }
+    }
+  }
+
+  const missedCalls: PeriodMissedCallItem[] = [...scopedCalls]
+    .filter((c) => c.direction === 'missed')
+    .sort((a, b) => b.timestamp - a.timestamp)
+    .map((call) => {
+      if (isHiddenCallerNumber(call.number)) {
+        return { call, returned: false };
+      }
+      const key = periodCallerKey(call.number);
+      const returnedAt = latestConnectedByKey.get(key) ?? 0;
+      return {
+        call,
+        returned: returnedAt > call.timestamp,
+      };
+    });
+
+  const unreturnedMissedCount = missedCalls.reduce((sum, item) => sum + (item.returned ? 0 : 1), 0);
+
+  return {
+    topCaller,
+    longestCall,
+    mostCallers,
+    missedCalls,
+    unreturnedMissedCount,
+  };
 }

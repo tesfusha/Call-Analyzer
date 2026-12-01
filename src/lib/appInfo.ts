@@ -1,8 +1,8 @@
 export const APP_NAME = 'Call Analyzer - ETH';
 export const APP_VERSION_NAME = '1.0.9';
-export const APP_VERSION_CODE = 19;
+export const APP_VERSION_CODE = 20;
 export const APP_VERSION = APP_VERSION_NAME;
-export const APP_RELEASE_LABEL = 'Guided Profile, Auto Lock & Clean Contacts';
+export const APP_RELEASE_LABEL = 'Yesterday Analytics, Vector Alerts & Clean UI';
 export const APP_CONTACT_EMAIL = 'tesfutilahun33@gmail.com';
 export const APP_TELEGRAM_HANDLE = 't.me/callanalyzer_eth';
 export const APP_TELEGRAM_URL = 'https://t.me/callanalyzer_eth';
@@ -16,28 +16,33 @@ export const APP_PRIVACY_NOTE =
 
 export const LATEST_RELEASE_NOTES = [
   {
-    id: 'profile-avatars',
-    title: 'Guided Profile & Instant Save',
-    detail: 'Set username, phone, short bio, and avatar with instant local-first saving.',
+    id: 'clearer-heatmap',
+    title: 'Yesterday & Today Analytics',
+    detail: 'Top Caller, Longest Call, collapsible Most Callers, and missed calls with 1-tap Call Back.',
   },
   {
-    id: 'quick-action-styles',
-    title: 'Compact & Labeled Saved Contacts',
-    detail: 'Cleaner contact cards with front Wish, Schedule & Details controls in Appearance.',
+    id: 'notification-actions',
+    title: 'Vector Notification Icons & Deep Links',
+    detail: 'Distinct category icons for summaries, missed calls, updates, and wishes that open straight to the right tab.',
+  },
+  {
+    id: 'collapsible-clean-ui',
+    title: 'Cleaner Collapsible Screens',
+    detail: 'Simpler notifications, reminders, and announcement layouts with test tools kept off normal user screens.',
   },
   {
     id: 'biometric-autolock',
-    title: 'Auto 5-Min App Lock',
-    detail: 'Fingerprint App Lock enables automatically with seamless PIN fallback.',
-  },
-  {
-    id: 'modern-fonts',
-    title: 'Smart Defaults & Mobile Polish',
-    detail: 'Large Outfit font, smooth 1-tap Dial, faster modals, and safe Android footer spacing.',
+    title: 'Guided Profile & 5-Min Auto Lock',
+    detail: 'Instant local-first profile saving, Compact & Labeled contacts, and automatic fingerprint or PIN lock.',
   },
 ] as const;
 
 export const ADMIN_RELEASE_NOTES = [
+  {
+    id: 'admin-test-lab',
+    title: 'Admin-Only Test Lab',
+    detail: 'UI test versions (v1.0.4–v1.1.0), 10s background alarm test, and per-category notification icon testers.',
+  },
   {
     id: 'promo-studio-scenes',
     title: 'Streamlined Promo Studio',

@@ -6,7 +6,13 @@ import { CategoryPanel, CategoryTabs, type CategoryItem } from '@/src/components
 import { ContactAvatar } from '@/src/components/ContactAvatar';
 import { SimpleScheduleTimePicker } from '@/src/components/SimpleScheduleTimePicker';
 import { getContactKey, mergeTagOptions } from '@/src/lib/contacts';
-import { detectCarrier, estimateCallCostEtb, formatEtb, formatSimDisplay } from '@/src/lib/ethiopia';
+import {
+  detectCarrier,
+  estimateCallCostEtb,
+  formatEtb,
+  formatSimDisplay,
+  isHiddenCallerNumber,
+} from '@/src/lib/ethiopia';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import { formatDateTime, formatDuration } from '@/src/lib/format';
 import { parseDateTimeLocalValue, toDateTimeLocalValue } from '@/src/lib/schedule';
@@ -159,38 +165,54 @@ export function CallDetailModal({
             {/* Pinned Header + Tabs */}
             <div className="shrink-0 p-5 pb-3.5 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3.5">
               <div className="flex items-start justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenContact(call.number);
-                  }}
-                  className="flex items-center gap-3 min-w-0 text-left group"
-                >
-                  <ContactAvatar name={call.name} number={call.number} size="lg" />
-                  <div className="min-w-0 space-y-0.5">
-                    <h2 className="text-base font-semibold text-[#08246B] dark:text-white leading-snug break-words group-hover:text-[#FF6A00] transition-colors">
-                      {displayName}
-                    </h2>
-                    <p className="text-xs font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all">
-                      {call.number}
-                    </p>
+                {isHiddenCallerNumber(call.number) ? (
+                  <div className="flex items-center gap-3 min-w-0 text-left">
+                    <ContactAvatar name={call.name} number={call.number} size="lg" />
+                    <div className="min-w-0 space-y-0.5">
+                      <h2 className="text-base font-semibold text-[#08246B] dark:text-white leading-snug break-words">
+                        {displayName}
+                      </h2>
+                      <p className="text-xs font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all">
+                        {call.number}
+                      </p>
+                    </div>
                   </div>
-                </button>
-
-                <div className="flex items-center gap-1 shrink-0">
+                ) : (
                   <button
                     type="button"
                     onClick={() => {
                       onClose();
                       onOpenContact(call.number);
                     }}
-                    aria-label={`Open ${displayName} contact details`}
-                    className="min-h-[40px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1 whitespace-nowrap"
+                    className="flex items-center gap-3 min-w-0 text-left group"
                   >
-                    <User size={14} className="text-[#FF6A00]" />
-                    Profile
+                    <ContactAvatar name={call.name} number={call.number} size="lg" />
+                    <div className="min-w-0 space-y-0.5">
+                      <h2 className="text-base font-semibold text-[#08246B] dark:text-white leading-snug break-words group-hover:text-[#FF6A00] transition-colors">
+                        {displayName}
+                      </h2>
+                      <p className="text-xs font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all">
+                        {call.number}
+                      </p>
+                    </div>
                   </button>
+                )}
+
+                <div className="flex items-center gap-1 shrink-0">
+                  {!isHiddenCallerNumber(call.number) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenContact(call.number);
+                      }}
+                      aria-label={`Open ${displayName} contact details`}
+                      className="min-h-[40px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <User size={14} className="text-[#FF6A00]" />
+                      Profile
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={onToggleFavorite}
@@ -479,14 +501,16 @@ export function CallDetailModal({
               )}
 
               <div className="flex items-center gap-2 ml-auto">
-                <button
-                  type="button"
-                  onClick={onCallBack}
-                  className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-                >
-                  <Phone size={15} />
-                  Call back
-                </button>
+                {!isHiddenCallerNumber(call.number) && (
+                  <button
+                    type="button"
+                    onClick={onCallBack}
+                    className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <Phone size={15} />
+                    Call back
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {

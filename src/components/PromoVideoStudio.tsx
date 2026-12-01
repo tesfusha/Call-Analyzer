@@ -103,6 +103,8 @@ const FEATURE_CATALOG: Array<{ id: PromoFeatureId; shortTitle: string; durationS
   { id: 'birthdayWish', shortTitle: 'Birthday & Wishes', durationSec: 4.0 },
   { id: 'missedReminders', shortTitle: 'Callback & Quiet', durationSec: 4.0 },
   { id: 'reports', shortTitle: 'PDF, CSV & Backup', durationSec: 3.6 },
+  { id: 'profileSetup', shortTitle: 'Profile & Auto Lock', durationSec: 3.8 },
+  { id: 'savedContacts', shortTitle: 'Saved Contacts UI', durationSec: 3.8 },
   { id: 'privacy', shortTitle: 'Privacy, PIN & CTA', durationSec: 3.8 },
 ];
 
@@ -114,7 +116,12 @@ const PROMO_PRESETS: Array<{
   label: string;
   features: PromoFeatureId[];
 }> = [
-  { id: 'all', label: 'All (12)', features: ALL_FEATURE_IDS },
+  { id: 'all', label: `All (${FEATURE_CATALOG.length})`, features: ALL_FEATURE_IDS },
+  {
+    id: 'v109',
+    label: `v${APP_VERSION} New (19s)`,
+    features: ['hook', 'profileSetup', 'savedContacts', 'trends', 'privacy'],
+  },
   {
     id: 'quick',
     label: 'Quick Reel (15s)',
@@ -1996,7 +2003,7 @@ export function PromoVideoStudio() {
                   {(
                     [
                       { id: 'story', label: 'Stories (5)' },
-                      { id: 'features', label: 'Tour (12)' },
+                      { id: 'features', label: `Tour (${FEATURE_CATALOG.length})` },
                       { id: 'shotcraft', label: `ShotCraft (${PROMO_SHOTCRAFT_PACKS.length})` },
                       { id: 'explainer', label: `Explainers (${PROMO_EXPLAINER_PACKS.length})` },
                     ] as const
