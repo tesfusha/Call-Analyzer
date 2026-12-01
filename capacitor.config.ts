@@ -8,6 +8,10 @@ const config: CapacitorConfig = {
     allowMixedContent: false,
   },
   plugins: {
+    SystemBars: {
+      insetsHandling: 'css',
+      initialViewportFitValueHint: 'cover',
+    },
     FirebaseAuthentication: {
       skipNativeAuth: true,
       providers: ['google.com'],

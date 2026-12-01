@@ -6,7 +6,13 @@ import {
   syncAllNativePhoneContacts,
   syncAllNativePhoneContactsIfGranted,
 } from '@/src/lib/capacitor';
-import { normaliseEthPhone } from '@/src/lib/ethiopia';
+import {
+  detectCarrier,
+  estimateCallCostEtb,
+  isHiddenCallerNumber,
+  normaliseEthPhone,
+  type TariffConfig,
+} from '@/src/lib/ethiopia';
 import { toEthiopianDate, toGregorianJsDate } from '@/src/lib/ethiopianCalendar';
 import { isPhoneLikeName } from '@/src/lib/format';
 import { contactStats } from '@/src/lib/stats';
@@ -92,6 +98,254 @@ export function countLinkedNumbersByName(
     counts.set(key, (counts.get(key) ?? 0) + 1);
   });
   return counts;
+}
+
+export type LinkedContactPhone = {
+  key: string;
+  number: string;
+  profile?: ContactProfile;
+  carrier: string;
+};
+
+export type LinkedPhoneStatsSummary = LinkedContactPhone & {
+  totalCalls: number;
+  incoming: number;
+  outgoing: number;
+  missed: number;
+  totalDuration: number;
+  avgDuration: number;
+  spendEtb: number;
+  lastTimestamp: number;
+  sims: string[];
+};
+
+export function resolveLinkedContactPhones(
+  primaryNumber: string,
+  contacts: Record<string, ContactProfile>,
+  calls: readonly CallRecord[] = [],
+  resolvedNameHint?: string | null,
+): LinkedContactPhone[] {
+  const primaryKey = getContactKey(primaryNumber);
+  if (!primaryKey) return [];
+
+  const primaryProfile = contacts[primaryKey];
+  const callNameForPrimary =
+    calls.find(
+      (c) =>
+        getContactKey(c.number) === primaryKey &&
+        c.name?.trim() &&
+        !isPhoneLikeName(c.name, c.number),
+    )?.name?.trim() ?? '';
+
+  const candidateName =
+    (primaryProfile?.name?.trim() && !isPhoneLikeName(primaryProfile.name, primaryProfile.number)
+      ? primaryProfile.name.trim()
+      : '') ||
+    (resolvedNameHint?.trim() && !isPhoneLikeName(resolvedNameHint, primaryNumber)
+      ? resolvedNameHint.trim()
+      : '') ||
+    callNameForPrimary;
+
+  const entries: LinkedContactPhone[] = [];
+  const seenKeys = new Set<string>();
+
+  const pushEntry = (key: string, number: string, profile?: ContactProfile) => {
+    if (!key || seenKeys.has(key)) return;
+    seenKeys.add(key);
+    const displayNum = profile?.number?.trim() || number.trim() || key;
+    entries.push({
+      key,
+      number: displayNum,
+      profile,
+      carrier: detectCarrier(displayNum),
+    });
+  };
+
+  pushEntry(primaryKey, primaryProfile?.number || primaryNumber, primaryProfile);
+
+  if (candidateName && !isPhoneLikeName(candidateName, primaryNumber)) {
+    const lowerName = candidateName.toLowerCase();
+    Object.values(contacts).forEach((profile) => {
+      const key = profile.key || getContactKey(profile.number);
+      const pName = profile.name?.trim() ?? '';
+      if (pName.toLowerCase() === lowerName && !isPhoneLikeName(pName, profile.number)) {
+        pushEntry(key, profile.number, profile);
+      }
+    });
+
+    // Also link any additional call-log numbers whose saved name or caller name matches exactly.
+    calls.forEach((call) => {
+      if (isHiddenCallerNumber(call.number)) return;
+      const cKey = getContactKey(call.number);
+      if (!cKey || seenKeys.has(cKey)) return;
+      const saved = contacts[cKey];
+      const cName = saved?.name?.trim() || call.name?.trim() || '';
+      if (cName.toLowerCase() === lowerName && !isPhoneLikeName(cName, call.number)) {
+        pushEntry(cKey, saved?.number || call.number, saved);
+      }
+    });
+  }
+
+  return entries;
+}
+
+export function summarizeLinkedPhoneCalls(
+  linkedPhones: readonly LinkedContactPhone[],
+  calls: readonly CallRecord[],
+  tariffs: TariffConfig,
+): LinkedPhoneStatsSummary[] {
+  const buckets = new Map<
+    string,
+    {
+      totalCalls: number;
+      incoming: number;
+      outgoing: number;
+      missed: number;
+      totalDuration: number;
+      answered: number;
+      spendEtb: number;
+      lastTimestamp: number;
+      sims: Set<string>;
+      latestRawNumber: string;
+    }
+  >();
+
+  linkedPhones.forEach((phone) => {
+    buckets.set(phone.key, {
+      totalCalls: 0,
+      incoming: 0,
+      outgoing: 0,
+      missed: 0,
+      totalDuration: 0,
+      answered: 0,
+      spendEtb: 0,
+      lastTimestamp: 0,
+      sims: new Set<string>(),
+      latestRawNumber: phone.number,
+    });
+  });
+
+  calls.forEach((call) => {
+    const key = getContactKey(call.number);
+    const bucket = buckets.get(key);
+    if (!bucket) return;
+    bucket.totalCalls += 1;
+    bucket.totalDuration += call.duration;
+    if (call.direction === 'incoming') {
+      bucket.incoming += 1;
+      if (call.duration > 0) bucket.answered += 1;
+    } else if (call.direction === 'outgoing') {
+      bucket.outgoing += 1;
+      if (call.duration > 0) bucket.answered += 1;
+    } else if (call.direction === 'missed') {
+      bucket.missed += 1;
+    }
+    bucket.spendEtb += estimateCallCostEtb(call, tariffs);
+    if (call.sim) bucket.sims.add(call.sim);
+    if (call.timestamp >= bucket.lastTimestamp) {
+      bucket.lastTimestamp = call.timestamp;
+      if (call.number.trim()) bucket.latestRawNumber = call.number.trim();
+    }
+  });
+
+  return linkedPhones.map((phone) => {
+    const bucket = buckets.get(phone.key)!;
+    const displayNum = phone.profile?.number || bucket.latestRawNumber || phone.number;
+    return {
+      ...phone,
+      number: displayNum,
+      carrier: detectCarrier(displayNum),
+      totalCalls: bucket.totalCalls,
+      incoming: bucket.incoming,
+      outgoing: bucket.outgoing,
+      missed: bucket.missed,
+      totalDuration: bucket.totalDuration,
+      avgDuration: bucket.answered > 0 ? Math.round(bucket.totalDuration / bucket.answered) : 0,
+      spendEtb: Number(bucket.spendEtb.toFixed(2)),
+      lastTimestamp: bucket.lastTimestamp,
+      sims: [...bucket.sims],
+    };
+  });
+}
+
+export type GroupedSavedContact = {
+  id: string;
+  primary: ContactProfile;
+  profiles: ContactProfile[];
+  totalCalls: number;
+  totalDuration: number;
+  latestUpdatedAt: number;
+};
+
+/**
+ * Merges saved contacts that share the same real (non-phone) contact name (e.g. "Abel" with 3 phones)
+ * into one unified directory item while keeping distinct phone-only entries separate.
+ */
+export function groupSavedContactsByPerson(
+  profiles: readonly ContactProfile[],
+  calls: readonly CallRecord[],
+): GroupedSavedContact[] {
+  const callSummaryByKey = new Map<string, { count: number; duration: number }>();
+  calls.forEach((c) => {
+    const k = getContactKey(c.number);
+    const existing = callSummaryByKey.get(k);
+    if (!existing) {
+      callSummaryByKey.set(k, { count: 1, duration: c.duration });
+    } else {
+      existing.count += 1;
+      existing.duration += c.duration;
+    }
+  });
+
+  const groups: GroupedSavedContact[] = [];
+  const byPersonName = new Map<string, GroupedSavedContact>();
+
+  profiles.forEach((profile) => {
+    const cleanName = profile.name?.trim() ?? '';
+    const hasRealName = Boolean(cleanName) && !isPhoneLikeName(cleanName, profile.number);
+    const personKey = hasRealName ? `name:${cleanName.toLowerCase()}` : '';
+    const stat = callSummaryByKey.get(profile.key);
+    const count = stat?.count ?? 0;
+    const duration = stat?.duration ?? 0;
+
+    if (personKey && byPersonName.has(personKey)) {
+      const existing = byPersonName.get(personKey)!;
+      existing.profiles.push(profile);
+      existing.totalCalls += count;
+      existing.totalDuration += duration;
+      if ((profile.updatedAt || 0) > existing.latestUpdatedAt) {
+        existing.latestUpdatedAt = profile.updatedAt || 0;
+      }
+      // Prefer primary profile with birthday/events/tag/most calls
+      const currentScore =
+        (existing.primary.birthday ? 4 : 0) +
+        (existing.primary.events.length > 0 ? 2 : 0) +
+        (existing.primary.tag ? 1 : 0);
+      const nextScore =
+        (profile.birthday ? 4 : 0) +
+        (profile.events.length > 0 ? 2 : 0) +
+        (profile.tag ? 1 : 0);
+      if (nextScore > currentScore) {
+        existing.primary = profile;
+      }
+      return;
+    }
+
+    const entry: GroupedSavedContact = {
+      id: personKey || `key:${profile.key}`,
+      primary: profile,
+      profiles: [profile],
+      totalCalls: count,
+      totalDuration: duration,
+      latestUpdatedAt: profile.updatedAt || 0,
+    };
+    groups.push(entry);
+    if (personKey) {
+      byPersonName.set(personKey, entry);
+    }
+  });
+
+  return groups;
 }
 
 function startOfDayMs(d: Date): number {
@@ -257,8 +511,11 @@ export function getFrequentAndLongCallers(
     }
   >();
 
-  contactStats(calls).forEach((stat) => {
-    const key = getContactKey(stat.number);
+  contactStats(calls, profiles).forEach((stat) => {
+    const key =
+      stat.numbers && stat.numbers.length > 1
+        ? `person:${stat.name.trim().toLowerCase()}`
+        : getContactKey(stat.number);
     const existing = byKey.get(key);
     const answered = stat.calls.filter((c) => c.duration > 0).length;
     if (!existing) {

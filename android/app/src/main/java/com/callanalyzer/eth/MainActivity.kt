@@ -1,6 +1,7 @@
 package com.callanalyzer.eth
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import com.callanalyzer.eth.auth.BiometricAuthPlugin
 import com.callanalyzer.eth.auth.FirebaseAuthenticationPlugin
@@ -10,7 +11,7 @@ import com.callanalyzer.eth.calllog.NotificationHelper
 import com.callanalyzer.eth.contacts.PhoneContactsPlugin
 import com.callanalyzer.eth.export.FileExportPlugin
 import com.callanalyzer.eth.notifications.AppNotificationsPlugin
-import com.callanalyzer.eth.system.SystemBarsPlugin
+import com.callanalyzer.eth.system.NativeThemeBarsPlugin
 import com.getcapacitor.BridgeActivity
 import org.json.JSONObject
 
@@ -22,7 +23,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(PhoneContactsPlugin::class.java)
         registerPlugin(FileExportPlugin::class.java)
         registerPlugin(AppNotificationsPlugin::class.java)
-        registerPlugin(SystemBarsPlugin::class.java)
+        registerPlugin(NativeThemeBarsPlugin::class.java)
         super.onCreate(savedInstanceState)
         bridge?.webView?.settings?.apply {
             setSupportZoom(false)
@@ -31,7 +32,37 @@ class MainActivity : BridgeActivity() {
         }
         NotificationHelper.ensureChannels(this)
         CallLogSyncWorker.ensurePeriodicWork(this)
+        NativeThemeBarsPlugin.applySavedOrSystemDefault(this)
+        reapplyThemeBars()
         handleShortcutIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        reapplyThemeBars()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            reapplyThemeBars()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        reapplyThemeBars()
+    }
+
+    private fun reapplyThemeBars() {
+        NativeThemeBarsPlugin.reapplyIfSet(this)
+        val decor = window?.decorView ?: return
+        decor.post {
+            NativeThemeBarsPlugin.reapplyIfSet(this)
+        }
+        decor.postDelayed({
+            NativeThemeBarsPlugin.reapplyIfSet(this)
+        }, 120L)
     }
 
     override fun onNewIntent(intent: Intent) {

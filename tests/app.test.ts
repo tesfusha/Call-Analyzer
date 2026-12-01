@@ -21,8 +21,11 @@ import {
   countLinkedNumbersByName,
   findSiblingContactProfiles,
   getContactKey,
+  groupSavedContactsByPerson,
   parseCsvContacts,
   parseVCardContacts,
+  resolveLinkedContactPhones,
+  summarizeLinkedPhoneCalls,
 } from '@/src/lib/contacts';
 import {
   detectCarrier,
@@ -80,9 +83,9 @@ import {
   sanitizeSocialUsername,
   verifyPin,
 } from '@/src/lib/security';
-import { computeTotals } from '@/src/lib/stats';
+import { computePeriodBreakdown, computeTotals, contactStats } from '@/src/lib/stats';
 import { parseUpdateManifest } from '@/src/lib/updateChecker';
-import type { CallRecord, StreakRecord } from '@/src/types/call';
+import type { CallRecord, ContactProfile, StreakRecord } from '@/src/types/call';
 
 const ROOT = process.cwd();
 
@@ -636,3 +639,146 @@ test('test versions and notification testers live in Admin Test tab and are remo
   assert.match(adminSrc, /UI Test Versions \(Admin Only\)/);
   assert.match(adminSrc, /Notification Icon & Deep-Link Tester/);
 });
+
+test('Android NativeThemeBars plugin avoids shadowing Capacitor SystemBars and enforces clean Light/Dark bars without scrims', () => {
+  const legacyPath = path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/system/SystemBarsPlugin.kt');
+  assert.equal(fs.existsSync(legacyPath), false);
+
+  const pluginPath = path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/system/NativeThemeBarsPlugin.kt');
+  const pluginSrc = fs.readFileSync(pluginPath, 'utf8');
+  assert.match(pluginSrc, /@CapacitorPlugin\(name\s*=\s*"NativeThemeBars"\)/);
+  assert.match(pluginSrc, /window\.decorView\.setBackgroundColor\(color\)/);
+  assert.match(pluginSrc, /isAppearanceLightStatusBars\s*=\s*!isDark/);
+  assert.match(pluginSrc, /isAppearanceLightNavigationBars\s*=\s*!isDark/);
+  assert.match(pluginSrc, /isStatusBarContrastEnforced\s*=\s*false/);
+  assert.match(pluginSrc, /isNavigationBarContrastEnforced\s*=\s*false/);
+  assert.match(pluginSrc, /applySavedOrSystemDefault/);
+  assert.match(pluginSrc, /persistBars/);
+
+  const stylesSrc = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/res/values/styles.xml'),
+    'utf8',
+  );
+  assert.match(stylesSrc, /windowTranslucentStatus">false/);
+  assert.match(stylesSrc, /windowTranslucentNavigation">false/);
+  assert.match(stylesSrc, /enforceNavigationBarContrast[\s\S]*?>false</);
+
+  const mainActivitySrc = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/MainActivity.kt'),
+    'utf8',
+  );
+  assert.match(mainActivitySrc, /registerPlugin\(NativeThemeBarsPlugin::class\.java\)/);
+  assert.match(mainActivitySrc, /NativeThemeBarsPlugin\.applySavedOrSystemDefault\(this\)/);
+  assert.equal(/SystemBarsPlugin/.test(mainActivitySrc), false);
+
+  const capConfigSrc = fs.readFileSync(path.join(ROOT, 'capacitor.config.ts'), 'utf8');
+  assert.match(capConfigSrc, /SystemBars:\s*\{[\s\S]*insetsHandling:\s*'css'/);
+
+  const capacitorHelperSrc = fs.readFileSync(path.join(ROOT, 'src/lib/capacitor.ts'), 'utf8');
+  assert.match(capacitorHelperSrc, /systemBars\.setStyle/);
+  assert.match(capacitorHelperSrc, /nativeThemeBars\.setBars/);
+});
+
+test('multi-number contacts (e.g. Abel with 3 phones) combine stats and per-phone breakdowns cleanly', () => {
+  const mkProfile = (number: string, name: string, updatedAt = 1000): ContactProfile => ({
+    key: getContactKey(number),
+    number,
+    name,
+    tag: 'Friends',
+    birthday: null,
+    events: [],
+    notes: '',
+    updatedAt,
+  });
+
+  const contacts: Record<string, ContactProfile> = {
+    [getContactKey('+251911111111')]: mkProfile('+251911111111', 'Abel', 100),
+    [getContactKey('0922222222')]: mkProfile('0922222222', 'Abel', 200),
+    [getContactKey('+251711333333')]: mkProfile('+251711333333', 'Abel', 300),
+    [getContactKey('0933444444')]: mkProfile('0933444444', 'Sara', 150),
+  };
+
+  const calls: CallRecord[] = [
+    makeCall({
+      id: 'a1',
+      number: '+251911111111',
+      name: 'Abel',
+      direction: 'incoming',
+      duration: 120,
+      timestamp: 1_000,
+    }),
+    makeCall({
+      id: 'a2',
+      number: '0922222222',
+      name: '',
+      direction: 'missed',
+      duration: 0,
+      timestamp: 2_000,
+    }),
+    makeCall({
+      id: 'a3',
+      number: '+251711333333',
+      name: 'Abel',
+      direction: 'outgoing',
+      duration: 240,
+      timestamp: 3_000,
+    }),
+    makeCall({
+      id: 's1',
+      number: '0933444444',
+      name: 'Sara',
+      direction: 'outgoing',
+      duration: 60,
+      timestamp: 2_500,
+    }),
+  ];
+
+  const linked = resolveLinkedContactPhones('+251911111111', contacts, calls);
+  assert.equal(linked.length, 3);
+
+  const tariffs: TariffConfig = {
+    sim1RatePerMin: 0.5,
+    sim2RatePerMin: 0.55,
+    billingMode: 'per-second',
+    monthlyBudgetEtb: 0,
+  };
+  const perPhone = summarizeLinkedPhoneCalls(linked, calls, tariffs);
+  assert.equal(perPhone.length, 3);
+  assert.equal(perPhone.reduce((sum, p) => sum + p.totalCalls, 0), 3);
+  assert.equal(perPhone.reduce((sum, p) => sum + p.totalDuration, 0), 360);
+  assert.equal(perPhone.find((p) => p.key === getContactKey('+251711333333'))?.carrier, 'SFC');
+
+  const groupedDir = groupSavedContactsByPerson(Object.values(contacts), calls);
+  assert.equal(groupedDir.length, 2);
+  const abelDir = groupedDir.find((g) => g.primary.name === 'Abel');
+  assert.ok(abelDir);
+  assert.equal(abelDir.profiles.length, 3);
+  assert.equal(abelDir.totalCalls, 3);
+  assert.equal(abelDir.totalDuration, 360);
+
+  const aggregated = contactStats(calls, contacts);
+  assert.equal(aggregated.length, 2);
+  const abelStat = aggregated.find((s) => s.name === 'Abel');
+  assert.ok(abelStat);
+  assert.equal(abelStat.count, 3);
+  assert.equal(abelStat.duration, 360);
+  assert.equal(abelStat.numbers?.length, 3);
+
+  const breakdown = computePeriodBreakdown(calls, calls, contacts);
+  assert.equal(breakdown.topCaller?.name, 'Abel');
+  assert.equal(breakdown.topCaller?.count, 3);
+  assert.equal(breakdown.topCaller?.duration, 360);
+  assert.equal(breakdown.mostCallers.length, 2);
+  // Missed call on 0922222222 was returned on Abel's third phone (+251711333333)
+  assert.equal(breakdown.missedCalls[0]?.returned, true);
+});
+
+test('Settings Contacts & Call History Backup section exposes Sync Call Logs to Web', () => {
+  const settingsSrc = fs.readFileSync(path.join(ROOT, 'src/components/SettingsTab.tsx'), 'utf8');
+  const backupMatch = /case 'backup':([\s\S]*?)case 'about':/.exec(settingsSrc);
+  assert.ok(backupMatch, 'Could not locate backup section in SettingsTab.tsx');
+  assert.match(backupMatch[1], /Sync Call Logs to Web/);
+  assert.match(backupMatch[1], /setCallLogSyncEnabled/);
+});
+
+

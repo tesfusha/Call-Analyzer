@@ -22,9 +22,8 @@ import { SavedContactFormModal } from '@/src/components/SavedContactFormModal';
 import {
   canSyncAllPhoneContacts,
   cleanContactNote,
-  countLinkedNumbersByName,
   daysUntilAnnualDate,
-  getContactKey,
+  groupSavedContactsByPerson,
   isContactPickerSupported,
   loadAllPhoneContacts,
   mergeTagOptions,
@@ -35,7 +34,7 @@ import {
 } from '@/src/lib/contacts';
 import { detectCarrier } from '@/src/lib/ethiopia';
 import { getEthiopianMonthName, getHolidaysInGregorianYearOrUpcoming } from '@/src/lib/ethiopianCalendar';
-import { formatDuration, isPhoneLikeName } from '@/src/lib/format';
+import { formatDuration } from '@/src/lib/format';
 import { triggerHaptic } from '@/src/lib/haptics';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { useCalls } from '@/src/store/CallsContext';
@@ -87,72 +86,60 @@ export function SavedContactsSection({
     [calendarPrefs.defaultLang],
   );
 
-  const callSummaryByKey = useMemo(() => {
-    const map = new Map<string, { count: number; duration: number }>();
-    calls.forEach((c) => {
-      const k = getContactKey(c.number);
-      const existing = map.get(k);
-      if (!existing) {
-        map.set(k, { count: 1, duration: c.duration });
-      } else {
-        existing.count += 1;
-        existing.duration += c.duration;
-      }
-    });
-    return map;
-  }, [calls]);
+  const rawProfiles = useMemo(() => Object.values(contacts), [contacts]);
 
-  const allSaved = useMemo(() => {
-    const list = Object.values(contacts);
+  const allSavedGroups = useMemo(() => {
+    const groups = groupSavedContactsByPerson(rawProfiles, calls);
     if (sortBy === 'calls') {
-      return list.sort((a, b) => {
-        const diff = (callSummaryByKey.get(b.key)?.count ?? 0) - (callSummaryByKey.get(a.key)?.count ?? 0);
-        return diff !== 0 ? diff : CONTACT_COLLATOR.compare(a.name, b.name);
+      return [...groups].sort((a, b) => {
+        const diff = b.totalCalls - a.totalCalls;
+        return diff !== 0 ? diff : CONTACT_COLLATOR.compare(a.primary.name, b.primary.name);
       });
     }
     if (sortBy === 'recent') {
-      return list.sort((a, b) => {
-        const diff = (b.updatedAt || 0) - (a.updatedAt || 0);
-        return diff !== 0 ? diff : CONTACT_COLLATOR.compare(a.name, b.name);
+      return [...groups].sort((a, b) => {
+        const diff = b.latestUpdatedAt - a.latestUpdatedAt;
+        return diff !== 0 ? diff : CONTACT_COLLATOR.compare(a.primary.name, b.primary.name);
       });
     }
-    return list.sort((a, b) => CONTACT_COLLATOR.compare(a.name, b.name));
-  }, [contacts, sortBy, callSummaryByKey]);
+    return [...groups].sort((a, b) =>
+      CONTACT_COLLATOR.compare(a.primary.name, b.primary.name),
+    );
+  }, [rawProfiles, calls, sortBy]);
 
   const filteredContacts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return allSaved.filter((p) => {
+    return allSavedGroups.filter((group) => {
       if (tagFilter === 'events') {
-        if (!p.birthday && p.events.length === 0) return false;
+        if (!group.profiles.some((p) => Boolean(p.birthday) || p.events.length > 0)) return false;
       } else if (tagFilter !== 'all') {
-        if (p.tag.toLowerCase() !== tagFilter.toLowerCase()) return false;
+        if (!group.profiles.some((p) => p.tag.toLowerCase() === tagFilter.toLowerCase())) {
+          return false;
+        }
       }
       if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        p.number.toLowerCase().includes(q) ||
-        p.tag.toLowerCase().includes(q) ||
-        p.notes.toLowerCase().includes(q)
+      return group.profiles.some(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.number.toLowerCase().includes(q) ||
+          p.tag.toLowerCase().includes(q) ||
+          p.notes.toLowerCase().includes(q),
       );
     });
-  }, [allSaved, tagFilter, search]);
+  }, [allSavedGroups, tagFilter, search]);
 
   useEffect(() => {
     setVisibleCount(CONTACTS_PAGE_SIZE);
   }, [search, tagFilter, sortBy]);
 
-  const linkedNumbersByName = useMemo(
-    () => countLinkedNumbersByName(allSaved),
-    [allSaved],
-  );
   const visibleContacts = useMemo(
     () => filteredContacts.slice(0, visibleCount),
     [filteredContacts, visibleCount],
   );
   const hasMoreContacts = visibleContacts.length < filteredContacts.length;
   const filterTags = useMemo(
-    () => mergeTagOptions(availableTags, allSaved.map((p) => p.tag)),
-    [allSaved, availableTags],
+    () => mergeTagOptions(availableTags, rawProfiles.map((p) => p.tag)),
+    [rawProfiles, availableTags],
   );
 
   useEffect(() => {
@@ -264,7 +251,11 @@ export function SavedContactsSection({
               Saved contacts directory
             </h2>
             <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-              {allSaved.length} saved contact{allSaved.length === 1 ? '' : 's'} for scheduling & wishes
+              {allSavedGroups.length} saved contact{allSavedGroups.length === 1 ? '' : 's'}
+              {rawProfiles.length > allSavedGroups.length
+                ? ` (${rawProfiles.length} numbers)`
+                : ''}{' '}
+              for scheduling &amp; wishes
             </p>
           </div>
 
@@ -438,7 +429,7 @@ export function SavedContactsSection({
       </div>
 
       {/* Contact List / Empty State */}
-      {allSaved.length === 0 ? (
+      {allSavedGroups.length === 0 ? (
         <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-8 text-center space-y-4">
           <div className="w-12 h-12 rounded-2xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center mx-auto">
             <Users size={22} />
@@ -470,34 +461,45 @@ export function SavedContactsSection({
       ) : (
         <div className="space-y-3">
           <div className="relative rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
-            {visibleContacts.map((profile) => {
-              const callStat = callSummaryByKey.get(profile.key);
-              const bdayDays = profile.birthday
+            {visibleContacts.map((group) => {
+              const profile = group.primary;
+              const linkedCount = group.profiles.length;
+              const birthdayProfile = group.profiles.find((p) => Boolean(p.birthday)) ?? profile;
+              const eventsCount = group.profiles.reduce((sum, p) => sum + p.events.length, 0);
+              const bdayDays = birthdayProfile.birthday
                 ? daysUntilAnnualDate(
-                    profile.birthday.month,
-                    profile.birthday.day,
-                    profile.birthday.calendar,
+                    birthdayProfile.birthday.month,
+                    birthdayProfile.birthday.day,
+                    birthdayProfile.birthday.calendar,
                   )
                 : null;
 
-              const bdayLabel = profile.birthday
-                ? profile.birthday.calendar === 'ethiopian'
-                  ? `${getEthiopianMonthName(profile.birthday.month, 'english')} ${profile.birthday.day} EC`
-                  : `${profile.birthday.month}/${profile.birthday.day} GC`
+              const bdayLabel = birthdayProfile.birthday
+                ? birthdayProfile.birthday.calendar === 'ethiopian'
+                  ? `${getEthiopianMonthName(birthdayProfile.birthday.month, 'english')} ${birthdayProfile.birthday.day} EC`
+                  : `${birthdayProfile.birthday.month}/${birthdayProfile.birthday.day} GC`
                 : null;
-              const contactStatus = contactStatuses[profile.key];
+              const contactStatus = group.profiles
+                .map((p) => contactStatuses[p.key])
+                .filter(Boolean)
+                .sort(
+                  (a, b) =>
+                    b.currentStreak - a.currentStreak ||
+                    b.longestStreak - a.longestStreak ||
+                    b.contactScore - a.contactScore,
+                )[0];
               const hasStatusMeta =
                 contactStatus &&
                 (contactStatus.currentStreak > 0 ||
                   contactStatus.longestStreak >= 3 ||
                   contactStatus.contactScore > 0);
 
-              const linkedCount =
-                !isPhoneLikeName(profile.name, profile.number)
-                  ? (linkedNumbersByName.get(profile.name.trim().toLowerCase()) ?? 1)
-                  : 1;
-
-              const displayNote = cleanContactNote(profile.notes);
+              const displayNote =
+                cleanContactNote(profile.notes) ||
+                group.profiles.map((p) => cleanContactNote(p.notes)).find(Boolean) ||
+                '';
+              const displayTag =
+                profile.tag || group.profiles.map((p) => p.tag).find(Boolean) || '';
               const handleOpenWish = () => {
                 triggerHaptic('tap');
                 const isBirthdaySoon = bdayDays !== null && bdayDays <= 7;
@@ -505,7 +507,7 @@ export function SavedContactsSection({
                   contactKey: profile.key,
                   contactName: profile.name || profile.number,
                   contactNumber: profile.number,
-                  tag: profile.tag,
+                  tag: displayTag,
                   telegramUsername: profile.telegramUsername,
                   instagramUsername: profile.instagramUsername,
                   occasionType: isBirthdaySoon
@@ -529,7 +531,7 @@ export function SavedContactsSection({
 
               return (
                 <div
-                  key={profile.key}
+                  key={group.id}
                   className={
                     isCompactLayout
                       ? 'px-3.5 py-3 flex items-center justify-between gap-2.5 bg-white dark:bg-[var(--dark-surface)] border-b border-[#DDE4EA] dark:border-[var(--dark-border)] last:border-b-0'
@@ -557,16 +559,20 @@ export function SavedContactsSection({
                             · {linkedCount} numbers
                           </span>
                         )}
-                        {profile.tag && (
+                        {displayTag && (
                           <span className="inline-flex items-center gap-1 text-xs font-medium text-[#FF6A00] shrink-0">
                             <Tag size={11} className="shrink-0" />
-                            <span>{profile.tag}</span>
+                            <span>{displayTag}</span>
                           </span>
                         )}
                       </div>
 
-                      <p className="text-xs font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all">
-                        {profile.number} · {detectCarrier(profile.number)}
+                      <p className="text-xs font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-words">
+                        {linkedCount === 1
+                          ? `${profile.number} · ${detectCarrier(profile.number)}`
+                          : group.profiles
+                              .map((p) => `${p.number} (${detectCarrier(p.number)})`)
+                              .join(' · ')}
                       </p>
 
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
@@ -576,20 +582,20 @@ export function SavedContactsSection({
                             {bdayLabel} ({bdayDays === 0 ? 'Today!' : `in ${bdayDays}d`})
                           </span>
                         )}
-                        {profile.events.length > 0 && (
+                        {eventsCount > 0 && (
                           <span>
                             {bdayLabel ? '· ' : ''}
-                            {profile.events.length} event{profile.events.length === 1 ? '' : 's'}
+                            {eventsCount} event{eventsCount === 1 ? '' : 's'}
                           </span>
                         )}
-                        {callStat ? (
+                        {group.totalCalls > 0 ? (
                           <span>
-                            {bdayLabel || profile.events.length > 0 ? '· ' : ''}
-                            {callStat.count} call{callStat.count === 1 ? '' : 's'} ({formatDuration(callStat.duration)})
+                            {bdayLabel || eventsCount > 0 ? '· ' : ''}
+                            {group.totalCalls} call{group.totalCalls === 1 ? '' : 's'} ({formatDuration(group.totalDuration)})
                           </span>
                         ) : (
                           <span>
-                            {bdayLabel || profile.events.length > 0 ? '· ' : ''}
+                            {bdayLabel || eventsCount > 0 ? '· ' : ''}
                             No calls logged yet
                           </span>
                         )}

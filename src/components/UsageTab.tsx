@@ -133,11 +133,11 @@ export function UsageTab({
   );
 
   const contacts = useMemo(() => {
-    const list = contactStats(filtered);
+    const list = contactStats(filtered, contactProfiles);
     return list.sort((a, b) =>
       metric === 'duration' ? b.duration - a.duration : b.count - a.count,
     );
-  }, [filtered, metric]);
+  }, [filtered, contactProfiles, metric]);
 
   const allCallContacts = useMemo(
     () => contactStats(calls).sort((a, b) => b.count - a.count),
@@ -346,7 +346,12 @@ export function UsageTab({
                   <div className="space-y-3">
                     <div>
                       {visibleUsageList.map((contact) => {
-                        const isExpanded = expandedNumber === contact.number;
+                        const multiNumbers = contact.numbers ?? [contact.number];
+                        const hasMultipleNumbers = multiNumbers.length > 1;
+                        const rowKey = hasMultipleNumbers
+                          ? `person:${contact.name.toLowerCase()}`
+                          : contact.number;
+                        const isExpanded = expandedNumber === rowKey;
                         const val = metric === 'duration' ? contact.duration : contact.count;
                         const pct = Math.max(4, Math.round((val / maxContactVal) * 100));
                         const contactSpend = contact.calls.reduce(
@@ -354,7 +359,11 @@ export function UsageTab({
                           0,
                         );
 
-                        const contactTag = contactProfiles[getContactKey(contact.number)]?.tag;
+                        const contactTag =
+                          contactProfiles[getContactKey(contact.number)]?.tag ||
+                          multiNumbers
+                            .map((num) => contactProfiles[getContactKey(num)]?.tag)
+                            .find(Boolean);
                         const displayContactLabel = formatDisplayNameOrPhone(
                           contact.name,
                           contact.number,
@@ -362,7 +371,7 @@ export function UsageTab({
 
                         return (
                           <div
-                            key={contact.number}
+                            key={rowKey}
                             className="py-3 first:pt-0 last:pb-0 bg-white dark:bg-[var(--dark-surface)] border-b border-[#DDE4EA] dark:border-[var(--dark-border)] last:border-b-0"
                           >
                             <div className="flex items-start justify-between gap-2.5">
@@ -370,7 +379,7 @@ export function UsageTab({
                                 type="button"
                                 onClick={() => {
                                   triggerHaptic('tap');
-                                  setExpandedNumber(isExpanded ? null : contact.number);
+                                  setExpandedNumber(isExpanded ? null : rowKey);
                                 }}
                                 className="flex-1 min-w-0 text-left space-y-2 py-0.5"
                               >
@@ -385,6 +394,11 @@ export function UsageTab({
                                       <span className="text-sm font-semibold text-[#08246B] dark:text-white break-words">
                                         {displayContactLabel}
                                       </span>
+                                      {hasMultipleNumbers && (
+                                        <span className="text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums shrink-0">
+                                          · {multiNumbers.length} numbers
+                                        </span>
+                                      )}
                                       {contactTag && (
                                         <span className="inline-flex items-center gap-1 text-xs font-medium text-[#FF6A00] shrink-0">
                                           <Tag size={11} className="shrink-0" />
@@ -427,8 +441,9 @@ export function UsageTab({
                                     onClick={() => onSelectCall(call)}
                                     className="w-full py-1.5 px-2 rounded-lg hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-between gap-2 text-left text-xs transition-colors"
                                   >
-                                    <span className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] capitalize tabular-nums">
-                                      {call.direction} · {formatDateTime(call.timestamp)}
+                                    <span className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] capitalize tabular-nums min-w-0 truncate">
+                                      {call.direction}
+                                      {hasMultipleNumbers ? ` · ${call.number}` : ''} · {formatDateTime(call.timestamp)}
                                       {call.sim ? ` · ${formatSimDisplay(call.sim, simLabels)}` : ''}
                                     </span>
                                     <span className="font-mono tabular-nums text-[#08246B] dark:text-white shrink-0">

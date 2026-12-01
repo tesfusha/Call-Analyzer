@@ -34,9 +34,10 @@ import { SpecialEventsEditor } from '@/src/components/SpecialEventsEditor';
 import {
   cleanContactNote,
   daysUntilAnnualDate,
-  findSiblingContactProfiles,
   getContactKey,
   mergeTagOptions,
+  resolveLinkedContactPhones,
+  summarizeLinkedPhoneCalls,
 } from '@/src/lib/contacts';
 import { detectCarrier, estimateCallCostEtb, formatEtb, formatSimDisplay } from '@/src/lib/ethiopia';
 import {
@@ -48,7 +49,7 @@ import {
 } from '@/src/lib/ethiopianCalendar';
 import { downloadTextFile, shareContactVcard } from '@/src/lib/export';
 import { formatDateTime, formatDuration } from '@/src/lib/format';
-import { buildEmptyContactStatus } from '@/src/lib/gamification';
+import { buildEmptyContactStatus, computeContactStatuses } from '@/src/lib/gamification';
 import { buildContactMilestoneShareRecord } from '@/src/lib/milestoneShare';
 import {
   buildScheduledCallIcs,
@@ -146,6 +147,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
     contactMilestones,
     sentWishes,
     alertTypePrefs,
+    reminderPrefs,
     dismissedMissedIds,
     dismissLongGapCall,
     openWishComposer,
@@ -158,20 +160,52 @@ export const ContactDetailModal = memo(function ContactDetailModal({
   useLockBodyScroll(Boolean(contactNumber));
   const prefersReducedMotion = useReducedMotion();
   const bodyScrollRef = useRef<HTMLDivElement>(null);
+  const [numberFilter, setNumberFilter] = useState<'all' | string>('all');
+
+  const resolvedNameHint = useMemo(() => {
+    if (!contactNumber) return '';
+    if (profile?.name?.trim()) return profile.name.trim();
+    const match = calls.find((c) => getContactKey(c.number) === contactKey && c.name?.trim());
+    return match?.name?.trim() || '';
+  }, [contactNumber, contactKey, profile?.name, calls]);
+
+  const linkedPhones = useMemo(() => {
+    if (!contactNumber) return [];
+    return resolveLinkedContactPhones(contactNumber, contacts, calls, resolvedNameHint);
+  }, [contactNumber, contacts, calls, resolvedNameHint]);
+
+  const linkedKeySet = useMemo(
+    () => new Set(linkedPhones.map((p) => p.key)),
+    [linkedPhones],
+  );
+
+  const phoneSummaries = useMemo(
+    () => summarizeLinkedPhoneCalls(linkedPhones, calls, tariffs),
+    [linkedPhones, calls, tariffs],
+  );
+
+  const combinedCalls = useMemo(() => {
+    if (!contactNumber) return [];
+    return calls
+      .filter((c) => linkedKeySet.has(getContactKey(c.number)))
+      .sort((a, b) => b.timestamp - a.timestamp);
+  }, [calls, contactNumber, linkedKeySet]);
 
   const contactScheduled = useMemo(() => {
     if (!contactNumber) return [];
     return scheduledCalls
-      .filter((s) => s.status === 'pending' && getContactKey(s.number) === contactKey)
+      .filter((s) => {
+        if (s.status !== 'pending') return false;
+        const k = getContactKey(s.number);
+        return numberFilter === 'all' ? linkedKeySet.has(k) : k === numberFilter;
+      })
       .sort((a, b) => a.scheduledFor - b.scheduledFor);
-  }, [scheduledCalls, contactNumber, contactKey]);
+  }, [scheduledCalls, contactNumber, linkedKeySet, numberFilter]);
 
   const contactCalls = useMemo(() => {
-    if (!contactNumber) return [];
-    return calls
-      .filter((c) => getContactKey(c.number) === contactKey)
-      .sort((a, b) => b.timestamp - a.timestamp);
-  }, [calls, contactNumber, contactKey]);
+    if (numberFilter === 'all') return combinedCalls;
+    return combinedCalls.filter((c) => getContactKey(c.number) === numberFilter);
+  }, [combinedCalls, numberFilter]);
 
   const longGapReturn = useMemo(() => {
     if (!contactNumber || alertTypePrefs.longGapCalls === false) return null;
@@ -225,15 +259,19 @@ export const ContactDetailModal = memo(function ContactDetailModal({
 
   const initialName = useMemo(() => {
     if (profile?.name?.trim()) return profile.name.trim();
-    const namedCall = contactCalls.find((c) => c.name?.trim());
+    const linkedNamed = linkedPhones.find((p) => p.profile?.name?.trim())?.profile?.name?.trim();
+    if (linkedNamed) return linkedNamed;
+    const namedCall = combinedCalls.find((c) => c.name?.trim());
     return namedCall?.name?.trim() || contactNumber || '';
-  }, [profile, contactCalls, contactNumber]);
+  }, [profile, linkedPhones, combinedCalls, contactNumber]);
 
   const initialTag = useMemo(() => {
     if (profile?.tag?.trim()) return profile.tag.trim();
-    const taggedCall = contactCalls.find((c) => c.tag?.trim());
+    const linkedTagged = linkedPhones.find((p) => p.profile?.tag?.trim())?.profile?.tag?.trim();
+    if (linkedTagged) return linkedTagged;
+    const taggedCall = combinedCalls.find((c) => c.tag?.trim());
     return taggedCall?.tag?.trim() || '';
-  }, [profile, contactCalls]);
+  }, [profile, linkedPhones, combinedCalls]);
 
   const [activeCategory, setActiveCategory] = useState<'overview' | 'profile' | 'history'>('overview');
   const [name, setName] = useState('');
@@ -269,6 +307,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
 
   useEffect(() => {
     if (!contactNumber) return;
+    setNumberFilter('all');
     setStatusCardOpen(false);
     setHistoryLimit(50);
     setProfileSectionsOpen({
@@ -363,11 +402,17 @@ export const ContactDetailModal = memo(function ContactDetailModal({
   }, [contactNumber, calendarPrefs.defaultLang]);
 
   const safeNumber = contactNumber ?? '';
+  const selectedPhoneSummary =
+    numberFilter !== 'all'
+      ? phoneSummaries.find((p) => p.key === numberFilter)
+      : undefined;
+  const activeNumber =
+    selectedPhoneSummary?.number ||
+    contactCalls[0]?.number ||
+    profile?.number ||
+    safeNumber;
+  const activeKey = selectedPhoneSummary?.key || contactKey;
   const displayName = formatDisplayNameOrPhone(name, safeNumber);
-  const siblingProfiles = useMemo(() => {
-    if (!contactNumber) return [];
-    return findSiblingContactProfiles(contacts, contactKey, profile?.name || displayName);
-  }, [contactNumber, contacts, contactKey, profile?.name, displayName]);
   const isFav =
     Boolean(contactNumber) &&
     (favorites.has(safeNumber) || favorites.has(contactKey));
@@ -382,11 +427,48 @@ export const ContactDetailModal = memo(function ContactDetailModal({
     if (!contactKey) {
       return buildEmptyContactStatus('', '', displayName, tag);
     }
+    if (numberFilter === 'all' && linkedPhones.length > 1 && combinedCalls.length > 0) {
+      const normalizedCalls = combinedCalls.map((c) => ({ ...c, number: safeNumber }));
+      const syntheticProfile: ContactProfile = profile
+        ? { ...profile, name: displayName, tag }
+        : {
+            key: contactKey,
+            number: safeNumber,
+            name: displayName,
+            tag,
+            birthday: null,
+            events: [],
+            notes: '',
+            updatedAt: Date.now(),
+          };
+      const statuses = computeContactStatuses(
+        normalizedCalls,
+        { [contactKey]: syntheticProfile },
+        reminderPrefs?.missedCallReminderDelayMinutes ?? 10,
+      );
+      return (
+        statuses[contactKey] ??
+        buildEmptyContactStatus(contactKey, safeNumber, displayName, tag)
+      );
+    }
     return (
-      contactStatuses[contactKey] ??
-      buildEmptyContactStatus(contactKey, safeNumber, displayName, tag)
+      contactStatuses[activeKey] ??
+      buildEmptyContactStatus(activeKey, activeNumber, displayName, tag)
     );
-  }, [contactStatuses, contactKey, safeNumber, displayName, tag]);
+  }, [
+    contactKey,
+    numberFilter,
+    linkedPhones.length,
+    combinedCalls,
+    safeNumber,
+    profile,
+    displayName,
+    tag,
+    reminderPrefs?.missedCallReminderDelayMinutes,
+    contactStatuses,
+    activeKey,
+    activeNumber,
+  ]);
 
   const handleSaveProfile = () => {
     if (!contactNumber) return;
@@ -496,7 +578,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
   const categories: Array<CategoryItem<'overview' | 'profile' | 'history'>> = [
     { key: 'overview', label: 'Overview', icon: User },
     { key: 'profile', label: 'Profile & Events', icon: Cake },
-    { key: 'history', label: 'Call History', icon: Phone, count: contactCalls.length },
+    { key: 'history', label: 'Call History', icon: Phone, count: combinedCalls.length },
   ];
 
   const activeHeading =
@@ -548,8 +630,9 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                       )}
                     </div>
                     <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] font-mono tabular-nums leading-snug break-words">
-                      {contactCalls[0]?.number || contactNumber} ·{' '}
-                      {detectCarrier(contactNumber)}
+                      {linkedPhones.length > 1 && numberFilter === 'all'
+                        ? `${linkedPhones.length} saved numbers combined`
+                        : `${activeNumber} · ${detectCarrier(activeNumber)}`}
                       {stats.sims.length > 0
                         ? ` · ${stats.sims.map((s) => (s === 'SIM 1' || s === 'SIM 2' ? formatSimDisplay(s, simLabels) : s)).join(', ')}`
                         : ''}
@@ -580,34 +663,49 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                 </div>
               </div>
 
-              {siblingProfiles.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2">
-                  <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Other saved {siblingProfiles.length === 1 ? 'number' : 'numbers'}:
-                  </span>
-                  {siblingProfiles.map((sib) => (
-                    <div
-                      key={sib.key}
-                      className="inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] pl-2 pr-1 py-0.5 text-[11px]"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onOpenContact?.(sib.number)}
-                        className="font-mono tabular-nums font-semibold text-[#08246B] dark:text-white hover:text-[#FF6A00]"
-                        title={`Switch to ${sib.number}`}
+              {linkedPhones.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setNumberFilter('all')}
+                    className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      numberFilter === 'all'
+                        ? 'bg-[#FF6A00] text-white'
+                        : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]'
+                    }`}
+                  >
+                    All {linkedPhones.length} numbers ({combinedCalls.length})
+                  </button>
+                  {phoneSummaries.map((phone) => {
+                    const selected = numberFilter === phone.key;
+                    return (
+                      <div
+                        key={phone.key}
+                        className={`inline-flex items-center rounded-lg border shrink-0 transition-colors ${
+                          selected
+                            ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/20 border-[#FF6A00] text-[#08246B] dark:text-white'
+                            : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white'
+                        }`}
                       >
-                        {sib.number} · {detectCarrier(sib.number)}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onCallBack(sib.number)}
-                        aria-label={`Call ${sib.number}`}
-                        className="w-6 h-6 rounded-md bg-[#FF6A00]/10 text-[#FF6A00] hover:bg-[#FF6A00] hover:text-white flex items-center justify-center transition-colors"
-                      >
-                        <Phone size={11} />
-                      </button>
-                    </div>
-                  ))}
+                        <button
+                          type="button"
+                          onClick={() => setNumberFilter(selected ? 'all' : phone.key)}
+                          className="min-h-[30px] pl-2.5 pr-1.5 py-1 text-[11px] font-mono tabular-nums font-semibold whitespace-nowrap"
+                          title={`Filter stats to ${phone.number}`}
+                        >
+                          {phone.number} ({phone.totalCalls})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onCallBack(phone.number)}
+                          aria-label={`Call ${phone.number}`}
+                          className="w-6 h-6 mr-1 rounded-md bg-[#FF6A00]/12 text-[#FF6A00] hover:bg-[#FF6A00] hover:text-white flex items-center justify-center transition-colors"
+                        >
+                          <Phone size={11} />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
@@ -714,7 +812,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
               <div className="grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
                 <button
                   type="button"
-                  onClick={() => onCallBack(contactCalls[0]?.number || contactNumber)}
+                  onClick={() => onCallBack(activeNumber)}
                   className="min-h-[54px] sm:min-h-[42px] px-1.5 sm:px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-[11px] sm:text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap"
                 >
                   <Phone size={15} className="shrink-0" />
@@ -912,7 +1010,9 @@ export const ContactDetailModal = memo(function ContactDetailModal({
         {/* KPI Stats */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-0.5">
-            <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">Total calls</p>
+            <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+              {linkedPhones.length > 1 && numberFilter === 'all' ? 'All numbers calls' : 'Total calls'}
+            </p>
             <p className="text-lg font-bold tabular-nums text-[#08246B] dark:text-white">
               {stats.totalCalls}
             </p>
@@ -948,6 +1048,94 @@ export const ContactDetailModal = memo(function ContactDetailModal({
             )}
           </div>
         </div>
+
+        {/* All Linked Numbers Stats Card (when contact has 2+ phone numbers) */}
+        {phoneSummaries.length > 1 && (
+          <div className="rounded-2xl bg-[#EEF2F6]/80 dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Phone size={14} className="text-[#FF6A00] shrink-0" />
+                <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug">
+                  All Saved Numbers &amp; Stats ({phoneSummaries.length})
+                </p>
+              </div>
+              {numberFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setNumberFilter('all')}
+                  className="text-[11px] font-semibold text-[#FF6A00] hover:underline whitespace-nowrap shrink-0"
+                >
+                  Show all combined
+                </button>
+              )}
+            </div>
+
+            <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
+              {phoneSummaries.map((item) => {
+                const isSelected = numberFilter === item.key;
+                return (
+                  <div
+                    key={item.key}
+                    className={`px-3 py-2.5 flex items-center justify-between gap-2.5 transition-colors ${
+                      isSelected ? 'bg-[#FFF0E6]/60 dark:bg-[#FF6A00]/10' : ''
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setNumberFilter(isSelected ? 'all' : item.key)}
+                      className="min-w-0 flex-1 text-left space-y-0.5"
+                    >
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="text-xs font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
+                          {item.number}
+                        </span>
+                        <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                          {item.carrier}
+                        </span>
+                        {item.key === contactKey && (
+                          <span className="text-[10px] font-semibold text-[#FF6A00]">
+                            Primary
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                        {item.totalCalls} {item.totalCalls === 1 ? 'call' : 'calls'} ({item.incoming} in · {item.outgoing} out · {item.missed} missed) · {formatDuration(item.totalDuration)}
+                        {item.spendEtb > 0 ? ` · ${formatEtb(item.spendEtb)}` : ''}
+                      </p>
+                      {item.lastTimestamp > 0 && (
+                        <p className="text-[10px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] tabular-nums">
+                          Last call: {formatDateTime(item.lastTimestamp)}
+                        </p>
+                      )}
+                    </button>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {item.key !== contactKey && onOpenContact && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenContact(item.number)}
+                          className="min-h-[30px] px-2 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] whitespace-nowrap"
+                          title={`Edit profile for ${item.number}`}
+                        >
+                          Edit
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onCallBack(item.number)}
+                        aria-label={`Call ${item.number}`}
+                        className="min-h-[30px] px-2.5 py-1 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] hover:bg-[#FF6A00] hover:text-white text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap transition-colors"
+                      >
+                        <Phone size={11} />
+                        Call
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Status with Contact: Streak, Score & Badges (Collapsible) */}
         <div className="rounded-2xl bg-[#EEF2F6]/80 dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
@@ -1608,9 +1796,18 @@ export const ContactDetailModal = memo(function ContactDetailModal({
         {/* Contact's Call History */}
         {activeCategory === 'history' && (
         <div className="space-y-2.5">
-          <h3 className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-            All calls with {displayName} ({contactCalls.length})
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+              All calls with {displayName} ({contactCalls.length})
+            </h3>
+            {linkedPhones.length > 1 && (
+              <span className="text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] tabular-nums">
+                {numberFilter === 'all'
+                  ? `Showing all ${linkedPhones.length} numbers`
+                  : `Filtered: ${activeNumber}`}
+              </span>
+            )}
+          </div>
           {contactCalls.length === 0 ? (
             <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)] py-3 border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
               No calls logged with this number yet.
@@ -1626,7 +1823,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                     className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-1.5 text-xs font-medium text-[#08246B] dark:text-white tabular-nums">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-[#08246B] dark:text-white tabular-nums">
                         <DirectionIcon direction={c.direction} />
                         <span>{formatCallDirectionLabel(c.direction)}</span>
                         <span aria-hidden="true">·</span>
@@ -1636,9 +1833,10 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                           {formatEthiopianShort(c.timestamp)} EC
                         </span>
                       </div>
-                      {(c.note || c.sim) && (
+                      {(linkedPhones.length > 1 || c.note || c.sim) && (
                         <p className="text-[11px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-words">
                           {[
+                            linkedPhones.length > 1 && numberFilter === 'all' ? c.number : '',
                             c.sim ? formatSimDisplay(c.sim, simLabels) : '',
                             c.note ? c.note : '',
                           ]

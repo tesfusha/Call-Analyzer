@@ -62,8 +62,12 @@ type NativeBiometricAuthPlugin = {
   clearSavedLoginCredential?: () => Promise<{ cleared?: boolean }>;
 };
 
-type NativeSystemBarsPlugin = {
+type NativeThemeBarsPlugin = {
   setBars?: (opts: { color: string; isDark: boolean }) => Promise<void>;
+};
+
+type NativeSystemBarsPlugin = {
+  setStyle?: (opts: { style: 'DARK' | 'LIGHT' | 'DEFAULT'; bar?: 'StatusBar' | 'NavigationBar' | '' }) => Promise<void>;
 };
 
 type NativeStatusBarPlugin = {
@@ -309,6 +313,7 @@ type CapacitorGlobal = {
   Plugins?: {
     FirebaseAuthentication?: NativeFirebaseAuthPlugin;
     BiometricAuth?: NativeBiometricAuthPlugin;
+    NativeThemeBars?: NativeThemeBarsPlugin;
     SystemBars?: NativeSystemBarsPlugin;
     StatusBar?: NativeStatusBarPlugin;
     App?: NativeAppPlugin;
@@ -553,7 +558,7 @@ export async function clearNativeBiometricLogin(): Promise<void> {
 
 /**
  * Syncs native Android/iOS top status bar and bottom navigation bar colors &
- * icon contrast using our SystemBars plugin (when present) and/or StatusBar.
+ * icon contrast using Capacitor SystemBars + our NativeThemeBars plugin.
  */
 export async function syncNativeStatusBar(isDark: boolean, backgroundColor: string): Promise<void> {
   if (!isNativeCapacitor()) return;
@@ -561,9 +566,15 @@ export async function syncNativeStatusBar(isDark: boolean, backgroundColor: stri
   if (!plugins) return;
 
   try {
+    const nativeThemeBars = plugins.NativeThemeBars;
+    if (nativeThemeBars && typeof nativeThemeBars.setBars === 'function') {
+      await nativeThemeBars.setBars({ color: backgroundColor, isDark }).catch(() => {});
+      return;
+    }
+
     const systemBars = plugins.SystemBars;
-    if (systemBars && typeof systemBars.setBars === 'function') {
-      await systemBars.setBars({ color: backgroundColor, isDark }).catch(() => {});
+    if (systemBars && typeof systemBars.setStyle === 'function') {
+      await systemBars.setStyle({ style: isDark ? 'DARK' : 'LIGHT' }).catch(() => {});
     }
 
     const statusBar = plugins.StatusBar;

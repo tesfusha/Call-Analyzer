@@ -80,7 +80,7 @@ export function AnalyticsTab({
   onCallBack?: (number: string) => void;
   launchRequest?: AnalyticsLaunchRequest | null;
 }) {
-  const { calls, tariffs, simLabels, showNotice } = useCalls();
+  const { calls, contacts: contactProfiles, tariffs, simLabels, showNotice } = useCalls();
   const [range, setRange] = useState<TimeRange>('all');
   const [customRange, setCustomRange] = useState<DateRangeFilter>(null);
   const [subTab, setSubTab] = useState<SubTab>('overview');
@@ -140,16 +140,22 @@ export function AnalyticsTab({
     [calls, range, customRange],
   );
   const breakdown = useMemo(
-    () => computePeriodBreakdown(scoped, calls),
-    [scoped, calls],
+    () => computePeriodBreakdown(scoped, calls, contactProfiles),
+    [scoped, calls, contactProfiles],
   );
   const totals = useMemo(() => computeTotals(scoped), [scoped]);
   const buckets = useMemo(() => dailyBuckets(scoped), [scoped]);
   const heatmap = useMemo(() => heatmapBuckets(scoped), [scoped]);
-  const contacts = useMemo(() => contactStats(scoped), [scoped]);
+  const contacts = useMemo(
+    () => contactStats(scoped, contactProfiles),
+    [scoped, contactProfiles],
+  );
   const trends = useMemo(() => durationTrends(scoped), [scoped]);
   const busiest = useMemo(() => busiestDay(scoped), [scoped]);
-  const topTalker = useMemo(() => topByDuration(scoped), [scoped]);
+  const topTalker = useMemo(
+    () => topByDuration(scoped, contactProfiles),
+    [scoped, contactProfiles],
+  );
   const carriers = useMemo(() => carrierStats(scoped, tariffs), [scoped, tariffs]);
   const scopedSpend = useMemo(() => totalSpendEtb(scoped, tariffs), [scoped, tariffs]);
   const monthlySpend = useMemo(
@@ -400,6 +406,11 @@ export function AnalyticsTab({
                 <div className="space-y-0.5 min-w-0">
                   <p className="text-sm font-bold text-[#08246B] dark:text-white truncate">
                     {formatDisplayNameOrPhone(breakdown.topCaller.name, breakdown.topCaller.number)}
+                    {(breakdown.topCaller.numbers?.length ?? 1) > 1 && (
+                      <span className="ml-1.5 text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                        · {breakdown.topCaller.numbers!.length} numbers
+                      </span>
+                    )}
                   </p>
                   <p className="text-xs font-medium text-[#FF6A00] tabular-nums">
                     {formatDuration(breakdown.topCaller.duration)} · {breakdown.topCaller.count}{' '}
@@ -525,6 +536,11 @@ export function AnalyticsTab({
                                 </span>
                                 <span className="font-semibold text-[#08246B] dark:text-white truncate">
                                   {formatDisplayNameOrPhone(caller.name, caller.number)}
+                                  {(caller.numbers?.length ?? 1) > 1 && (
+                                    <span className="ml-1.5 text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                                      · {caller.numbers!.length} numbers
+                                    </span>
+                                  )}
                                 </span>
                               </div>
                               <span className="font-mono tabular-nums text-[#08246B] dark:text-white font-semibold shrink-0">
@@ -826,9 +842,10 @@ export function AnalyticsTab({
             <div className="space-y-3">
               {topByCount.map((contact) => {
                 const max = Math.max(1, topByCount[0]?.count ?? 1);
+                const multiCount = contact.numbers?.length ?? 1;
                 return (
                   <button
-                    key={contact.number}
+                    key={multiCount > 1 ? `person:${contact.name.toLowerCase()}` : contact.number}
                     type="button"
                     onClick={() => onSelectContact(contact.number)}
                     className="w-full text-left rounded-xl p-2 -mx-2 hover:bg-[#EEF2F6]/70 dark:hover:bg-[var(--dark-elevated-70)] transition-colors"
@@ -836,7 +853,7 @@ export function AnalyticsTab({
                     <HorizontalUsageBar
                       label={formatDisplayNameOrPhone(contact.name, contact.number)}
                       valueLabel={`${contact.count} calls`}
-                      subLabel={`${formatDuration(contact.duration)} total`}
+                      subLabel={`${multiCount > 1 ? `${multiCount} numbers · ` : ''}${formatDuration(contact.duration)} total`}
                       percent={(contact.count / max) * 100}
                       color="#4FA3F7"
                     />
@@ -856,9 +873,10 @@ export function AnalyticsTab({
             <div className="space-y-3">
               {topByDur.map((contact) => {
                 const max = Math.max(1, topByDur[0]?.duration ?? 1);
+                const multiCount = contact.numbers?.length ?? 1;
                 return (
                   <button
-                    key={contact.number}
+                    key={multiCount > 1 ? `person:${contact.name.toLowerCase()}` : contact.number}
                     type="button"
                     onClick={() => onSelectContact(contact.number)}
                     className="w-full text-left rounded-xl p-2 -mx-2 hover:bg-[#EEF2F6]/70 dark:hover:bg-[var(--dark-elevated-70)] transition-colors"
@@ -866,7 +884,7 @@ export function AnalyticsTab({
                     <HorizontalUsageBar
                       label={formatDisplayNameOrPhone(contact.name, contact.number)}
                       valueLabel={formatDuration(contact.duration)}
-                      subLabel={`${contact.count} calls`}
+                      subLabel={`${multiCount > 1 ? `${multiCount} numbers · ` : ''}${contact.count} calls`}
                       percent={(contact.duration / max) * 100}
                       color="#FF6A00"
                     />

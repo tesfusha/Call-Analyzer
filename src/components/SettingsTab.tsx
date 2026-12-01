@@ -193,7 +193,7 @@ const ACCORDION_SECTIONS: AccordionSectionMeta[] = [
     title: 'Contacts & Call History Backup',
     icon: ArrowUpDown,
     keywords:
-      'backup export import csv json pdf html vcf vcard contacts birthdays clear history delete local data private hidden unknown phone sync device total resync',
+      'backup export import csv json pdf html vcf vcard contacts birthdays clear history delete local data private hidden unknown phone sync device total resync cloud web sync call logs',
   },
   {
     id: 'about',
@@ -2311,6 +2311,96 @@ export function SettingsTab({
                 </div>
               </div>
             )}
+
+            {/* Opt-in Private Phone <-> Web Call Log Sync */}
+            <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 space-y-2.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                      authUser && callLogSyncEnabled
+                        ? 'bg-[#ECFDF5] dark:bg-[#10B981]/15 text-[#059669] dark:text-[#34D399]'
+                        : 'bg-[#EEF2F6] dark:bg-[var(--dark-elevated)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                    }`}
+                  >
+                    <Cloud size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug">
+                      Sync Call Logs to Web
+                    </h3>
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug mt-0.5 break-words">
+                      {!authUser
+                        ? 'Sign in to privately sync your recent 2,500 calls between Android & web.'
+                        : callLogSyncEnabled
+                          ? callLogCloudSyncing
+                            ? 'Syncing recent phone calls securely...'
+                            : lastCallLogCloudSyncAt
+                              ? `Private sync on · Updated ${formatTime(lastCallLogCloudSyncAt)} · Only you can read`
+                              : 'Private sync on · Last 2,500 calls sync between phone & web'
+                          : 'Keep calls on this device only, or turn on to view phone calls on web.'}
+                    </p>
+                  </div>
+                </div>
+
+                {authUser ? (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={callLogSyncEnabled}
+                    aria-label="Toggle Sync Call Logs to Web"
+                    disabled={callLogCloudSyncing}
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      void setCallLogSyncEnabled(!callLogSyncEnabled);
+                    }}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+                      callLogSyncEnabled
+                        ? 'bg-[#FF6A00]'
+                        : 'bg-[#CBD5E1] dark:bg-[#3A3D45]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4.5 w-4.5 rounded-full bg-white shadow-sm transition-transform ${
+                        callLogSyncEnabled ? 'translate-x-[22px]' : 'translate-x-[3px]'
+                      }`}
+                    />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openAuthPrompt(
+                        'signin',
+                        'Sign in to enable private Sync Call Logs to Web.',
+                      )
+                    }
+                    className="min-h-[34px] px-3 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    Login
+                  </button>
+                )}
+              </div>
+
+              {authUser && callLogSyncEnabled && (
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#DDE4EA]/70 dark:border-[var(--dark-border)]">
+                  <span className="text-[10.5px] text-[#64748B] dark:text-[var(--dark-text-muted)]">
+                    Owner-only private storage · Admins cannot view
+                  </span>
+                  <button
+                    type="button"
+                    disabled={callLogCloudSyncing}
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      void clearCloudCallLogs();
+                    }}
+                    className="text-[11px] font-semibold text-[#DC2626] dark:text-[#F28B82] hover:underline disabled:opacity-50 shrink-0"
+                  >
+                    Clear cloud copy
+                  </button>
+                </div>
+              )}
+            </div>
 
             {/* Import & Export */}
             <div className="space-y-3">

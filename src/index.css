@@ -91,6 +91,18 @@ html[data-font-scale='xlarge'] {
   font-variant-numeric: tabular-nums;
 }
 
+.ca-safe-pt {
+  padding-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+}
+
+.ca-safe-pb {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+
+.ca-main-pb {
+  padding-bottom: calc(5.75rem + max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)));
+}
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;

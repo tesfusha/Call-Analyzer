@@ -6,8 +6,8 @@ import {
   type CarrierName,
   type TariffConfig,
 } from '@/src/lib/ethiopia';
-import { dayKey } from '@/src/lib/format';
-import type { CallRecord, DateRangeFilter, TimeRange } from '@/src/types/call';
+import { dayKey, isPhoneLikeName } from '@/src/lib/format';
+import type { CallRecord, ContactProfile, DateRangeFilter, TimeRange } from '@/src/types/call';
 
 const MS_PER_DAY = 86_400_000;
 
@@ -128,6 +128,7 @@ export function dailyBuckets(calls: CallRecord[]): DailyBucket[] {
 
 export type ContactStat = {
   number: string;
+  numbers?: string[];
   name: string;
   count: number;
   duration: number;
@@ -138,14 +139,71 @@ export type ContactStat = {
   calls: CallRecord[];
 };
 
-export function contactStats(calls: CallRecord[]): ContactStat[] {
-  const map = new Map<string, ContactStat>();
+function resolvePersonIdentity(
+  rawNumber: string,
+  callName: string | null | undefined,
+  contactProfiles?: Record<string, ContactProfile>,
+): { key: string; name: string; normPhone: string; hidden: boolean } {
+  if (isHiddenCallerNumber(rawNumber)) {
+    return {
+      key: `__hidden__:${rawNumber.trim().toLowerCase()}`,
+      name: callName?.trim() || rawNumber,
+      normPhone: '',
+      hidden: true,
+    };
+  }
+  const normPhone = normaliseEthPhone(rawNumber) || rawNumber.trim();
+  const savedProfile = contactProfiles?.[normPhone];
+  const savedName = savedProfile?.name?.trim() ?? '';
+  const validSavedName = savedName && !isPhoneLikeName(savedName, rawNumber) ? savedName : '';
+  const trimmedCallName = callName?.trim() ?? '';
+  const validCallName =
+    trimmedCallName && !isPhoneLikeName(trimmedCallName, rawNumber) ? trimmedCallName : '';
+  const personName = validSavedName || validCallName;
+
+  if (contactProfiles && personName) {
+    return {
+      key: `person:${personName.toLowerCase()}`,
+      name: personName,
+      normPhone,
+      hidden: false,
+    };
+  }
+  return {
+    key: `phone:${normPhone}`,
+    name: savedName || trimmedCallName || rawNumber,
+    normPhone,
+    hidden: false,
+  };
+}
+
+export function contactStats(
+  calls: CallRecord[],
+  contactProfiles?: Record<string, ContactProfile>,
+): ContactStat[] {
+  const map = new Map<
+    string,
+    ContactStat & { numberMap: Map<string, string> }
+  >();
   calls.forEach((call) => {
-    let stat = map.get(call.number);
+    const identity = contactProfiles
+      ? resolvePersonIdentity(call.number, call.name, contactProfiles)
+      : {
+          key: call.number,
+          name: call.name?.trim() || call.number,
+          normPhone: normaliseEthPhone(call.number) || call.number.trim(),
+          hidden: isHiddenCallerNumber(call.number),
+        };
+
+    let stat = map.get(identity.key);
     if (!stat) {
+      const numberMap = new Map<string, string>();
+      if (!identity.hidden && identity.normPhone) {
+        numberMap.set(identity.normPhone, call.number);
+      }
       stat = {
         number: call.number,
-        name: call.name?.trim() || call.number,
+        name: identity.name,
         count: 0,
         duration: 0,
         incoming: 0,
@@ -153,24 +211,43 @@ export function contactStats(calls: CallRecord[]): ContactStat[] {
         missed: 0,
         lastTimestamp: call.timestamp,
         calls: [],
+        numberMap,
       };
-      map.set(call.number, stat);
-    } else if (stat.name === stat.number && call.name?.trim()) {
-      stat.name = call.name.trim();
+      map.set(identity.key, stat);
+    } else {
+      if (!identity.hidden && identity.normPhone && !stat.numberMap.has(identity.normPhone)) {
+        stat.numberMap.set(identity.normPhone, call.number);
+      }
+      if (call.timestamp >= stat.lastTimestamp) {
+        stat.lastTimestamp = call.timestamp;
+        if (!identity.hidden) {
+          stat.number = call.number;
+        }
+      }
+      if (
+        (stat.name === stat.number || isPhoneLikeName(stat.name, stat.number)) &&
+        identity.name &&
+        !isPhoneLikeName(identity.name, call.number)
+      ) {
+        stat.name = identity.name;
+      }
     }
     stat.count += 1;
     stat.duration += call.duration;
     if (call.direction === 'incoming') stat.incoming += 1;
     else if (call.direction === 'outgoing') stat.outgoing += 1;
     else if (call.direction === 'missed') stat.missed += 1;
-    if (call.timestamp > stat.lastTimestamp) stat.lastTimestamp = call.timestamp;
     stat.calls.push(call);
   });
 
-  return [...map.values()].map((item) => ({
-    ...item,
-    calls: [...item.calls].sort((a, b) => b.timestamp - a.timestamp),
-  }));
+  return [...map.values()].map(({ numberMap, ...item }) => {
+    const numbers = [...numberMap.values()];
+    return {
+      ...item,
+      numbers: numbers.length > 0 ? numbers : [item.number],
+      calls: [...item.calls].sort((a, b) => b.timestamp - a.timestamp),
+    };
+  });
 }
 
 export type SimStat = {
@@ -222,8 +299,11 @@ export function busiestDay(calls: CallRecord[]): DailyBucket | null {
   return buckets.reduce((best, bucket) => (bucket.count > best.count ? bucket : best));
 }
 
-export function topByDuration(calls: CallRecord[]): ContactStat | null {
-  const stats = contactStats(calls);
+export function topByDuration(
+  calls: CallRecord[],
+  contactProfiles?: Record<string, ContactProfile>,
+): ContactStat | null {
+  const stats = contactStats(calls, contactProfiles);
   if (stats.length === 0) return null;
   return stats.reduce((best, stat) => (stat.duration > best.duration ? stat : best));
 }
@@ -320,6 +400,7 @@ export function totalSpendEtb(calls: CallRecord[], tariffs: TariffConfig): numbe
 export type PeriodCallerRank = {
   key: string;
   number: string;
+  numbers?: string[];
   name: string;
   count: number;
   duration: number;
@@ -352,8 +433,12 @@ function periodCallerKey(rawNumber: string): string {
 export function computePeriodBreakdown(
   scopedCalls: readonly CallRecord[],
   allCalls: readonly CallRecord[] = scopedCalls,
+  contactProfiles?: Record<string, ContactProfile>,
 ): PeriodBreakdown {
-  const callerMap = new Map<string, PeriodCallerRank>();
+  const callerMap = new Map<
+    string,
+    PeriodCallerRank & { numberMap: Map<string, string> }
+  >();
   let longestCall: CallRecord | null = null;
 
   for (const call of scopedCalls) {
@@ -367,31 +452,50 @@ export function computePeriodBreakdown(
       }
     }
 
-    const key = periodCallerKey(call.number);
-    const trimmedName = call.name?.trim() || '';
-    let entry = callerMap.get(key);
+    const identity = contactProfiles
+      ? resolvePersonIdentity(call.number, call.name, contactProfiles)
+      : {
+          key: periodCallerKey(call.number),
+          name: call.name?.trim() || call.number,
+          normPhone: periodCallerKey(call.number),
+          hidden: isHiddenCallerNumber(call.number),
+        };
+
+    let entry = callerMap.get(identity.key);
     if (!entry) {
+      const numberMap = new Map<string, string>();
+      if (!identity.hidden && identity.normPhone) {
+        numberMap.set(identity.normPhone, call.number);
+      }
       entry = {
-        key,
+        key: identity.key,
         number: call.number,
-        name: trimmedName || call.number,
+        name: identity.name,
         count: 0,
         duration: 0,
         incoming: 0,
         outgoing: 0,
         missed: 0,
         lastTimestamp: call.timestamp,
+        numberMap,
       };
-      callerMap.set(key, entry);
+      callerMap.set(identity.key, entry);
     } else {
+      if (!identity.hidden && identity.normPhone && !entry.numberMap.has(identity.normPhone)) {
+        entry.numberMap.set(identity.normPhone, call.number);
+      }
       if (call.timestamp >= entry.lastTimestamp) {
         entry.lastTimestamp = call.timestamp;
-        if (!isHiddenCallerNumber(call.number)) {
+        if (!identity.hidden) {
           entry.number = call.number;
         }
       }
-      if ((entry.name === entry.number || !entry.name) && trimmedName) {
-        entry.name = trimmedName;
+      if (
+        (entry.name === entry.number || isPhoneLikeName(entry.name, entry.number) || !entry.name) &&
+        identity.name &&
+        !isPhoneLikeName(identity.name, call.number)
+      ) {
+        entry.name = identity.name;
       }
     }
 
@@ -404,7 +508,15 @@ export function computePeriodBreakdown(
     else if (call.direction === 'missed') entry.missed += 1;
   }
 
-  const allCallers = [...callerMap.values()];
+  const allCallers: PeriodCallerRank[] = [...callerMap.values()].map(
+    ({ numberMap, ...rest }) => {
+      const numbers = [...numberMap.values()];
+      return {
+        ...rest,
+        numbers: numbers.length > 0 ? numbers : [rest.number],
+      };
+    },
+  );
   const namedOrDialable = allCallers.filter((c) => !isHiddenCallerNumber(c.number));
   const pool = namedOrDialable.length > 0 ? namedOrDialable : allCallers;
 
@@ -417,13 +529,15 @@ export function computePeriodBreakdown(
     (a, b) => b.count - a.count || b.duration - a.duration || b.lastTimestamp - a.lastTimestamp,
   );
 
-  // Track latest outgoing or answered incoming call per contact key across full history
-  // so missed calls returned even after midnight are marked "Returned".
+  // Track latest outgoing or answered incoming call per contact/person key across full history
+  // so missed calls returned on any linked number even after midnight are marked "Returned".
   const latestConnectedByKey = new Map<string, number>();
   for (const call of allCalls) {
     if (isHiddenCallerNumber(call.number)) continue;
     if (call.direction === 'outgoing' || (call.direction === 'incoming' && call.duration > 0)) {
-      const key = periodCallerKey(call.number);
+      const key = contactProfiles
+        ? resolvePersonIdentity(call.number, call.name, contactProfiles).key
+        : periodCallerKey(call.number);
       const prev = latestConnectedByKey.get(key) ?? 0;
       if (call.timestamp > prev) {
         latestConnectedByKey.set(key, call.timestamp);
@@ -438,7 +552,9 @@ export function computePeriodBreakdown(
       if (isHiddenCallerNumber(call.number)) {
         return { call, returned: false };
       }
-      const key = periodCallerKey(call.number);
+      const key = contactProfiles
+        ? resolvePersonIdentity(call.number, call.name, contactProfiles).key
+        : periodCallerKey(call.number);
       const returnedAt = latestConnectedByKey.get(key) ?? 0;
       return {
         call,

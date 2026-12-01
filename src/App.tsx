@@ -1318,7 +1318,7 @@ function AppShell() {
         role="status"
         aria-live="polite"
         aria-busy="true"
-        className="min-h-screen bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[#08246B] dark:text-white flex flex-col items-center justify-center px-6 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+        className="min-h-screen bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[#08246B] dark:text-white flex flex-col items-center justify-center px-6 ca-safe-pt ca-safe-pb"
       >
         <div className="ca-boot-enter flex flex-col items-center text-center">
           <div className="relative w-24 h-24 flex items-center justify-center mb-5">
@@ -1381,7 +1381,7 @@ function AppShell() {
 
   if (authUser && needsEmailVerification) {
     return (
-      <div className="min-h-screen bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[#08246B] dark:text-white flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+      <div className="min-h-screen bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[#08246B] dark:text-white flex flex-col ca-safe-pt ca-safe-pb">
         <header className="px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <BrandLogo size={34} />
@@ -1484,7 +1484,7 @@ function AppShell() {
 
   if (!authUser && !isGuest) {
     return (
-      <div className="min-h-screen bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[#08246B] dark:text-white flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+      <div className="min-h-screen bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[#08246B] dark:text-white flex flex-col ca-safe-pt ca-safe-pb">
         <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <BrandLogo size={34} />
@@ -1814,7 +1814,7 @@ function AppShell() {
       {/* Mobile Top Header */}
       <header
         data-unslop-mobile-header="true"
-        className={`md:hidden sticky top-0 z-30 pt-[env(safe-area-inset-top)] border-b border-[#DDE4EA] dark:border-[var(--dark-border)] ${
+        className={`md:hidden sticky top-0 z-30 ca-safe-pt border-b border-[#DDE4EA] dark:border-[var(--dark-border)] ${
           isDark ? 'bg-[#111214]' : 'bg-white dark:bg-[var(--dark-surface)]'
         }`}
       >
@@ -1926,7 +1926,7 @@ function AppShell() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-8 overflow-x-clip">
+      <main className="flex-1 min-w-0 ca-main-pb md:pb-8 overflow-x-clip">
         {pullDistance > 8 && (
           <div
             aria-hidden="true"
@@ -2080,7 +2080,7 @@ function AppShell() {
       <nav
         data-unslop-bottom-nav="true"
         aria-label="Mobile navigation"
-        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] pb-[env(safe-area-inset-bottom)] ${
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] ca-safe-pb ${
           isDark ? 'bg-[#111214]' : 'bg-white dark:bg-[var(--dark-surface)]'
         }`}
       >
