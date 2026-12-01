@@ -1,4 +1,14 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type LazyExoticComponent,
+} from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   BarChart3,
@@ -38,66 +48,86 @@ import { useDesignVersion } from '@/src/preview/designVersion';
 import { VersionSwitcherBar } from '@/src/preview/VersionSwitcherBar';
 import { App as CapacitorApp } from '@capacitor/app';
 
-const AdminTab = lazy(() =>
+function lazyWithRetry<T extends ComponentType<any>>(
+  factory: () => Promise<{ default: T }>,
+  retries = 2,
+): LazyExoticComponent<T> {
+  return lazy(async () => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await factory();
+      } catch (err) {
+        lastError = err;
+        if (attempt < retries) {
+          await new Promise((resolve) => window.setTimeout(resolve, 250 * (attempt + 1)));
+        }
+      }
+    }
+    throw lastError;
+  });
+}
+
+const AdminTab = lazyWithRetry(() =>
   import('@/src/components/AdminTab').then((m) => ({ default: m.AdminTab })),
 );
-const AnalyticsTab = lazy(() =>
+const AnalyticsTab = lazyWithRetry(() =>
   import('@/src/components/AnalyticsTab').then((m) => ({ default: m.AnalyticsTab })),
 );
-const EthiopianCalendarView = lazy(() =>
+const EthiopianCalendarView = lazyWithRetry(() =>
   import('@/src/components/EthiopianCalendarView').then((m) => ({
     default: m.EthiopianCalendarView,
   })),
 );
-const SettingsTab = lazy(() =>
+const SettingsTab = lazyWithRetry(() =>
   import('@/src/components/SettingsTab').then((m) => ({ default: m.SettingsTab })),
 );
-const UsageTab = lazy(() =>
+const UsageTab = lazyWithRetry(() =>
   import('@/src/components/UsageTab').then((m) => ({ default: m.UsageTab })),
 );
-const LandingHeroV105 = lazy(() =>
+const LandingHeroV105 = lazyWithRetry(() =>
   import('@/src/preview/LandingHeroV105').then((m) => ({ default: m.LandingHeroV105 })),
 );
-const AppShellV106 = lazy(() =>
+const AppShellV106 = lazyWithRetry(() =>
   import('@/src/preview/v106/AppShellV106').then((m) => ({ default: m.AppShellV106 })),
 );
-const AppShellV107 = lazy(() =>
+const AppShellV107 = lazyWithRetry(() =>
   import('@/src/preview/v107/AppShellV107').then((m) => ({ default: m.AppShellV107 })),
 );
-const AppShellV110 = lazy(() =>
+const AppShellV110 = lazyWithRetry(() =>
   import('@/src/preview/v110/AppShellV110').then((m) => ({ default: m.AppShellV110 })),
 );
-const AndroidPermissionsModal = lazy(() =>
+const AndroidPermissionsModal = lazyWithRetry(() =>
   import('@/src/components/AndroidPermissionsModal').then((m) => ({
     default: m.AndroidPermissionsModal,
   })),
 );
-const AppGuideModal = lazy(() =>
+const AppGuideModal = lazyWithRetry(() =>
   import('@/src/components/AppGuideModal').then((m) => ({ default: m.AppGuideModal })),
 );
-const CallDetailModal = lazy(() =>
+const CallDetailModal = lazyWithRetry(() =>
   import('@/src/components/CallDetailModal').then((m) => ({ default: m.CallDetailModal })),
 );
-const ContactMilestoneModal = lazy(() =>
+const ContactMilestoneModal = lazyWithRetry(() =>
   import('@/src/components/ContactMilestoneModal').then((m) => ({
     default: m.ContactMilestoneModal,
   })),
 );
-const HelpSupportModal = lazy(() =>
+const HelpSupportModal = lazyWithRetry(() =>
   import('@/src/components/HelpSupportModal').then((m) => ({ default: m.HelpSupportModal })),
 );
-const RemindersModal = lazy(() =>
+const RemindersModal = lazyWithRetry(() =>
   import('@/src/components/RemindersModal').then((m) => ({ default: m.RemindersModal })),
 );
-const UpdateNoticeModal = lazy(() =>
+const UpdateNoticeModal = lazyWithRetry(() =>
   import('@/src/components/UpdateNoticeModal').then((m) => ({
     default: m.UpdateNoticeModal,
   })),
 );
-const WhatsNewModal = lazy(() =>
+const WhatsNewModal = lazyWithRetry(() =>
   import('@/src/components/WhatsNewModal').then((m) => ({ default: m.WhatsNewModal })),
 );
-const WishComposerModal = lazy(() =>
+const WishComposerModal = lazyWithRetry(() =>
   import('@/src/components/WishComposerModal').then((m) => ({
     default: m.WishComposerModal,
   })),

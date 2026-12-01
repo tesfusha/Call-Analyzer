@@ -29,9 +29,16 @@ if (
   (window.location.protocol === 'https:' || window.location.protocol === 'http:') &&
   'serviceWorker' in navigator
 ) {
-  void import('virtual:pwa-register')
-    .then(({registerSW}) => {
-      registerSW({immediate: false});
-    })
-    .catch(() => {});
+  if (import.meta.env.DEV) {
+    void navigator.serviceWorker
+      .getRegistrations()
+      .then((registrations) => Promise.all(registrations.map((r) => r.unregister())))
+      .catch(() => {});
+  } else {
+    void import('virtual:pwa-register')
+      .then(({registerSW}) => {
+        registerSW({immediate: false});
+      })
+      .catch(() => {});
+  }
 }

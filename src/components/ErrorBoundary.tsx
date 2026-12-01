@@ -18,11 +18,15 @@ export class ErrorBoundary extends Component<Props, State> {
 
   static getDerivedStateFromError(error: Error): State {
     let msg = error.message || 'An unexpected error occurred.';
-    try {
-      const parsed = JSON.parse(msg) as { error?: string };
-      if (parsed?.error) msg = parsed.error;
-    } catch {
-      // plain error message
+    if (/Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk/i.test(msg)) {
+      msg = 'Could not load this view after a connection change or app update. Tap Reload app to continue.';
+    } else {
+      try {
+        const parsed = JSON.parse(msg) as { error?: string };
+        if (parsed?.error) msg = parsed.error;
+      } catch {
+        // plain error message
+      }
     }
     return { hasError: true, message: msg };
   }
@@ -30,6 +34,18 @@ export class ErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('Application ErrorBoundary caught:', error, errorInfo);
   }
+
+  private handleReload = async () => {
+    try {
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(registrations.map((r) => r.unregister()));
+      }
+    } catch {
+      // Ignore service worker cleanup errors
+    }
+    window.location.reload();
+  };
 
   render() {
     if (!this.state.hasError) return this.props.children;
@@ -50,7 +66,7 @@ export class ErrorBoundary extends Component<Props, State> {
           </div>
           <button
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={() => void this.handleReload()}
             className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white inline-flex items-center gap-2 whitespace-nowrap"
           >
             <RotateCcw size={15} />
