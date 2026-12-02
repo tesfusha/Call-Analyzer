@@ -230,6 +230,7 @@ export const DEFAULT_VOICE_BUNDLES: VoiceBundles = {
 export type VoiceBundlePreset = {
   id: string;
   carrier: 'ETC' | 'SFC';
+  period: 'daily' | 'weekly' | 'monthly' | 'night';
   name: string;
   totalMinutes: number;
   priceEtb: number;
@@ -240,14 +241,25 @@ export const VOICE_BUNDLE_PRESETS: VoiceBundlePreset[] = [
   {
     id: 'ethio-daily-25',
     carrier: 'ETC',
+    period: 'daily',
     name: 'ETC Daily 25 Min',
     totalMinutes: 25,
     priceEtb: 15,
     days: 1,
   },
   {
+    id: 'ethio-night-60',
+    carrier: 'ETC',
+    period: 'night',
+    name: 'ETC Night 60 Min',
+    totalMinutes: 60,
+    priceEtb: 10,
+    days: 1,
+  },
+  {
     id: 'ethio-weekly-100',
     carrier: 'ETC',
+    period: 'weekly',
     name: 'ETC Weekly 100 Min',
     totalMinutes: 100,
     priceEtb: 45,
@@ -256,14 +268,34 @@ export const VOICE_BUNDLE_PRESETS: VoiceBundlePreset[] = [
   {
     id: 'ethio-monthly-500',
     carrier: 'ETC',
+    period: 'monthly',
     name: 'ETC Monthly 500 Min',
     totalMinutes: 500,
     priceEtb: 180,
     days: 30,
   },
   {
+    id: 'safaricom-daily-20',
+    carrier: 'SFC',
+    period: 'daily',
+    name: 'SFC Daily 20 Min',
+    totalMinutes: 20,
+    priceEtb: 12,
+    days: 1,
+  },
+  {
+    id: 'safaricom-night-60',
+    carrier: 'SFC',
+    period: 'night',
+    name: 'SFC Night 60 Min',
+    totalMinutes: 60,
+    priceEtb: 10,
+    days: 1,
+  },
+  {
     id: 'safaricom-weekly-120',
     carrier: 'SFC',
+    period: 'weekly',
     name: 'SFC Weekly 120 Min',
     totalMinutes: 120,
     priceEtb: 50,
@@ -272,6 +304,7 @@ export const VOICE_BUNDLE_PRESETS: VoiceBundlePreset[] = [
   {
     id: 'safaricom-monthly-450',
     carrier: 'SFC',
+    period: 'monthly',
     name: 'SFC Monthly 450 Min',
     totalMinutes: 450,
     priceEtb: 175,
@@ -284,7 +317,10 @@ export type BundleStatus = {
   remainingMinutes: number;
   percentRemaining: number;
   daysLeft: number;
+  hoursLeft: number;
   isExpired: boolean;
+  isExpiringSoon: boolean;
+  isLowMinutes: boolean;
   effectiveRatePerMin: number;
 };
 
@@ -312,10 +348,18 @@ export function computeBundleStatus(
   const remaining = Math.max(0, Number((bundle.totalMinutes - usedMinutes).toFixed(1)));
   const percentRemaining = Math.max(0, Math.min(100, Math.round((remaining / total) * 100)));
   const isExpired = bundle.expiresAt > 0 && now > bundle.expiresAt;
+  const remainingMs = bundle.expiresAt > 0 ? Math.max(0, bundle.expiresAt - now) : 0;
   const daysLeft =
     bundle.expiresAt > 0
-      ? Math.max(0, Math.ceil((bundle.expiresAt - now) / 86_400_000))
+      ? Math.max(0, Math.ceil(remainingMs / 86_400_000))
       : 0;
+  const hoursLeft =
+    bundle.expiresAt > 0
+      ? Math.max(0, Math.ceil(remainingMs / 3_600_000))
+      : 0;
+  const isExpiringSoon =
+    bundle.expiresAt > 0 && !isExpired && remainingMs <= 86_400_000;
+  const isLowMinutes = !isExpired && percentRemaining < 15;
   const effectiveRatePerMin =
     bundle.priceEtb > 0 && total > 0 ? Number((bundle.priceEtb / total).toFixed(2)) : 0;
 
@@ -324,9 +368,145 @@ export function computeBundleStatus(
     remainingMinutes: remaining,
     percentRemaining,
     daysLeft,
+    hoursLeft,
     isExpired,
+    isExpiringSoon,
+    isLowMinutes,
     effectiveRatePerMin,
   };
+}
+
+export type BundleAlertItem = {
+  slotKey: 'sim1' | 'sim2';
+  sim: 'SIM 1' | 'SIM 2';
+  simDisplay: string;
+  bundleName: string;
+  severity: 'expired' | 'low' | 'expiring';
+  headline: string;
+  detail: string;
+};
+
+export function getActiveBundleAlerts(
+  voiceBundles: VoiceBundles,
+  calls: CallRecord[],
+  tariffs: TariffConfig,
+  simLabels: SimLabels,
+  now: number = Date.now(),
+): BundleAlertItem[] {
+  const alerts: BundleAlertItem[] = [];
+  const entries: Array<{ slotKey: 'sim1' | 'sim2'; sim: 'SIM 1' | 'SIM 2' }> = [
+    { slotKey: 'sim1', sim: 'SIM 1' },
+    { slotKey: 'sim2', sim: 'SIM 2' },
+  ];
+
+  entries.forEach(({ slotKey, sim }) => {
+    const bundle = voiceBundles[slotKey];
+    if (!bundle.enabled) return;
+    const status = computeBundleStatus(sim, bundle, calls, tariffs.billingMode, now);
+    const simDisplay = formatSimDisplay(sim, simLabels);
+    if (status.isExpired) {
+      alerts.push({
+        slotKey,
+        sim,
+        simDisplay,
+        bundleName: bundle.name,
+        severity: 'expired',
+        headline: `${simDisplay} bundle expired`,
+        detail: `${bundle.name} ended · renew or reset timer to avoid standard airtime rates`,
+      });
+    } else if (status.isLowMinutes) {
+      alerts.push({
+        slotKey,
+        sim,
+        simDisplay,
+        bundleName: bundle.name,
+        severity: 'low',
+        headline: `${simDisplay} low minutes (${status.percentRemaining}%)`,
+        detail: `${status.remainingMinutes} of ${bundle.totalMinutes} min left on ${bundle.name}`,
+      });
+    } else if (status.isExpiringSoon) {
+      alerts.push({
+        slotKey,
+        sim,
+        simDisplay,
+        bundleName: bundle.name,
+        severity: 'expiring',
+        headline: `${simDisplay} expires in ${status.hoursLeft}h`,
+        detail: `${status.remainingMinutes} min still unused on ${bundle.name}`,
+      });
+    }
+  });
+
+  return alerts;
+}
+
+export type PrefixCarrierSplitItem = {
+  carrier: 'ETC' | 'SFC' | 'Other';
+  label: string;
+  prefixHint: string;
+  outgoingCalls: number;
+  outgoingMinutes: number;
+  sharePercent: number;
+  estimatedSpendEtb: number;
+};
+
+export function computePrefixCarrierSplit(
+  calls: readonly CallRecord[],
+  tariffs: TariffConfig,
+): PrefixCarrierSplitItem[] {
+  const buckets: Record<
+    'ETC' | 'SFC' | 'Other',
+    { calls: number; minutes: number; spend: number }
+  > = {
+    ETC: { calls: 0, minutes: 0, spend: 0 },
+    SFC: { calls: 0, minutes: 0, spend: 0 },
+    Other: { calls: 0, minutes: 0, spend: 0 },
+  };
+
+  calls.forEach((call) => {
+    if (call.direction !== 'outgoing' || call.duration <= 0) return;
+    const rawCarrier = detectCarrier(call.number);
+    const key: 'ETC' | 'SFC' | 'Other' =
+      rawCarrier === 'ETC' ? 'ETC' : rawCarrier === 'SFC' ? 'SFC' : 'Other';
+    buckets[key].calls += 1;
+    buckets[key].minutes += call.duration / 60;
+    buckets[key].spend += estimateCallCostEtb(call, tariffs);
+  });
+
+  const totalMinutes =
+    buckets.ETC.minutes + buckets.SFC.minutes + buckets.Other.minutes;
+  const pct = (m: number) =>
+    totalMinutes > 0 ? Math.round((m / totalMinutes) * 100) : 0;
+
+  return [
+    {
+      carrier: 'ETC',
+      label: 'Ethio Telecom',
+      prefixHint: '09x',
+      outgoingCalls: buckets.ETC.calls,
+      outgoingMinutes: Number(buckets.ETC.minutes.toFixed(1)),
+      sharePercent: pct(buckets.ETC.minutes),
+      estimatedSpendEtb: Number(buckets.ETC.spend.toFixed(2)),
+    },
+    {
+      carrier: 'SFC',
+      label: 'Safaricom',
+      prefixHint: '07x',
+      outgoingCalls: buckets.SFC.calls,
+      outgoingMinutes: Number(buckets.SFC.minutes.toFixed(1)),
+      sharePercent: pct(buckets.SFC.minutes),
+      estimatedSpendEtb: Number(buckets.SFC.spend.toFixed(2)),
+    },
+    {
+      carrier: 'Other',
+      label: 'Landline & Other',
+      prefixHint: '01–05 / Intl',
+      outgoingCalls: buckets.Other.calls,
+      outgoingMinutes: Number(buckets.Other.minutes.toFixed(1)),
+      sharePercent: pct(buckets.Other.minutes),
+      estimatedSpendEtb: Number(buckets.Other.spend.toFixed(2)),
+    },
+  ];
 }
 
 export type UssdShortcut = {

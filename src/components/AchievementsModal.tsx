@@ -755,7 +755,7 @@ const LIST_PAGE_STEP = 12;
                                           </div>
                                           <div className="h-1.5 w-full rounded-full bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA]/60 dark:border-[var(--dark-border)] overflow-hidden">
                                             <div
-                                              className="h-full rounded-full bg-[#FF6A00] transition-all duration-200"
+                                              className="h-full rounded-full bg-[#FF6A00] transition-[width] duration-200"
                                               style={{
                                                 width: `${Math.min(
                                                   100,

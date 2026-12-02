@@ -16,6 +16,7 @@ import {
   HeartPulse,
   Layers,
   ListFilter,
+  MessageSquare,
   Phone,
   PhoneIncoming,
   PhoneMissed,
@@ -55,6 +56,7 @@ import {
   QuickActionsTopStrip,
   type QuickActionsHandlers,
 } from '@/src/components/QuickActionsMenu';
+import { QuickReplyModal, type QuickReplyTarget } from '@/src/components/QuickReplyModal';
 import { QuickScheduleModal } from '@/src/components/QuickScheduleModal';
 import { WelcomeHero } from '@/src/components/WelcomeHero';
 import { BADGE_DEFINITIONS } from '@/src/lib/gamificationConstants';
@@ -78,7 +80,7 @@ import {
 import { formatDuration, formatTime, isPhoneLikeName } from '@/src/lib/format';
 import { triggerHaptic } from '@/src/lib/haptics';
 import { buildImportPreview, parseBackupImport } from '@/src/lib/import';
-import { unreturnedMissedCalls } from '@/src/lib/reminders';
+import { triageUnreturnedMissedCalls } from '@/src/lib/reminders';
 import { formatScheduledCountdown, formatScheduledLabel } from '@/src/lib/schedule';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { filterByRange, totalSpendEtb } from '@/src/lib/stats';
@@ -170,9 +172,12 @@ export const CallsTab = memo(function CallsTab({
     tariffs,
     simLabels,
     calendarPrefs,
+    uiLang,
+    t,
     reminderPrefs,
     profileName,
     authUser,
+    cachedSession,
     needsEmailVerification,
     isGuest,
     openAuthPrompt,
@@ -196,6 +201,7 @@ export const CallsTab = memo(function CallsTab({
   } = useCalls();
 
   const [activeCategory, setActiveCategory] = useState<CallsCategory>('log');
+  const [quickReplyTarget, setQuickReplyTarget] = useState<QuickReplyTarget | null>(null);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [dirFilter, setDirFilter] = useState<'all' | CallDirection | 'unreturned'>('all');
@@ -233,35 +239,38 @@ export const CallsTab = memo(function CallsTab({
     priority: 15,
     onBack: () => setActiveCategory('log'),
   });
+  const activeAccount =
+    authUser ?? (cachedSession?.emailVerified ? cachedSession : null);
+
   const [bannerDismissed, setBannerDismissed] = useState<boolean>(() => {
-    if (!authUser?.uid) return false;
+    if (!activeAccount?.uid) return false;
     try {
-      return localStorage.getItem(`callanalyzer.u.${authUser.uid}.welcomeDismissed`) === '1';
+      return localStorage.getItem(`callanalyzer.u.${activeAccount.uid}.welcomeDismissed`) === '1';
     } catch {
       return false;
     }
   });
 
   useEffect(() => {
-    if (!authUser?.uid) {
+    if (!activeAccount?.uid) {
       setBannerDismissed(false);
       return;
     }
     try {
       setBannerDismissed(
-        localStorage.getItem(`callanalyzer.u.${authUser.uid}.welcomeDismissed`) === '1',
+        localStorage.getItem(`callanalyzer.u.${activeAccount.uid}.welcomeDismissed`) === '1',
       );
     } catch {
       setBannerDismissed(false);
     }
-  }, [authUser?.uid]);
+  }, [activeAccount?.uid]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const dismissBanner = () => {
     setBannerDismissed(true);
-    if (!authUser?.uid) return;
+    if (!activeAccount?.uid) return;
     try {
-      localStorage.setItem(`callanalyzer.u.${authUser.uid}.welcomeDismissed`, '1');
+      localStorage.setItem(`callanalyzer.u.${activeAccount.uid}.welcomeDismissed`, '1');
     } catch {
       // ignore
     }
@@ -291,17 +300,14 @@ export const CallsTab = memo(function CallsTab({
     ];
   }, [calls, resolveCallTag]);
 
-  const unreturnedList = useMemo(() => {
-    const list = unreturnedMissedCalls(calls, dismissedMissedIds);
-    return [...list].sort((a, b) => {
-      const aVip =
-        favorites.has(a.number) || favorites.has(getContactKey(a.number)) ? 1 : 0;
-      const bVip =
-        favorites.has(b.number) || favorites.has(getContactKey(b.number)) ? 1 : 0;
-      if (aVip !== bVip) return bVip - aVip;
-      return b.timestamp - a.timestamp;
-    });
-  }, [calls, dismissedMissedIds, favorites]);
+  const unreturnedTriaged = useMemo(
+    () => triageUnreturnedMissedCalls(calls, dismissedMissedIds, favorites),
+    [calls, dismissedMissedIds, favorites],
+  );
+  const unreturnedList = useMemo(
+    () => unreturnedTriaged.map((item) => item.latest),
+    [unreturnedTriaged],
+  );
 
   const monthlySpendEtb = useMemo(
     () => totalSpendEtb(filterByRange(calls, '30d'), tariffs),
@@ -314,10 +320,13 @@ export const CallsTab = memo(function CallsTab({
   const showBudgetAlert =
     !budgetAlertDismissed && tariffs.monthlyBudgetEtb > 0 && budgetPercent >= 80;
 
-  const unreturnedIds = useMemo(
-    () => new Set(unreturnedList.map((c) => c.id)),
-    [unreturnedList],
-  );
+  const unreturnedIds = useMemo(() => {
+    const ids = new Set<string>();
+    unreturnedTriaged.forEach((item) => {
+      item.attemptIds.forEach((id) => ids.add(id));
+    });
+    return ids;
+  }, [unreturnedTriaged]);
   const pendingScheduled = useMemo(
     () =>
       scheduledCalls
@@ -548,7 +557,7 @@ export const CallsTab = memo(function CallsTab({
   };
 
   const triggerCallImport = () => {
-    if (isGuest || !authUser) {
+    if (isGuest || !activeAccount) {
       openAuthPrompt('signin', 'Login or create an account to import your own call history.');
       return;
     }
@@ -579,13 +588,14 @@ export const CallsTab = memo(function CallsTab({
         ref={fileInputRef}
         type="file"
         accept=".csv,.json,.txt,text/csv,application/json,text/plain"
+        aria-label="Import call log CSV or JSON file"
         className="hidden"
         onChange={handleFileChange}
       />
 
       {!isGuest && (calls.length === 0 || !bannerDismissed) && (
         <WelcomeHero
-          displayName={profileName || authUser?.displayName?.split(' ')[0] || ''}
+          displayName={profileName || activeAccount?.displayName?.split(' ')[0] || ''}
           callsCount={calls.length}
           savedContactsCount={Object.keys(contacts).length}
           unreturnedCount={unreturnedList.length}
@@ -602,7 +612,7 @@ export const CallsTab = memo(function CallsTab({
         />
       )}
 
-      {!isGuest && authUser && (() => {
+      {!isGuest && activeAccount && (() => {
         const topContact = topContactStatuses[0] ?? null;
         const activeContactStreaksCount = topContactStatuses.filter((c) => c.currentStreak > 0).length;
         const topContactName = topContact
@@ -758,7 +768,7 @@ export const CallsTab = memo(function CallsTab({
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <h1 className="text-lg sm:text-xl font-bold text-[#08246B] dark:text-white shrink-0">
-              Calls
+              {t('calls.title')}
             </h1>
             <CustomSelect
               value={activeCategory}
@@ -783,15 +793,15 @@ export const CallsTab = memo(function CallsTab({
                   setSyncingPhone(true);
                   void syncPhoneCalls({ fullResync: true }).finally(() => setSyncingPhone(false));
                 }}
-                aria-label={syncingPhone ? 'Syncing phone calls' : 'Sync phone calls'}
+                aria-label={syncingPhone ? t('common.syncing') : t('calls.syncCalls')}
                 className="min-h-[40px] px-2.5 sm:px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               >
                 <RefreshCw
                   size={14}
                   className={syncingPhone ? 'animate-spin text-[#FF6A00] shrink-0' : 'text-[#FF6A00] shrink-0'}
                 />
-                <span className="sm:hidden">{syncingPhone ? 'Sync...' : 'Sync'}</span>
-                <span className="hidden sm:inline">{syncingPhone ? 'Syncing...' : 'Sync Phone'}</span>
+                <span className="sm:hidden">{syncingPhone ? t('common.syncing') : t('common.sync')}</span>
+                <span className="hidden sm:inline">{syncingPhone ? t('common.syncing') : t('calls.syncCalls')}</span>
               </button>
             )}
             <button
@@ -800,12 +810,14 @@ export const CallsTab = memo(function CallsTab({
               className="min-h-[40px] px-2.5 sm:px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <Upload size={14} className="shrink-0" />
-              <span>Import</span>
+              <span>{t('calls.importCalls')}</span>
             </button>
           </div>
         </div>
         <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-          {activeMeta.description} · {formatEthiopianShort(new Date())} EC
+          {activeMeta.description} ·{' '}
+          {formatEthiopianShort(new Date(), uiLang === 'am' ? 'amharic' : 'english')}{' '}
+          {uiLang === 'am' ? 'ዓ.ም' : 'EC'}
         </p>
       </div>
 
@@ -907,6 +919,7 @@ export const CallsTab = memo(function CallsTab({
                           ref={searchInputRef}
                           type="search"
                           value={query}
+                          aria-label="Search phone numbers, names, or tags"
                           onChange={(e) => setQuery(e.target.value)}
                           onKeyDown={(e) => {
                             if (e.key === 'Escape') {
@@ -917,7 +930,7 @@ export const CallsTab = memo(function CallsTab({
                               }
                             }
                           }}
-                          placeholder="Search phone no., names, or tags..."
+                          placeholder={t('calls.searchPlaceholder')}
                           className="w-full min-h-[44px] pl-10 pr-10 py-2 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#FF6A00]/60 dark:border-[#FF6A00]/50 text-sm text-[#08246B] dark:text-white placeholder:text-[#8A93A0] dark:placeholder:text-[var(--dark-text-muted)] focus:outline-none focus:border-[#FF6A00] transition-colors"
                         />
                         {query && (
@@ -1034,16 +1047,18 @@ export const CallsTab = memo(function CallsTab({
                         <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                           {(
                             [
-                              { value: 'all', label: 'All' },
-                              { value: 'incoming', label: 'In' },
-                              { value: 'outgoing', label: 'Out' },
-                              { value: 'missed', label: 'Missed' },
+                              { value: 'all', label: t('calls.filterAll') },
+                              { value: 'incoming', label: uiLang === 'am' ? t('calls.filterIncoming') : 'In' },
+                              { value: 'outgoing', label: uiLang === 'am' ? t('calls.filterOutgoing') : 'Out' },
+                              { value: 'missed', label: t('calls.filterMissed') },
                               {
                                 value: 'unreturned',
                                 label:
                                   unreturnedIds.size > 0
-                                    ? `Unret (${unreturnedIds.size})`
-                                    : 'Unret',
+                                    ? `${uiLang === 'am' ? t('calls.filterUnreturned') : 'Unret'} (${unreturnedIds.size})`
+                                    : uiLang === 'am'
+                                      ? t('calls.filterUnreturned')
+                                      : 'Unret',
                               },
                               { value: 'rejected', label: 'Rejected' },
                               { value: 'blocked', label: 'Blocked' },
@@ -1141,12 +1156,14 @@ export const CallsTab = memo(function CallsTab({
               <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-8 text-center space-y-4">
                 <div className="space-y-1.5 max-w-md mx-auto">
                   <h2 className="text-base font-semibold text-[#08246B] dark:text-white">
-                    No call history yet
+                    {t('calls.noCallsTitle')}
                   </h2>
                   <p className="text-sm text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    {canSyncPhoneCalls
-                      ? 'Tap Sync Phone to load device calls, or import a CSV, JSON, or TXT file.'
-                      : 'Phone sync runs on Android. Here, import a CSV, JSON, or TXT call file to start.'}
+                    {uiLang === 'am'
+                      ? t('calls.noCallsBody')
+                      : canSyncPhoneCalls
+                        ? 'Tap Sync Phone to load device calls, or import a CSV, JSON, or TXT file.'
+                        : 'Phone sync runs on Android. Here, import a CSV, JSON, or TXT call file to start.'}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-2">
@@ -1162,7 +1179,7 @@ export const CallsTab = memo(function CallsTab({
                         className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <RefreshCw size={14} className={syncingPhone ? 'animate-spin' : ''} />
-                        {syncingPhone ? 'Syncing...' : 'Sync Phone'}
+                        {syncingPhone ? t('common.syncing') : t('calls.syncCalls')}
                       </button>
                       <button
                         type="button"
@@ -1170,7 +1187,7 @@ export const CallsTab = memo(function CallsTab({
                         className="min-h-[44px] px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <Upload size={14} />
-                        Import CSV / JSON / TXT
+                        {uiLang === 'am' ? t('calls.importCalls') : 'Import CSV / JSON / TXT'}
                       </button>
                     </>
                   ) : (
@@ -1180,7 +1197,7 @@ export const CallsTab = memo(function CallsTab({
                       className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap"
                     >
                       <Upload size={14} />
-                      Import CSV / JSON / TXT
+                      {uiLang === 'am' ? t('calls.importCalls') : 'Import CSV / JSON / TXT'}
                     </button>
                   )}
                 </div>
@@ -1189,10 +1206,10 @@ export const CallsTab = memo(function CallsTab({
               <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-8 text-center space-y-3">
                 <div className="space-y-1">
                   <h2 className="text-base font-semibold text-[#08246B] dark:text-white">
-                    No matches
+                    {t('calls.noMatchesTitle')}
                   </h2>
                   <p className="text-sm text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Nothing in your history matches the active search or filters.
+                    {t('calls.noMatchesBody')}
                   </p>
                 </div>
                 {(activeFilterCount > 0 || query) && (
@@ -1252,7 +1269,7 @@ export const CallsTab = memo(function CallsTab({
                                 type="button"
                                 onClick={() => onSelectContact(call.number)}
                                 aria-label={`Open ${displayName} contact card`}
-                                className="rounded-full shrink-0 hover:ring-2 hover:ring-[#FF6A00] transition-all"
+                                className="rounded-full shrink-0 hover:ring-2 hover:ring-[#FF6A00] transition-shadow"
                               >
                                 <ContactAvatar
                                   name={hasSavedName ? savedName : undefined}
@@ -1669,39 +1686,43 @@ export const CallsTab = memo(function CallsTab({
               </div>
             )}
 
-            {unreturnedList.length > 0 && (
+            {unreturnedTriaged.length > 0 && (
               <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#FF6A00]/40 p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-xs font-semibold text-[#08246B] dark:text-white">
-                    Unreturned missed calls ({unreturnedList.length})
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-xs font-semibold text-[#08246B] dark:text-white tabular-nums">
+                    Unreturned missed calls ({unreturnedTriaged.length})
                   </h2>
                   <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    VIP contacts prioritized first
+                    Urgent repeats &amp; VIPs prioritized first
                   </span>
                 </div>
 
                 <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]">
-                  {unreturnedList.map((missed) => {
-                    const isVip =
-                      favorites.has(missed.number) ||
-                      favorites.has(getContactKey(missed.number));
+                  {unreturnedTriaged.map((item) => {
+                    const missed = item.latest;
                     const label = formatDisplayNameOrPhone(
                       missed.name,
                       missed.number,
                     );
                     return (
                       <div
-                        key={missed.id}
+                        key={item.contactKey}
                         className="py-2.5 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2.5"
                       >
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <div className="w-8 h-8 rounded-xl bg-[#EF4444]/15 text-[#EF4444] flex items-center justify-center shrink-0">
+                          <div
+                            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                              item.urgent
+                                ? 'bg-[#EF4444]/20 text-[#DC2626] dark:text-[#F87171]'
+                                : 'bg-[#EF4444]/12 text-[#EF4444]'
+                            }`}
+                          >
                             <PhoneMissed size={15} />
                           </div>
                           <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              {isVip && (
-                                <span className="inline-flex items-center gap-1 text-xs text-[#FF6A00] font-bold shrink-0">
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                              {item.isVip && (
+                                <span className="inline-flex items-center gap-0.5 text-[11px] text-[#FF6A00] font-bold shrink-0">
                                   <Star size={11} className="fill-[#FF6A00]" />
                                   VIP
                                 </span>
@@ -1710,9 +1731,14 @@ export const CallsTab = memo(function CallsTab({
                                 text={label}
                                 className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug"
                               />
+                              {item.attemptCount >= 2 && (
+                                <span className="text-[11px] font-semibold text-[#DC2626] dark:text-[#F87171] tabular-nums shrink-0">
+                                  · {item.attemptCount} missed · Urgent
+                                </span>
+                              )}
                             </div>
                             <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                              Missed {formatTime(missed.timestamp)} · {formatEthiopianShort(missed.timestamp)} EC
+                              Missed {formatTime(missed.timestamp)} · {formatEthiopianShort(missed.timestamp)} EC · {item.patternLabel}
                             </p>
                           </div>
                         </div>
@@ -1730,7 +1756,7 @@ export const CallsTab = memo(function CallsTab({
                                 sourceCallId: missed.id,
                               })
                             }
-                            className="min-h-[34px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]"
+                            className="min-h-[36px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
                           >
                             Remind {delayLabel}
                           </button>
@@ -1745,22 +1771,39 @@ export const CallsTab = memo(function CallsTab({
                                 sourceCallId: missed.id,
                               })
                             }
-                            className="min-h-[34px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]"
+                            className="min-h-[36px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
                           >
                             1h
                           </button>
                           <button
                             type="button"
-                            onClick={() => dismissMissedCall(missed.id)}
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              setQuickReplyTarget({
+                                number: missed.number,
+                                name: missed.name,
+                              });
+                            }}
+                            className="min-h-[36px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
+                          >
+                            <MessageSquare size={12} className="text-[#FF6A00]" />
+                            Reply
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              item.attemptIds.forEach((id) => dismissMissedCall(id));
+                            }}
                             aria-label="Dismiss missed call reminder"
-                            className="min-h-[34px] min-w-[34px] rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center justify-center"
+                            className="min-h-[36px] min-w-[36px] rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center justify-center active:scale-[0.97] transition-transform duration-150"
                           >
                             <X size={13} />
                           </button>
                           <button
                             type="button"
                             onClick={() => onCallBack(missed.number)}
-                            className="min-h-[34px] px-3 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1"
+                            className="min-h-[36px] px-3 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
                           >
                             <Phone size={12} />
                             Call back
@@ -2126,6 +2169,10 @@ export const CallsTab = memo(function CallsTab({
         />
       )}
 
+      <QuickReplyModal
+        target={quickReplyTarget}
+        onClose={() => setQuickReplyTarget(null)}
+      />
       <QuickScheduleModal
         contact={null}
         open={quickScheduleOpen}

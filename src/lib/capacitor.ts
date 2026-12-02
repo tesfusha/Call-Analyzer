@@ -66,6 +66,22 @@ type NativeThemeBarsPlugin = {
   setBars?: (opts: { color: string; isDark: boolean }) => Promise<void>;
 };
 
+type NativeHomeWidgetBridgePlugin = {
+  updateSnapshot?: (opts: {
+    ecDateLabel: string;
+    unreturnedMissedCount: number;
+    missedLabel: string;
+    missedValueLabel: string;
+    bundleLabel: string;
+    bundleRemainingLabel: string;
+    bundleStatusLevel: 'ok' | 'low' | 'expired' | 'none';
+    lang: 'en' | 'am';
+    isDark: boolean;
+  }) => Promise<{ updated?: boolean; widgetCount?: number }>;
+  getStatus?: () => Promise<{ supported?: boolean; widgetCount?: number; canPinWidget?: boolean }>;
+  requestPinWidget?: () => Promise<{ requested?: boolean; reason?: string }>;
+};
+
 type NativeSystemBarsPlugin = {
   setStyle?: (opts: { style: 'DARK' | 'LIGHT' | 'DEFAULT'; bar?: 'StatusBar' | 'NavigationBar' | '' }) => Promise<void>;
 };
@@ -324,6 +340,7 @@ type CapacitorGlobal = {
     FirebaseAuthentication?: NativeFirebaseAuthPlugin;
     BiometricAuth?: NativeBiometricAuthPlugin;
     NativeThemeBars?: NativeThemeBarsPlugin;
+    HomeWidgetBridge?: NativeHomeWidgetBridgePlugin;
     SystemBars?: NativeSystemBarsPlugin;
     StatusBar?: NativeStatusBarPlugin;
     App?: NativeAppPlugin;
@@ -1602,3 +1619,65 @@ export async function requestNativeContactsPermission(): Promise<
   }
 }
 
+export async function syncNativeHomeWidget(snapshot: {
+  ecDateLabel: string;
+  unreturnedMissedCount: number;
+  missedLabel: string;
+  missedValueLabel: string;
+  bundleLabel: string;
+  bundleRemainingLabel: string;
+  bundleStatusLevel: 'ok' | 'low' | 'expired' | 'none';
+  lang: 'en' | 'am';
+  isDark: boolean;
+}): Promise<{ updated: boolean; widgetCount: number }> {
+  if (!isNativeCapacitor()) return { updated: false, widgetCount: 0 };
+  const plugin = getCapacitor()?.Plugins?.HomeWidgetBridge;
+  if (!plugin || typeof plugin.updateSnapshot !== 'function') {
+    return { updated: false, widgetCount: 0 };
+  }
+  try {
+    const res = await plugin.updateSnapshot(snapshot);
+    return {
+      updated: Boolean(res?.updated),
+      widgetCount: typeof res?.widgetCount === 'number' ? res.widgetCount : 0,
+    };
+  } catch {
+    return { updated: false, widgetCount: 0 };
+  }
+}
+
+export async function getNativeHomeWidgetStatus(): Promise<{
+  supported: boolean;
+  widgetCount: number;
+  canPinWidget: boolean;
+}> {
+  if (!isNativeCapacitor()) {
+    return { supported: false, widgetCount: 0, canPinWidget: false };
+  }
+  const plugin = getCapacitor()?.Plugins?.HomeWidgetBridge;
+  if (!plugin || typeof plugin.getStatus !== 'function') {
+    return { supported: false, widgetCount: 0, canPinWidget: false };
+  }
+  try {
+    const res = await plugin.getStatus();
+    return {
+      supported: Boolean(res?.supported),
+      widgetCount: typeof res?.widgetCount === 'number' ? res.widgetCount : 0,
+      canPinWidget: Boolean(res?.canPinWidget),
+    };
+  } catch {
+    return { supported: false, widgetCount: 0, canPinWidget: false };
+  }
+}
+
+export async function requestPinNativeHomeWidget(): Promise<boolean> {
+  if (!isNativeCapacitor()) return false;
+  const plugin = getCapacitor()?.Plugins?.HomeWidgetBridge;
+  if (!plugin || typeof plugin.requestPinWidget !== 'function') return false;
+  try {
+    const res = await plugin.requestPinWidget();
+    return Boolean(res?.requested);
+  } catch {
+    return false;
+  }
+}

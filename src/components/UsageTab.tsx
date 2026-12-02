@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
+  AlertTriangle,
+  Briefcase,
   ChevronDown,
   ChevronRight,
   GitMerge,
@@ -22,15 +24,24 @@ import { getContactKey } from '@/src/lib/contacts';
 import {
   VOICE_BUNDLE_PRESETS,
   computeBundleStatus,
+  computePrefixCarrierSplit,
   estimateCallCostEtb,
   formatEtb,
   formatSimDisplay,
+  getActiveBundleAlerts,
 } from '@/src/lib/ethiopia';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import { formatDateTime, formatDuration } from '@/src/lib/format';
 import { triggerHaptic } from '@/src/lib/haptics';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { contactStats, filterByRange, simStats, totalSpendEtb } from '@/src/lib/stats';
+import {
+  computeWorkReport,
+  loadWorkModeConfig,
+  saveWorkModeConfig,
+  type SimRole,
+  type WorkModeConfig,
+} from '@/src/lib/workMode';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useCalls } from '@/src/store/CallsContext';
 import type { CallDirection, CallRecord, DateRangeFilter, TimeRange } from '@/src/types/call';
@@ -73,6 +84,8 @@ export function UsageTab({
     voiceBundles,
     setVoiceBundles,
     mergeContacts,
+    uiLang,
+    t,
     showNotice,
   } = useCalls();
 
@@ -96,8 +109,18 @@ export function UsageTab({
     priceEtb: string;
   } | null>(null);
   const [bundlePresetsOpenSlot, setBundlePresetsOpenSlot] = useState<'sim1' | 'sim2' | null>(null);
+  const [presetCarrierFilter, setPresetCarrierFilter] = useState<'all' | 'ETC' | 'SFC'>('all');
+  const [workModeOpen, setWorkModeOpen] = useState(false);
+  const [workConfig, setWorkConfig] = useState<WorkModeConfig>(() => loadWorkModeConfig());
   const [mergeOpen, setMergeOpen] = useState(false);
   const [visibleUsageContacts, setVisibleUsageContacts] = useState(6);
+
+  const updateWorkRole = (slot: 'sim1Role' | 'sim2Role', role: SimRole) => {
+    triggerHaptic('tap');
+    const next = { ...workConfig, [slot]: role };
+    setWorkConfig(next);
+    saveWorkModeConfig(next);
+  };
 
   const openBundleEditor = (slotKey: 'sim1' | 'sim2') => {
     const slot = voiceBundles[slotKey];
@@ -182,14 +205,33 @@ export function UsageTab({
     [sims, metric],
   );
 
+  const bundleAlerts = useMemo(
+    () => getActiveBundleAlerts(voiceBundles, calls, tariffs, simLabels),
+    [voiceBundles, calls, tariffs, simLabels],
+  );
+
+  const prefixCarrierSplit = useMemo(
+    () => computePrefixCarrierSplit(filterByRange(calls, '30d'), tariffs),
+    [calls, tariffs],
+  );
+
+  const workSummary = useMemo(
+    () => computeWorkReport(ranged, calls, contactProfiles, tariffs, workConfig),
+    [ranged, calls, contactProfiles, tariffs, workConfig],
+  );
+
   const categories: Array<CategoryItem<UsageCategory>> = useMemo(
     () => [
-      { key: 'sim', label: 'SIM Usage', count: filtered.length },
-      { key: 'bundles', label: 'Bundles', count: activeBundlesCount },
-      { key: 'contacts', label: 'Contacts', count: savedContactsCount },
-      { key: 'tools', label: 'Carrier' },
+      { key: 'sim', label: t('usage.tabSim'), count: filtered.length },
+      { key: 'bundles', label: t('usage.tabBundles'), count: activeBundlesCount },
+      {
+        key: 'contacts',
+        label: uiLang === 'am' ? 'እውቂያዎች' : 'Contacts',
+        count: savedContactsCount,
+      },
+      { key: 'tools', label: uiLang === 'am' ? 'ኦፕሬተር' : 'Carrier' },
     ],
-    [filtered.length, activeBundlesCount, savedContactsCount],
+    [filtered.length, activeBundlesCount, savedContactsCount, t, uiLang],
   );
 
   const activeMeta = USAGE_META[activeCategory];
@@ -200,10 +242,10 @@ export function UsageTab({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold text-[#08246B] dark:text-white">
-              Usage &amp; Contacts
+              {t('usage.title')}
             </h1>
             <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-              {activeMeta.description}
+              {uiLang === 'am' ? t('usage.subtitle') : activeMeta.description}
             </p>
           </div>
         </div>
@@ -353,6 +395,80 @@ export function UsageTab({
                 </div>
               </div>
 
+              {/* Collapsible Work vs Personal SIM Mode */}
+              <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={workModeOpen}
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    setWorkModeOpen((prev) => !prev);
+                  }}
+                  className="w-full min-h-[54px] px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-elevated-60)] transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="w-8 h-8 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                      <Briefcase size={15} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                        {t('usage.workModeTitle')}
+                      </p>
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate tabular-nums">
+                        Work: {workSummary.totalWorkCalls} calls ({formatEtb(workSummary.workSpendEtb)}) · Personal: {workSummary.personalCalls.length} calls ({formatEtb(workSummary.personalSpendEtb)})
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    size={16}
+                    className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-150 ${
+                      workModeOpen ? 'rotate-180 text-[#FF6A00]' : ''
+                    }`}
+                  />
+                </button>
+
+                {workModeOpen && (
+                  <div className="px-5 pb-4 pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(
+                        [
+                          { key: 'sim1Role' as const, sim: 'SIM 1' as const },
+                          { key: 'sim2Role' as const, sim: 'SIM 2' as const },
+                        ]
+                      ).map(({ key, sim }) => (
+                        <div
+                          key={key}
+                          className="rounded-xl bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-2"
+                        >
+                          <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                            {formatSimDisplay(sim, simLabels)}
+                          </p>
+                          <div className="grid grid-cols-3 gap-1">
+                            {(['personal', 'work', 'mixed'] as const).map((role) => (
+                              <button
+                                key={role}
+                                type="button"
+                                onClick={() => updateWorkRole(key, role)}
+                                className={`min-h-[34px] rounded-lg text-[11px] font-semibold capitalize transition-colors ${
+                                  workConfig[key] === role
+                                    ? 'bg-[#FF6A00] text-white'
+                                    : 'bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                                }`}
+                              >
+                                {role}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      Calls on a Work SIM or tagged Client, Coworkers, Work, Business, or Delivery are tracked in Analytics → Work Mode Report.
+                    </p>
+                  </div>
+                )}
+              </div>
+
               <div className="rounded-3xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 space-y-4">
                 <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
                   Per-contact usage (tap to expand timeline)
@@ -435,7 +551,7 @@ export function UsageTab({
                                 <div className="pl-6">
                                   <div className="h-2 w-full rounded-full bg-[#E5E9F0] dark:bg-[var(--dark-canvas)] overflow-hidden">
                                     <div
-                                      className="h-full rounded-full bg-[#FF6A00] transition-all duration-200"
+                                      className="h-full rounded-full bg-[#FF6A00] transition-[width] duration-200"
                                       style={{ width: `${pct}%` }}
                                     />
                                   </div>
@@ -543,6 +659,74 @@ export function UsageTab({
                 Check Carrier USSD
               </button>
             </div>
+
+            {/* Smart Low-Minute (<15%) & 24h Expiry Alerts */}
+            {bundleAlerts.length > 0 && (
+              <div className="rounded-xl border border-[#EF4444]/35 bg-[#FEF2F2] dark:bg-[#EF4444]/10 p-3.5 space-y-2">
+                {bundleAlerts.map((alert) => (
+                  <div
+                    key={`${alert.slotKey}-${alert.severity}`}
+                    className="flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                      <AlertTriangle
+                        size={15}
+                        className="text-[#DC2626] dark:text-[#F87171] shrink-0 mt-0.5"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#991B1B] dark:text-[#FCA5A5] tabular-nums">
+                          {alert.headline}
+                        </p>
+                        <p className="text-[11px] text-[#7F1D1D] dark:text-[#FECACA] tabular-nums">
+                          {alert.detail}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setUssdOpen(true)}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
+                    >
+                      Renew USSD
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Prefix-Aware 09x ETC vs 07x SFC Outgoing Split (Last 30 Days) */}
+            {prefixCarrierSplit.some((item) => item.outgoingCalls > 0) && (
+              <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] p-3.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                    {t('usage.prefixSplitTitle')}
+                  </p>
+                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Helps choose the right voice package
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {prefixCarrierSplit.map((item) => (
+                    <div
+                      key={item.carrier}
+                      className="rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 space-y-0.5"
+                    >
+                      <div className="flex items-center justify-between gap-1 text-[11px]">
+                        <span className="font-semibold text-[#08246B] dark:text-white">
+                          {item.label} ({item.prefixHint})
+                        </span>
+                        <span className="font-mono font-bold text-[#FF6A00] tabular-nums">
+                          {item.sharePercent}%
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                        {item.outgoingMinutes} min · {formatEtb(item.estimatedSpendEtb)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {(
@@ -657,19 +841,23 @@ export function UsageTab({
                           </span>
                           <span
                             className={`font-semibold ${
-                              status.isExpired || status.percentRemaining < 15
+                              status.isExpired || status.isLowMinutes || status.isExpiringSoon
                                 ? 'text-[#EF4444]'
                                 : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
                             }`}
                           >
                             {status.percentRemaining}% ·{' '}
-                            {status.isExpired ? 'Expired' : `${status.daysLeft}d left`}
+                            {status.isExpired
+                              ? 'Expired'
+                              : status.isExpiringSoon
+                                ? `${status.hoursLeft}h left`
+                                : `${status.daysLeft}d left`}
                           </span>
                         </div>
 
                         <div className="h-2.5 w-full rounded-full bg-[#E5E9F0] dark:bg-[var(--dark-surface)] overflow-hidden">
                           <div
-                            className="h-full rounded-full transition-all duration-300"
+                            className="h-full rounded-full transition-[width] duration-300"
                             style={{
                               width: `${status.percentRemaining}%`,
                               backgroundColor: barColor,
@@ -681,7 +869,7 @@ export function UsageTab({
                           <span>
                             {status.usedMinutes} min used · {status.effectiveRatePerMin.toFixed(2)} ETB/min
                             {bundle.startedAt > 0
-                              ? ` · Started ${formatEthiopianShort(bundle.startedAt)} EC`
+                              ? ` · Started ${formatEthiopianShort(bundle.startedAt, uiLang === 'am' ? 'amharic' : 'english')} ${uiLang === 'am' ? 'ዓ.ም' : 'EC'}`
                               : ''}
                           </span>
                           <button
@@ -721,30 +909,61 @@ export function UsageTab({
                           </button>
 
                           {bundlePresetsOpenSlot === key && (
-                            <div className="p-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] grid grid-cols-2 gap-1.5">
-                              {VOICE_BUNDLE_PRESETS.map((preset) => (
-                                <button
-                                  key={preset.id}
-                                  type="button"
-                                  onClick={() => {
-                                    const now = Date.now();
-                                    updateSlot({
-                                      enabled: true,
-                                      name: preset.name,
-                                      totalMinutes: preset.totalMinutes,
-                                      priceEtb: preset.priceEtb,
-                                      startedAt: now,
-                                      expiresAt: now + preset.days * 86_400_000,
-                                    });
-                                    closeBundleEditor();
-                                    setBundlePresetsOpenSlot(null);
-                                    showNotice(`${preset.name} activated on ${sim}.`);
-                                  }}
-                                  className="min-h-[38px] px-2 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] text-[11px] font-medium text-[#08246B] dark:text-white hover:border-[#FF6A00] leading-snug break-words text-left transition-colors"
-                                >
-                                  {preset.name} ({preset.priceEtb} ETB)
-                                </button>
-                              ))}
+                            <div className="p-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2">
+                              <div className="grid grid-cols-3 gap-1">
+                                {(
+                                  [
+                                    { id: 'all' as const, label: t('usage.presetAll') },
+                                    { id: 'ETC' as const, label: t('usage.presetEtc') },
+                                    { id: 'SFC' as const, label: t('usage.presetSfc') },
+                                  ]
+                                ).map((opt) => (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => {
+                                      triggerHaptic('tap');
+                                      setPresetCarrierFilter(opt.id);
+                                    }}
+                                    className={`min-h-[30px] rounded-md text-[11px] font-semibold transition-colors ${
+                                      presetCarrierFilter === opt.id
+                                        ? 'bg-[#08246B] dark:bg-[#FF6A00] text-white'
+                                        : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                {VOICE_BUNDLE_PRESETS.filter(
+                                  (preset) =>
+                                    presetCarrierFilter === 'all' ||
+                                    preset.carrier === presetCarrierFilter,
+                                ).map((preset) => (
+                                  <button
+                                    key={preset.id}
+                                    type="button"
+                                    onClick={() => {
+                                      const now = Date.now();
+                                      updateSlot({
+                                        enabled: true,
+                                        name: preset.name,
+                                        totalMinutes: preset.totalMinutes,
+                                        priceEtb: preset.priceEtb,
+                                        startedAt: now,
+                                        expiresAt: now + preset.days * 86_400_000,
+                                      });
+                                      closeBundleEditor();
+                                      setBundlePresetsOpenSlot(null);
+                                      showNotice(`${preset.name} activated on ${sim}.`);
+                                    }}
+                                    className="min-h-[38px] px-2 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] text-[11px] font-medium text-[#08246B] dark:text-white hover:border-[#FF6A00] leading-snug break-words text-left transition-colors"
+                                  >
+                                    {preset.name} ({preset.priceEtb} ETB)
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           )}
                         </div>

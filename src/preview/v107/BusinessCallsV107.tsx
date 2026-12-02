@@ -54,11 +54,15 @@ export function BusinessCallsV107({
     availableTags,
     scheduledCalls,
     authUser,
+    cachedSession,
     openAuthPrompt,
     syncPhoneCalls,
     importBackupPackage,
     showNotice,
   } = useCalls();
+
+  const activeAccount =
+    authUser ?? (cachedSession?.emailVerified ? cachedSession : null);
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<BizCallFilter>('all');
@@ -127,7 +131,7 @@ export function BusinessCallsV107({
 
   const handleImportFile = async (file: File | null) => {
     if (!file) return;
-    if (!authUser) {
+    if (!activeAccount) {
       openAuthPrompt('signin', 'Sign in to import your call history.');
       return;
     }
@@ -410,7 +414,7 @@ export function BusinessCallsV107({
       {/* Quick 1-Tap Outcome Tag Sheet */}
       {taggingCall && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          className="fixed inset-0 z-50 bg-black/55 flex items-end sm:items-center justify-center"
           onClick={() => setTaggingCall(null)}
         >
           <div

@@ -66,11 +66,15 @@ export function CallsHomeV106({
     dismissedMissedIds,
     simLabels,
     authUser,
+    cachedSession,
     openAuthPrompt,
     syncPhoneCalls,
     importBackupPackage,
     showNotice,
   } = useCalls();
+
+  const activeAccount =
+    authUser ?? (cachedSession?.emailVerified ? cachedSession : null);
 
   const [query, setQuery] = useState('');
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
@@ -148,7 +152,7 @@ export function CallsHomeV106({
 
   const handleImportFile = async (file: File | null) => {
     if (!file) return;
-    if (!authUser) {
+    if (!activeAccount) {
       openAuthPrompt('signin', 'Sign in to import your call history.');
       return;
     }
@@ -476,7 +480,7 @@ export function CallsHomeV106({
       {/* Slide-Up Filter Bottom Sheet (Mobile) / Clean Centered Modal (Desktop) */}
       {filterSheetOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          className="fixed inset-0 z-50 bg-black/55 flex items-end sm:items-center justify-center"
           onClick={() => setFilterSheetOpen(false)}
         >
           <div

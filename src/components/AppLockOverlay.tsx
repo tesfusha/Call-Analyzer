@@ -416,7 +416,7 @@ export function AppLockOverlay({
               type="button"
               disabled={bioBusy}
               onClick={() => void handleBiometricPrompt()}
-              className="mx-auto w-24 h-24 rounded-full bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-2 border-[#FF6A00]/60 text-[#FF6A00] hover:bg-[#FF6A00]/20 active:scale-95 transition-all flex items-center justify-center disabled:opacity-60"
+              className="mx-auto w-24 h-24 rounded-full bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-2 border-[#FF6A00]/60 text-[#FF6A00] hover:bg-[#FF6A00]/20 active:scale-95 transition-[transform,background-color,opacity] flex items-center justify-center disabled:opacity-60"
               aria-label="Unlock with fingerprint"
             >
               <Fingerprint size={44} className={bioBusy ? 'animate-pulse' : ''} />
@@ -486,7 +486,7 @@ export function AppLockOverlay({
                   type="button"
                   disabled={checking || isCoolingDown}
                   onClick={() => handleDigit(d)}
-                  className="h-14 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] active:scale-95 text-lg font-mono font-bold text-[#08246B] dark:text-white transition-all disabled:opacity-45"
+                  className="h-14 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] active:scale-95 text-lg font-mono font-bold text-[#08246B] dark:text-white transition-[transform,border-color,opacity] disabled:opacity-45"
                 >
                   {d}
                 </button>
@@ -500,7 +500,7 @@ export function AppLockOverlay({
                     void handleBiometricPrompt();
                   }}
                   aria-label="Unlock with fingerprint"
-                  className="h-14 rounded-2xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border border-[#FF6A00]/40 text-[#FF6A00] active:scale-95 transition-all flex items-center justify-center disabled:opacity-45"
+                  className="h-14 rounded-2xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border border-[#FF6A00]/40 text-[#FF6A00] active:scale-95 transition-[transform,opacity] flex items-center justify-center disabled:opacity-45"
                 >
                   <Fingerprint size={22} />
                 </button>
@@ -511,7 +511,7 @@ export function AppLockOverlay({
                 type="button"
                 disabled={checking || isCoolingDown}
                 onClick={() => handleDigit('0')}
-                className="h-14 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] active:scale-95 text-lg font-mono font-bold text-[#08246B] dark:text-white transition-all disabled:opacity-45"
+                className="h-14 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] active:scale-95 text-lg font-mono font-bold text-[#08246B] dark:text-white transition-[transform,border-color,opacity] disabled:opacity-45"
               >
                 0
               </button>
@@ -520,7 +520,7 @@ export function AppLockOverlay({
                 disabled={checking || isCoolingDown}
                 onClick={handleBackspace}
                 aria-label="Delete digit"
-                className="h-14 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] active:scale-95 text-[#08246B] dark:text-white transition-all flex items-center justify-center disabled:opacity-45"
+                className="h-14 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] active:scale-95 text-[#08246B] dark:text-white transition-[transform,border-color,opacity] flex items-center justify-center disabled:opacity-45"
               >
                 <Delete size={20} />
               </button>

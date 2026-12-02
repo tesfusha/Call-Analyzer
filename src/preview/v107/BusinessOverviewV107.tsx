@@ -289,7 +289,7 @@ export function BusinessOverviewV107({
                   className="flex-1 flex flex-col items-center justify-end h-full"
                 >
                   <div
-                    className={`w-full rounded-t-sm transition-all ${
+                    className={`w-full rounded-t-sm transition-[height] ${
                       count === 0
                         ? 'bg-[#EAECEF] dark:bg-white/[0.06]'
                         : inHours

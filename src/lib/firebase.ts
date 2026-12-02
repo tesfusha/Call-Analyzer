@@ -10,6 +10,8 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '@/firebase-applet-config.json';
@@ -23,11 +25,24 @@ function createResilientFirestore(): Firestore {
   try {
     return initializeFirestore(
       app,
-      { experimentalAutoDetectLongPolling: true },
+      {
+        experimentalAutoDetectLongPolling: true,
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
       firebaseConfig.firestoreDatabaseId,
     );
   } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    try {
+      return initializeFirestore(
+        app,
+        { experimentalAutoDetectLongPolling: true },
+        firebaseConfig.firestoreDatabaseId,
+      );
+    } catch {
+      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    }
   }
 }
 
@@ -226,17 +241,88 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function hasValidFirebaseConfig(
+  cfg: {
+    projectId?: string;
+    apiKey?: string;
+    firestoreDatabaseId?: string;
+  } = firebaseConfig,
+): boolean {
+  const projectId = (cfg.projectId ?? '').trim();
+  const apiKey = (cfg.apiKey ?? '').trim();
+  const databaseId = (cfg.firestoreDatabaseId ?? '').trim();
+  return (
+    projectId.length > 0 &&
+    projectId !== 'remixed-project-id' &&
+    apiKey.length > 0 &&
+    databaseId.length > 0
+  );
+}
+
+async function isFirestoreDatabaseMisconfigured(): Promise<boolean> {
+  if (!hasValidFirebaseConfig()) return true;
+  if (typeof fetch !== 'function') return false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 5000);
+  try {
+    const url =
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebaseConfig.projectId)}` +
+      `/databases/${encodeURIComponent(firebaseConfig.firestoreDatabaseId)}/documents/test/connection`;
+    const res = await fetch(url, {
+      method: 'GET',
+      mode: 'cors',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    // HTTP 403 (PERMISSION_DENIED) or 200 proves the project & database ID are valid and reachable.
+    // Only 400 / 404 indicates an invalid project or Firestore database configuration.
+    return res.status === 400 || res.status === 404;
+  } catch {
+    // Network/timeout/lie-fi error means the client is offline or blocked, not misconfigured.
+    return false;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 async function testConnection() {
   if (typeof window === 'undefined') return;
+  if (!hasValidFirebaseConfig()) {
+    console.error('Please check your Firebase configuration.');
+    return;
+  }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return;
   }
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+
+  const probeServerOnce = async (): Promise<'ok' | 'offline'> => {
+    try {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+      return 'ok';
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('the client is offline')) {
+        return 'offline';
+      }
+      // Permission-denied (default deny on /test/connection) confirms Firestore is reachable.
+      return 'ok';
     }
+  };
+
+  const firstAttempt = await probeServerOnce();
+  if (firstAttempt === 'ok') return;
+
+  // Give experimentalAutoDetectLongPolling & persistentMultipleTabManager lease handoff time to settle.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  await new Promise((resolve) => window.setTimeout(resolve, 4000));
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+  const retryAttempt = await probeServerOnce();
+  if (retryAttempt === 'ok') return;
+
+  if (await isFirestoreDatabaseMisconfigured()) {
+    console.error('Please check your Firebase configuration.');
   }
 }
 

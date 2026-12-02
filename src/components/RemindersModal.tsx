@@ -29,6 +29,7 @@ import { CategoryPanel, CategoryTabs, type CategoryItem } from '@/src/components
 import { ContactAvatar } from '@/src/components/ContactAvatar';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
+import { QuickReplyModal, type QuickReplyTarget } from '@/src/components/QuickReplyModal';
 import { SimpleScheduleTimePicker } from '@/src/components/SimpleScheduleTimePicker';
 import {
   isNativeCapacitor,
@@ -57,7 +58,7 @@ import {
   formatReportClipboard,
   getEatWeekKey,
   quietContactsAnalysis,
-  unreturnedMissedCalls,
+  triageUnreturnedMissedCalls,
   type QuietContact,
 } from '@/src/lib/reminders';
 import {
@@ -168,6 +169,7 @@ export function RemindersModal({
   const [dormantOpen, setDormantOpen] = useState(false);
   const [openSnoozeKey, setOpenSnoozeKey] = useState<string | null>(null);
   const [mutedUndo, setMutedUndo] = useState<{ key: string; label: string } | null>(null);
+  const [quickReplyTarget, setQuickReplyTarget] = useState<QuickReplyTarget | null>(null);
   const [swipeState, setSwipeState] = useState<{ key: string; dx: number } | null>(null);
   const swipeStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
   const bodyScrollRef = useRef<HTMLDivElement>(null);
@@ -312,12 +314,16 @@ export function RemindersModal({
       (w) => w.contactKey === cKey && w.occasionKey === occKey && w.year === currentYear,
     );
 
-  const unreturned = useMemo(() => {
+  const unreturnedTriaged = useMemo(() => {
     if (!open) return [];
-    return unreturnedMissedCalls(calls, dismissedMissedIds).filter(
-      (m) => !mutedAlertSet.has(`missed:${getContactKey(m.number)}`),
+    return triageUnreturnedMissedCalls(calls, dismissedMissedIds, favorites).filter(
+      (item) => !mutedAlertSet.has(`missed:${item.contactKey}`),
     );
-  }, [open, calls, dismissedMissedIds, mutedAlertSet]);
+  }, [open, calls, dismissedMissedIds, favorites, mutedAlertSet]);
+  const unreturned = useMemo(
+    () => unreturnedTriaged.map((item) => item.latest),
+    [unreturnedTriaged],
+  );
   const longGapReturnCalls = useMemo(() => {
     if (!open || alertTypePrefs.longGapCalls === false) return [];
     return findLongGapReturnCalls(calls, {
@@ -1297,19 +1303,27 @@ export function RemindersModal({
         {/* Unreturned Missed Calls */}
         {activeCategory === 'action' && (
           <div className="space-y-2.5">
-            <h3 className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-              Unreturned missed calls ({unreturned.length})
-            </h3>
-            {unreturned.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                Unreturned missed calls ({unreturnedTriaged.length})
+              </h3>
+              {unreturnedTriaged.length > 0 && (
+                <span className="text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
+                  Urgent repeats &amp; VIPs first
+                </span>
+              )}
+            </div>
+            {unreturnedTriaged.length === 0 ? (
               <p className="text-sm text-[#8A93A0] dark:text-[var(--dark-text-muted)] py-3 border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
                 All caught up — no unreturned missed calls right now.
               </p>
             ) : (
               <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                {unreturned.map((missed) => {
+                {unreturnedTriaged.map((item) => {
+                  const missed = item.latest;
                   const name = formatDisplayNameOrPhone(missed.name, missed.number);
                   return (
-                    <div key={missed.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div key={item.contactKey} className="py-3 flex flex-wrap items-center justify-between gap-3">
                       <button
                         type="button"
                         onClick={() => {
@@ -1318,7 +1332,7 @@ export function RemindersModal({
                         }}
                         className="min-w-0 text-left"
                       >
-                        <p className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug flex flex-wrap items-center gap-1.5">
+                        <p className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                           {!readAlertSet.has(`missed:${missed.id}`) && (
                             <span
                               className="w-2 h-2 rounded-full bg-[#FF6A00] shrink-0"
@@ -1326,10 +1340,16 @@ export function RemindersModal({
                             />
                           )}
                           <span className="break-words">{name}</span>
+                          {item.attemptCount >= 2 && (
+                            <span className="text-xs font-semibold text-[#DC2626] dark:text-[#F87171] tabular-nums">
+                              · {item.attemptCount}× missed · Urgent
+                            </span>
+                          )}
                         </p>
                         <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
                           Missed {formatDateTime(missed.timestamp)}
                           {missed.sim ? ` · ${missed.sim}` : ''}
+                          {` · ${item.patternLabel}`}
                         </p>
                       </button>
                       <div className="w-full sm:w-auto min-w-0 flex flex-wrap items-center gap-1.5">
@@ -1344,7 +1364,7 @@ export function RemindersModal({
                               sourceCallId: missed.id,
                             })
                           }
-                          className="min-h-[38px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]"
+                          className="min-h-[38px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] active:scale-[0.97] transition-transform duration-150"
                         >
                           15m
                         </button>
@@ -1359,15 +1379,31 @@ export function RemindersModal({
                               sourceCallId: missed.id,
                             })
                           }
-                          className="min-h-[38px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]"
+                          className="min-h-[38px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] active:scale-[0.97] transition-transform duration-150"
                         >
                           1h
                         </button>
                         <button
                           type="button"
-                          onClick={() => dismissMissedCall(missed.id)}
+                          onClick={() =>
+                            setQuickReplyTarget({
+                              number: missed.number,
+                              name: missed.name,
+                            })
+                          }
+                          aria-label={`Quick reply to ${name}`}
+                          className="min-h-[38px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
+                        >
+                          <MessageSquare size={13} className="text-[#FF6A00]" />
+                          Reply
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            item.attemptIds.forEach((id) => dismissMissedCall(id));
+                          }}
                           aria-label={`Mark ${name} handled`}
-                          className="min-h-[38px] min-w-[38px] rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center"
+                          className="min-h-[38px] min-w-[38px] rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center active:scale-[0.97] transition-transform duration-150"
                         >
                           <Check size={15} />
                         </button>
@@ -1375,7 +1411,7 @@ export function RemindersModal({
                           type="button"
                           onClick={() => onCallBack(missed.number)}
                           aria-label={`Call ${name}`}
-                          className="min-h-[38px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+                          className="min-h-[38px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
                         >
                           <Phone size={14} />
                           Call
@@ -1420,7 +1456,7 @@ export function RemindersModal({
               </div>
               <div className="h-2 w-full rounded-full bg-[#DDE4EA]/70 dark:bg-[var(--dark-canvas)] overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-[#FF6A00] transition-all duration-300"
+                  className="h-full rounded-full bg-[#FF6A00] transition-[width] duration-300"
                   style={{
                     width: `${Math.min(100, Math.round((weeklyContactedCount / weeklyGoal) * 100))}%`,
                   }}
@@ -1573,7 +1609,7 @@ export function RemindersModal({
                         swipeStartRef.current = null;
                         setSwipeState(null);
                       }}
-                      className="rounded-2xl bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00]/45 p-3.5 space-y-3 transition-all"
+                      className="rounded-2xl bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00]/45 p-3.5 space-y-3 transition-colors"
                       style={
                         activeDx !== 0
                           ? { transform: `translateX(${activeDx * 0.45}px)` }
@@ -1616,7 +1652,7 @@ export function RemindersModal({
                           </div>
                           <div className="w-12 h-1 rounded-full bg-[#DDE4EA] dark:bg-[var(--dark-surface)] overflow-hidden ml-auto">
                             <div
-                              className={`h-full rounded-full ${barColor} transition-all`}
+                              className={`h-full rounded-full ${barColor} transition-[width]`}
                               style={{ width: `${barWidth}%` }}
                             />
                           </div>
@@ -1906,6 +1942,16 @@ export function RemindersModal({
     </AnimatePresence>
   );
 
-  if (typeof document === 'undefined') return modalContent;
-  return createPortal(modalContent, document.body);
+  const rendered = (
+    <>
+      {modalContent}
+      <QuickReplyModal
+        target={quickReplyTarget}
+        onClose={() => setQuickReplyTarget(null)}
+      />
+    </>
+  );
+
+  if (typeof document === 'undefined') return rendered;
+  return createPortal(rendered, document.body);
 }

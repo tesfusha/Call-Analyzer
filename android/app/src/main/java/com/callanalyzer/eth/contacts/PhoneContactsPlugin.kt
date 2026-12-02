@@ -77,78 +77,85 @@ class PhoneContactsPlugin : Plugin() {
             return
         }
 
-        val projection = arrayOf(
-            ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
-            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-            ContactsContract.CommonDataKinds.Phone.NUMBER
-        )
+        if (ioExecutor.isShutdown) {
+            call.reject("Contacts loader is unavailable right now.")
+            return
+        }
 
-        val contactsArray = JSArray()
-        val seenKeys = HashSet<String>()
-        var pickedContactId = ""
-        var pickedName = ""
-        var pickedNumber = ""
-        try {
-            context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val cidIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
-                    val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-                    val numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                    pickedContactId = if (cidIdx >= 0) cursor.getString(cidIdx)?.trim().orEmpty() else ""
-                    pickedNumber = if (numIdx >= 0) cursor.getString(numIdx)?.trim().orEmpty() else ""
-                    pickedName = if (nameIdx >= 0) cursor.getString(nameIdx)?.trim().orEmpty() else ""
-                }
-            }
+        ioExecutor.execute {
+            val projection = arrayOf(
+                ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER
+            )
 
-            // When READ_CONTACTS is already granted, include all numbers stored under the same contact (e.g. SIM 1 & SIM 2).
-            if (pickedContactId.isNotEmpty() && (hasReadContactsPermission() || getPermissionState("contacts") == PermissionState.GRANTED)) {
-                try {
-                    val allProj = arrayOf(
-                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                        ContactsContract.CommonDataKinds.Phone.NUMBER
-                    )
-                    context.contentResolver.query(
-                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                        allProj,
-                        "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
-                        arrayOf(pickedContactId),
-                        null
-                    )?.use { allCursor ->
-                        val allNameIdx = allCursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-                        val allNumIdx = allCursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                        while (allCursor.moveToNext()) {
-                            val num = if (allNumIdx >= 0) allCursor.getString(allNumIdx)?.trim().orEmpty() else ""
-                            if (num.isEmpty()) continue
-                            val digits = num.filter { it.isDigit() }
-                            val dedupeKey = if (digits.length >= 9) digits.takeLast(9) else (digits.ifEmpty { num })
-                            if (!seenKeys.add(dedupeKey)) continue
-                            val rowName = if (allNameIdx >= 0) allCursor.getString(allNameIdx)?.trim().orEmpty() else ""
-                            val resolvedName = rowName.ifEmpty { pickedName }
-                            contactsArray.put(JSObject().apply {
-                                put("name", resolvedName.ifEmpty { num })
-                                put("number", num)
-                            })
-                        }
+            val contactsArray = JSArray()
+            val seenKeys = HashSet<String>()
+            var pickedContactId = ""
+            var pickedName = ""
+            var pickedNumber = ""
+            try {
+                context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val cidIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
+                        val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                        val numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                        pickedContactId = if (cidIdx >= 0) cursor.getString(cidIdx)?.trim().orEmpty() else ""
+                        pickedNumber = if (numIdx >= 0) cursor.getString(numIdx)?.trim().orEmpty() else ""
+                        pickedName = if (nameIdx >= 0) cursor.getString(nameIdx)?.trim().orEmpty() else ""
                     }
-                } catch (_: Exception) {
-                    // Fall back to the single picked row below
                 }
-            }
 
-            if (contactsArray.length() == 0 && pickedNumber.isNotEmpty()) {
-                contactsArray.put(JSObject().apply {
-                    put("name", pickedName.ifEmpty { pickedNumber })
-                    put("number", pickedNumber)
-                })
-            }
+                // When READ_CONTACTS is already granted, include all numbers stored under the same contact (e.g. SIM 1 & SIM 2).
+                if (pickedContactId.isNotEmpty() && (hasReadContactsPermission() || getPermissionState("contacts") == PermissionState.GRANTED)) {
+                    try {
+                        val allProj = arrayOf(
+                            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                            ContactsContract.CommonDataKinds.Phone.NUMBER
+                        )
+                        context.contentResolver.query(
+                            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                            allProj,
+                            "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
+                            arrayOf(pickedContactId),
+                            null
+                        )?.use { allCursor ->
+                            val allNameIdx = allCursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                            val allNumIdx = allCursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                            while (allCursor.moveToNext()) {
+                                val num = if (allNumIdx >= 0) allCursor.getString(allNumIdx)?.trim().orEmpty() else ""
+                                if (num.isEmpty()) continue
+                                val digits = num.filter { it.isDigit() }
+                                val dedupeKey = if (digits.length >= 9) digits.takeLast(9) else (digits.ifEmpty { num })
+                                if (!seenKeys.add(dedupeKey)) continue
+                                val rowName = if (allNameIdx >= 0) allCursor.getString(allNameIdx)?.trim().orEmpty() else ""
+                                val resolvedName = rowName.ifEmpty { pickedName }
+                                contactsArray.put(JSObject().apply {
+                                    put("name", resolvedName.ifEmpty { num })
+                                    put("number", num)
+                                })
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // Fall back to the single picked row below
+                    }
+                }
 
-            val res = JSObject().apply {
-                put("cancelled", false)
-                put("contacts", contactsArray)
+                if (contactsArray.length() == 0 && pickedNumber.isNotEmpty()) {
+                    contactsArray.put(JSObject().apply {
+                        put("name", pickedName.ifEmpty { pickedNumber })
+                        put("number", pickedNumber)
+                    })
+                }
+
+                val res = JSObject().apply {
+                    put("cancelled", false)
+                    put("contacts", contactsArray)
+                }
+                call.resolve(res)
+            } catch (e: Exception) {
+                call.reject("Could not read selected contact: ${e.message ?: "Unknown error"}")
             }
-            call.resolve(res)
-        } catch (e: Exception) {
-            call.reject("Could not read selected contact: ${e.message ?: "Unknown error"}")
         }
     }
 

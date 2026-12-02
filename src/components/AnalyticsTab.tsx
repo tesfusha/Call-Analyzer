@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
+  Briefcase,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
   Phone,
   PhoneCall,
   PhoneMissed,
+  Sparkles,
   Timer,
   Users,
 } from 'lucide-react';
@@ -23,10 +25,16 @@ import {
   PeakHoursHeatmap,
 } from '@/src/components/Charts';
 import { DateRangePicker } from '@/src/components/DateRangePicker';
-import { formatEtb, formatSimCompact, isHiddenCallerNumber } from '@/src/lib/ethiopia';
+import {
+  formatEtb,
+  formatSimCompact,
+  formatSimDisplay,
+  isHiddenCallerNumber,
+} from '@/src/lib/ethiopia';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import { callsToHtmlReport, downloadTextFile } from '@/src/lib/export';
 import { formatDateTime, formatDuration, formatTime } from '@/src/lib/format';
+import { triggerHaptic } from '@/src/lib/haptics';
 import { exportCallHistoryPdfReport } from '@/src/lib/pdfExport';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import {
@@ -42,9 +50,22 @@ import {
   topByDuration,
   totalSpendEtb,
 } from '@/src/lib/stats';
+import {
+  computeWorkReport,
+  loadWorkModeConfig,
+  saveWorkModeConfig,
+  type SimRole,
+  type WorkModeConfig,
+} from '@/src/lib/workMode';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useCalls } from '@/src/store/CallsContext';
 import type { CallRecord, DateRangeFilter, TimeRange } from '@/src/types/call';
+
+const CallWrappedModal = lazy(() =>
+  import('@/src/components/CallWrappedModal').then((m) => ({
+    default: m.CallWrappedModal,
+  })),
+);
 
 type SubTab = 'overview' | 'summary' | 'contacts';
 
@@ -80,16 +101,36 @@ export function AnalyticsTab({
   onCallBack?: (number: string) => void;
   launchRequest?: AnalyticsLaunchRequest | null;
 }) {
-  const { calls, contacts: contactProfiles, tariffs, simLabels, showNotice } = useCalls();
+  const {
+    calls,
+    contacts: contactProfiles,
+    dismissedMissedIds,
+    favorites,
+    tariffs,
+    simLabels,
+    uiLang,
+    t,
+    showNotice,
+  } = useCalls();
   const [range, setRange] = useState<TimeRange>('all');
   const [customRange, setCustomRange] = useState<DateRangeFilter>(null);
   const [subTab, setSubTab] = useState<SubTab>('overview');
   const [mostCallersOpen, setMostCallersOpen] = useState(false);
   const [showAllMostCallers, setShowAllMostCallers] = useState(false);
   const [missedCallsOpen, setMissedCallsOpen] = useState(false);
+  const [workReportOpen, setWorkReportOpen] = useState(false);
+  const [workConfig, setWorkConfig] = useState<WorkModeConfig>(() => loadWorkModeConfig());
+  const [wrappedOpen, setWrappedOpen] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  const updateWorkRole = (slot: 'sim1Role' | 'sim2Role', role: SimRole) => {
+    triggerHaptic('tap');
+    const next = { ...workConfig, [slot]: role };
+    setWorkConfig(next);
+    saveWorkModeConfig(next);
+  };
 
   useEffect(() => {
     if (!launchRequest) return;
@@ -162,6 +203,19 @@ export function AnalyticsTab({
     () => totalSpendEtb(filterByRange(calls, '30d'), tariffs),
     [calls, tariffs],
   );
+  const workReport = useMemo(
+    () =>
+      computeWorkReport(
+        scoped,
+        calls,
+        contactProfiles,
+        tariffs,
+        workConfig,
+        dismissedMissedIds,
+        favorites,
+      ),
+    [scoped, calls, contactProfiles, tariffs, workConfig, dismissedMissedIds, favorites],
+  );
 
   const periodContextLabel = useMemo(() => {
     const now = new Date();
@@ -193,11 +247,11 @@ export function AnalyticsTab({
 
   const categoryItems: Array<CategoryItem<SubTab>> = useMemo(
     () => [
-      { key: 'overview', label: 'Overview' },
-      { key: 'summary', label: 'Trends' },
-      { key: 'contacts', label: 'Top Callers', count: contacts.length },
+      { key: 'overview', label: t('analytics.tabOverview') },
+      { key: 'summary', label: uiLang === 'am' ? t('analytics.tabInsights') : 'Trends' },
+      { key: 'contacts', label: uiLang === 'am' ? t('analytics.tabContacts') : 'Top Callers', count: contacts.length },
     ],
-    [contacts.length],
+    [contacts.length, t, uiLang],
   );
 
   const activeMeta = SUB_TAB_META[subTab];
@@ -224,26 +278,44 @@ export function AnalyticsTab({
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold text-[#08246B] dark:text-white">Analytics</h1>
+          <h1 className="text-xl font-bold text-[#08246B] dark:text-white">
+            {t('analytics.title')}
+          </h1>
           <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-            {activeMeta.description} · {scoped.length} calls ·{' '}
-            {formatEthiopianShort(new Date())} EC
+            {uiLang === 'am' ? t('analytics.subtitle') : activeMeta.description} ·{' '}
+            {t('welcome.callsLabel', { count: scoped.length })} ·{' '}
+            {formatEthiopianShort(new Date(), uiLang === 'am' ? 'amharic' : 'english')}{' '}
+            {uiLang === 'am' ? 'ዓ.ም' : 'EC'}
           </p>
         </div>
 
-        <div ref={exportMenuRef} className="relative shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            disabled={scoped.length === 0 || exportingPdf}
-            onClick={() => setExportMenuOpen((prev) => !prev)}
-            aria-expanded={exportMenuOpen}
-            aria-haspopup="menu"
-            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#08246B] hover:bg-[#0D328E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] disabled:opacity-40 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            disabled={calls.length === 0}
+            onClick={() => {
+              triggerHaptic('tap');
+              setWrappedOpen(true);
+            }}
+            className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#FF6A00]/45 bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#08246B] dark:text-white hover:border-[#FF6A00] disabled:opacity-40 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
           >
-            <FileDown size={14} />
-            {exportingPdf ? 'Generating...' : 'Export'}
-            <ChevronDown size={13} className={`transition-transform ${exportMenuOpen ? 'rotate-180' : ''}`} />
+            <Sparkles size={14} className="text-[#FF6A00]" />
+            {t('analytics.wrapped')}
           </button>
+
+          <div ref={exportMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              disabled={scoped.length === 0 || exportingPdf}
+              onClick={() => setExportMenuOpen((prev) => !prev)}
+              aria-expanded={exportMenuOpen}
+              aria-haspopup="menu"
+              className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#08246B] hover:bg-[#0D328E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] disabled:opacity-40 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <FileDown size={14} />
+              {exportingPdf ? 'Generating...' : t('common.export')}
+              <ChevronDown size={13} className={`transition-transform ${exportMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
 
           {exportMenuOpen && (
             <div
@@ -309,6 +381,7 @@ export function AnalyticsTab({
               </button>
             </div>
           )}
+          </div>
         </div>
       </div>
 
@@ -360,10 +433,10 @@ export function AnalyticsTab({
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {[
-              { label: 'Total calls', value: String(totals.totalCalls) },
-              { label: 'Talk time', value: formatDuration(totals.totalDuration) },
-              { label: 'Est. spend', value: formatEtb(scopedSpend) },
-              { label: 'Missed calls', value: String(totals.missedCount) },
+              { label: t('analytics.totalCalls'), value: String(totals.totalCalls) },
+              { label: t('analytics.talkTime'), value: formatDuration(totals.totalDuration) },
+              { label: t('analytics.estCost'), value: formatEtb(scopedSpend) },
+              { label: t('calls.filterMissed'), value: String(totals.missedCount) },
             ].map((stat) => (
               <div
                 key={stat.label}
@@ -551,7 +624,7 @@ export function AnalyticsTab({
                             <div className="pl-7">
                               <div className="h-1.5 w-full rounded-full bg-[#E5E9F0] dark:bg-[var(--dark-canvas)] overflow-hidden">
                                 <div
-                                  className="h-full rounded-full transition-all duration-200"
+                                  className="h-full rounded-full transition-[width] duration-200"
                                   style={{
                                     width: `${pct}%`,
                                     backgroundColor: index === 0 ? '#FF6A00' : '#4FA3F7',
@@ -690,6 +763,215 @@ export function AnalyticsTab({
             )}
           </div>
 
+          {/* Collapsible Work Mode Report & Monthly Expense PDF */}
+          <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
+            <button
+              type="button"
+              aria-expanded={workReportOpen}
+              onClick={() => {
+                triggerHaptic('tap');
+                setWorkReportOpen((prev) => !prev);
+              }}
+              className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-elevated-60)] transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                  <Briefcase size={17} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug">
+                    {t('analytics.workReportTitle')}
+                  </h2>
+                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate tabular-nums">
+                    {workReport.totalWorkCalls} work calls · {workReport.businessHoursAnswerRate}% biz-hours answered · {formatEtb(workReport.workSpendEtb)}
+                  </p>
+                </div>
+              </div>
+              <ChevronDown
+                size={17}
+                className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-150 ${
+                  workReportOpen ? 'rotate-180 text-[#FF6A00]' : ''
+                }`}
+              />
+            </button>
+
+            {workReportOpen && (
+              <div className="px-4 pb-4 pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3.5">
+                {/* Inline SIM Role Assigner */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      { key: 'sim1Role' as const, sim: 'SIM 1' as const },
+                      { key: 'sim2Role' as const, sim: 'SIM 2' as const },
+                    ]
+                  ).map(({ key, sim }) => (
+                    <div
+                      key={key}
+                      className="rounded-xl bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-2.5 flex items-center justify-between gap-2"
+                    >
+                      <span className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                        {formatSimDisplay(sim, simLabels)}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {(['personal', 'work', 'mixed'] as const).map((role) => (
+                          <button
+                            key={role}
+                            type="button"
+                            onClick={() => updateWorkRole(key, role)}
+                            className={`min-h-[30px] px-2 rounded-md text-[11px] font-semibold capitalize transition-colors ${
+                              workConfig[key] === role
+                                ? 'bg-[#FF6A00] text-white'
+                                : 'bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                            }`}
+                          >
+                            {role}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Work KPI Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="rounded-xl bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-0.5">
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      Biz-hours answer
+                    </p>
+                    <p className="text-base font-bold text-[#08246B] dark:text-white tabular-nums">
+                      {workReport.businessHoursAnswerRate}%
+                    </p>
+                    <p className="text-[10.5px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] tabular-nums">
+                      {workConfig.businessStartHour}:00–{workConfig.businessEndHour}:00
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-0.5">
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      Work spend
+                    </p>
+                    <p className="text-base font-bold text-[#FF6A00] tabular-nums">
+                      {formatEtb(workReport.workSpendEtb)}
+                    </p>
+                    <p className="text-[10.5px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] tabular-nums">
+                      Personal {formatEtb(workReport.personalSpendEtb)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-0.5">
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      Work talk time
+                    </p>
+                    <p className="text-base font-bold text-[#08246B] dark:text-white tabular-nums">
+                      {formatDuration(workReport.totalWorkDuration)}
+                    </p>
+                    <p className="text-[10.5px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] tabular-nums">
+                      {workReport.afterHoursWorkCalls} after-hours
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-0.5">
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      Missed work leads
+                    </p>
+                    <p
+                      className={`text-base font-bold tabular-nums ${
+                        workReport.missedWorkLeads.length > 0
+                          ? 'text-[#DC2626] dark:text-[#F87171]'
+                          : 'text-[#10B981]'
+                      }`}
+                    >
+                      {workReport.missedWorkLeads.length}
+                    </p>
+                    <p className="text-[10.5px] text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
+                      Unreturned (14d)
+                    </p>
+                  </div>
+                </div>
+
+                {/* Unreturned Work Leads List */}
+                {workReport.missedWorkLeads.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      Unreturned work leads
+                    </p>
+                    <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3">
+                      {workReport.missedWorkLeads.slice(0, 5).map((lead) => {
+                        const label = formatDisplayNameOrPhone(
+                          lead.latest.name,
+                          lead.latest.number,
+                        );
+                        return (
+                          <div
+                            key={lead.contactKey}
+                            className="py-2 flex items-center justify-between gap-2"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onSelectContact(lead.latest.number)}
+                              className="min-w-0 text-left flex-1"
+                            >
+                              <p className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                                {label}
+                                {lead.attemptCount >= 2 && (
+                                  <span className="ml-1.5 text-[11px] text-[#DC2626] dark:text-[#F87171] tabular-nums">
+                                    · {lead.attemptCount}× missed
+                                  </span>
+                                )}
+                              </p>
+                              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                                {formatDateTime(lead.latest.timestamp)} · {lead.patternLabel}
+                              </p>
+                            </button>
+                            {onCallBack && (
+                              <button
+                                type="button"
+                                onClick={() => onCallBack(lead.latest.number)}
+                                className="min-h-[34px] px-2.5 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                              >
+                                <Phone size={12} />
+                                Call
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Export Work Expense PDF */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Includes Work SIM calls and Client / Coworkers / Business tags
+                  </p>
+                  <button
+                    type="button"
+                    disabled={workReport.workCalls.length === 0 || exportingPdf}
+                    onClick={async () => {
+                      setExportingPdf(true);
+                      try {
+                        await exportCallHistoryPdfReport({
+                          calls: workReport.workCalls,
+                          tariffs,
+                          simLabels,
+                          title: `Work Call Expense Report (${range.toUpperCase()})`,
+                          filename: `work-expense-report-${range}.pdf`,
+                        });
+                        showNotice('Work Call Expense PDF downloaded.', 'success');
+                      } catch {
+                        showNotice('Could not generate Work Expense PDF.');
+                      } finally {
+                        setExportingPdf(false);
+                      }
+                    }}
+                    className="min-h-[38px] px-3 rounded-xl bg-[#08246B] hover:bg-[#0D328E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] disabled:opacity-40 text-xs font-semibold text-white inline-flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
+                  >
+                    <FileDown size={13} />
+                    {t('analytics.workPdf')} ({workReport.workCalls.length})
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           {tariffs.monthlyBudgetEtb > 0 && (
             <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-2">
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -702,7 +984,7 @@ export function AnalyticsTab({
               </div>
               <div className="h-2 w-full rounded-full bg-[#E5E9F0] dark:bg-[var(--dark-canvas)] overflow-hidden">
                 <div
-                  className="h-full rounded-full transition-all duration-300"
+                  className="h-full rounded-full transition-[width] duration-300"
                   style={{
                     width: `${Math.min(100, Math.round((monthlySpend / tariffs.monthlyBudgetEtb) * 100))}%`,
                     backgroundColor:
@@ -896,6 +1178,15 @@ export function AnalyticsTab({
         </div>
       )}
         </CategoryPanel>
+      )}
+
+      {wrappedOpen && (
+        <Suspense fallback={null}>
+          <CallWrappedModal
+            open={wrappedOpen}
+            onClose={() => setWrappedOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

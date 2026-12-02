@@ -1,7 +1,7 @@
 {
-  "versionCode": 20,
+  "versionCode": 21,
   "versionName": "1.0.9",
   "apkUrl": "https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.9.apk",
-  "notes": "Call Analyzer - ETH v1.0.9 (Build 20): Yesterday & Today Analytics with Top Caller, Longest Call, Most Callers & Missed Calls; Android vector category notification icons & deep links; cleaner collapsible layouts; guided profile setup and 5-minute auto App Lock.",
+  "notes": "Call Analyzer - ETH v1.0.9 (Build 21): Paginated & chunked cloud call-log sync up to 50,000 calls, reliable Voice Package & Bundle Tracker saving, Yesterday & Today Analytics, Android vector notification icons, and 5-minute auto App Lock.",
   "mandatory": false
 }

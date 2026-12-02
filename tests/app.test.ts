@@ -31,6 +31,7 @@ import { syncNativeCallLogIncremental } from '@/src/lib/capacitor';
 import {
   countLinkedNumbersByName,
   findSiblingContactProfiles,
+  findUnsavedFrequentCallers,
   getContactKey,
   groupSavedContactsByPerson,
   parseCsvContacts,
@@ -39,11 +40,32 @@ import {
   summarizeLinkedPhoneCalls,
 } from '@/src/lib/contacts';
 import {
+  VOICE_BUNDLE_PRESETS,
+  computeBundleStatus,
+  computePrefixCarrierSplit,
   detectCarrier,
   estimateCallCostEtb,
+  getActiveBundleAlerts,
   normaliseEthPhone,
   type TariffConfig,
 } from '@/src/lib/ethiopia';
+import {
+  buildCallWrappedCaption,
+  buildMonthlyCallWrapped,
+  stepEthiopianMonth,
+} from '@/src/lib/callWrapped';
+import {
+  CALLBACK_QUICK_REPLY_TEMPLATES,
+  buildSmsReplyHref,
+  buildTelegramReplyHref,
+  buildWhatsAppReplyHref,
+  getQuickReplyText,
+} from '@/src/lib/quickReply';
+import {
+  DEFAULT_WORK_MODE_CONFIG,
+  computeWorkReport,
+  isWorkCall,
+} from '@/src/lib/workMode';
 import {
   getEthiopianMonthName,
   toEthiopianDate,
@@ -51,6 +73,14 @@ import {
 } from '@/src/lib/ethiopianCalendar';
 import { buildVersionedBackupJson, callsToCsv } from '@/src/lib/export';
 import { initials, isPhoneLikeName } from '@/src/lib/format';
+import { buildHomeWidgetSnapshot } from '@/src/lib/homeWidget';
+import {
+  UI_STRINGS_AM,
+  UI_STRINGS_EN,
+  translateUi,
+  uiLangToCalendarLang,
+  type UiStringKey,
+} from '@/src/lib/i18n';
 import {
   applyDailyAppOpen,
   computeContactStatuses,
@@ -86,7 +116,11 @@ import {
   PROMO_STORIES,
   getStoryScenePromoCopy,
 } from '@/src/lib/promoStories';
-import { quietContactsAnalysis, typicalIntervalDays } from '@/src/lib/reminders';
+import {
+  quietContactsAnalysis,
+  triageUnreturnedMissedCalls,
+  typicalIntervalDays,
+} from '@/src/lib/reminders';
 import {
   formatScheduledCountdown,
   parseDateTimeLocalValue,
@@ -352,7 +386,7 @@ test('help bot FAQ matcher resolves key topics, greetings, and search results', 
 test('update manifest validator rejects insecure HTTP URLs and accepts valid HTTPS manifest', () => {
   assert.equal(
     parseUpdateManifest({
-      versionCode: 20,
+      versionCode: 21,
       versionName: '1.0.9',
       apkUrl: 'http://example.com/app.apk',
       notes: 'insecure',
@@ -360,20 +394,20 @@ test('update manifest validator rejects insecure HTTP URLs and accepts valid HTT
     null,
   );
   const valid = parseUpdateManifest({
-    versionCode: 20,
+    versionCode: 21,
     versionName: '1.0.9',
     apkUrl: 'https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.9.apk',
     notes: 'Release 1.0.9',
     mandatory: false,
   });
   assert.ok(valid);
-  assert.equal(valid.versionCode, 20);
+  assert.equal(valid.versionCode, 21);
   assert.equal(valid.versionName, '1.0.9');
 });
 
-test('release v1.0.9 Build 20 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
+test('release v1.0.9 Build 21 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
   assert.equal(APP_VERSION_NAME, '1.0.9');
-  assert.equal(APP_VERSION_CODE, 20);
+  assert.equal(APP_VERSION_CODE, 21);
   assert.equal(APP_TELEGRAM_URL, 'https://t.me/callanalyzer_eth');
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
@@ -382,7 +416,7 @@ test('release v1.0.9 Build 20 versions and Telegram URL stay synchronized across
   assert.equal(pkg.version, '1.0.9');
 
   const gradle = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
-  assert.match(gradle, /\bversionCode\s+20\b/);
+  assert.match(gradle, /\bversionCode\s+21\b/);
   assert.match(gradle, /\bversionName\s+"1\.0\.9"/);
 
   const versionJson = JSON.parse(
@@ -393,7 +427,7 @@ test('release v1.0.9 Build 20 versions and Telegram URL stay synchronized across
     apkUrl: string;
     notes: string;
   };
-  assert.equal(versionJson.versionCode, 20);
+  assert.equal(versionJson.versionCode, 21);
   assert.equal(versionJson.versionName, '1.0.9');
   assert.match(versionJson.apkUrl, /^https:\/\/.*1\.0\.9\.apk$/);
   assert.equal(/promo/i.test(versionJson.notes), false);
@@ -1005,8 +1039,680 @@ test('chunkCallsForCloud and partitionCommitWaves prevent Firestore 1MiB doc & 1
   }
 });
 
+test('offline-first boot pre-hydrates cached verified session, enables persistent Firestore cache, and handles lie-fi', () => {
+  const firebaseSrc = fs.readFileSync(path.join(ROOT, 'src/lib/firebase.ts'), 'utf8');
+  assert.match(firebaseSrc, /persistentLocalCache/);
+  assert.match(firebaseSrc, /persistentMultipleTabManager/);
 
+  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  assert.match(ctxSrc, /readCachedSessionMeta/);
+  assert.match(ctxSrc, /preHydratedRef\.current/);
+  assert.match(ctxSrc, /offlineFastUnblockTimer[\s\S]*450/);
+  assert.match(ctxSrc, /FIRESTORE_GETDOC_TIMEOUT/);
+  assert.match(ctxSrc, /isNavigatorOffline\(\)/);
+  assert.match(ctxSrc, /skipOfflineBootWait/);
 
+  const offlineSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/OfflineIndicator.tsx'),
+    'utf8',
+  );
+  assert.match(offlineSrc, /isOfflineOverride/);
 
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /cachedSession\?\.emailVerified/);
+  assert.match(appSrc, /isOfflineOverride=\{syncStatus === 'offline'\}/);
+  assert.match(appSrc, /Open offline/);
+});
 
+test('Phase 1 smarter missed-call triage groups repeat attempts, prioritizes urgent/VIP callers, and computes pattern hints', () => {
+  const now = Date.UTC(2026, 3, 10, 12, 0, 0);
+  const hour = 60 * 60 * 1000;
 
+  const calls: CallRecord[] = [
+    // Regular caller with 3 repeat unreturned missed calls + past long talks
+    makeCall({
+      id: 'hist-talk-1',
+      number: '+251911000111',
+      name: 'Dawit',
+      direction: 'incoming',
+      duration: 240,
+      timestamp: now - 48 * hour,
+    }),
+    makeCall({
+      id: 'hist-talk-2',
+      number: '0911000111',
+      name: 'Dawit',
+      direction: 'outgoing',
+      duration: 300,
+      timestamp: now - 24 * hour,
+    }),
+    makeCall({
+      id: 'miss-dawit-1',
+      number: '+251911000111',
+      name: 'Dawit',
+      direction: 'missed',
+      duration: 0,
+      timestamp: now - 3 * hour,
+    }),
+    makeCall({
+      id: 'miss-dawit-2',
+      number: '0911000111',
+      name: 'Dawit',
+      direction: 'missed',
+      duration: 0,
+      timestamp: now - 2 * hour,
+    }),
+    makeCall({
+      id: 'miss-dawit-3',
+      number: '+251911000111',
+      name: 'Dawit',
+      direction: 'missed',
+      duration: 0,
+      timestamp: now - 1 * hour,
+    }),
+    // VIP caller with 1 missed call and short past calls (flash pattern)
+    makeCall({
+      id: 'vip-flash-1',
+      number: '+251922000222',
+      name: 'Selam',
+      direction: 'incoming',
+      duration: 8,
+      timestamp: now - 30 * hour,
+    }),
+    makeCall({
+      id: 'vip-flash-2',
+      number: '+251922000222',
+      name: 'Selam',
+      direction: 'outgoing',
+      duration: 12,
+      timestamp: now - 10 * hour,
+    }),
+    makeCall({
+      id: 'miss-vip-1',
+      number: '+251922000222',
+      name: 'Selam',
+      direction: 'missed',
+      duration: 0,
+      timestamp: now - 30 * 60 * 1000,
+    }),
+    // Brand-new first-time caller with 1 missed call
+    makeCall({
+      id: 'miss-new-1',
+      number: '+251711000333',
+      name: '',
+      direction: 'missed',
+      duration: 0,
+      timestamp: now - 10 * 60 * 1000,
+    }),
+    // Returned missed call (answered afterward) — should NOT appear
+    makeCall({
+      id: 'miss-returned',
+      number: '+251933000444',
+      name: 'Miki',
+      direction: 'missed',
+      duration: 0,
+      timestamp: now - 5 * hour,
+    }),
+    makeCall({
+      id: 'ans-returned',
+      number: '+251933000444',
+      name: 'Miki',
+      direction: 'outgoing',
+      duration: 95,
+      timestamp: now - 4 * hour,
+    }),
+  ];
+
+  const favorites = new Set([getContactKey('+251922000222')]);
+  const triaged = triageUnreturnedMissedCalls(calls, new Set(), favorites, new Date(now));
+
+  assert.equal(triaged.length, 3);
+  assert.equal(triaged[0].latest.id, 'miss-dawit-3');
+  assert.equal(triaged[0].attemptCount, 3);
+  assert.equal(triaged[0].urgent, true);
+  assert.deepEqual(triaged[0].attemptIds, ['miss-dawit-3', 'miss-dawit-2', 'miss-dawit-1']);
+  assert.equal(triaged[0].patternHint, 'urgent-repeat');
+  assert.match(triaged[0].patternLabel, /Usually talks/);
+
+  assert.equal(triaged[1].latest.id, 'miss-vip-1');
+  assert.equal(triaged[1].isVip, true);
+  assert.equal(triaged[1].urgent, true);
+  assert.equal(triaged[1].patternHint, 'short-flash');
+  assert.match(triaged[1].patternLabel, /likely flash/);
+
+  assert.equal(triaged[2].latest.id, 'miss-new-1');
+  assert.equal(triaged[2].patternHint, 'new-number');
+  assert.equal(triaged[2].patternLabel, 'First-time caller');
+
+  // Dismissing all attemptIds of Dawit removes Dawit completely (no resurfacing of earlier attempts)
+  const afterDismiss = triageUnreturnedMissedCalls(
+    calls,
+    new Set(triaged[0].attemptIds),
+    favorites,
+    new Date(now),
+  );
+  assert.equal(afterDismiss.length, 2);
+  assert.equal(afterDismiss[0].latest.id, 'miss-vip-1');
+});
+
+test('Phase 1 findUnsavedFrequentCallers surfaces 3+ call unsaved numbers and excludes saved & hidden callers', () => {
+  const savedContacts: Record<string, ContactProfile> = {
+    [getContactKey('+251911111111')]: {
+      key: getContactKey('+251911111111'),
+      number: '+251911111111',
+      name: 'Saved Friend',
+      tag: 'Friends',
+      birthday: null,
+      events: [],
+      notes: '',
+      updatedAt: 1_000,
+    },
+  };
+
+  const calls: CallRecord[] = [
+    ...Array.from({ length: 4 }, (_, i) =>
+      makeCall({
+        id: `saved-${i}`,
+        number: i % 2 === 0 ? '+251911111111' : '0911111111',
+        name: 'Saved Friend',
+        timestamp: 10_000 + i * 1_000,
+      }),
+    ),
+    ...Array.from({ length: 5 }, (_, i) =>
+      makeCall({
+        id: `unsaved-a-${i}`,
+        number: '+251711222333',
+        name: i === 2 ? 'Courier Addis' : '',
+        direction: i === 4 ? 'missed' : 'incoming',
+        duration: i === 4 ? 0 : 45,
+        timestamp: 20_000 + i * 1_000,
+      }),
+    ),
+    ...Array.from({ length: 3 }, (_, i) =>
+      makeCall({
+        id: `unsaved-b-${i}`,
+        number: '0922333444',
+        name: '0922333444',
+        direction: 'outgoing',
+        duration: 60,
+        timestamp: 30_000 + i * 1_000,
+      }),
+    ),
+    makeCall({ id: 'low-1', number: '0944555666', name: '', timestamp: 40_000 }),
+    makeCall({ id: 'low-2', number: '0944555666', name: '', timestamp: 41_000 }),
+    ...Array.from({ length: 4 }, (_, i) =>
+      makeCall({ id: `priv-${i}`, number: 'Private Number', name: '', timestamp: 50_000 + i }),
+    ),
+  ];
+
+  const unsaved = findUnsavedFrequentCallers(calls, savedContacts, { minCalls: 3 });
+  assert.equal(unsaved.length, 2);
+  assert.equal(unsaved[0].key, getContactKey('+251711222333'));
+  assert.equal(unsaved[0].totalCalls, 5);
+  assert.equal(unsaved[0].missed, 1);
+  assert.equal(unsaved[0].carrier, 'SFC');
+  assert.equal(unsaved[0].callerNameHint, 'Courier Addis');
+
+  assert.equal(unsaved[1].key, getContactKey('0922333444'));
+  assert.equal(unsaved[1].totalCalls, 3);
+  assert.equal(unsaved[1].carrier, 'ETC');
+  assert.equal(unsaved[1].callerNameHint, '');
+});
+
+test('ROADMAP.md preserves all 4 phases and vite.config.ts trims unused Flaticon assets', () => {
+  const roadmap = fs.readFileSync(path.join(ROOT, 'ROADMAP.md'), 'utf8');
+  assert.match(roadmap, /Phase 1/);
+  assert.match(roadmap, /Phase 2/);
+  assert.match(roadmap, /Phase 3/);
+  assert.match(roadmap, /Phase 4/);
+  assert.match(roadmap, /Smarter Missed-Call Triage/);
+  assert.match(roadmap, /Unsaved Frequent Callers/);
+
+  const viteCfg = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
+  assert.match(viteCfg, /trimFlaticonUicons/);
+  assert.match(viteCfg, /vendor-react/);
+});
+
+test('Phase 2 Monthly Call Wrapped computes Ethiopian month stats safely without exposing phone numbers', () => {
+  const now = new Date(Date.UTC(2026, 2, 20, 10, 0, 0)); // Megabit 2018 EC
+  const ec = toEthiopianDate(now);
+
+  const contacts: Record<string, ContactProfile> = {
+    [getContactKey('+251911223344')]: {
+      key: getContactKey('+251911223344'),
+      number: '+251911223344',
+      name: 'Hanna Tesfaye',
+      tag: 'Family',
+      birthday: null,
+      events: [],
+      notes: '',
+      updatedAt: now.getTime(),
+    },
+  };
+
+  const calls: CallRecord[] = [
+    makeCall({
+      id: 'w1',
+      number: '+251911223344',
+      name: 'Hanna Tesfaye',
+      direction: 'incoming',
+      duration: 600,
+      timestamp: now.getTime() - 2 * 86_400_000,
+    }),
+    makeCall({
+      id: 'w2',
+      number: '+251711889900',
+      name: '+251711889900',
+      direction: 'missed',
+      duration: 0,
+      timestamp: now.getTime() - 86_400_000,
+    }),
+    makeCall({
+      id: 'w3',
+      number: '+251711889900',
+      name: '+251711889900',
+      direction: 'outgoing',
+      duration: 180,
+      timestamp: now.getTime() - 80_000_000,
+    }),
+  ];
+
+  const streak: StreakRecord = {
+    currentStreak: 4,
+    longestStreak: 12,
+    lastActiveDate: '2026-03-20',
+  };
+
+  const masked = buildMonthlyCallWrapped(calls, contacts, streak, {
+    ethYear: ec.year,
+    ethMonth: ec.month,
+    maskTopCaller: true,
+    now,
+  });
+  assert.equal(masked.totalCalls, 3);
+  assert.equal(masked.totalTalkSeconds, 780);
+  assert.equal(masked.callbackRatePercent, 100);
+  assert.equal(masked.longestStreakDays, 12);
+  assert.equal(masked.topCallerSafeLabelEn, 'Family Circle');
+  assert.equal(masked.topCallerSafeLabelEn.includes('251'), false);
+
+  const unmasked = buildMonthlyCallWrapped(calls, contacts, streak, {
+    ethYear: ec.year,
+    ethMonth: ec.month,
+    maskTopCaller: false,
+    now,
+  });
+  assert.equal(unmasked.topCallerSafeLabelEn, 'Hanna Tesfaye');
+
+  const captionEn = buildCallWrappedCaption(masked, 'en');
+  const captionAm = buildCallWrappedCaption(masked, 'am');
+  assert.match(captionEn, /Call Wrapped/);
+  assert.match(captionAm, /የጥሪ ማጠቃለያ/);
+  assert.equal(captionEn.includes('911223344'), false);
+
+  // Ethiopian 13-month rollover check
+  assert.deepEqual(stepEthiopianMonth(2018, 1, -1), { ethYear: 2017, ethMonth: 13 });
+  assert.deepEqual(stepEthiopianMonth(2018, 13, 1), { ethYear: 2019, ethMonth: 1 });
+});
+
+test('Phase 2 bilingual Callback Quick-Reply templates and SMS/WhatsApp/Telegram deep links format cleanly', () => {
+  assert.ok(CALLBACK_QUICK_REPLY_TEMPLATES.length >= 4);
+  const tpl = CALLBACK_QUICK_REPLY_TEMPLATES[0];
+  const en = getQuickReplyText(tpl, 'en');
+  const am = getQuickReplyText(tpl, 'am');
+  assert.match(en, /10 minutes/);
+  assert.match(am, /10 ደቂቃ/);
+
+  const sms = buildSmsReplyHref('+251 911-22-33-44', en);
+  assert.ok(sms.startsWith('sms:+251911223344?body='));
+
+  const wa = buildWhatsAppReplyHref('0911223344', am);
+  assert.ok(wa.startsWith('https://wa.me/251911223344?text='));
+
+  const tgByPhone = buildTelegramReplyHref('0711223344', en);
+  assert.ok(tgByPhone.startsWith('https://t.me/+251711223344?text='));
+
+  const tgByUser = buildTelegramReplyHref('0711223344', en, '@abebe_eth');
+  assert.ok(tgByUser.startsWith('https://t.me/abebe_eth?text='));
+});
+
+test('Phase 3 smart ETC/SFC bundle alerts, night/daily presets, and 09x/07x prefix split compute accurately', () => {
+  assert.ok(VOICE_BUNDLE_PRESETS.some((p) => p.carrier === 'ETC' && p.period === 'night'));
+  assert.ok(VOICE_BUNDLE_PRESETS.some((p) => p.carrier === 'SFC' && p.period === 'daily'));
+  assert.ok(VOICE_BUNDLE_PRESETS.some((p) => p.carrier === 'SFC' && p.period === 'night'));
+
+  const now = Date.UTC(2026, 3, 15, 12, 0, 0);
+  const tariffs: TariffConfig = {
+    sim1RatePerMin: 0.5,
+    sim2RatePerMin: 0.55,
+    billingMode: 'per-second',
+    monthlyBudgetEtb: 500,
+  };
+  const calls: CallRecord[] = [
+    // 90 minutes outgoing on SIM 1 (09x ETC) -> leaves 10% of 100-min bundle (<15% low alert)
+    makeCall({
+      id: 'b1',
+      number: '0911111111',
+      direction: 'outgoing',
+      sim: 'SIM 1',
+      duration: 5400,
+      timestamp: now - 2 * 3_600_000,
+    }),
+    // 10 minutes outgoing on SIM 2 (07x SFC)
+    makeCall({
+      id: 'b2',
+      number: '+251711222222',
+      direction: 'outgoing',
+      sim: 'SIM 2',
+      duration: 600,
+      timestamp: now - 3_600_000,
+    }),
+  ];
+
+  const bundles = {
+    sim1: {
+      enabled: true,
+      name: 'ETC Weekly 100 Min',
+      totalMinutes: 100,
+      priceEtb: 45,
+      startedAt: now - 2 * 86_400_000,
+      expiresAt: now + 5 * 86_400_000,
+    },
+    sim2: {
+      enabled: true,
+      name: 'SFC Daily 20 Min',
+      totalMinutes: 20,
+      priceEtb: 12,
+      startedAt: now - 18 * 3_600_000,
+      expiresAt: now + 6 * 3_600_000, // 6h left -> expiring soon (<=24h)
+    },
+  };
+
+  const s1 = computeBundleStatus('SIM 1', bundles.sim1, calls, 'per-second', now);
+  assert.equal(s1.isLowMinutes, true);
+  assert.equal(s1.isExpiringSoon, false);
+
+  const s2 = computeBundleStatus('SIM 2', bundles.sim2, calls, 'per-second', now);
+  assert.equal(s2.isLowMinutes, false);
+  assert.equal(s2.isExpiringSoon, true);
+  assert.equal(s2.hoursLeft, 6);
+
+  const alerts = getActiveBundleAlerts(
+    bundles,
+    calls,
+    tariffs,
+    { sim1Label: 'ETC', sim2Label: 'SFC' },
+    now,
+  );
+  assert.equal(alerts.length, 2);
+  assert.equal(alerts[0].severity, 'low');
+  assert.equal(alerts[1].severity, 'expiring');
+
+  const split = computePrefixCarrierSplit(calls, tariffs);
+  const etc = split.find((s) => s.carrier === 'ETC');
+  const sfc = split.find((s) => s.carrier === 'SFC');
+  assert.ok(etc && sfc);
+  assert.equal(etc.outgoingMinutes, 90);
+  assert.equal(sfc.outgoingMinutes, 10);
+  assert.equal(etc.sharePercent, 90);
+  assert.equal(sfc.sharePercent, 10);
+});
+
+test('Phase 3 Work vs Personal SIM Mode separates work spend, business-hours answer rate, and missed work leads', () => {
+  const baseDay = new Date(2026, 3, 15, 10, 0, 0); // 10:00 AM local (inside 8:00-18:00)
+  const afterHours = new Date(2026, 3, 15, 21, 0, 0); // 9:00 PM local (after hours)
+  const now = new Date(2026, 3, 15, 22, 0, 0);
+
+  const tariffs: TariffConfig = {
+    sim1RatePerMin: 0.5,
+    sim2RatePerMin: 0.6,
+    billingMode: 'per-second',
+    monthlyBudgetEtb: 0,
+  };
+
+  const contacts: Record<string, ContactProfile> = {
+    [getContactKey('0911555666')]: {
+      key: getContactKey('0911555666'),
+      number: '0911555666',
+      name: 'Client Kebede',
+      tag: 'Client',
+      birthday: null,
+      events: [],
+      notes: '',
+      updatedAt: baseDay.getTime(),
+    },
+  };
+
+  const calls: CallRecord[] = [
+    // Work SIM 2 answered during business hours
+    makeCall({
+      id: 'wk-1',
+      number: '0711999888',
+      name: 'Supplier',
+      direction: 'incoming',
+      sim: 'SIM 2',
+      duration: 180,
+      timestamp: baseDay.getTime(),
+    }),
+    // Work SIM 2 missed during business hours (unreturned lead)
+    makeCall({
+      id: 'wk-2',
+      number: '0711777666',
+      name: 'New Lead',
+      direction: 'missed',
+      sim: 'SIM 2',
+      duration: 0,
+      timestamp: baseDay.getTime() + 60_000,
+    }),
+    // Personal SIM 1 call to a Client-tagged contact after hours -> classified as Work!
+    makeCall({
+      id: 'wk-3',
+      number: '0911555666',
+      name: 'Client Kebede',
+      direction: 'outgoing',
+      sim: 'SIM 1',
+      duration: 120,
+      timestamp: afterHours.getTime(),
+    }),
+    // Personal SIM 1 family call
+    makeCall({
+      id: 'pers-1',
+      number: '0922444555',
+      name: 'Mom',
+      direction: 'outgoing',
+      sim: 'SIM 1',
+      duration: 240,
+      timestamp: baseDay.getTime() + 120_000,
+    }),
+  ];
+
+  assert.equal(isWorkCall(calls[0], contacts, DEFAULT_WORK_MODE_CONFIG), true);
+  assert.equal(isWorkCall(calls[2], contacts, DEFAULT_WORK_MODE_CONFIG), true);
+  assert.equal(isWorkCall(calls[3], contacts, DEFAULT_WORK_MODE_CONFIG), false);
+
+  const report = computeWorkReport(
+    calls,
+    calls,
+    contacts,
+    tariffs,
+    DEFAULT_WORK_MODE_CONFIG,
+    new Set(),
+    new Set(),
+    now,
+  );
+  assert.equal(report.totalWorkCalls, 3);
+  assert.equal(report.personalCalls.length, 1);
+  assert.equal(report.businessHoursIncoming, 2);
+  assert.equal(report.businessHoursAnswered, 1);
+  assert.equal(report.businessHoursAnswerRate, 50);
+  assert.equal(report.afterHoursWorkCalls, 1);
+  assert.equal(report.workSpendEtb, 1);
+  assert.equal(report.personalSpendEtb, 2);
+  assert.equal(report.missedWorkLeads.length, 1);
+  assert.equal(report.missedWorkLeads[0].latest.id, 'wk-2');
+});
+
+test('Firebase startup testConnection distinguishes real config errors from transient offline/lie-fi delays', () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase-applet-config.json'), 'utf8'));
+  assert.ok(cfg.projectId && cfg.projectId !== 'remixed-project-id');
+  assert.ok(cfg.apiKey && cfg.apiKey.length > 10);
+  assert.ok(cfg.firestoreDatabaseId && cfg.firestoreDatabaseId.includes('ai-studio-callanalyzereth'));
+
+  const firebaseSrc = fs.readFileSync(path.join(ROOT, 'src/lib/firebase.ts'), 'utf8');
+  assert.match(firebaseSrc, /hasValidFirebaseConfig/);
+  assert.match(firebaseSrc, /isFirestoreDatabaseMisconfigured/);
+  assert.match(firebaseSrc, /getDocFromServer\(doc\(db, 'test', 'connection'\)\)/);
+  assert.match(firebaseSrc, /res\.status === 400 \|\| res\.status === 404/);
+});
+
+test('Phase 4 EN/Amharic UI i18n dictionary maintains 100% key and placeholder parity', () => {
+  const enKeys = Object.keys(UI_STRINGS_EN).sort() as UiStringKey[];
+  const amKeys = Object.keys(UI_STRINGS_AM).sort() as UiStringKey[];
+  assert.deepEqual(amKeys, enKeys);
+  assert.ok(enKeys.length >= 60);
+
+  const placeholderRegex = /\{[a-zA-Z0-9_]+\}/g;
+  for (const key of enKeys) {
+    const enVal = UI_STRINGS_EN[key];
+    const amVal = UI_STRINGS_AM[key];
+    assert.ok(enVal.trim().length > 0, `Empty EN string for ${key}`);
+    assert.ok(amVal.trim().length > 0, `Empty AM string for ${key}`);
+    const enVars = (enVal.match(placeholderRegex) ?? []).sort();
+    const amVars = (amVal.match(placeholderRegex) ?? []).sort();
+    assert.deepEqual(amVars, enVars, `Placeholder mismatch for ${key}`);
+  }
+
+  assert.equal(translateUi('en', 'nav.calls'), 'Calls');
+  assert.equal(translateUi('am', 'nav.calls'), 'ጥሪዎች');
+  assert.equal(translateUi('en', 'widget.minLeft', { min: 42 }), '42m left');
+  assert.equal(translateUi('am', 'widget.minLeft', { min: 42 }), '42 ደቂቃ ቀሪ');
+  assert.equal(uiLangToCalendarLang('en'), 'english');
+  assert.equal(uiLangToCalendarLang('am'), 'amharic');
+});
+
+test('Phase 4 buildHomeWidgetSnapshot computes EC date, unreturned missed count, and bundle status with zero PII', () => {
+  const now = new Date(2026, 3, 15, 14, 0, 0);
+  const secretPhone = '0911987654';
+  const secretName = 'Abebe Secret Client';
+
+  const calls: CallRecord[] = [
+    makeCall({
+      id: 'w-missed-1',
+      number: secretPhone,
+      name: secretName,
+      direction: 'missed',
+      sim: 'SIM 1',
+      duration: 0,
+      timestamp: now.getTime() - 30 * 60_000,
+    }),
+    makeCall({
+      id: 'w-missed-dismissed',
+      number: '0922111222',
+      name: 'Dismissed Caller',
+      direction: 'missed',
+      sim: 'SIM 1',
+      duration: 0,
+      timestamp: now.getTime() - 45 * 60_000,
+    }),
+    makeCall({
+      id: 'w-out-1',
+      number: '0933444555',
+      name: 'Friend',
+      direction: 'outgoing',
+      sim: 'SIM 1',
+      duration: 90 * 60, // 90m used of 100m -> 10m left (<15% => low)
+      timestamp: now.getTime() - 2 * 3_600_000,
+    }),
+  ];
+
+  const bundles = {
+    sim1: {
+      enabled: true,
+      name: 'ETC Weekly 100 Min',
+      totalMinutes: 100,
+      priceEtb: 45,
+      startedAt: now.getTime() - 2 * 86_400_000,
+      expiresAt: now.getTime() + 5 * 86_400_000,
+    },
+    sim2: {
+      enabled: false,
+      name: 'SFC Weekly 120 Min',
+      totalMinutes: 120,
+      priceEtb: 50,
+      startedAt: 0,
+      expiresAt: 0,
+    },
+  };
+
+  const snapEn = buildHomeWidgetSnapshot({
+    calls,
+    dismissedMissedIds: new Set(['w-missed-dismissed']),
+    favorites: new Set(),
+    voiceBundles: bundles,
+    billingMode: 'per-second',
+    uiLang: 'en',
+    isDark: true,
+    now,
+  });
+
+  assert.equal(snapEn.ecDateLabel.endsWith(' EC'), true);
+  assert.equal(snapEn.unreturnedMissedCount, 1);
+  assert.equal(snapEn.missedValueLabel, '1');
+  assert.equal(snapEn.bundleStatusLevel, 'low');
+  assert.equal(snapEn.bundleRemainingLabel, '10m left');
+  assert.equal(snapEn.isDark, true);
+
+  // Privacy check: zero phone numbers or caller names anywhere in snapshot JSON
+  const serialized = JSON.stringify(snapEn);
+  assert.equal(serialized.includes(secretPhone), false);
+  assert.equal(serialized.includes(secretName), false);
+  assert.equal(serialized.includes('0922111222'), false);
+
+  const snapAm = buildHomeWidgetSnapshot({
+    calls: [],
+    dismissedMissedIds: new Set(),
+    voiceBundles: {
+      sim1: { ...bundles.sim1, enabled: false },
+      sim2: { ...bundles.sim2, enabled: false },
+    },
+    uiLang: 'am',
+    isDark: false,
+    now,
+  });
+  assert.equal(snapAm.ecDateLabel.endsWith(' ዓ.ም'), true);
+  assert.equal(snapAm.unreturnedMissedCount, 0);
+  assert.equal(snapAm.missedValueLabel, 'ሁሉም ተመልሷል');
+  assert.equal(snapAm.bundleStatusLevel, 'none');
+  assert.equal(snapAm.bundleRemainingLabel, 'ጥቅል የለም');
+});
+
+test('Phase 4 native Android home-screen widget files and manifest registration are intact', () => {
+  const providerPath = path.join(
+    ROOT,
+    'android/app/src/main/java/com/callanalyzer/eth/widget/CallSummaryWidgetProvider.kt',
+  );
+  const bridgePath = path.join(
+    ROOT,
+    'android/app/src/main/java/com/callanalyzer/eth/widget/HomeWidgetBridgePlugin.kt',
+  );
+  const layoutPath = path.join(ROOT, 'android/app/src/main/res/layout/widget_call_summary.xml');
+  const infoPath = path.join(ROOT, 'android/app/src/main/res/xml/call_summary_widget_info.xml');
+  const manifestPath = path.join(ROOT, 'android/app/src/main/AndroidManifest.xml');
+  const mainActivityPath = path.join(
+    ROOT,
+    'android/app/src/main/java/com/callanalyzer/eth/MainActivity.kt',
+  );
+
+  assert.equal(fs.existsSync(providerPath), true);
+  assert.equal(fs.existsSync(bridgePath), true);
+  assert.equal(fs.existsSync(layoutPath), true);
+  assert.equal(fs.existsSync(infoPath), true);
+
+  const manifest = fs.readFileSync(manifestPath, 'utf8');
+  assert.match(manifest, /android:name="\.widget\.CallSummaryWidgetProvider"/);
+  assert.match(manifest, /android\.appwidget\.action\.APPWIDGET_UPDATE/);
+  assert.match(manifest, /@xml\/call_summary_widget_info/);
+
+  const mainActivity = fs.readFileSync(mainActivityPath, 'utf8');
+  assert.match(mainActivity, /HomeWidgetBridgePlugin::class\.java/);
+});

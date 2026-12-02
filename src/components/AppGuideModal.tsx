@@ -403,7 +403,7 @@ export function AppGuideModal({
                       aria-selected={active}
                       aria-label={`Go to step ${idx + 1}`}
                       onClick={() => setStepIndex(idx)}
-                      className={`h-2 rounded-full transition-all ${
+                      className={`h-2 rounded-full transition-[width,background-color] ${
                         active
                           ? 'w-6 bg-[#FF6A00]'
                           : 'w-2 bg-[#DDE4EA] dark:bg-[var(--dark-border)] hover:bg-[#8A93A0]'

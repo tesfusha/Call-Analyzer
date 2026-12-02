@@ -114,12 +114,15 @@ export function CallsCraftV110({
     simLabels,
     tariffs,
     authUser,
+    cachedSession,
     openAuthPrompt,
     syncPhoneCalls,
     importBackupPackage,
     showNotice,
   } = useCalls();
 
+  const activeAccount =
+    authUser ?? (cachedSession?.emailVerified ? cachedSession : null);
   const prefersReducedMotion = useReducedMotion();
   const [query, setQuery] = useState('');
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
@@ -239,7 +242,7 @@ export function CallsCraftV110({
 
   const handleFileSelected = async (file: File | null) => {
     if (!file) return;
-    if (!authUser) {
+    if (!activeAccount) {
       openAuthPrompt('signin', 'Sign in to import your call history.');
       return;
     }
@@ -641,7 +644,7 @@ export function CallsCraftV110({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16, ease: EASE_OUT }}
             onClick={() => setFilterSheetOpen(false)}
-            className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[3px] flex items-end sm:items-center justify-center sm:p-4"
+            className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center sm:p-4"
           >
             <motion.div
               role="dialog"

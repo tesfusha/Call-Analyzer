@@ -372,6 +372,7 @@ export function CallDetailModal({
                   <input
                     type="text"
                     value={tag}
+                    aria-label="Custom tag name"
                     onChange={(e) => setTag(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && tag.trim()) {

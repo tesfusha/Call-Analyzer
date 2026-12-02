@@ -754,10 +754,17 @@ export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddle
     (modeEnv === 'polling' ||
       (process.env.NODE_ENV !== 'production' && modeEnv !== 'webhook' && modeEnv !== 'off'));
   if (shouldAutoPoll) {
-    void startPollingLoop().then((res) => {
-      if (res.ok) {
-        console.log('[telegram-bot] Live polling started and support commands synced.');
-      }
-    });
+    void startPollingLoop()
+      .then((res) => {
+        if (res.ok) {
+          console.log('[telegram-bot] Live polling started and support commands synced.');
+        }
+      })
+      .catch((err) => {
+        console.warn(
+          '[telegram-bot] Live polling skipped:',
+          err instanceof Error ? err.message : String(err),
+        );
+      });
   }
 }

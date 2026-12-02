@@ -1,23 +1,31 @@
 import { motion, useReducedMotion } from 'motion/react';
-import { Calendar, ShieldCheck, Wallet } from 'lucide-react';
+import { Calendar, Globe, ShieldCheck, Wallet } from 'lucide-react';
 import { AuthForm } from '@/src/components/AuthForm';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
+import { uiLangToCalendarLang } from '@/src/lib/i18n';
+import { useCalls } from '@/src/store/CallsContext';
 
 const COMPACT_HIGHLIGHTS = [
   {
     icon: Wallet,
-    title: 'Dual-SIM Spend & Analytics',
-    detail: 'Track Ethio Telecom & Safaricom talk time and Birr costs.',
+    titleEn: 'Dual-SIM Spend & Analytics',
+    detailEn: 'Track Ethio Telecom & Safaricom talk time and Birr costs.',
+    titleAm: 'ባለሁለት SIM ወጪ እና ትንታኔ',
+    detailAm: 'የኢትዮ ቴሌኮም እና ሳፋሪኮም የንግግር ጊዜ እና የብር ወጪን ይከታተሉ።',
   },
   {
     icon: Calendar,
-    title: 'Ethiopian Calendar & Reminders',
-    detail: 'Holidays, birthdays, missed callbacks, and return-call alerts.',
+    titleEn: 'Ethiopian Calendar & Reminders',
+    detailEn: 'Holidays, birthdays, missed callbacks, and return-call alerts.',
+    titleAm: 'የኢትዮጵያ ቀን መቁጠሪያ እና ማስታወሻዎች',
+    detailAm: 'በዓላት፣ ልደቶች፣ ያልተመለሱ ጥሪዎች እና የመልሶ መደወያ ማንቂያዎች።',
   },
   {
     icon: ShieldCheck,
-    title: 'Private On-Device Storage',
-    detail: 'Your call logs and contacts stay strictly on your phone.',
+    titleEn: 'Private On-Device Storage',
+    detailEn: 'Your call logs and contacts stay strictly on your phone.',
+    titleAm: 'ግላዊ በስልክ ላይ ማከማቻ',
+    detailAm: 'የጥሪ ታሪክዎ እና እውቂያዎችዎ ሙሉ በሙሉ በስልክዎ ላይ ይቀመጣሉ።',
   },
 ] as const;
 
@@ -26,11 +34,45 @@ export function LandingHero({
 }: {
   onOpenGuide: () => void;
 }) {
+  const { uiLang, setUiLang } = useCalls();
   const prefersReducedMotion = useReducedMotion();
-  const todayEc = formatEthiopianShort(new Date());
+  const isAm = uiLang === 'am';
+  const todayEc = formatEthiopianShort(new Date(), uiLangToCalendarLang(uiLang));
 
   return (
     <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 py-2 sm:py-6">
+      <div className="flex justify-center lg:justify-start mb-3">
+        <div
+          role="group"
+          aria-label={isAm ? 'የመተግበሪያ ቋንቋ' : 'App language'}
+          className="inline-flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]"
+        >
+          <Globe size={13} className="text-[#FF6A00] ml-1.5 mr-0.5 shrink-0" />
+          <button
+            type="button"
+            onClick={() => setUiLang('en')}
+            className={`min-h-[28px] px-2.5 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
+              !isAm
+                ? 'bg-[#FF6A00] text-white'
+                : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+            }`}
+          >
+            English
+          </button>
+          <button
+            type="button"
+            onClick={() => setUiLang('am')}
+            className={`min-h-[28px] px-2.5 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
+              isAm
+                ? 'bg-[#FF6A00] text-white'
+                : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+            }`}
+          >
+            አማርኛ
+          </button>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-10 items-center">
         {/* Compact, calm intro */}
         <motion.section
@@ -40,16 +82,29 @@ export function LandingHero({
           className="lg:col-span-6 space-y-1 lg:space-y-4 text-center lg:text-left"
         >
           <p className="text-[11px] sm:text-xs font-semibold text-[#FF6A00] tabular-nums">
-            {todayEc} EC · Ethiopian Call Companion
+            {isAm
+              ? `${todayEc} ዓ.ም · የኢትዮጵያ የጥሪ ረዳት`
+              : `${todayEc} EC · Ethiopian Call Companion`}
           </p>
 
           <div className="space-y-1.5 lg:space-y-2.5">
             <h1 className="text-[19px] sm:text-3xl lg:text-[2.35rem] font-extrabold tracking-tight leading-[1.15] text-[#08246B] dark:text-white [text-wrap:balance]">
-              Understand every call &amp;{' '}
-              <span className="text-[#FF6A00]">Birr spent</span>, privately.
+              {isAm ? (
+                <>
+                  እያንዳንዱን ጥሪ እና{' '}
+                  <span className="text-[#FF6A00]">የብር ወጪ</span> በግል ይረዱ።
+                </>
+              ) : (
+                <>
+                  Understand every call &amp;{' '}
+                  <span className="text-[#FF6A00]">Birr spent</span>, privately.
+                </>
+              )}
             </h1>
             <p className="hidden lg:block text-sm text-[#4B5563] dark:text-[var(--dark-text-secondary)] max-w-md leading-relaxed">
-              Dual-SIM call analytics, Ethiopian calendar wishes, and smart follow-up reminders — stored safely on your device.
+              {isAm
+                ? 'ባለሁለት SIM የጥሪ ትንታኔ፣ የኢትዮጵያ ቀን መቁጠሪያ መልካም ምኞቶች እና ብልጥ የመልሶ መደወያ ማስታወሻዎች — ሙሉ በሙሉ በስልክዎ ላይ።'
+                : 'Dual-SIM call analytics, Ethiopian calendar wishes, and smart follow-up reminders — stored safely on your device.'}
             </p>
           </div>
 
@@ -58,14 +113,14 @@ export function LandingHero({
             {COMPACT_HIGHLIGHTS.map((item) => {
               const Icon = item.icon;
               return (
-                <div key={item.title} className="flex items-start gap-3">
+                <div key={item.titleEn} className="flex items-start gap-3">
                   <Icon size={17} className="text-[#FF6A00] mt-0.5 shrink-0" />
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug">
-                      {item.title}
+                      {isAm ? item.titleAm : item.titleEn}
                     </p>
                     <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-relaxed">
-                      {item.detail}
+                      {isAm ? item.detailAm : item.detailEn}
                     </p>
                   </div>
                 </div>

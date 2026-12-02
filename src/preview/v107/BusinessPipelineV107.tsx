@@ -345,7 +345,7 @@ export function BusinessPipelineV107({
       {/* Slide-Up Deal & CRM Editor Sheet */}
       {editing && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          className="fixed inset-0 z-50 bg-black/55 flex items-end sm:items-center justify-center"
           onClick={() => setEditing(null)}
         >
           <div

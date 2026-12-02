@@ -5,6 +5,7 @@ import {
   BarChart3,
   BellRing,
   CheckCircle2,
+  Cloud,
   Film,
   Fingerprint,
   Flame,
@@ -14,6 +15,7 @@ import {
   LogIn,
   Megaphone,
   MessageSquare,
+  Package,
   Phone,
   ShieldCheck,
   SlidersHorizontal,
@@ -61,6 +63,8 @@ const NOTE_ICONS = {
   'notification-actions': BellRing,
   'smart-rules': HeartHandshake,
   'profile-avatars': UserCog,
+  'paginated-cloud-sync': Cloud,
+  'reliable-voice-bundles': Package,
   'admin-test-lab': FlaskConical,
 } as const;
 

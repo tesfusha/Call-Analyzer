@@ -85,7 +85,15 @@ import {
 import { firstGraphemes, formatTime } from '@/src/lib/format';
 import { isHapticsEnabled, setHapticsEnabledStorage, triggerHaptic } from '@/src/lib/haptics';
 import { isUiSoundsEnabled, playUiSound, setUiSoundsEnabledStorage } from '@/src/lib/uiSounds';
-import { hasNativeCallLogSyncPlugin, isNativeCapacitor } from '@/src/lib/capacitor';
+import {
+  getNativeHomeWidgetStatus,
+  hasNativeCallLogSyncPlugin,
+  isNativeCapacitor,
+  requestPinNativeHomeWidget,
+  syncNativeHomeWidget,
+} from '@/src/lib/capacitor';
+import { buildHomeWidgetSnapshot } from '@/src/lib/homeWidget';
+import type { UiStringKey } from '@/src/lib/i18n';
 import { buildImportPreview, parseBackupImport } from '@/src/lib/import';
 import { exportCallHistoryPdfReport } from '@/src/lib/pdfExport';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
@@ -155,6 +163,7 @@ const ALERT_TYPE_OPTIONS: Array<{
 
 interface AccordionSectionMeta {
   id: SettingsSectionId;
+  titleKey: UiStringKey;
   title: string;
   icon: typeof Palette;
   keywords: string;
@@ -163,48 +172,55 @@ interface AccordionSectionMeta {
 const ACCORDION_SECTIONS: AccordionSectionMeta[] = [
   {
     id: 'appearance',
+    titleKey: 'settings.sectionAppearance',
     title: 'Appearance, Theme & Font Size',
     icon: Palette,
     keywords:
-      'appearance theme dark bright auto light font size text scale vibration haptics date header banner strip placement quick actions fab bottom sheet morph card top strip speed dial',
+      'appearance theme dark bright auto light font size text scale vibration haptics date header banner strip placement quick actions fab bottom sheet morph card top strip speed dial ገጽታ',
   },
   {
     id: 'security',
+    titleKey: 'settings.sectionSecurity',
     title: 'App Lock (Fingerprint & PIN)',
     icon: ShieldCheck,
-    keywords: 'security app lock screen lock fingerprint biometric pin 4-digit passcode unlock auto-lock',
+    keywords: 'security app lock screen lock fingerprint biometric pin 4-digit passcode unlock auto-lock መቆለፊያ',
   },
   {
     id: 'sim_tariffs',
+    titleKey: 'settings.sectionSimTariffs',
     title: 'SIM Labels, Tariffs & Monthly Budget',
     icon: Signal,
-    keywords: 'sim etc sfc ethio telecom safaricom tariff rate etb billing per-second per-minute budget',
+    keywords: 'sim etc sfc ethio telecom safaricom tariff rate etb billing per-second per-minute budget ታሪፍ በጀት',
   },
   {
     id: 'reminders',
+    titleKey: 'settings.sectionReminders',
     title: 'Reminders, Alerts & Reconnect Goal',
     icon: Bell,
     keywords:
-      'reminders alerts notifications missed call delay 5 7 10 saved contacts weekly reconnect goal quiet hours battery permissions test notification bell badge',
+      'reminders alerts notifications missed call delay 5 7 10 saved contacts weekly reconnect goal quiet hours battery permissions test notification bell badge ማስታወሻ',
   },
   {
     id: 'calendar',
+    titleKey: 'settings.sectionCalendar',
     title: 'Ethiopian Calendar & Language',
     icon: Calendar,
-    keywords: 'ethiopian calendar amharic english geez numerals date header ec gc',
+    keywords: 'ethiopian calendar amharic english geez numerals date header ec gc language widget home screen ቋንቋ አማርኛ ዊጀት ቀን መቁጠሪያ',
   },
   {
     id: 'backup',
+    titleKey: 'settings.sectionBackup',
     title: 'Contacts & Call History Backup',
     icon: ArrowUpDown,
     keywords:
-      'backup export import csv json pdf html vcf vcard contacts birthdays clear history delete local data private hidden unknown phone sync device total resync cloud web sync call logs',
+      'backup export import csv json pdf html vcf vcard contacts birthdays clear history delete local data private hidden unknown phone sync device total resync cloud web sync call logs ምትኬ',
   },
   {
     id: 'about',
+    titleKey: 'settings.sectionAbout',
     title: 'About App, Help Bot & Support',
     icon: Info,
-    keywords: 'about version build updates whats new guide features privacy contact email telegram channel support chatbot faq bot admin chat help',
+    keywords: 'about version build updates whats new guide features privacy contact email telegram channel support chatbot faq bot admin chat help ድጋፍ',
   },
 ];
 
@@ -249,6 +265,9 @@ export function SettingsTab({
     alertTypePrefs,
     setAlertTypePrefs,
     voiceBundles,
+    uiLang,
+    setUiLang,
+    t,
     theme,
     themePreference,
     systemIsDark,
@@ -278,6 +297,7 @@ export function SettingsTab({
     biometricUnlockEnabled,
     toggleBiometricUnlock,
     authUser,
+    cachedSession,
     authLoading,
     isGuest,
     authProvider,
@@ -355,6 +375,13 @@ export function SettingsTab({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const contactsFileInputRef = useRef<HTMLInputElement>(null);
   const [privacyPolicyOpen, setPrivacyPolicyOpen] = useState(false);
+  const [widgetCardOpen, setWidgetCardOpen] = useState(false);
+  const [widgetStatus, setWidgetStatus] = useState<{
+    supported: boolean;
+    canPinWidget: boolean;
+    widgetCount: number;
+  }>({ supported: false, canPinWidget: false, widgetCount: 0 });
+  const [pinningWidget, setPinningWidget] = useState(false);
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
   const [deleteAccountPassword, setDeleteAccountPassword] = useState('');
   const [deleteAccountBusy, setDeleteAccountBusy] = useState(false);
@@ -460,8 +487,11 @@ export function SettingsTab({
     }
   };
 
+  const activeAccount =
+    authUser ?? (cachedSession?.emailVerified ? cachedSession : null);
+
   const triggerCallImport = () => {
-    if (isGuest || !authUser) {
+    if (isGuest || !activeAccount) {
       openAuthPrompt('signin', 'Login or create an account to import your call history.');
       return;
     }
@@ -469,7 +499,7 @@ export function SettingsTab({
   };
 
   const triggerContactsFileImport = () => {
-    if (isGuest || !authUser) {
+    if (isGuest || !activeAccount) {
       openAuthPrompt('signin', 'Login or create an account to import phone contacts.');
       return;
     }
@@ -479,7 +509,7 @@ export function SettingsTab({
   const [syncingPhoneContacts, setSyncingPhoneContacts] = useState(false);
 
   const handleLoadAllPhoneContacts = async () => {
-    if (isGuest || !authUser) {
+    if (isGuest || !activeAccount) {
       openAuthPrompt('signin', 'Login or create an account to load phone contacts.');
       return;
     }
@@ -505,7 +535,7 @@ export function SettingsTab({
   };
 
   const handlePhoneContactsPick = async () => {
-    if (isGuest || !authUser) {
+    if (isGuest || !activeAccount) {
       openAuthPrompt('signin', 'Login or create an account to import phone contacts.');
       return;
     }
@@ -552,18 +582,21 @@ export function SettingsTab({
   const contactCount = Object.keys(contacts).length;
   const birthdayCount = Object.values(contacts).filter((c) => c.birthday !== null).length;
   const isDark = theme === 'dark-gray';
-  const effectivePhotoUrl = userPhotoUrl ?? null;
+  const effectivePhotoUrl = userPhotoUrl ?? activeAccount?.photoURL ?? null;
   const effectiveDisplayName =
-    profileName || authUser?.displayName || authUser?.email?.split('@')[0] || 'Signed-in Account';
+    profileName ||
+    activeAccount?.displayName ||
+    activeAccount?.email?.split('@')[0] ||
+    'Signed-in Account';
   const weeklyGoal = Math.min(14, Math.max(1, Math.round(reminderPrefs.weeklyReconnectGoal ?? 3)));
 
   const handleShareMyContact = async () => {
-    if (!authUser) return;
+    if (!activeAccount) return;
     try {
       const delivery = await shareContactVcard({
         name: effectiveDisplayName,
         number: userPhone || '',
-        email: authUser.email || null,
+        email: activeAccount.email || null,
       });
       if (delivery === 'native') {
         showNotice('Contact card (.vcf) saved to Downloads & ready to share.');
@@ -652,10 +685,56 @@ export function SettingsTab({
     return ACCORDION_SECTIONS.filter(
       (sec) =>
         sec.title.toLowerCase().includes(normalizedQuery) ||
+        t(sec.titleKey).toLowerCase().includes(normalizedQuery) ||
         sec.keywords.includes(normalizedQuery) ||
         sectionSummaries[sec.id].toLowerCase().includes(normalizedQuery),
     );
-  }, [isSearching, normalizedQuery, sectionSummaries]);
+  }, [isSearching, normalizedQuery, sectionSummaries, t]);
+
+  const widgetSnapshot = useMemo(
+    () =>
+      buildHomeWidgetSnapshot({
+        calls,
+        dismissedMissedIds,
+        favorites,
+        voiceBundles,
+        billingMode: tariffs.billingMode,
+        uiLang,
+        isDark,
+      }),
+    [calls, dismissedMissedIds, favorites, voiceBundles, tariffs.billingMode, uiLang, isDark],
+  );
+
+  useEffect(() => {
+    if (!widgetCardOpen || !isNativeCapacitor()) return;
+    void getNativeHomeWidgetStatus().then((status) => {
+      setWidgetStatus(status);
+    });
+  }, [widgetCardOpen]);
+
+  const handlePinHomeWidget = async () => {
+    if (pinningWidget) return;
+    setPinningWidget(true);
+    triggerHaptic('tap');
+    try {
+      await syncNativeHomeWidget(widgetSnapshot);
+      const requested = await requestPinNativeHomeWidget();
+      if (requested) {
+        showNotice(
+          uiLang === 'am'
+            ? 'የመነሻ ገጽ ዊጀት መጨመሪያ ተከፍቷል።'
+            : 'Android home-screen widget prompt opened.',
+          'success',
+        );
+      } else {
+        showNotice(t('widget.androidHint'));
+      }
+      const nextStatus = await getNativeHomeWidgetStatus();
+      setWidgetStatus(nextStatus);
+    } finally {
+      setPinningWidget(false);
+    }
+  };
 
   const backupSectionOpen = isSearching
     ? visibleSections.some((sec) => sec.id === 'backup')
@@ -2084,94 +2163,230 @@ export function SettingsTab({
 
       case 'calendar':
         return (
-          <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]">
-            <div className="pb-3 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#08246B] dark:text-white">
-                  Calendar Language
-                </span>
-                <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Default month &amp; holiday labels
-                </span>
+          <div className="space-y-3">
+            <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]">
+              <div className="pb-3 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                    {t('settings.uiLanguageTitle')}
+                  </span>
+                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    {uiLang === 'am' ? 'አማርኛ / English' : 'English / አማርኛ'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                  {t('settings.uiLanguageHint')}
+                </p>
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                  {(['en', 'am'] as const).map((lang) => (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        setUiLang(lang);
+                      }}
+                      className={`min-h-[36px] px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                        uiLang === lang
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                      }`}
+                    >
+                      {lang === 'en' ? t('common.english') : t('common.amharic')}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                {(['english', 'amharic'] as const).map((lang) => (
-                  <button
-                    key={lang}
-                    type="button"
-                    onClick={() => setCalendarPrefs({ ...calendarPrefs, defaultLang: lang })}
-                    className={`min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                      calendarPrefs.defaultLang === lang
-                        ? 'bg-[#FF6A00] text-white'
-                        : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                    }`}
-                  >
-                    {lang === 'english' ? 'English' : 'አማርኛ'}
-                  </button>
-                ))}
+
+              <div className="py-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                    {uiLang === 'am' ? 'የቀን መቁጠሪያ ቋንቋ' : 'Calendar Language'}
+                  </span>
+                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    {uiLang === 'am' ? 'ወራት እና በዓላት' : 'Default month & holiday labels'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                  {(['english', 'amharic'] as const).map((lang) => (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => setCalendarPrefs({ ...calendarPrefs, defaultLang: lang })}
+                      className={`min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                        calendarPrefs.defaultLang === lang
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                      }`}
+                    >
+                      {lang === 'english' ? 'English' : 'አማርኛ'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="py-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                    Ge&apos;ez Numerals (፩፪፫)
+                  </span>
+                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Day numbers
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                  {([false, true] as const).map((enabled) => (
+                    <button
+                      key={String(enabled)}
+                      type="button"
+                      onClick={() =>
+                        setCalendarPrefs({
+                          ...calendarPrefs,
+                          defaultGeezNumerals: enabled,
+                        })
+                      }
+                      className={`min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                        calendarPrefs.defaultGeezNumerals === enabled
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                      }`}
+                    >
+                      {enabled ? 'On (፩፪፫)' : 'Off (123)'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                    Header Date Format
+                  </span>
+                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Top date bar
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                  {([
+                    { key: 'ec-first', label: 'EC only' },
+                    { key: 'both', label: 'EC + GC' },
+                  ] as const).map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setCalendarPrefs({ ...calendarPrefs, dateDisplay: opt.key })}
+                      className={`min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                        calendarPrefs.dateDisplay === opt.key
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
-            <div className="py-3 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#08246B] dark:text-white">
-                  Ge&apos;ez Numerals (፩፪፫)
-                </span>
-                <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Day numbers
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                {([false, true] as const).map((enabled) => (
-                  <button
-                    key={String(enabled)}
-                    type="button"
-                    onClick={() =>
-                      setCalendarPrefs({
-                        ...calendarPrefs,
-                        defaultGeezNumerals: enabled,
-                      })
-                    }
-                    className={`min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                      calendarPrefs.defaultGeezNumerals === enabled
-                        ? 'bg-[#FF6A00] text-white'
-                        : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                    }`}
-                  >
-                    {enabled ? 'On (፩፪፫)' : 'Off (123)'}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {/* Collapsible-by-default Android Home-Screen Widget Card */}
+            <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={widgetCardOpen}
+                onClick={() => {
+                  triggerHaptic('tap');
+                  setWidgetCardOpen((prev) => !prev);
+                }}
+                className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
+              >
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="w-8 h-8 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                    <Smartphone size={15} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-xs font-semibold text-[#08246B] dark:text-white leading-snug">
+                      {t('widget.cardTitle')}
+                    </span>
+                    <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                      {widgetStatus.widgetCount > 0
+                        ? t('widget.addedCount', { count: widgetStatus.widgetCount })
+                        : t('widget.cardSubtitle')}
+                    </span>
+                  </div>
+                </div>
+                <ChevronDown
+                  size={15}
+                  className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform ${
+                    widgetCardOpen ? 'rotate-180 text-[#FF6A00]' : ''
+                  }`}
+                />
+              </button>
 
-            <div className="pt-3 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#08246B] dark:text-white">
-                  Header Date Format
-                </span>
-                <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Top date bar
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                {([
-                  { key: 'ec-first', label: 'EC only' },
-                  { key: 'both', label: 'EC + GC' },
-                ] as const).map((opt) => (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => setCalendarPrefs({ ...calendarPrefs, dateDisplay: opt.key })}
-                    className={`min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                      calendarPrefs.dateDisplay === opt.key
-                        ? 'bg-[#FF6A00] text-white'
-                        : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+              {widgetCardOpen && (
+                <div className="p-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] space-y-3">
+                  {/* Live Bright/Dark Mini Preview mirroring native Android widget */}
+                  <div className="rounded-2xl bg-[#F8FAFC] dark:bg-[#1E2228] border border-[#DDE4EA] dark:border-[#30363F] p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-[#08246B] dark:text-white truncate">
+                        Call Analyzer - ETH
+                      </span>
+                      <span className="text-[11px] font-bold text-[#FF6A00] tabular-nums shrink-0">
+                        {widgetSnapshot.ecDateLabel}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="rounded-xl bg-white dark:bg-[#272C34] border border-[#E5E9F0] dark:border-[#383F49] px-2.5 py-2 space-y-0.5">
+                        <span className="block text-[10px] font-semibold text-[#4B5563] dark:text-[#A0AEC0]">
+                          {widgetSnapshot.missedLabel}
+                        </span>
+                        <span
+                          className={`block text-xs font-bold tabular-nums truncate ${
+                            widgetSnapshot.unreturnedMissedCount > 0
+                              ? 'text-[#DC2626] dark:text-[#F87171]'
+                              : 'text-[#10B981]'
+                          }`}
+                        >
+                          {widgetSnapshot.missedValueLabel}
+                        </span>
+                      </div>
+                      <div className="rounded-xl bg-white dark:bg-[#272C34] border border-[#E5E9F0] dark:border-[#383F49] px-2.5 py-2 space-y-0.5">
+                        <span className="block text-[10px] font-semibold text-[#4B5563] dark:text-[#A0AEC0]">
+                          {widgetSnapshot.bundleLabel}
+                        </span>
+                        <span
+                          className={`block text-xs font-bold tabular-nums truncate ${
+                            widgetSnapshot.bundleStatusLevel === 'expired'
+                              ? 'text-[#DC2626] dark:text-[#F87171]'
+                              : widgetSnapshot.bundleStatusLevel === 'low'
+                                ? 'text-[#FF6A00]'
+                                : widgetSnapshot.bundleStatusLevel === 'ok'
+                                  ? 'text-[#10B981]'
+                                  : 'text-[#08246B] dark:text-white'
+                          }`}
+                        >
+                          {widgetSnapshot.bundleRemainingLabel}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug flex-1 min-w-[180px]">
+                      {t('widget.androidHint')}
+                    </p>
+                    {isNativeCapacitor() && (
+                      <button
+                        type="button"
+                        disabled={pinningWidget}
+                        onClick={() => void handlePinHomeWidget()}
+                        className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
+                      >
+                        {t('widget.addToHome')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         );
@@ -2364,17 +2579,19 @@ export function SettingsTab({
                       Sync Call Logs to Web
                     </h3>
                     <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug mt-0.5 break-words">
-                      {!authUser
+                      {!activeAccount
                         ? 'Sign in to privately sync up to 50,000 calls in chunked batches between Android & web.'
-                        : callLogSyncEnabled
-                          ? callLogCloudSyncing
-                            ? callLogCloudSyncProgress && callLogCloudSyncProgress.totalBatches > 0
-                              ? `${callLogCloudSyncProgress.phase === 'pull' ? 'Loading' : 'Syncing'} batch ${callLogCloudSyncProgress.completedBatches}/${callLogCloudSyncProgress.totalBatches} (${callLogCloudSyncProgress.processedCalls.toLocaleString()} calls)...`
-                              : 'Syncing phone calls in batches...'
-                            : lastCallLogCloudSyncAt
-                              ? `Private sync on · Updated ${formatTime(lastCallLogCloudSyncAt)} · Only you can read`
-                              : 'Private sync on · Up to 50,000 calls sync in batches between phone & web'
-                          : 'Keep calls on this device only, or turn on to view phone calls on web.'}
+                        : !authUser
+                          ? 'Offline · Reconnect to manage private cloud call-log sync.'
+                          : callLogSyncEnabled
+                            ? callLogCloudSyncing
+                              ? callLogCloudSyncProgress && callLogCloudSyncProgress.totalBatches > 0
+                                ? `${callLogCloudSyncProgress.phase === 'pull' ? 'Loading' : 'Syncing'} batch ${callLogCloudSyncProgress.completedBatches}/${callLogCloudSyncProgress.totalBatches} (${callLogCloudSyncProgress.processedCalls.toLocaleString()} calls)...`
+                                : 'Syncing phone calls in batches...'
+                              : lastCallLogCloudSyncAt
+                                ? `Private sync on · Updated ${formatTime(lastCallLogCloudSyncAt)} · Only you can read`
+                                : 'Private sync on · Up to 50,000 calls sync in batches between phone & web'
+                            : 'Keep calls on this device only, or turn on to view phone calls on web.'}
                     </p>
                   </div>
                 </div>
@@ -2402,6 +2619,10 @@ export function SettingsTab({
                       }`}
                     />
                   </button>
+                ) : activeAccount ? (
+                  <span className="min-h-[28px] px-2.5 py-1 rounded-lg bg-[#EEF2F6] dark:bg-[var(--dark-elevated)] text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] whitespace-nowrap shrink-0">
+                    Offline
+                  </span>
                 ) : (
                   <button
                     type="button"
@@ -2610,7 +2831,7 @@ export function SettingsTab({
             </div>
 
             {/* Collapsible Danger Zone */}
-            {(calls.length > 0 || authUser) && (
+            {(calls.length > 0 || activeAccount) && (
               <div className="rounded-xl border border-[#EF4444]/30 bg-[#FEF2F2]/60 dark:bg-[#EF4444]/5 overflow-hidden">
                 <button
                   type="button"
@@ -2680,7 +2901,7 @@ export function SettingsTab({
                       </div>
                     )}
 
-                    {authUser && (
+                    {activeAccount && (
                       <div className="pt-3 flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-semibold text-[#08246B] dark:text-white">
@@ -3092,17 +3313,46 @@ export function SettingsTab({
         onChange={handleContactsFileImport}
       />
 
-      <div>
-        <h1 className="text-xl font-bold text-[#08246B] dark:text-white">Settings</h1>
-        <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-          Manage your account, preferences, alerts, and local backups
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold text-[#08246B] dark:text-white">
+            {t('settings.title')}
+          </h1>
+          <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+            {uiLang === 'am'
+              ? 'መለያዎን፣ ምርጫዎችን፣ ማንቂያዎችን እና ምትኬን ያስተዳድሩ'
+              : 'Manage your account, preferences, alerts, and local backups'}
+          </p>
+        </div>
+        <div
+          role="group"
+          aria-label={t('settings.uiLanguageTitle')}
+          className="inline-flex items-center p-0.5 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] shrink-0"
+        >
+          {(['en', 'am'] as const).map((lang) => (
+            <button
+              key={lang}
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                setUiLang(lang);
+              }}
+              className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                uiLang === lang
+                  ? 'bg-[#FF6A00] text-white'
+                  : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+              }`}
+            >
+              {lang === 'en' ? 'EN' : 'አማርኛ'}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Pinned Card 1: Profile View */}
       <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 space-y-4">
         <div className="flex items-start gap-3.5 min-w-0">
-          {authUser ? (
+          {activeAccount ? (
             effectivePhotoUrl ? (
               <img
                 src={effectivePhotoUrl}
@@ -3127,7 +3377,7 @@ export function SettingsTab({
               <h2 className="text-base font-bold text-[#08246B] dark:text-white leading-snug">
                 Checking account...
               </h2>
-            ) : authUser ? (
+            ) : activeAccount ? (
               <>
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
                   <h2 className="text-base font-bold text-[#08246B] dark:text-white leading-snug break-words">
@@ -3171,7 +3421,7 @@ export function SettingsTab({
                         : lastSyncedAt
                           ? `Synced ${formatTime(lastSyncedAt)}`
                           : 'Cloud sync active'}
-                  {authUser.email ? ` · ${authUser.email}` : ''}
+                  {activeAccount.email ? ` · ${activeAccount.email}` : ''}
                 </p>
               </>
             ) : (
@@ -3190,7 +3440,7 @@ export function SettingsTab({
         </div>
 
         <div className="pt-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)]">
-          {authUser ? (
+          {activeAccount ? (
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -3267,7 +3517,7 @@ export function SettingsTab({
       </div>
 
       {/* Collapsible Card 2: General Score & Badges */}
-      {!isGuest && authUser && (() => {
+      {!isGuest && activeAccount && (() => {
         const topContact = topContactStatuses[0] ?? null;
         const activeContactCount = topContactStatuses.filter((c) => c.currentStreak > 0).length;
         const milestoneContactsCount = topContactStatuses.filter((c) => c.longestStreak >= 3).length;
@@ -3483,8 +3733,8 @@ export function SettingsTab({
             type="search"
             value={settingsQuery}
             onChange={(e) => setSettingsQuery(e.target.value)}
-            placeholder="Search settings (PIN, SIM, reminders, backup...)"
-            aria-label="Search settings"
+            placeholder={t('settings.searchPlaceholder')}
+            aria-label={t('settings.searchPlaceholder')}
             className="w-full min-h-[42px] pl-9 pr-9 py-2 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0] dark:placeholder:text-[var(--dark-text-muted)] focus:outline-none focus:border-[#FF6A00]"
           />
           {settingsQuery && (
@@ -3556,7 +3806,7 @@ export function SettingsTab({
                     </div>
                     <div className="min-w-0 flex-1">
                       <h2 className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug break-words">
-                        {sec.title}
+                        {t(sec.titleKey)}
                       </h2>
                       <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words tabular-nums">
                         {sectionSummaries[sec.id]}

@@ -27,5 +27,6 @@ Installed in `.agents/skills/`: `tdd`, `code-review`, `codebase-design`, `diagno
 
 Installed at `.agents/skills/video-shotcraft/SKILL.md` (with 100+ shot recipe cards in `references/shots/` and `gallery/api/library.json`). Applied live in **Admin → Promo → Promo Video Studio** as **ShotCraft (5)** (`src/lib/promoShotCraftRenderer.ts`).
 
+## Everything Claude Code Skills (`affaan-m/ECC`)
 
-
+All 328 ECC skills are installed under `.agents/skills/<skill-name>/SKILL.md`. Key skills for this codebase include `react-patterns`, `react-performance`, `react-testing`, `typescript-patterns`, `vite-patterns`, `android-clean-architecture`, `kotlin-patterns`, `kotlin-coroutines-flows`, `kotlin-testing`, `accessibility`, `frontend-a11y`, `frontend-patterns`, `frontend-design-direction`, `motion-foundations`, `motion-patterns`, `motion-advanced`, `make-interfaces-feel-better`, `security-review`, `security-scan`, `web-perimeter-owasp-2025-audit`, `tdd-workflow`, `e2e-testing`, `verification-loop`, `coding-standards`, `error-handling`, `i18n-sync`, `seo`, `unified-notifications-ops`, and `ecc-guide`.

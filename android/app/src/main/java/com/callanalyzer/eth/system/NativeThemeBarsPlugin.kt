@@ -64,7 +64,9 @@ class NativeThemeBarsPlugin : Plugin() {
                     window.navigationBarColor = color
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        @Suppress("DEPRECATION")
                         window.isStatusBarContrastEnforced = false
+                        @Suppress("DEPRECATION")
                         window.isNavigationBarContrastEnforced = false
                     }
 

@@ -1329,3 +1329,109 @@ export function isLegacySampleCall(call: CallRecord): boolean {
 export function isLegacySampleScheduledCall(sched: ScheduledCall): boolean {
   return sched.id === 'sched-sample-1' || sched.id === 'sched-sample-2';
 }
+
+export type UnsavedFrequentCaller = {
+  key: string;
+  number: string;
+  callerNameHint: string;
+  carrier: string;
+  totalCalls: number;
+  incoming: number;
+  outgoing: number;
+  missed: number;
+  totalDuration: number;
+  lastTimestamp: number;
+};
+
+/**
+ * Surfaces phone numbers that appear at least `minCalls` times in call history
+ * without an existing profile in the saved contacts directory.
+ */
+export function findUnsavedFrequentCallers(
+  calls: readonly CallRecord[],
+  contacts: Record<string, ContactProfile>,
+  options: { minCalls?: number; maxResults?: number } = {},
+): UnsavedFrequentCaller[] {
+  const minCalls = Math.max(2, Math.round(options.minCalls ?? 3));
+  const maxResults = Math.max(1, Math.round(options.maxResults ?? 30));
+
+  const savedKeys = new Set<string>();
+  Object.values(contacts).forEach((profile) => {
+    if (profile.key) savedKeys.add(profile.key);
+    const normalized = getContactKey(profile.number);
+    if (normalized) savedKeys.add(normalized);
+  });
+
+  const buckets = new Map<
+    string,
+    {
+      number: string;
+      callerNameHint: string;
+      totalCalls: number;
+      incoming: number;
+      outgoing: number;
+      missed: number;
+      totalDuration: number;
+      lastTimestamp: number;
+    }
+  >();
+
+  calls.forEach((call) => {
+    if (isHiddenCallerNumber(call.number)) return;
+    const key = getContactKey(call.number);
+    if (!key || savedKeys.has(key)) return;
+
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = {
+        number: call.number.trim() || key,
+        callerNameHint: '',
+        totalCalls: 0,
+        incoming: 0,
+        outgoing: 0,
+        missed: 0,
+        totalDuration: 0,
+        lastTimestamp: 0,
+      };
+      buckets.set(key, bucket);
+    }
+
+    bucket.totalCalls += 1;
+    bucket.totalDuration += call.duration;
+    if (call.direction === 'incoming') bucket.incoming += 1;
+    else if (call.direction === 'outgoing') bucket.outgoing += 1;
+    else if (call.direction === 'missed') bucket.missed += 1;
+
+    if (call.timestamp >= bucket.lastTimestamp) {
+      bucket.lastTimestamp = call.timestamp;
+      if (call.number.trim()) bucket.number = call.number.trim();
+    }
+
+    const cleanName = call.name?.trim() ?? '';
+    if (cleanName && !isPhoneLikeName(cleanName, call.number) && !bucket.callerNameHint) {
+      bucket.callerNameHint = cleanName;
+    }
+  });
+
+  const results: UnsavedFrequentCaller[] = [];
+  buckets.forEach((bucket, key) => {
+    if (bucket.totalCalls < minCalls) return;
+    results.push({
+      key,
+      number: bucket.number,
+      callerNameHint: bucket.callerNameHint,
+      carrier: detectCarrier(bucket.number),
+      totalCalls: bucket.totalCalls,
+      incoming: bucket.incoming,
+      outgoing: bucket.outgoing,
+      missed: bucket.missed,
+      totalDuration: bucket.totalDuration,
+      lastTimestamp: bucket.lastTimestamp,
+    });
+  });
+
+  return results
+    .sort((a, b) => b.totalCalls - a.totalCalls || b.lastTimestamp - a.lastTimestamp)
+    .slice(0, maxResults);
+}
+

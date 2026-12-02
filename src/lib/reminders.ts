@@ -315,6 +315,161 @@ export function unreturnedMissedCalls(
   return pending.sort((a, b) => b.timestamp - a.timestamp);
 }
 
+export type MissedCallPatternHint =
+  | 'urgent-repeat'
+  | 'regular-talker'
+  | 'short-flash'
+  | 'new-number';
+
+export type MissedCallTriageItem = {
+  latest: CallRecord;
+  contactKey: string;
+  attemptCount: number;
+  attemptIds: string[];
+  attemptTimestamps: number[];
+  isVip: boolean;
+  urgent: boolean;
+  avgTalkSeconds: number | null;
+  patternHint: MissedCallPatternHint;
+  patternLabel: string;
+};
+
+function formatCompactTalkAvg(seconds: number): string {
+  const rounded = Math.max(1, Math.round(seconds));
+  if (rounded < 60) return `${rounded}s`;
+  const mins = Math.round(rounded / 60);
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
+}
+
+/**
+ * Groups unreturned missed calls per contact, counts repeat attempts since the last answered call,
+ * attaches a historical talk-pattern hint (regular talker vs likely flash/beeper vs new caller),
+ * and sorts by urgency (repeat missed + VIP first, then repeat missed, then VIP, then newest).
+ */
+export function triageUnreturnedMissedCalls(
+  calls: CallRecord[],
+  dismissedIds: Set<string> = new Set(),
+  favorites: Set<string> = new Set(),
+  now: Date = new Date(),
+  maxAgeDays = 7,
+): MissedCallTriageItem[] {
+  const nowMs = now.getTime();
+  const maxAgeMs = maxAgeDays * MS_PER_DAY;
+  const latestAnsweredByContact = new Map<string, number>();
+  const missedAttemptsByContact = new Map<string, CallRecord[]>();
+  const historyStatsByContact = new Map<
+    string,
+    { totalCalls: number; answeredCount: number; answeredDuration: number }
+  >();
+
+  calls.forEach((call) => {
+    if (isHiddenCallerNumber(call.number)) return;
+    const key = normaliseEthPhone(call.number);
+    if (!key) return;
+
+    const stats = historyStatsByContact.get(key) ?? {
+      totalCalls: 0,
+      answeredCount: 0,
+      answeredDuration: 0,
+    };
+    stats.totalCalls += 1;
+
+    if (
+      call.direction === 'outgoing' ||
+      (call.direction === 'incoming' && call.duration > 0)
+    ) {
+      const prev = latestAnsweredByContact.get(key) ?? 0;
+      if (call.timestamp > prev) latestAnsweredByContact.set(key, call.timestamp);
+      if (call.duration > 0) {
+        stats.answeredCount += 1;
+        stats.answeredDuration += call.duration;
+      }
+    } else if (call.direction === 'missed' && !dismissedIds.has(call.id)) {
+      const list = missedAttemptsByContact.get(key) ?? [];
+      list.push(call);
+      missedAttemptsByContact.set(key, list);
+    }
+
+    historyStatsByContact.set(key, stats);
+  });
+
+  const normalizedFavs = new Set<string>();
+  favorites.forEach((fav) => {
+    normalizedFavs.add(fav);
+    const k = getContactKey(fav);
+    if (k) normalizedFavs.add(k);
+  });
+
+  const items: MissedCallTriageItem[] = [];
+
+  missedAttemptsByContact.forEach((attempts, key) => {
+    const answeredAfter = latestAnsweredByContact.get(key) ?? 0;
+    const unreturned = attempts
+      .filter((c) => c.timestamp > answeredAfter && nowMs - c.timestamp <= maxAgeMs)
+      .sort((a, b) => b.timestamp - a.timestamp);
+
+    if (unreturned.length === 0) return;
+
+    const latest = unreturned[0];
+    const attemptCount = unreturned.length;
+    const isVip =
+      normalizedFavs.has(latest.number) || normalizedFavs.has(key);
+    const stats = historyStatsByContact.get(key);
+    const avgTalkSeconds =
+      stats && stats.answeredCount > 0
+        ? Math.round(stats.answeredDuration / stats.answeredCount)
+        : null;
+
+    let patternHint: MissedCallPatternHint;
+    let patternLabel: string;
+
+    if (attemptCount >= 2) {
+      patternHint = 'urgent-repeat';
+      patternLabel =
+        avgTalkSeconds !== null && avgTalkSeconds >= 30
+          ? `Usually talks ${formatCompactTalkAvg(avgTalkSeconds)}`
+          : 'Called multiple times';
+    } else if (stats && stats.answeredCount >= 2 && avgTalkSeconds !== null && avgTalkSeconds >= 30) {
+      patternHint = 'regular-talker';
+      patternLabel = `Usually talks ${formatCompactTalkAvg(avgTalkSeconds)}`;
+    } else if (
+      stats &&
+      stats.totalCalls >= 2 &&
+      (stats.answeredCount === 0 || (avgTalkSeconds !== null && avgTalkSeconds < 15))
+    ) {
+      patternHint = 'short-flash';
+      patternLabel = 'Short rings · likely flash';
+    } else {
+      patternHint = 'new-number';
+      patternLabel = stats && stats.totalCalls <= 1 ? 'First-time caller' : 'Infrequent caller';
+    }
+
+    items.push({
+      latest,
+      contactKey: key,
+      attemptCount,
+      attemptIds: unreturned.map((c) => c.id),
+      attemptTimestamps: unreturned.map((c) => c.timestamp),
+      isVip,
+      urgent: attemptCount >= 2 || isVip,
+      avgTalkSeconds,
+      patternHint,
+      patternLabel,
+    });
+  });
+
+  return items.sort((a, b) => {
+    const aPriority = (a.attemptCount >= 2 ? 2 : 0) + (a.isVip ? 1 : 0);
+    const bPriority = (b.attemptCount >= 2 ? 2 : 0) + (b.isVip ? 1 : 0);
+    if (aPriority !== bPriority) return bPriority - aPriority;
+    if (a.attemptCount !== b.attemptCount) return b.attemptCount - a.attemptCount;
+    return b.latest.timestamp - a.latest.timestamp;
+  });
+}
+
 export type LongGapReturnCall = {
   id: string;
   contactKey: string;

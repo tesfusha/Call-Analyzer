@@ -162,7 +162,7 @@ export function InsightsViewV106({
             <div className="space-y-1.5">
               <div className="h-1.5 w-full rounded-full bg-[#EDEBE6] dark:bg-white/[0.08] overflow-hidden">
                 <div
-                  className={`h-full rounded-full transition-all ${
+                  className={`h-full rounded-full transition-[width] ${
                     budgetPct >= 90 ? 'bg-[#DC2626]' : 'bg-[#E45A0D]'
                   }`}
                   style={{ width: `${budgetPct}%` }}

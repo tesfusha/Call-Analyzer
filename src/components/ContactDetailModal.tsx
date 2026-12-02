@@ -1235,7 +1235,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                       </div>
                       <div className="h-1.5 w-full rounded-full bg-white dark:bg-[var(--dark-surface)] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#FF6A00] transition-all duration-200"
+                          className="h-full rounded-full bg-[#FF6A00] transition-[width] duration-200"
                           style={{
                             width: `${Math.min(
                               100,
@@ -1478,6 +1478,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                             <input
                               type="text"
                               value={tag}
+                              aria-label="Custom tag name"
                               onChange={(e) => setTag(e.target.value)}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' && tag.trim()) {

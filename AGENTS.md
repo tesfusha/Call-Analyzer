@@ -36,5 +36,9 @@ Installed at `.agents/skills/video-shotcraft/SKILL.md` (with 100+ shot recipe ca
 - Applied live inside **Admin → Promo → Promo Video Studio** under **ShotCraft (5)** (`src/lib/promoShotCraftRenderer.ts`), implementing `spotlight-hero-card`, `deck-deal-flyin`, `gauge-readout-moves`, `crash-zoom-punch`, and `logo-shrink-wordmark-lockup`.
 - When creating or refining promotional motion reels, camera moves, or Remotion promos, read `.agents/skills/video-shotcraft/SKILL.md` and the matching card under `references/shots/` first.
 
+## Everything Claude Code Skills (`affaan-m/ECC`)
 
+All 328 ECC skills are installed under `.agents/skills/<skill-name>/SKILL.md` (alongside existing project skills).
 
+- High-value skills for **Call Analyzer - ETH**: `react-patterns`, `react-performance`, `react-testing`, `typescript-patterns`, `vite-patterns`, `android-clean-architecture`, `kotlin-patterns`, `kotlin-coroutines-flows`, `kotlin-testing`, `accessibility`, `frontend-a11y`, `frontend-patterns`, `frontend-design-direction`, `motion-foundations`, `motion-patterns`, `motion-advanced`, `make-interfaces-feel-better`, `security-review`, `security-scan`, `web-perimeter-owasp-2025-audit`, `tdd-workflow`, `e2e-testing`, `verification-loop`, `coding-standards`, `error-handling`, `i18n-sync`, `seo`, `unified-notifications-ops`, `git-workflow`, `search-first`, `strategic-compact`, and `ecc-guide`.
+- When working on architecture, security audits, React/Vite performance, Android/Kotlin plugins, accessibility, or verification loops, read the matching `.agents/skills/<skill>/SKILL.md` first.

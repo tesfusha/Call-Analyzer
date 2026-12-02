@@ -36,10 +36,14 @@ export function SavedContactFormModal({
   open,
   onClose,
   onSaved,
+  initialNumber,
+  initialName,
 }: {
   open: boolean;
   onClose: () => void;
   onSaved?: (profile: ContactProfile) => void;
+  initialNumber?: string;
+  initialName?: string;
 }) {
   const { contacts, availableTags, addCustomTag, upsertContactProfile, showNotice } = useCalls();
   useLockBodyScroll(open);
@@ -92,6 +96,14 @@ export function SavedContactFormModal({
     setInstagramUsername('');
   };
 
+  useEffect(() => {
+    if (!open) return;
+    if (initialNumber !== undefined || initialName !== undefined) {
+      setNumber(initialNumber ?? '');
+      setName(initialName ?? '');
+    }
+  }, [open, initialNumber, initialName]);
+
   useBackHandler({
     id: 'saved-contact-form-modal',
     active: open,
@@ -100,10 +112,14 @@ export function SavedContactFormModal({
       resetForm();
       onClose();
     },
-    hasUnsavedChanges: () =>
-      Boolean(
-        name.trim() ||
-          number.trim() ||
+    hasUnsavedChanges: () => {
+      const seedNumber = (initialNumber ?? '').trim();
+      const seedName = (initialName ?? '').trim();
+      const nameEdited = name.trim() !== seedName;
+      const numberEdited = number.trim() !== seedNumber;
+      return Boolean(
+        nameEdited ||
+          numberEdited ||
           tag.trim() ||
           notes.trim() ||
           telegramUsername.trim() ||
@@ -111,7 +127,8 @@ export function SavedContactFormModal({
           hasBirthday ||
           events.length > 0 ||
           newEvtTitle.trim(),
-      ),
+      );
+    },
     unsavedMessage: 'Discard unsaved contact details?',
   });
 

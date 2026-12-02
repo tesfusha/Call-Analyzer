@@ -1498,7 +1498,7 @@ export function AdminTab() {
                         <div className="w-full flex items-end justify-center gap-1 h-32">
                           <div
                             title={`${b.label}: ${b.newUsers} new signups`}
-                            className="w-2.5 rounded-t bg-[#FF6A00] transition-all"
+                            className="w-2.5 rounded-t bg-[#FF6A00] transition-[height]"
                             style={{
                               height: `${b.newUsers > 0 ? Math.max(8, newH) : 3}%`,
                               opacity: b.newUsers > 0 ? 1 : 0.25,
@@ -1506,7 +1506,7 @@ export function AdminTab() {
                           />
                           <div
                             title={`${b.label}: ${b.activeUsers} active clients`}
-                            className="w-2.5 rounded-t bg-[#4FA3F7] transition-all"
+                            className="w-2.5 rounded-t bg-[#4FA3F7] transition-[height]"
                             style={{
                               height: `${b.activeUsers > 0 ? Math.max(8, actH) : 3}%`,
                               opacity: b.activeUsers > 0 ? 1 : 0.25,
@@ -1649,6 +1649,7 @@ export function AdminTab() {
                 <input
                   type="text"
                   value={searchQuery}
+                  aria-label="Search registered users by name or email"
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search registered name or email..."
                   className="w-full min-h-[42px] pl-9 pr-3 rounded-xl bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0] focus:outline-none focus:border-[#FF6A00]"
@@ -2106,6 +2107,7 @@ export function AdminTab() {
                           type="text"
                           maxLength={800}
                           value={replyText}
+                          aria-label={`Reply to ${selectedThread.userName}`}
                           onChange={(e) => setReplyText(e.target.value)}
                           placeholder={`Reply to ${selectedThread.userName}...`}
                           className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0] focus:outline-none focus:border-[#FF6A00]"

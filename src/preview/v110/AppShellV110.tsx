@@ -73,6 +73,7 @@ export function AppShellV110({
     biometricUnlockEnabled,
     lockApp,
     authUser,
+    cachedSession,
     isGuest,
     profileName,
     userPhotoUrl,
@@ -82,6 +83,8 @@ export function AppShellV110({
     pendingAdminChatThreadUid,
   } = useCalls();
 
+  const activeAccount =
+    authUser ?? (cachedSession?.emailVerified ? cachedSession : null);
   const prefersReducedMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState<V110Tab>('calls');
   const isDark = theme === 'dark-gray';
@@ -234,33 +237,33 @@ export function AppShellV110({
             />
           </div>
 
-          {authUser ? (
+          {activeAccount ? (
             <button
               type="button"
               onClick={() => setActiveTab('settings')}
               className="v110-press w-full mt-2 px-2.5 py-2 rounded-[10px] v110-hover-subtle flex items-center gap-2.5 text-left transition-colors"
             >
-              {userPhotoUrl || authUser.photoURL ? (
+              {userPhotoUrl || activeAccount.photoURL ? (
                 <img
-                  src={userPhotoUrl || authUser.photoURL || ''}
-                  alt={profileName || authUser.displayName || 'Account'}
+                  src={userPhotoUrl || activeAccount.photoURL || ''}
+                  alt={profileName || activeAccount.displayName || 'Account'}
                   referrerPolicy="no-referrer"
                   className="w-7 h-7 rounded-full object-cover shrink-0"
                 />
               ) : (
                 <span className="w-7 h-7 rounded-full bg-[#111214] dark:bg-[#F5F6F8] text-white dark:text-[#111214] text-xs font-bold flex items-center justify-center shrink-0">
                   {firstGraphemes(
-                    profileName || authUser.displayName || authUser.email || 'U',
+                    profileName || activeAccount.displayName || activeAccount.email || 'U',
                     1,
                   ).toLocaleUpperCase()}
                 </span>
               )}
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] font-semibold text-[#111214] dark:text-[#F5F6F8] truncate">
-                  {profileName || authUser.displayName || authUser.email?.split('@')[0] || 'Account'}
+                  {profileName || activeAccount.displayName || activeAccount.email?.split('@')[0] || 'Account'}
                 </p>
                 <p className="text-[10px] text-[#6B7280] dark:text-[#8E95A0] truncate">
-                  {authUser.email}
+                  {activeAccount.email}
                 </p>
               </div>
             </button>

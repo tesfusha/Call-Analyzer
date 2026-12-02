@@ -2,19 +2,22 @@ import { RefreshCw, Upload, X } from 'lucide-react';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import type { UpcomingHoliday } from '@/src/lib/ethiopianCalendar';
+import { translateUi, uiLangToCalendarLang, type UiLang } from '@/src/lib/i18n';
 import { useDesignVersion } from '@/src/preview/designVersion';
 import { WelcomeHeroV105 } from '@/src/preview/WelcomeHeroV105';
 import { useCalls } from '@/src/store/CallsContext';
 
-function getTimeGreeting(name: string): string {
+function getTimeGreeting(name: string, lang: UiLang): string {
   const hour = new Date().getHours();
   const base =
     hour < 12
-      ? 'Good morning'
+      ? translateUi(lang, 'welcome.goodMorning')
       : hour < 17
-        ? 'Good afternoon'
-        : 'Good evening';
-  return name.trim() ? `${base}, ${name.trim()}` : `Selam · ${base}`;
+        ? translateUi(lang, 'welcome.goodAfternoon')
+        : translateUi(lang, 'welcome.goodEvening');
+  return name.trim()
+    ? `${base}, ${name.trim()}`
+    : `${translateUi(lang, 'welcome.selamPrefix')} · ${base}`;
 }
 
 export function WelcomeHero({
@@ -42,7 +45,7 @@ export function WelcomeHero({
   onImportFile: () => void;
   onDismiss: () => void;
 }) {
-  const { isAdmin } = useCalls();
+  const { isAdmin, uiLang, t } = useCalls();
   const rawDesignVersion = useDesignVersion();
   const designVersion = isAdmin ? rawDesignVersion : 'v1.0.3';
   if (designVersion === 'v1.0.5') {
@@ -63,8 +66,12 @@ export function WelcomeHero({
     );
   }
 
-  const greeting = getTimeGreeting(displayName);
-  const todayEc = `${formatEthiopianShort(new Date(), defaultLang)} EC`;
+  const greeting = getTimeGreeting(displayName, uiLang);
+  const effectiveCalLang = uiLang === 'am' ? uiLangToCalendarLang(uiLang) : defaultLang;
+  const todayEc =
+    uiLang === 'am'
+      ? `${formatEthiopianShort(new Date(), effectiveCalLang)} ዓ.ም`
+      : `${formatEthiopianShort(new Date(), effectiveCalLang)} EC`;
 
   return (
     <section className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -82,7 +89,7 @@ export function WelcomeHero({
               <button
                 type="button"
                 onClick={onDismiss}
-                aria-label="Dismiss greeting"
+                aria-label={t('common.dismiss')}
                 className="sm:hidden w-8 h-8 -mr-1 rounded-lg text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center shrink-0 transition-colors"
               >
                 <X size={15} />
@@ -97,21 +104,32 @@ export function WelcomeHero({
                 <span aria-hidden="true"> · </span>
                 <span>
                   {upcomingHoliday
-                    ? `${upcomingHoliday.name} ${upcomingHoliday.isToday ? 'today' : `in ${upcomingHoliday.daysUntil}d`}`
-                    : 'Sync calls or import a file to get started'}
+                    ? `${upcomingHoliday.name} ${
+                        upcomingHoliday.isToday
+                          ? t('welcome.todayWord')
+                          : t('welcome.inDays', { days: upcomingHoliday.daysUntil })
+                      }`
+                    : t('welcome.emptyHint')}
                 </span>
               </>
             ) : (
               <>
                 <span aria-hidden="true"> · </span>
-                <span>{callsCount.toLocaleString()} calls</span>
+                <span>{t('welcome.callsLabel', { count: callsCount.toLocaleString() })}</span>
                 <span aria-hidden="true"> · </span>
-                <span>{savedContactsCount.toLocaleString()} contacts</span>
+                <span>
+                  {t('welcome.contactsLabel', { count: savedContactsCount.toLocaleString() })}
+                </span>
                 {unreturnedCount > 0 && (
                   <>
                     <span aria-hidden="true"> · </span>
                     <span className="text-[#FF6A00] font-semibold">
-                      {unreturnedCount} callback{unreturnedCount === 1 ? '' : 's'} due
+                      {t(
+                        unreturnedCount === 1
+                          ? 'welcome.callbacksDue'
+                          : 'welcome.callbacksDuePlural',
+                        { count: unreturnedCount },
+                      )}
                     </span>
                   </>
                 )}
@@ -131,7 +149,7 @@ export function WelcomeHero({
               className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <RefreshCw size={13} className={syncingPhone ? 'animate-spin' : ''} />
-              {syncingPhone ? 'Syncing...' : 'Sync Phone'}
+              {syncingPhone ? t('common.syncing') : t('welcome.syncPhone')}
             </button>
           ) : null}
           <button
@@ -143,15 +161,18 @@ export function WelcomeHero({
                 : 'min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors'
             }
           >
-            <Upload size={13} className={canSyncPhone && onSyncPhone ? 'text-[#FF6A00] shrink-0' : 'shrink-0'} />
-            Import File
+            <Upload
+              size={13}
+              className={canSyncPhone && onSyncPhone ? 'text-[#FF6A00] shrink-0' : 'shrink-0'}
+            />
+            {t('welcome.importFile')}
           </button>
         </div>
       ) : (
         <button
           type="button"
           onClick={onDismiss}
-          aria-label="Dismiss greeting"
+          aria-label={t('common.dismiss')}
           className="hidden sm:flex w-8 h-8 rounded-lg text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] items-center justify-center shrink-0 transition-colors"
         >
           <X size={15} />

@@ -23,6 +23,7 @@ import {
   canSyncAllPhoneContacts,
   cleanContactNote,
   daysUntilAnnualDate,
+  findUnsavedFrequentCallers,
   groupSavedContactsByPerson,
   isContactPickerSupported,
   loadAllPhoneContacts,
@@ -31,14 +32,18 @@ import {
   parseVCardContacts,
   pickPhoneContacts,
   readUploadedTextFile,
+  type UnsavedFrequentCaller,
 } from '@/src/lib/contacts';
 import { detectCarrier } from '@/src/lib/ethiopia';
 import { getEthiopianMonthName, getHolidaysInGregorianYearOrUpcoming } from '@/src/lib/ethiopianCalendar';
-import { formatDuration } from '@/src/lib/format';
+import { formatDateTime, formatDuration } from '@/src/lib/format';
 import { triggerHaptic } from '@/src/lib/haptics';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { useCalls } from '@/src/store/CallsContext';
 import type { ContactProfile } from '@/src/types/call';
+
+const UNSAVED_QUICK_TAGS = ['Client', 'Delivery', 'Spam'] as const;
+type UnsavedQuickTag = (typeof UNSAVED_QUICK_TAGS)[number];
 
 type TagFilter = string;
 type ContactSort = 'name' | 'calls' | 'recent';
@@ -57,14 +62,20 @@ export function SavedContactsSection({
     availableTags,
     contactStatuses,
     authUser,
+    cachedSession,
     isGuest,
     openAuthPrompt,
     calendarPrefs,
     savedContactsLayout,
     openWishComposer,
+    addCustomTag,
+    upsertContactProfile,
     importContactProfiles,
     showNotice,
   } = useCalls();
+
+  const activeAccount =
+    authUser ?? (cachedSession?.emailVerified ? cachedSession : null);
 
   const [search, setSearch] = useState('');
   const [tagFilter, setTagFilter] = useState<TagFilter>('all');
@@ -72,11 +83,18 @@ export function SavedContactsSection({
   const [sortBy, setSortBy] = useState<ContactSort>('name');
   const [visibleCount, setVisibleCount] = useState(CONTACTS_PAGE_SIZE);
   const [addOpen, setAddOpen] = useState(false);
+  const [prefillContact, setPrefillContact] = useState<{
+    number: string;
+    name?: string;
+  } | null>(null);
+  const [unsavedOpen, setUnsavedOpen] = useState(false);
+  const [showAllUnsaved, setShowAllUnsaved] = useState(false);
   const [scheduleTarget, setScheduleTarget] = useState<ContactProfile | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const prefersReducedMotion = useReducedMotion();
   const tagDrawerId = useId();
+  const unsavedDrawerId = useId();
 
   const pickerAvailable = useMemo(() => isContactPickerSupported(), []);
   const bulkSyncAvailable = useMemo(() => canSyncAllPhoneContacts(), []);
@@ -87,6 +105,38 @@ export function SavedContactsSection({
   );
 
   const rawProfiles = useMemo(() => Object.values(contacts), [contacts]);
+
+  const unsavedFrequentCallers = useMemo(
+    () => findUnsavedFrequentCallers(calls, contacts, { minCalls: 3, maxResults: 30 }),
+    [calls, contacts],
+  );
+
+  const handleQuickTagUnsaved = (
+    caller: UnsavedFrequentCaller,
+    quickTag: UnsavedQuickTag,
+  ) => {
+    if (isGuest || !activeAccount) {
+      openAuthPrompt('signin', 'Login or create an account to save and tag contacts.');
+      return;
+    }
+    triggerHaptic('tap');
+    addCustomTag(quickTag);
+    const displayName = caller.callerNameHint || caller.number;
+    upsertContactProfile({
+      key: caller.key,
+      number: caller.number,
+      name: displayName,
+      tag: quickTag,
+      notes:
+        quickTag === 'Spam'
+          ? 'Flagged from frequent unsaved callers'
+          : '',
+      birthday: null,
+      events: [],
+      updatedAt: Date.now(),
+    });
+    showNotice(`Saved ${displayName} as ${quickTag}.`, 'success');
+  };
 
   const allSavedGroups = useMemo(() => {
     const groups = groupSavedContactsByPerson(rawProfiles, calls);
@@ -181,7 +231,7 @@ export function SavedContactsSection({
   };
 
   const triggerContactFileImport = () => {
-    if (isGuest || !authUser) {
+    if (isGuest || !activeAccount) {
       openAuthPrompt('signin', 'Login or create an account to import phone contacts.');
       return;
     }
@@ -189,7 +239,7 @@ export function SavedContactsSection({
   };
 
   const handlePickFromPhone = async () => {
-    if (isGuest || !authUser) {
+    if (isGuest || !activeAccount) {
       openAuthPrompt('signin', 'Login or create an account to import phone contacts.');
       return;
     }
@@ -207,7 +257,7 @@ export function SavedContactsSection({
   };
 
   const handleLoadAllFromPhone = async () => {
-    if (isGuest || !authUser) {
+    if (isGuest || !activeAccount) {
       openAuthPrompt('signin', 'Login or create an account to load phone contacts.');
       return;
     }
@@ -427,6 +477,142 @@ export function SavedContactsSection({
           )}
         </AnimatePresence>
       </div>
+
+      {/* Collapsible Unsaved Frequent Callers (3+ calls, not yet in Saved Contacts) */}
+      {unsavedFrequentCallers.length > 0 && (
+        <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
+          <button
+            type="button"
+            aria-expanded={unsavedOpen}
+            aria-controls={unsavedDrawerId}
+            onClick={() => {
+              triggerHaptic('tap');
+              setUnsavedOpen((prev) => !prev);
+            }}
+            className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#EEF2F6]/60 dark:hover:bg-[var(--dark-elevated)]/60 transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#08246B] dark:text-white tabular-nums">
+                Unsaved frequent callers ({unsavedFrequentCallers.length})
+              </p>
+              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                Numbers with 3+ calls not saved yet · Tap to quick-tag or save
+              </p>
+            </div>
+            <ChevronDown
+              size={16}
+              className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-150 ${
+                unsavedOpen ? 'rotate-180 text-[#FF6A00]' : ''
+              }`}
+            />
+          </button>
+
+          <AnimatePresence initial={false}>
+            {unsavedOpen && (
+              <motion.div
+                id={unsavedDrawerId}
+                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                transition={{
+                  duration: prefersReducedMotion ? 0.1 : 0.18,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="overflow-hidden border-t border-[#DDE4EA] dark:border-[var(--dark-border)]"
+              >
+                <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] px-4">
+                  {(showAllUnsaved
+                    ? unsavedFrequentCallers
+                    : unsavedFrequentCallers.slice(0, 6)
+                  ).map((caller) => {
+                    const carrierLabel =
+                      caller.carrier === 'ETC'
+                        ? 'Ethio Telecom'
+                        : caller.carrier === 'SFC'
+                          ? 'Safaricom'
+                          : 'Other';
+                    const headline = caller.callerNameHint
+                      ? `${caller.callerNameHint} · ${caller.number}`
+                      : caller.number;
+                    return (
+                      <div
+                        key={caller.key}
+                        className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onSelectContact(caller.number)}
+                          className="min-w-0 text-left flex-1"
+                        >
+                          <p className="text-xs font-semibold text-[#08246B] dark:text-white truncate tabular-nums">
+                            {headline}
+                          </p>
+                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                            {caller.totalCalls} calls · {carrierLabel}
+                            {caller.totalDuration > 0
+                              ? ` · ${formatDuration(caller.totalDuration)}`
+                              : ''}
+                            {` · Last ${formatDateTime(caller.lastTimestamp)}`}
+                          </p>
+                        </button>
+
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          {UNSAVED_QUICK_TAGS.map((quickTag) => (
+                            <button
+                              key={quickTag}
+                              type="button"
+                              onClick={() => handleQuickTagUnsaved(caller, quickTag)}
+                              className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-semibold whitespace-nowrap active:scale-[0.97] transition-transform duration-150 ${
+                                quickTag === 'Spam'
+                                  ? 'border-[#EF4444]/40 text-[#DC2626] dark:text-[#F87171] hover:bg-[#EF4444]/10'
+                                  : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]'
+                              }`}
+                            >
+                              {quickTag}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              setPrefillContact({
+                                number: caller.number,
+                                name: caller.callerNameHint || undefined,
+                              });
+                              setAddOpen(true);
+                            }}
+                            className="min-h-[34px] px-2.5 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold whitespace-nowrap flex items-center gap-1 active:scale-[0.97] transition-transform duration-150"
+                          >
+                            <UserPlus size={12} />
+                            Save
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {unsavedFrequentCallers.length > 6 && (
+                  <div className="px-4 py-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        setShowAllUnsaved((prev) => !prev);
+                      }}
+                      className="min-h-[36px] px-3 text-xs font-semibold text-[#FF6A00] hover:underline tabular-nums"
+                    >
+                      {showAllUnsaved
+                        ? 'Show fewer'
+                        : `Show all ${unsavedFrequentCallers.length} unsaved callers`}
+                    </button>
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
 
       {/* Contact List / Empty State */}
       {allSavedGroups.length === 0 ? (
@@ -711,7 +897,15 @@ export function SavedContactsSection({
         </div>
       )}
 
-      <SavedContactFormModal open={addOpen} onClose={() => setAddOpen(false)} />
+      <SavedContactFormModal
+        open={addOpen}
+        initialNumber={prefillContact?.number}
+        initialName={prefillContact?.name}
+        onClose={() => {
+          setAddOpen(false);
+          setPrefillContact(null);
+        }}
+      />
       <QuickScheduleModal contact={scheduleTarget} onClose={() => setScheduleTarget(null)} />
     </div>
   );

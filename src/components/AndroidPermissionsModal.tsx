@@ -426,7 +426,7 @@ export function AndroidPermissionsModal({
             <button
               type="button"
               onClick={handleFinish}
-              className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap active:scale-[0.98] transition-all"
+              className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap active:scale-[0.98] transition-[transform,background-color]"
             >
               {allReady ? 'Done' : exactAlarmGranted ? 'Continue' : 'Continue anyway'}
             </button>
@@ -435,7 +435,7 @@ export function AndroidPermissionsModal({
               type="button"
               disabled={requesting}
               onClick={() => void handleRequestAll()}
-              className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-55 text-xs font-semibold text-white whitespace-nowrap active:scale-[0.98] transition-all"
+              className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-55 text-xs font-semibold text-white whitespace-nowrap active:scale-[0.98] transition-[transform,background-color,opacity]"
             >
               {requesting ? 'Requesting...' : 'Allow All'}
             </button>

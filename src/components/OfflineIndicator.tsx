@@ -6,11 +6,14 @@ import { useOnlineStatus } from '@/src/hooks/usePWAInstall';
 export function OfflineIndicator({
   onRetry,
   reconnecting = false,
+  isOfflineOverride = false,
 }: {
   onRetry?: () => void;
   reconnecting?: boolean;
+  isOfflineOverride?: boolean;
 }) {
-  const isOnline = useOnlineStatus();
+  const navigatorOnline = useOnlineStatus();
+  const isOnline = navigatorOnline && !isOfflineOverride;
   const prefersReducedMotion = useReducedMotion();
   const [dismissed, setDismissed] = useState(false);
   const [backOnlinePhase, setBackOnlinePhase] = useState<'idle' | 'syncing' | 'synced'>('idle');

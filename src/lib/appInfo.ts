@@ -1,8 +1,8 @@
 export const APP_NAME = 'Call Analyzer - ETH';
 export const APP_VERSION_NAME = '1.0.9';
-export const APP_VERSION_CODE = 20;
+export const APP_VERSION_CODE = 21;
 export const APP_VERSION = APP_VERSION_NAME;
-export const APP_RELEASE_LABEL = 'Yesterday Analytics, Vector Alerts & Clean UI';
+export const APP_RELEASE_LABEL = '50K Paginated Cloud Sync, Voice Bundles & Yesterday Analytics';
 export const APP_CONTACT_EMAIL = 'tesfutilahun33@gmail.com';
 export const APP_TELEGRAM_HANDLE = 't.me/callanalyzer_eth';
 export const APP_TELEGRAM_URL = 'https://t.me/callanalyzer_eth';
@@ -16,6 +16,16 @@ export const APP_PRIVACY_NOTE =
 
 export const LATEST_RELEASE_NOTES = [
   {
+    id: 'paginated-cloud-sync',
+    title: '50,000+ Call Log Paginated Sync',
+    detail: 'Chunked, byte-bounded cloud batches with delta-only pushes and live batch progress past 2,000 calls.',
+  },
+  {
+    id: 'reliable-voice-bundles',
+    title: 'Instant Voice Package & Bundle Saving',
+    detail: 'Smooth SIM 1 & SIM 2 voice bundle activation and setup edits with faster cloud sync reliability.',
+  },
+  {
     id: 'clearer-heatmap',
     title: 'Yesterday & Today Analytics',
     detail: 'Top Caller, Longest Call, collapsible Most Callers, and missed calls with 1-tap Call Back.',
@@ -24,16 +34,6 @@ export const LATEST_RELEASE_NOTES = [
     id: 'notification-actions',
     title: 'Vector Notification Icons & Deep Links',
     detail: 'Distinct category icons for summaries, missed calls, updates, and wishes that open straight to the right tab.',
-  },
-  {
-    id: 'collapsible-clean-ui',
-    title: 'Cleaner Collapsible Screens',
-    detail: 'Simpler notifications, reminders, and announcement layouts with test tools kept off normal user screens.',
-  },
-  {
-    id: 'biometric-autolock',
-    title: 'Guided Profile & 5-Min Auto Lock',
-    detail: 'Instant local-first profile saving, Compact & Labeled contacts, and automatic fingerprint or PIN lock.',
   },
 ] as const;
 

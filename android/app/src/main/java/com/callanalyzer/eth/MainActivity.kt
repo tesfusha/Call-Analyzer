@@ -12,6 +12,7 @@ import com.callanalyzer.eth.contacts.PhoneContactsPlugin
 import com.callanalyzer.eth.export.FileExportPlugin
 import com.callanalyzer.eth.notifications.AppNotificationsPlugin
 import com.callanalyzer.eth.system.NativeThemeBarsPlugin
+import com.callanalyzer.eth.widget.HomeWidgetBridgePlugin
 import com.getcapacitor.BridgeActivity
 import org.json.JSONObject
 
@@ -24,6 +25,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(FileExportPlugin::class.java)
         registerPlugin(AppNotificationsPlugin::class.java)
         registerPlugin(NativeThemeBarsPlugin::class.java)
+        registerPlugin(HomeWidgetBridgePlugin::class.java)
         super.onCreate(savedInstanceState)
         bridge?.webView?.settings?.apply {
             setSupportZoom(false)

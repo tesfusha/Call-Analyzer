@@ -14,4 +14,6 @@
     <string name="shortcut_calendar_short">Calendar</string>
     <string name="shortcut_calendar_long">Ethiopian Calendar</string>
     <string name="shortcut_disabled">Shortcut unavailable</string>
+    <string name="widget_summary_label">Call Analyzer Summary</string>
+    <string name="widget_summary_description">Today\'s Ethiopian Date, unreturned missed calls, and remaining voice bundle minutes.</string>
 </resources>

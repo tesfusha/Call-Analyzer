@@ -1,5 +1,5 @@
 import express from 'express';
-import { GoogleGenAI } from '@google/genai';
+import type { GoogleGenAI } from '@google/genai';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -7,7 +7,18 @@ import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import { registerTelegramBotRoutes } from './server/telegramBot';
 
-const PORT = Number(process.env.PORT) || 3000;
+function parseCliFlag(flag: string): string | undefined {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === flag && args[i + 1]) return args[i + 1];
+    if (arg.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);
+  }
+  return undefined;
+}
+
+const PORT = Number(parseCliFlag('--port') ?? process.env.PORT) || 3000;
+const HOST = parseCliFlag('--host') || '0.0.0.0';
 const ADDIS_API_BASE = 'https://api.addisassistant.com';
 
 const ALLOWED_LANGUAGES = new Set(['am', 'om', 'ti', 'sw', 'ha', 'sid', 'wal']);
@@ -416,6 +427,12 @@ function normalizeVoicesResponse(payload: unknown, language: string): Array<{ id
 async function startServer(): Promise<void> {
   const app = express();
   app.disable('x-powered-by');
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb()');
+    next();
+  });
   app.use(express.json({ limit: '64kb' }));
 
   const allowedCorsOrigins = new Set<string>([
@@ -443,6 +460,7 @@ async function startServer(): Promise<void> {
   }
 
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Frame-Options', 'DENY');
     const origin = (req.header('origin') ?? '').trim();
     if (origin && allowedCorsOrigins.has(origin)) {
       res.setHeader('Vary', 'Origin');
@@ -1052,12 +1070,13 @@ async function startServer(): Promise<void> {
 
   let cachedGeminiClient: GoogleGenAI | null = null;
   let cachedGeminiKey = '';
-  const getGeminiClient = (): GoogleGenAI | null => {
+  const getGeminiClient = async (): Promise<GoogleGenAI | null> => {
     const apiKey = (process.env.GEMINI_API_KEY ?? '').trim();
     if (!apiKey) return null;
     if (!cachedGeminiClient || cachedGeminiKey !== apiKey) {
+      const { GoogleGenAI: GoogleGenAICtor } = await import('@google/genai');
       cachedGeminiKey = apiKey;
-      cachedGeminiClient = new GoogleGenAI({
+      cachedGeminiClient = new GoogleGenAICtor({
         apiKey,
         apiVersion: 'v1beta',
         httpOptions: {
@@ -1193,7 +1212,7 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const ai = getGeminiClient();
+    const ai = await getGeminiClient();
     if (!ai) {
       // Note: return 500 (not 503) so the container reverse proxy never intercepts it as /warmup.html
       res.status(500).json({
@@ -1706,7 +1725,7 @@ async function startServer(): Promise<void> {
       res.status(500).json({
         ok: false,
         code: 'EASYVOICE_FAILED',
-        error: `EasyVoice failed: ${msg.slice(0, 220)}`,
+        error: 'EasyVoice narration failed. Please try again.',
       });
     }
   });
@@ -2021,7 +2040,7 @@ async function startServer(): Promise<void> {
       res.status(500).json({
         ok: false,
         code: 'ELEVENLABS_FAILED',
-        error: `ElevenLabs failed: ${msg.slice(0, 220)}`,
+        error: 'ElevenLabs narration failed. Please try again.',
       });
     }
   });
@@ -2032,18 +2051,52 @@ async function startServer(): Promise<void> {
   registerTelegramBotRoutes(app, verifyFirebaseBearer);
 
   const httpServer = http.createServer(app);
+  httpServer.on('error', (err) => {
+    console.error('[server] HTTP listen error:', err);
+    process.exit(1);
+  });
 
   if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        allowedHosts: ['.run.app'],
-        ws: { server: httpServer },
-      },
-      appType: 'spa',
+    let viteMiddleware: express.RequestHandler | null = null;
+    let viteInitError: unknown = null;
+
+    const viteReady = (async () => {
+      try {
+        const { createServer: createViteServer } = await import('vite');
+        const disableHmr = process.env.DISABLE_HMR === 'true';
+        const vite = await createViteServer({
+          server: {
+            middlewareMode: true,
+            allowedHosts: ['.run.app'],
+            hmr: disableHmr ? false : { server: httpServer },
+            ws: disableHmr ? false : { server: httpServer },
+          },
+          appType: 'spa',
+        });
+        viteMiddleware = vite.middlewares as unknown as express.RequestHandler;
+      } catch (err) {
+        viteInitError = err;
+        console.error('[server] Failed to initialize Vite dev middleware:', err);
+      }
+    })();
+
+    app.use((req, res, next) => {
+      if (viteMiddleware) {
+        viteMiddleware(req, res, next);
+        return;
+      }
+      void viteReady.then(() => {
+        if (viteMiddleware) {
+          viteMiddleware(req, res, next);
+          return;
+        }
+        res.status(503).send(
+          viteInitError instanceof Error
+            ? `Dev server failed to initialize Vite: ${viteInitError.message}`
+            : 'Dev server is starting up…',
+        );
+      });
     });
-    app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
@@ -2052,9 +2105,12 @@ async function startServer(): Promise<void> {
     });
   }
 
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+  httpServer.listen(PORT, HOST, () => {
+    console.log(`Server listening on http://${HOST}:${PORT}`);
   });
 }
 
-void startServer();
+startServer().catch((err) => {
+  console.error('[server] Fatal startup error:', err);
+  process.exit(1);
+});

@@ -1,19 +1,90 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+function collectUsedFlaticonClasses(dir: string, out: Set<string>): void {
+  if (!fs.existsSync(dir)) return;
+  const entries = fs.readdirSync(dir, {withFileTypes: true});
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectUsedFlaticonClasses(full, out);
+    } else if (/\.(ts|tsx|js|jsx|html|css)$/.test(entry.name)) {
+      const text = fs.readFileSync(full, 'utf8');
+      const matches = text.match(/fi-rr-[a-z0-9-]+/g);
+      if (matches) {
+        for (const m of matches) out.add(m);
+      }
+    }
+  }
+}
+
+/**
+ * Keeps only modern woff2 (eliminating ~1.61 MB of legacy .eot/.woff assets from dist & APK)
+ * and trims ~153 kB of unused Flaticon glyph rules down to only the fi-rr-* icons used in src/.
+ */
+function trimFlaticonUicons(srcRoot: string): Plugin {
+  return {
+    name: 'trim-flaticon-uicons',
+    enforce: 'pre',
+    transform(code, id) {
+      const normalized = id.replace(/\\/g, '/');
+      if (!normalized.endsWith('@flaticon/flaticon-uicons/css/regular/rounded.css')) {
+        return null;
+      }
+
+      const used = new Set<string>();
+      collectUsedFlaticonClasses(srcRoot, used);
+
+      // Keep only woff2 inside @font-face (100% supported on Android WebView / Chrome / Safari / Firefox)
+      const fontFaceMatch = code.match(/@font-face\{[^}]+\}/);
+      const baseRuleMatch = code.match(/i\[class\^=fi-rr-\][^}]+\}/);
+      if (!fontFaceMatch || !baseRuleMatch) {
+        return null;
+      }
+
+      const woff2FontFace = fontFaceMatch[0].replace(
+        /src:[^;]+;/,
+        (srcDecl) => {
+          const woff2 = srcDecl.match(/url\([^)]+\.woff2[^)]*\)\s*format\(["']woff2["']\)/);
+          return woff2 ? `src:${woff2[0]};` : srcDecl;
+        },
+      );
+
+      const keptRules: string[] = [woff2FontFace, baseRuleMatch[0]];
+      const glyphRegex = /\.(fi-rr-[a-z0-9-]+):before\{[^}]+\}/g;
+      let match: RegExpExecArray | null;
+      while ((match = glyphRegex.exec(code)) !== null) {
+        if (used.has(match[1])) {
+          keptRules.push(match[0]);
+        }
+      }
+
+      return {
+        code: keptRules.join(''),
+        map: null,
+      };
+    },
+  };
+}
+
+export default defineConfig(({command}) => {
+  const srcRoot = path.resolve(import.meta.dirname, 'src');
   return {
     plugins: [
+      trimFlaticonUicons(srcRoot),
       react(),
       tailwindcss(),
-      VitePWA({
-        registerType: 'autoUpdate',
-        includeAssets: [
-          'logo.png',
-          'apple-touch-icon.png',
+      ...(command === 'build'
+        ? [
+            VitePWA({
+              registerType: 'autoUpdate',
+              includeAssets: [
+                'logo.png',
+                'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
@@ -91,6 +162,22 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+          ]
+        : [
+            {
+              name: 'dev-pwa-register-stub',
+              resolveId(id) {
+                if (id === 'virtual:pwa-register') return '\0virtual:pwa-register';
+                return null;
+              },
+              load(id) {
+                if (id === '\0virtual:pwa-register') {
+                  return 'export function registerSW() { return async () => {}; }\n';
+                }
+                return null;
+              },
+            } satisfies Plugin,
+          ]),
     ],
     resolve: {
       alias: {
@@ -103,6 +190,13 @@ export default defineConfig(() => {
       rollupOptions: {
         output: {
           manualChunks(id) {
+            if (
+              id.includes('node_modules/react/') ||
+              id.includes('node_modules/react-dom/') ||
+              id.includes('node_modules/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
             if (id.includes('node_modules/firebase/')) return 'vendor-firebase';
             if (id.includes('node_modules/recharts/')) return 'vendor-recharts';
             if (id.includes('node_modules/motion/')) return 'vendor-motion';

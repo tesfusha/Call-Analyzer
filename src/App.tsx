@@ -47,6 +47,8 @@ import { useDesignVersion } from '@/src/preview/designVersion';
 import { VersionSwitcherBar } from '@/src/preview/VersionSwitcherBar';
 import { App as CapacitorApp } from '@capacitor/app';
 
+const CHUNK_RELOAD_KEY = 'ca_eth_chunk_reload_at';
+
 function lazyWithRetry<T extends ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
   retries = 2,
@@ -61,6 +63,22 @@ function lazyWithRetry<T extends ComponentType<any>>(
         if (attempt < retries) {
           await new Promise((resolve) => window.setTimeout(resolve, 250 * (attempt + 1)));
         }
+      }
+    }
+    const msg = lastError instanceof Error ? lastError.message : String(lastError ?? '');
+    if (
+      typeof window !== 'undefined' &&
+      /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk/i.test(msg)
+    ) {
+      try {
+        const lastReload = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
+        if (Date.now() - lastReload > 10_000) {
+          window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+          window.location.reload();
+          return new Promise<{ default: T }>(() => {});
+        }
+      } catch {
+        // Fall through to ErrorBoundary
       }
     }
     throw lastError;
@@ -187,12 +205,12 @@ const TABS: Array<{ key: TabKey; label: string; icon: typeof Phone }> = [
   { key: 'settings', label: 'Settings', icon: Settings },
 ];
 
-function TabLoadingFallback() {
+function TabLoadingFallback({ label = 'Loading view...' }: { label?: string }) {
   return (
     <div className="py-12 flex flex-col items-center justify-center gap-2 text-center">
       <div className="w-6 h-6 rounded-full border-2 border-[#FF6A00]/30 border-t-[#FF6A00] animate-spin" />
       <p className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-        Loading view...
+        {label}
       </p>
     </div>
   );
@@ -210,6 +228,8 @@ function AppShell() {
     isAlertsSnoozedToday,
     readAlertSet,
     calendarPrefs,
+    uiLang,
+    t,
     guideSeen,
     whatsNewSeenVersion,
     seenMetaReady,
@@ -234,8 +254,10 @@ function AppShell() {
     biometricUnlockEnabled,
     unlockWithBiometric,
     authUser,
+    cachedSession,
     authProvider,
     authLoading,
+    skipOfflineBootWait,
     isGuest,
     profileName,
     userPhotoUrl,
@@ -259,6 +281,7 @@ function AppShell() {
     pushPopNotification,
     dismissPopNotification,
     setPendingAdminChatThreadUid,
+    syncStatus,
     syncNow,
     callLogSyncEnabled,
     syncCallLogsWithCloud,
@@ -320,8 +343,20 @@ function AppShell() {
   activeTabRef.current = activeTab;
   const isLockedRef = useRef(isLocked);
   isLockedRef.current = isLocked;
+  const activeAccount =
+    authUser ?? (cachedSession?.emailVerified ? cachedSession : null);
+  const [bootOfflineActionReady, setBootOfflineActionReady] = useState(false);
+  useEffect(() => {
+    if (!authLoading) {
+      setBootOfflineActionReady(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setBootOfflineActionReady(true), 350);
+    return () => window.clearTimeout(timer);
+  }, [authLoading]);
+
   const canUseMainTabs = Boolean(
-    !authLoading && !needsEmailVerification && !isLocked && (authUser || isGuest),
+    !authLoading && !needsEmailVerification && !isLocked && (activeAccount || isGuest),
   );
   const canUseMainTabsRef = useRef(canUseMainTabs);
   canUseMainTabsRef.current = canUseMainTabs;
@@ -457,7 +492,7 @@ function AppShell() {
   const handleHardRefreshAll = useCallback(async () => {
     if (hardRefreshingRef.current) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      showNotice("You're offline. Connect to sync & check updates.", 'warning');
+      showNotice(t('common.offlineSyncNotice'), 'warning');
       return;
     }
 
@@ -584,15 +619,22 @@ function AppShell() {
     showNotice(`You're up to date (v${APP_VERSION}).`, 'success');
   }, [activeBroadcasts, refreshActiveBroadcasts, showNotice]);
 
-  const visibleTabs = useMemo(
-    () =>
-      isAdmin
-        ? [...TABS, { key: 'admin' as TabKey, label: 'Admin', icon: ShieldCheck }]
-        : TABS,
-    [isAdmin],
-  );
+  const visibleTabs = useMemo(() => {
+    const labelMap: Record<TabKey, string> = {
+      calls: t('nav.calls'),
+      analytics: t('nav.analytics'),
+      usage: t('nav.usage'),
+      calendar: t('nav.calendar'),
+      settings: t('nav.settings'),
+      admin: t('nav.admin'),
+    };
+    const base = TABS.map((tab) => ({ ...tab, label: labelMap[tab.key] }));
+    return isAdmin
+      ? [...base, { key: 'admin' as TabKey, label: labelMap.admin, icon: ShieldCheck }]
+      : base;
+  }, [isAdmin, t, uiLang]);
 
-  const authUid = authUser?.uid ?? null;
+  const activeAccountUid = activeAccount?.uid ?? null;
   useEffect(() => {
     setDetailId(null);
     setSelectedContactNumber(null);
@@ -604,7 +646,7 @@ function AppShell() {
     setVisitedTabs(new Set(['calls']));
     tabHistoryRef.current = ['calls'];
     resetExitBackTimer();
-  }, [authUid, isGuest]);
+  }, [activeAccountUid, isGuest]);
 
   const verifiedUserUid = authUser && authUser.emailVerified ? authUser.uid : null;
   const helpSupportOpenRef = useRef(helpSupportOpen);
@@ -782,7 +824,7 @@ function AppShell() {
 
   useEffect(() => {
     if (!seenMetaReady || authLoading || needsEmailVerification || isLocked) return;
-    if (!authUser && !isGuest) return;
+    if (!activeAccount && !isGuest) return;
     if (!guideSeen) {
       setGuideOpen(true);
       markGuideSeen();
@@ -796,7 +838,7 @@ function AppShell() {
     authLoading,
     needsEmailVerification,
     isLocked,
-    authUser,
+    activeAccount,
     isGuest,
     guideSeen,
     whatsNewSeenVersion,
@@ -805,7 +847,7 @@ function AppShell() {
   ]);
 
   useEffect(() => {
-    if (authLoading || needsEmailVerification || isLocked || !authUser) return;
+    if (authLoading || needsEmailVerification || isLocked || !activeAccount) return;
     if (!isNativeCapacitor() || !hasNativeCallLogSyncPlugin()) return;
     let cancelled = false;
     const checkAndroidSetup = async () => {
@@ -824,7 +866,7 @@ function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, needsEmailVerification, isLocked, authUser]);
+  }, [authLoading, needsEmailVerification, isLocked, activeAccount]);
 
   const handleCompleteProfileSetup = useCallback(() => {
     setProfileSetupOpen(false);
@@ -957,7 +999,7 @@ function AppShell() {
             handleSwitchTab('calls', { fromBack: true });
           }
         },
-        showExitToast: () => showNotice('Press back again to exit', 'tap'),
+        showExitToast: () => showNotice(t('common.exitToast'), 'tap'),
         onExitApp: () => {
           void CapacitorApp.exitApp();
         },
@@ -966,7 +1008,7 @@ function AppShell() {
     return () => {
       void listenerPromise.then((handle) => handle.remove());
     };
-  }, [handleSwitchTab, showNotice]);
+  }, [handleSwitchTab, showNotice, t]);
 
   // Web browser Back parity via History sentinel + popstate
   useEffect(() => {
@@ -1035,7 +1077,7 @@ function AppShell() {
   }, [activeTab, markCallsTabOpened, clearSessionNewCalls]);
 
   useEffect(() => {
-    if (!notificationActionTarget || authLoading || (!authUser && !isGuest)) return;
+    if (!notificationActionTarget || authLoading || (!activeAccount && !isGuest)) return;
     if (notificationActionTarget.openUpdateCheck) {
       void handleManualUpdateCheck();
     } else if (notificationActionTarget.openHelpSupport) {
@@ -1066,7 +1108,7 @@ function AppShell() {
   }, [
     notificationActionTarget,
     authLoading,
-    authUser,
+    activeAccount,
     isGuest,
     clearNotificationActionTarget,
     handleManualUpdateCheck,
@@ -1076,7 +1118,7 @@ function AppShell() {
   // Unified Pull-to-Refresh across ALL tabs
   useEffect(() => {
     if (authLoading || needsEmailVerification || isLocked) return;
-    if (!authUser && !isGuest) return;
+    if (!activeAccount && !isGuest) return;
 
     const modalOpen =
       Boolean(detailId) ||
@@ -1181,7 +1223,7 @@ function AppShell() {
     authLoading,
     needsEmailVerification,
     isLocked,
-    authUser,
+    activeAccount,
     isGuest,
     detailId,
     selectedContactNumber,
@@ -1379,7 +1421,22 @@ function AppShell() {
           >
             <div className="ca-boot-sweep h-full w-1/2 rounded-full bg-[#FF6A00]" />
           </div>
+
+          {bootOfflineActionReady && (
+            <button
+              type="button"
+              onClick={skipOfflineBootWait}
+              className="mt-5 min-h-[38px] px-4 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
+            >
+              Open offline
+            </button>
+          )}
         </div>
+        <OfflineIndicator
+          isOfflineOverride={syncStatus === 'offline'}
+          onRetry={() => void handleHardRefreshAll()}
+          reconnecting={refreshPillPhase === 'refreshing'}
+        />
       </div>
     );
   }
@@ -1487,7 +1544,7 @@ function AppShell() {
     );
   }
 
-  if (!authUser && !isGuest) {
+  if (!activeAccount && !isGuest) {
     return (
       <div className="min-h-dvh bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[#08246B] dark:text-white flex flex-col ca-safe-pt ca-safe-pb">
         <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-2.5 sm:py-3.5 flex items-center justify-between gap-2.5">
@@ -1534,7 +1591,11 @@ function AppShell() {
           {guideOpen && <AppGuideModal open={guideOpen} onClose={handleCloseGuide} />}
           {updateNotice && <UpdateNoticeModal update={updateNotice} onDismiss={handleDismissUpdate} />}
         </Suspense>
-        <OfflineIndicator />
+        <OfflineIndicator
+          isOfflineOverride={syncStatus === 'offline'}
+          onRetry={() => void handleHardRefreshAll()}
+          reconnecting={refreshPillPhase === 'refreshing'}
+        />
 
         <AnimatePresence>
           {notice && (
@@ -1569,7 +1630,7 @@ function AppShell() {
         onVerifyAccountPassword={(pwd) => verifyIdentityForPinReset(pwd)}
         onVerifyGoogleAccount={() => verifyIdentityForPinReset()}
         onSendPasswordReset={sendPasswordReset}
-        authEmail={authUser?.email ?? null}
+        authEmail={activeAccount?.email ?? null}
         authProvider={authProvider}
         lockUntil={pinLockoutUntil}
         pinEnabled={pinEnabled}
@@ -1771,31 +1832,31 @@ function AppShell() {
             App Guide &amp; About
           </button>
 
-          {authUser ? (
+          {activeAccount ? (
             <button
               type="button"
               onClick={() => handleSwitchTab('settings')}
               className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center gap-2.5 text-left hover:border-[#FF6A00] transition-colors"
             >
-              {userPhotoUrl ? (
+              {userPhotoUrl || activeAccount.photoURL ? (
                 <img
-                  src={userPhotoUrl}
-                  alt={profileName || authUser.displayName || 'Account'}
+                  src={userPhotoUrl || activeAccount.photoURL || ''}
+                  alt={profileName || activeAccount.displayName || 'Account'}
                   referrerPolicy="no-referrer"
                   decoding="async"
                   className="w-7 h-7 rounded-full object-cover shrink-0"
                 />
               ) : (
                 <span className="w-7 h-7 rounded-full bg-[#FF6A00] text-white text-xs font-bold flex items-center justify-center shrink-0">
-                  {firstGraphemes(profileName || authUser.displayName || authUser.email || 'U', 1).toLocaleUpperCase()}
+                  {firstGraphemes(profileName || activeAccount.displayName || activeAccount.email || 'U', 1).toLocaleUpperCase()}
                 </span>
               )}
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
-                  {profileName || authUser.displayName || authUser.email?.split('@')[0] || 'Account'}
+                  {profileName || activeAccount.displayName || activeAccount.email?.split('@')[0] || 'Account'}
                 </p>
                 <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all leading-snug">
-                  {authUser.email}
+                  {activeAccount.email}
                 </p>
               </div>
             </button>
@@ -1863,20 +1924,20 @@ function AppShell() {
             <button
               type="button"
               onClick={() => handleSwitchTab('settings')}
-              aria-label={authUser ? 'Account settings' : 'Sign in or open settings'}
+              aria-label={activeAccount ? 'Account settings' : 'Sign in or open settings'}
               className="min-h-[44px] min-w-[38px] flex items-center justify-center rounded-xl text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]"
             >
-              {userPhotoUrl ? (
+              {userPhotoUrl || activeAccount?.photoURL ? (
                 <img
-                  src={userPhotoUrl}
-                  alt={profileName || authUser?.displayName || 'Account'}
+                  src={userPhotoUrl || activeAccount?.photoURL || ''}
+                  alt={profileName || activeAccount?.displayName || 'Account'}
                   referrerPolicy="no-referrer"
                   decoding="async"
                   className="w-6 h-6 rounded-full object-cover border border-[#DDE4EA] dark:border-[var(--dark-border)]"
                 />
-              ) : authUser ? (
+              ) : activeAccount ? (
                 <span className="w-6 h-6 rounded-full bg-[#FF6A00] text-white text-[11px] font-bold flex items-center justify-center">
-                  {firstGraphemes(profileName || authUser.displayName || authUser.email || 'U', 1).toLocaleUpperCase()}
+                  {firstGraphemes(profileName || activeAccount.displayName || activeAccount.email || 'U', 1).toLocaleUpperCase()}
                 </span>
               ) : (
                 <LogIn size={17} className="text-[#4B5563] dark:text-[var(--dark-text-secondary)]" />
@@ -2296,6 +2357,7 @@ function AppShell() {
       />
 
       <OfflineIndicator
+        isOfflineOverride={syncStatus === 'offline'}
         onRetry={() => void handleHardRefreshAll()}
         reconnecting={refreshPillPhase === 'refreshing'}
       />

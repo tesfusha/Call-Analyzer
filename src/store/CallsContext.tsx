@@ -80,11 +80,21 @@ import {
   subscribeNativeCallLog,
   subscribeNativeNotificationActions,
   syncNativeCallLogIncremental,
+  syncNativeHomeWidget,
   syncNativeStatusBar,
   unlockNativeBiometricLogin,
   updateNativeMissedCallSettings,
   updateNativeMorningSummarySettings,
 } from '@/src/lib/capacitor';
+import { buildHomeWidgetSnapshot } from '@/src/lib/homeWidget';
+import {
+  loadUiLang,
+  saveUiLang,
+  translateUi,
+  uiLangToCalendarLang,
+  type UiLang,
+  type UiStringKey,
+} from '@/src/lib/i18n';
 import {
   DEFAULT_RELATIONSHIP_TAGS,
   LEGACY_SAMPLE_FAVORITE_KEYS,
@@ -381,6 +391,74 @@ function detectAuthProvider(user: User): AuthProviderType {
   return user.providerData.some((p) => p.providerId === 'google.com') ? 'google' : 'password';
 }
 
+export type CachedSessionMeta = {
+  uid: string;
+  displayName: string | null;
+  email: string | null;
+  photoURL: string | null;
+  emailVerified: boolean;
+  providerId: AuthProviderType | null;
+};
+
+const CACHED_SESSION_KEY = 'callanalyzer.cachedSession.v1';
+const SESSION_HINT_KEY = 'callanalyzer.sessionHint.v1';
+
+function readCachedSessionMeta(): CachedSessionMeta | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(CACHED_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedSessionMeta>;
+    if (
+      !parsed ||
+      typeof parsed.uid !== 'string' ||
+      !parsed.uid.trim() ||
+      parsed.emailVerified !== true
+    ) {
+      return null;
+    }
+    return {
+      uid: parsed.uid.trim(),
+      displayName: typeof parsed.displayName === 'string' ? parsed.displayName : null,
+      email: typeof parsed.email === 'string' ? parsed.email : null,
+      photoURL: typeof parsed.photoURL === 'string' ? parsed.photoURL : null,
+      emailVerified: true,
+      providerId:
+        parsed.providerId === 'google' || parsed.providerId === 'password'
+          ? parsed.providerId
+          : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedSessionMeta(meta: CachedSessionMeta | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (!meta || !meta.emailVerified || !meta.uid) {
+      localStorage.removeItem(CACHED_SESSION_KEY);
+      return;
+    }
+    localStorage.setItem(CACHED_SESSION_KEY, JSON.stringify(meta));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function writeSessionHintStorage(signedIn: boolean): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (signedIn) {
+      localStorage.setItem(SESSION_HINT_KEY, '1');
+    } else {
+      localStorage.removeItem(SESSION_HINT_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function mapFirebaseAuthError(error: unknown, fallback: string): string {
   const code = (error as { code?: string })?.code ?? '';
   switch (code) {
@@ -476,6 +554,9 @@ type CallsContextValue = {
   tariffs: TariffConfig;
   simLabels: SimLabels;
   calendarPrefs: CalendarPrefs;
+  uiLang: UiLang;
+  setUiLang: (lang: UiLang) => void;
+  t: (key: UiStringKey, vars?: Record<string, string | number>) => string;
   reminderPrefs: ReminderPrefs;
   alertTypePrefs: AlertTypePrefs;
   setAlertTypePrefs: (next: AlertTypePrefs) => void;
@@ -555,7 +636,9 @@ type CallsContextValue = {
   signInWithBiometric: () => Promise<AuthActionResult>;
   unlockWithBiometric: () => Promise<boolean>;
   authUser: User | null;
+  cachedSession: CachedSessionMeta | null;
   authLoading: boolean;
+  skipOfflineBootWait: () => void;
   isGuest: boolean;
   needsEmailVerification: boolean;
   authProvider: AuthProviderType | null;
@@ -1019,6 +1102,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const [calendarPrefs, setCalendarPrefsState] = useState<CalendarPrefs>({
     ...DEFAULT_CALENDAR_PREFS,
   });
+  const [uiLang, setUiLangState] = useState<UiLang>(() => loadUiLang());
   const [reminderPrefs, setReminderPrefsState] = useState<ReminderPrefs>({
     ...DEFAULT_REMINDER_PREFS,
   });
@@ -1339,14 +1423,52 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     setNotificationActionTarget(null);
   }, []);
 
+  const [cachedSession, setCachedSessionState] = useState<CachedSessionMeta | null>(() =>
+    readCachedSessionMeta(),
+  );
+  const cachedSessionRef = useRef<CachedSessionMeta | null>(cachedSession);
+  cachedSessionRef.current = cachedSession;
+  const setCachedSession = useCallback((meta: CachedSessionMeta | null) => {
+    cachedSessionRef.current = meta;
+    setCachedSessionState(meta);
+    writeCachedSessionMeta(meta);
+  }, []);
+  const preHydratedRef = useRef<{
+    uid: string;
+    pendingReg: PendingRegistration | null;
+    bioStatus: NativeBiometricStatus | null;
+  } | null>(null);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(() => {
     try {
-      return typeof localStorage !== 'undefined' && localStorage.getItem('callanalyzer.sessionHint.v1') === '1';
+      return (
+        typeof localStorage !== 'undefined' &&
+        (localStorage.getItem(SESSION_HINT_KEY) === '1' || readCachedSessionMeta() !== null)
+      );
     } catch {
       return false;
     }
   });
+  const skipOfflineBootWait = useCallback(() => {
+    const cached = cachedSessionRef.current;
+    if (cached?.emailVerified && hydratedUidRef.current !== cached.uid) {
+      // Wait for local IndexedDB lock state to finish loading before revealing workspace
+      return;
+    }
+    setAuthLoading(false);
+    if (cached?.emailVerified && hydratedUidRef.current === cached.uid) {
+      setSyncStatus('offline');
+    }
+  }, []);
+  const getActiveVerifiedUid = useCallback((): string | null => {
+    const user = auth.currentUser;
+    if (user?.emailVerified) return user.uid;
+    const cached = cachedSessionRef.current;
+    if (cached?.emailVerified && hydratedUidRef.current === cached.uid) {
+      return cached.uid;
+    }
+    return null;
+  }, []);
   const [isGuest, setIsGuest] = useState<boolean>(false);
   const isGuestRef = useRef<boolean>(false);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
@@ -1641,7 +1763,12 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const canPersistScoped = (uid: string | null): uid is string =>
-    Boolean(uid && hydratedUidRef.current === uid && auth.currentUser?.uid === uid);
+    Boolean(
+      uid &&
+        hydratedUidRef.current === uid &&
+        (auth.currentUser?.uid === uid ||
+          (cachedSessionRef.current?.uid === uid && cachedSessionRef.current.emailVerified)),
+    );
 
   useEffect(() => {
     if (!canPersistScoped(hydratedUid)) return;
@@ -2846,6 +2973,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     (actionReason?: string): User | null => {
       const user = auth.currentUser;
       if (!user || !user.emailVerified) {
+        if (cachedSessionRef.current?.emailVerified) {
+          showNotice('Reconnect to the internet to complete this cloud action.', 'warning');
+          return null;
+        }
         if (isGuestRef.current) {
           openAuthPrompt(
             'signin',
@@ -2859,6 +2990,23 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       return user;
     },
     [openAuthPrompt, showNotice],
+  );
+
+  const requireLocalAccountUid = useCallback(
+    (actionReason?: string): string | null => {
+      const uid = getActiveVerifiedUid();
+      if (uid) return uid;
+      if (isGuestRef.current) {
+        openAuthPrompt(
+          'signin',
+          actionReason ?? 'Login or create an account to save or import your own data.',
+        );
+      } else {
+        showNotice('Sign in to your verified account to modify data.');
+      }
+      return null;
+    },
+    [getActiveVerifiedUid, openAuthPrompt, showNotice],
   );
 
   // Firebase Auth listener + strictly isolated UID-scoped IndexedDB hydration + account settings sync
@@ -2880,29 +3028,94 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     const isNavigatorOffline = () =>
       typeof navigator !== 'undefined' && navigator.onLine === false;
 
-    const writeSessionHint = (signedIn: boolean) => {
-      try {
-        if (typeof localStorage === 'undefined') return;
-        if (signedIn) {
-          localStorage.setItem('callanalyzer.sessionHint.v1', '1');
-        } else {
-          localStorage.removeItem('callanalyzer.sessionHint.v1');
+    const applyHydratedScope = (
+      uid: string,
+      scoped: HydratedScopedUserData['snapshot'],
+      pendingReg: PendingRegistration | null,
+      bioStatus: NativeBiometricStatus | null,
+      photoFallback: string | null,
+      preserveExistingSessionState: boolean,
+    ) => {
+      applySnapshotToState(scoped);
+      if (bioStatus) {
+        biometricStatusRef.current = bioStatus;
+        setBiometricStatus(bioStatus);
+        if (bioStatus.hasSavedLogin) {
+          void clearNativeBiometricLogin().catch(() => {});
         }
-      } catch {
-        // Ignore storage errors
       }
+      if (!preserveExistingSessionState) {
+        const skipLockOnce = skipInitialLockOnFreshSignInRef.current;
+        skipInitialLockOnFreshSignInRef.current = false;
+        lastActivityAtRef.current = Date.now();
+        backgroundedAtRef.current = null;
+        setIsLocked(
+          !skipLockOnce &&
+            (Boolean(scoped.pinHash) || Boolean(bioStatus?.available && bioStatus?.unlockEnabled)),
+        );
+      }
+      const storedLockout = readPinLockoutState(userStorageKey(uid, 'pinLockout'));
+      setPinLockoutUntil(storedLockout.lockUntil > Date.now() ? storedLockout.lockUntil : 0);
+      localProfileUpdatedAtRef.current = scoped.profileUpdatedAt;
+      const initialHydratedPhone =
+        pendingReg?.phone ?? (scoped.userPhoneExplicitlySet ? scoped.userPhone : null);
+      const initialHydratedPhoto = scoped.userPhotoExplicitlySet
+        ? scoped.userPhotoUrl
+        : (scoped.userPhotoUrl ?? photoFallback ?? null);
+      accountMetaRef.current = {
+        phone: initialHydratedPhone,
+        bio: scoped.userBio?.trim() || null,
+        photoURL: initialHydratedPhoto,
+        photoExplicitlySet: scoped.userPhotoExplicitlySet,
+        termsAccepted: pendingReg ? pendingReg.termsAccepted : null,
+        termsAcceptedAt: pendingReg ? pendingReg.termsAcceptedAt : null,
+      };
+      setUserPhone(initialHydratedPhone);
+      setUserPhotoUrlState(initialHydratedPhoto);
+      setUserBioState(scoped.userBio || '');
+
+      hydratedUidRef.current = uid;
+      setHydratedUid(uid);
     };
 
-    // Never hang boot waiting on Firebase Auth iframe or slow offline storage
     let authSettled = false;
-    const offlineFastUnblockTimer = window.setTimeout(
-      () => {
-        if (!cancelled && !authSettled && isNavigatorOffline()) {
-          setAuthLoading(false);
+
+    // Pre-hydrate verified cached account immediately from IndexedDB so offline/lie-fi boot opens in <50ms
+    const bootCached = readCachedSessionMeta();
+    if (bootCached?.emailVerified) {
+      void (async () => {
+        const bioPromise = hasNativeBiometricPlugin()
+          ? Promise.race([
+              getNativeBiometricStatus(bootCached.uid),
+              new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 250)),
+            ])
+          : Promise.resolve(null);
+        const [{ snapshot: scoped, pendingReg }, bioStatus] = await Promise.all([
+          readScopedUserStateAsync(bootCached.uid),
+          bioPromise,
+        ]);
+        if (cancelled || authSettled || isGuestRef.current) return;
+        preHydratedRef.current = { uid: bootCached.uid, pendingReg, bioStatus };
+        applyHydratedScope(bootCached.uid, scoped, pendingReg, bioStatus, bootCached.photoURL, false);
+        setSyncStatus(isNavigatorOffline() ? 'offline' : 'syncing');
+        setAuthLoading(false);
+      })();
+    }
+
+    // Never hang boot waiting on Firebase Auth iframe or lie-fi network stalls
+    const offlineFastUnblockTimer = window.setTimeout(() => {
+      if (!cancelled && !authSettled) {
+        const cached = cachedSessionRef.current;
+        if (cached?.emailVerified && hydratedUidRef.current !== cached.uid) {
+          // Local IndexedDB pre-hydration handles authLoading(false) as soon as pinHash/biometric state is loaded
+          return;
         }
-      },
-      1200,
-    );
+        setAuthLoading(false);
+        if (cached?.emailVerified && hydratedUidRef.current === cached.uid) {
+          setSyncStatus('offline');
+        }
+      }
+    }, 450);
 
     // Complete any pending Google Sign-In redirect flow only when online on web
     if (!isNativeCapacitor() && !isNavigatorOffline()) {
@@ -2932,7 +3145,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       cleanupListeners();
 
       if (!user) {
-        writeSessionHint(false);
+        writeSessionHintStorage(false);
+        setCachedSession(null);
+        preHydratedRef.current = null;
         hydratedUidRef.current = null;
         setHydratedUid(null);
         workspaceReadyRef.current = null;
@@ -2969,9 +3184,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      writeSessionHint(true);
+      writeSessionHintStorage(true);
 
       if (!user.emailVerified) {
+        setCachedSession(null);
+        preHydratedRef.current = null;
         hydratedUidRef.current = null;
         setHydratedUid(null);
         workspaceReadyRef.current = null;
@@ -2989,68 +3206,61 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       }
 
       const uid = user.uid;
-      hydratedUidRef.current = null;
-      setHydratedUid(null);
-      isAdminRef.current = false;
-      setIsAdmin(false);
+      setCachedSession({
+        uid,
+        displayName: user.displayName ?? null,
+        email: user.email ?? null,
+        photoURL: user.photoURL ?? null,
+        emailVerified: true,
+        providerId: detectAuthProvider(user),
+      });
+
+      const cachedPreHydration =
+        preHydratedRef.current?.uid === uid && hydratedUidRef.current === uid
+          ? preHydratedRef.current
+          : null;
+      preHydratedRef.current = null;
+
+      let pendingReg: PendingRegistration | null = cachedPreHydration?.pendingReg ?? null;
+      let initialHydratedPhone = accountMetaRef.current.phone;
+      let initialHydratedPhoto = accountMetaRef.current.photoURL;
+      let initialHydratedName = stateRef.current.profileName || user.displayName || '';
+      let initialHydratedBio = stateRef.current.userBio?.trim() || null;
+
       setIsGuest(false);
       setAuthPromptMode('closed');
       setAuthPromptReason(null);
       clearLegacyUnscopedKeys();
 
-      // Clear any previous/guest state first, then hydrate ONLY this logged-in user's IndexedDB cache
-      applySnapshotToState(createEmptySnapshot());
-      const bioPromise = hasNativeBiometricPlugin()
-        ? Promise.race([
-            getNativeBiometricStatus(uid),
-            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 600)),
-          ])
-        : Promise.resolve(null);
-      const [{ snapshot: scoped, pendingReg }, bioStatus] = await Promise.all([
-        readScopedUserStateAsync(uid),
-        bioPromise,
-      ]);
-      if (cancelled || myRun !== activeRun || auth.currentUser?.uid !== uid) {
-        return;
-      }
-      applySnapshotToState(scoped);
-      if (bioStatus) {
-        biometricStatusRef.current = bioStatus;
-        setBiometricStatus(bioStatus);
-        if (bioStatus.hasSavedLogin) {
-          void clearNativeBiometricLogin().catch(() => {});
-        }
-      }
-      const skipLockOnce = skipInitialLockOnFreshSignInRef.current;
-      skipInitialLockOnFreshSignInRef.current = false;
-      lastActivityAtRef.current = Date.now();
-      backgroundedAtRef.current = null;
-      setIsLocked(
-        !skipLockOnce &&
-          (Boolean(scoped.pinHash) || Boolean(bioStatus?.available && bioStatus?.unlockEnabled)),
-      );
-      const storedLockout = readPinLockoutState(userStorageKey(uid, 'pinLockout'));
-      setPinLockoutUntil(storedLockout.lockUntil > Date.now() ? storedLockout.lockUntil : 0);
-      localProfileUpdatedAtRef.current = scoped.profileUpdatedAt;
-      const initialHydratedPhone =
-        pendingReg?.phone ?? (scoped.userPhoneExplicitlySet ? scoped.userPhone : null);
-      const initialHydratedPhoto = scoped.userPhotoExplicitlySet
-        ? scoped.userPhotoUrl
-        : (scoped.userPhotoUrl ?? user.photoURL ?? null);
-      accountMetaRef.current = {
-        phone: initialHydratedPhone,
-        bio: scoped.userBio?.trim() || null,
-        photoURL: initialHydratedPhoto,
-        photoExplicitlySet: scoped.userPhotoExplicitlySet,
-        termsAccepted: pendingReg ? pendingReg.termsAccepted : null,
-        termsAcceptedAt: pendingReg ? pendingReg.termsAcceptedAt : null,
-      };
-      setUserPhone(initialHydratedPhone);
-      setUserPhotoUrlState(initialHydratedPhoto);
-      setUserBioState(scoped.userBio || '');
+      if (!cachedPreHydration) {
+        hydratedUidRef.current = null;
+        setHydratedUid(null);
+        isAdminRef.current = false;
+        setIsAdmin(false);
 
-      hydratedUidRef.current = uid;
-      setHydratedUid(uid);
+        // Clear any previous/guest state first, then hydrate ONLY this logged-in user's IndexedDB cache
+        applySnapshotToState(createEmptySnapshot());
+        const bioPromise = hasNativeBiometricPlugin()
+          ? Promise.race([
+              getNativeBiometricStatus(uid),
+              new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 600)),
+            ])
+          : Promise.resolve(null);
+        const [{ snapshot: scoped, pendingReg: loadedPendingReg }, bioStatus] = await Promise.all([
+          readScopedUserStateAsync(uid),
+          bioPromise,
+        ]);
+        if (cancelled || myRun !== activeRun || auth.currentUser?.uid !== uid) {
+          return;
+        }
+        pendingReg = loadedPendingReg;
+        applyHydratedScope(uid, scoped, pendingReg, bioStatus, user.photoURL ?? null, false);
+        initialHydratedPhone = accountMetaRef.current.phone;
+        initialHydratedPhoto = accountMetaRef.current.photoURL;
+        initialHydratedName = scoped.profileName || user.displayName || '';
+        initialHydratedBio = scoped.userBio?.trim() || null;
+      }
+
       setAuthUser(user);
       setAuthLoading(false);
       setSyncStatus(isNavigatorOffline() ? 'offline' : 'syncing');
@@ -3070,10 +3280,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         void recordDailyActiveClient(user);
         void syncUserRegistry(
           user,
-          scoped.profileName || user.displayName || '',
+          initialHydratedName,
           initialHydratedPhone,
           initialHydratedPhoto,
-          scoped.userBio?.trim() || null,
+          initialHydratedBio,
         ).catch(() => {});
       }
 
@@ -3308,8 +3518,20 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       };
 
       try {
+        if (isNavigatorOffline()) {
+          resolveWorkspaceReady();
+          setSyncStatus('offline');
+          attachWorkspaceSnapshotListener();
+          return;
+        }
+
         const local = stateRef.current;
-        const userSnap = await getDoc(userDocRef);
+        const userSnap = await Promise.race([
+          getDoc(userDocRef),
+          new Promise<never>((_, reject) =>
+            window.setTimeout(() => reject(new Error('FIRESTORE_GETDOC_TIMEOUT')), 3500),
+          ),
+        ]);
 
         if (cancelled || myRun !== activeRun) {
           resolveWorkspaceReady();
@@ -3583,7 +3805,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         attachWorkspaceSnapshotListener();
       } catch (error) {
         resolveWorkspaceReady();
-        if (isFirestoreOfflineError(error)) {
+        const isTimedOut = error instanceof Error && error.message === 'FIRESTORE_GETDOC_TIMEOUT';
+        if (isTimedOut || isFirestoreOfflineError(error)) {
           setSyncStatus('offline');
           attachWorkspaceSnapshotListener();
           return;
@@ -3602,7 +3825,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       cleanupListeners();
       unsubAuth();
     };
-  }, [applySnapshotToState, persistWorkspaceToCloud, recordDailyActiveClient, showNotice, syncUserRegistry, verifyRefreshKey]);
+  }, [applySnapshotToState, persistWorkspaceToCloud, recordDailyActiveClient, setCachedSession, showNotice, syncUserRegistry, verifyRefreshKey]);
 
   const refreshNativeAlarmReliability =
     useCallback(async (): Promise<NativeAlarmReliabilityStatus> => {
@@ -4363,6 +4586,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       lastPushedCallsFingerprintRef.current = '';
       resetCloudCallBatchCache();
       setCallLogCloudSyncProgress(null);
+      preHydratedRef.current = null;
+      writeSessionHintStorage(false);
+      setCachedSession(null);
       hydratedUidRef.current = null;
       setHydratedUid(null);
       workspaceReadyRef.current = null;
@@ -4385,7 +4611,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setIsGuest(false);
       setAuthPromptMode('closed');
       setAuthPromptReason(null);
-      await signOut(auth);
+      if (auth.currentUser) {
+        await signOut(auth);
+      } else {
+        setAuthUser(null);
+      }
       if (!keepSilentGoogle) {
         await runNativeSignOut();
       }
@@ -4403,13 +4633,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     } catch {
       showNotice('Could not sign out right now.');
     }
-  }, [applySnapshotToState, showNotice]);
+  }, [applySnapshotToState, setCachedSession, showNotice]);
 
   const deleteAllLocalData = useCallback(async () => {
-    const user = requireSignedInUser();
-    if (!user) return;
+    const uid = requireLocalAccountUid();
+    if (!uid) return;
     try {
-      await clearUserScopedStorage(user.uid);
+      await clearUserScopedStorage(uid);
       dailyAlertCacheRef.current = null;
       setSessionNewCallIdsList([]);
       setPinLockoutUntil(0);
@@ -4418,7 +4648,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     } catch {
       showNotice('Could not delete local data right now.', 'warning');
     }
-  }, [applySnapshotToState, requireSignedInUser, showNotice]);
+  }, [applySnapshotToState, requireLocalAccountUid, showNotice]);
 
   const syncNow = useCallback(
     async (options?: { silent?: boolean }): Promise<boolean> => {
@@ -4445,11 +4675,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         registrySynced = false;
       }
       if (!synced && !registrySynced) {
+        setSyncStatus('offline');
         if (!silent) {
           showNotice('You are offline. Settings remain saved locally on this device.', 'warning');
         }
         return false;
       }
+      setSyncStatus('synced');
       if (!silent) {
         showNotice(
           stateRef.current.callLogSyncEnabled
@@ -5399,8 +5631,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   const setAppPin = useCallback(
     async (pin: string) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       const clean = pin.trim();
       if (!/^\d{4}$/.test(clean)) {
         showNotice('PIN must be exactly 4 digits.');
@@ -5409,9 +5641,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       try {
         const hashed = await hashPin(clean);
         setPinHash(hashed);
-        await idbSetScoped(user.uid, 'pinHash', hashed);
-        removeStorageKey(userStorageKey(user.uid, 'pinHash'));
-        clearPinLockoutState(userStorageKey(user.uid, 'pinLockout'));
+        await idbSetScoped(uid, 'pinHash', hashed);
+        removeStorageKey(userStorageKey(uid, 'pinHash'));
+        clearPinLockoutState(userStorageKey(uid, 'pinLockout'));
         setPinLockoutUntil(0);
         lastActivityAtRef.current = Date.now();
         backgroundedAtRef.current = null;
@@ -5425,7 +5657,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         showNotice(msg, 'warning');
       }
     },
-    [requireSignedInUser, showNotice],
+    [requireLocalAccountUid, showNotice],
   );
 
   const setAutoLockMinutes = useCallback(
@@ -5434,9 +5666,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setAutoLockMinutesState(clean);
       autoLockMinutesRef.current = clean;
       lastActivityAtRef.current = Date.now();
-      const user = auth.currentUser;
-      if (user) {
-        void idbSetScoped(user.uid, 'autoLockMinutes', clean);
+      const uid = getActiveVerifiedUid();
+      if (uid) {
+        void idbSetScoped(uid, 'autoLockMinutes', clean);
       }
       const label =
         clean === 0
@@ -5444,17 +5676,17 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           : `after ${clean} minute${clean === 1 ? '' : 's'} of inactivity`;
       showNotice(`Auto-lock set to ${label}.`, 'tap');
     },
-    [showNotice],
+    [getActiveVerifiedUid, showNotice],
   );
 
   const clearAppPin = useCallback(() => {
-    const user = auth.currentUser;
+    const uid = getActiveVerifiedUid();
     setPinHash('');
     setPinLockoutUntil(0);
-    if (user) {
-      void idbSetScoped(user.uid, 'pinHash', '');
-      removeStorageKey(userStorageKey(user.uid, 'pinHash'));
-      clearPinLockoutState(userStorageKey(user.uid, 'pinLockout'));
+    if (uid) {
+      void idbSetScoped(uid, 'pinHash', '');
+      removeStorageKey(userStorageKey(uid, 'pinHash'));
+      clearPinLockoutState(userStorageKey(uid, 'pinLockout'));
     } else {
       clearPinLockoutState('callanalyzer.guest.pinLockout');
     }
@@ -5463,13 +5695,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     );
     setIsLocked(stillLockedByBiometric);
     showNotice('Screen lock PIN removed.', 'warning');
-  }, [showNotice]);
+  }, [getActiveVerifiedUid, showNotice]);
 
   const unlockWithPin = useCallback(
     async (pin: string): Promise<boolean> => {
-      const user = auth.currentUser;
-      const lockoutKey = user
-        ? userStorageKey(user.uid, 'pinLockout')
+      const uid = getActiveVerifiedUid();
+      const lockoutKey = uid
+        ? userStorageKey(uid, 'pinLockout')
         : 'callanalyzer.guest.pinLockout';
       const lockout = readPinLockoutState(lockoutKey);
       const now = Date.now();
@@ -5499,7 +5731,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       triggerHaptic('warning');
       return false;
     },
-    [pinHash],
+    [getActiveVerifiedUid, pinHash],
   );
 
   const lockApp = useCallback(() => {
@@ -5520,17 +5752,26 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setBiometricStatus(null);
       return;
     }
-    const status = await getNativeBiometricStatus(auth.currentUser?.uid ?? null);
+    const status = await getNativeBiometricStatus(
+      auth.currentUser?.uid ??
+        (cachedSessionRef.current?.emailVerified ? cachedSessionRef.current.uid : null),
+    );
     biometricStatusRef.current = status;
     setBiometricStatus(status);
   }, []);
 
   useEffect(() => {
     void refreshBiometricStatus();
-  }, [authUser?.uid, refreshBiometricStatus]);
+  }, [authUser?.uid, cachedSession?.uid, refreshBiometricStatus]);
 
   useEffect(() => {
-    if (!authUser?.emailVerified || !hydratedUid || hydratedUid !== authUser.uid || isGuest) {
+    const activeUid =
+      authUser?.emailVerified
+        ? authUser.uid
+        : cachedSession?.emailVerified
+          ? cachedSession.uid
+          : null;
+    if (!activeUid || !hydratedUid || hydratedUid !== activeUid || isGuest) {
       backgroundedAtRef.current = null;
       return;
     }
@@ -5618,15 +5859,15 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   const toggleBiometricUnlock = useCallback(
     async (enabled: boolean): Promise<boolean> => {
-      const user = requireSignedInUser();
-      if (!user) return false;
+      const uid = requireLocalAccountUid();
+      if (!uid) return false;
       if (!hasNativeBiometricPlugin()) {
         showNotice('Fingerprint App Lock is only available inside the Android APK.', 'warning');
         return false;
       }
       try {
         const res = await runWithResumeLockSuppressed(() =>
-          setNativeBiometricUnlockEnabled(user.uid, enabled),
+          setNativeBiometricUnlockEnabled(uid, enabled),
         );
         await refreshBiometricStatus();
         if (res.cancelled) {
@@ -5644,7 +5885,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [refreshBiometricStatus, requireSignedInUser, runWithResumeLockSuppressed, showNotice],
+    [refreshBiometricStatus, requireLocalAccountUid, runWithResumeLockSuppressed, showNotice],
   );
 
   const unlockWithBiometric = useCallback(async (): Promise<boolean> => {
@@ -5658,9 +5899,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         }),
       );
       if (res.authenticated) {
-        const user = auth.currentUser;
-        const lockoutKey = user
-          ? userStorageKey(user.uid, 'pinLockout')
+        const uid = getActiveVerifiedUid();
+        const lockoutKey = uid
+          ? userStorageKey(uid, 'pinLockout')
           : 'callanalyzer.guest.pinLockout';
         clearPinLockoutState(lockoutKey);
         setPinLockoutUntil(0);
@@ -5676,7 +5917,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       showNotice(msg, 'warning');
       return false;
     }
-  }, [runWithResumeLockSuppressed, showNotice]);
+  }, [getActiveVerifiedUid, runWithResumeLockSuppressed, showNotice]);
 
   const enableBiometricLogin = useCallback(
     async (password?: string): Promise<AuthActionResult> => {
@@ -5945,6 +6186,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         await runNativeSignOut();
 
         lastPasswordCredRef.current = null;
+        preHydratedRef.current = null;
+        writeSessionHintStorage(false);
+        setCachedSession(null);
         hydratedUidRef.current = null;
         setHydratedUid(null);
         workspaceReadyRef.current = null;
@@ -5983,7 +6227,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: msg };
       }
     },
-    [applySnapshotToState, refreshBiometricStatus, showNotice, verifyIdentityForPinReset],
+    [applySnapshotToState, refreshBiometricStatus, setCachedSession, showNotice, verifyIdentityForPinReset],
   );
 
   // Internal addCall workhorse used by both native Android sync and file/backup imports.
@@ -5991,10 +6235,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   // empty local tag/note/name/sim fields without overwriting non-empty local values.
   const addCall = useCallback(
     (input: CallRecord | CallRecord[]): ImportCounts => {
-      const user = requireSignedInUser(
+      const uid = requireLocalAccountUid(
         'Login or create an account to import your own call history.',
       );
-      if (!user) return { added: 0, duplicates: 0, merged: 0 };
+      if (!uid) return { added: 0, duplicates: 0, merged: 0 };
 
       const records = Array.isArray(input) ? input : [input];
       if (records.length === 0) return { added: 0, duplicates: 0, merged: 0 };
@@ -6065,7 +6309,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         addedIds: fresh.map((c) => c.id),
       };
     },
-    [addCustomTag, requireSignedInUser],
+    [addCustomTag, requireLocalAccountUid],
   );
 
   const triggerLongGapAlertsForAdded = useCallback(
@@ -6156,10 +6400,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       manual?: boolean;
       includeHiddenOverride?: boolean;
     } = {}) => {
-      const user = requireSignedInUser(
+      const uid = requireLocalAccountUid(
         'Login and verify your email to sync real call logs from your phone.',
       );
-      if (!user) return;
+      if (!uid) return;
       if (!isNativeCapacitor() || !hasNativeCallLogPlugin()) {
         if (manual) {
           showNotice('Phone call-log sync is only available inside the Android APK.', 'warning');
@@ -6184,7 +6428,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           }
 
           const hasFullHistorySynced = await getScopedWithLegacyMigration<boolean>(
-            user.uid,
+            uid,
             'fullHistorySyncedV5',
             false,
           );
@@ -6214,7 +6458,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             }
           }
           if (!hasFullHistorySynced && perm?.callLog === 'granted' && !result.reachedPageCap) {
-            await idbSetScoped(user.uid, 'fullHistorySyncedV5', true);
+            await idbSetScoped(uid, 'fullHistorySyncedV5', true);
           }
           void refreshDeviceCallLogStats();
 
@@ -6276,7 +6520,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
         const lastSince = fullResync
           ? 0
-          : await getScopedWithLegacyMigration<number>(user.uid, syncSuffix, 0);
+          : await getScopedWithLegacyMigration<number>(uid, syncSuffix, 0);
         const fetched = await fetchNativeRecentCalls(lastSince);
         if (fetched.length === 0) {
           if (manual) {
@@ -6289,7 +6533,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         }
         const maxTs = fetched.reduce((acc, item) => Math.max(acc, item.timestamp), lastSince);
         const counts = addCall(fetched);
-        await idbSetScoped(user.uid, syncSuffix, maxTs);
+        await idbSetScoped(uid, syncSuffix, maxTs);
         if (counts.added > 0 && counts.addedIds && counts.addedIds.length > 0) {
           const cutoff = prevCallsTabOpenedAtRef.current || stateRef.current.callsTabState.lastOpenedAt;
           const fetchedIdSet = new Set(counts.addedIds);
@@ -6370,7 +6614,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       notificationsEnabled,
       reminderPrefs,
       refreshDeviceCallLogStats,
-      requireSignedInUser,
+      requireLocalAccountUid,
       showNotice,
       triggerLongGapAlertsForAdded,
     ],
@@ -6388,11 +6632,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   const setIncludeHiddenCallNumbers = useCallback(
     async (enabled: boolean) => {
-      const user = requireSignedInUser('Sign in to change call-log sync preferences.');
-      if (!user) return;
+      const uid = requireLocalAccountUid('Sign in to change call-log sync preferences.');
+      if (!uid) return;
       setIncludeHiddenCallNumbersState(enabled);
       stateRef.current = { ...stateRef.current, includeHiddenCallNumbers: enabled };
-      await idbSetScoped(user.uid, 'includeHiddenCallNumbers', enabled);
+      await idbSetScoped(uid, 'includeHiddenCallNumbers', enabled);
 
       if (enabled) {
         showNotice('Including private & unknown numbers. Syncing full history...', 'tap');
@@ -6413,7 +6657,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         void refreshDeviceCallLogStats();
       }
     },
-    [refreshDeviceCallLogStats, requireSignedInUser, runPhoneCallSync, showNotice],
+    [refreshDeviceCallLogStats, requireLocalAccountUid, runPhoneCallSync, showNotice],
   );
 
   const syncCallLogsWithCloud = useCallback(
@@ -6629,7 +6873,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   const runSilentPhoneContactSync = useCallback(
     async (force = false) => {
-      if (!authUser?.emailVerified || !hydratedUid || hydratedUid !== authUser.uid) return;
+      const activeUid =
+        authUser?.emailVerified
+          ? authUser.uid
+          : cachedSession?.emailVerified
+            ? cachedSession.uid
+            : null;
+      if (!activeUid || !hydratedUid || hydratedUid !== activeUid) return;
       if (!isNativeCapacitor() || !canSyncAllPhoneContacts()) return;
       const now = Date.now();
       if (!force && now - lastSilentContactSyncRef.current < 120_000) return;
@@ -6638,7 +6888,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       if (!res.granted || res.contacts.length === 0) return;
       syncIncomingPhoneContactsDiff(res.contacts);
     },
-    [authUser, hydratedUid, syncIncomingPhoneContactsDiff],
+    [authUser, cachedSession, hydratedUid, syncIncomingPhoneContactsDiff],
   );
 
   const syncPhoneContacts = useCallback(async () => {
@@ -6647,7 +6897,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   // Auto-sync real-time Android call logs & granted phone contacts on launch and resume
   useEffect(() => {
-    if (!authUser?.emailVerified || !hydratedUid || hydratedUid !== authUser.uid) return;
+    const activeUid =
+      authUser?.emailVerified
+        ? authUser.uid
+        : cachedSession?.emailVerified
+          ? cachedSession.uid
+          : null;
+    if (!activeUid || !hydratedUid || hydratedUid !== activeUid) return;
     if (!isNativeCapacitor()) return;
 
     let cancelled = false;
@@ -6693,14 +6949,14 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       unsubNative?.();
       unsubContactsResume?.();
     };
-  }, [authUser, hydratedUid, runPhoneCallSync, runSilentPhoneContactSync]);
+  }, [authUser, cachedSession, hydratedUid, runPhoneCallSync, runSilentPhoneContactSync]);
 
   const importContactProfiles = useCallback(
     (incoming: ContactProfile[]): { added: number; updated: number } => {
-      const user = requireSignedInUser(
+      const uid = requireLocalAccountUid(
         'Login or create an account to import your phone contacts.',
       );
-      if (!user) return { added: 0, updated: 0 };
+      if (!uid) return { added: 0, updated: 0 };
 
       let added = 0;
       let updated = 0;
@@ -6762,15 +7018,15 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       return { added, updated };
     },
-    [requireSignedInUser],
+    [requireLocalAccountUid],
   );
 
   const importBackupPackage = useCallback(
     (pkg: ParsedImportPackage): BackupRestoreCounts => {
-      const user = requireSignedInUser(
+      const uid = requireLocalAccountUid(
         'Login or create an account to import calls and backups.',
       );
-      if (!user) {
+      if (!uid) {
         return {
           callsAdded: 0,
           callsDuplicates: 0,
@@ -6996,9 +7252,14 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         restoredSections.push('Settings');
       }
 
-      if (Object.keys(workspaceOverrides).length > 0) {
-        void ensureWorkspaceReady(user.uid)
-          .then(() => persistWorkspaceToCloud(user, workspaceOverrides))
+      const liveUser = auth.currentUser;
+      if (
+        Object.keys(workspaceOverrides).length > 0 &&
+        liveUser?.emailVerified &&
+        liveUser.uid === uid
+      ) {
+        void ensureWorkspaceReady(liveUser.uid)
+          .then(() => persistWorkspaceToCloud(liveUser, workspaceOverrides))
           .catch(() => {});
       }
 
@@ -7185,8 +7446,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   const patchCall = useCallback(
     (id: string, patch: CallPatch, options?: { applyTagToContact?: boolean }) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       triggerHaptic('success');
       const existingCall = stateRef.current.calls.find((c) => c.id === id);
       if (!existingCall) return;
@@ -7252,31 +7513,31 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         showNotice(`+${POINTS_CONFIG.CALL_TAG_OR_NOTE} pts earned for tagging/noting a call`, 'success');
       }
     },
-    [addCustomTag, requireSignedInUser, showNotice],
+    [addCustomTag, requireLocalAccountUid, showNotice],
   );
 
   const removeCall = useCallback(
     (id: string) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       triggerHaptic('warning');
       setCalls((prev) => prev.filter((call) => call.id !== id));
     },
-    [requireSignedInUser],
+    [requireLocalAccountUid],
   );
 
   const clearCalls = useCallback(() => {
-    const user = requireSignedInUser();
-    if (!user) return;
+    const uid = requireLocalAccountUid();
+    if (!uid) return;
     setCalls([]);
     setDismissedMissedArray([]);
     showNotice('Call history cleared.', 'warning');
-  }, [requireSignedInUser, showNotice]);
+  }, [requireLocalAccountUid, showNotice]);
 
   const mergeContacts = useCallback(
     (sourceNumber: string, targetNumber: string, targetName: string) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       const sourceNorm = normaliseEthPhone(sourceNumber);
       const cleanTargetNumber = targetNumber.trim();
       const cleanName = targetName.trim() || null;
@@ -7302,13 +7563,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       showNotice(`Merged into ${cleanName ?? cleanTargetNumber}.`, 'success');
     },
-    [requireSignedInUser, showNotice],
+    [requireLocalAccountUid, showNotice],
   );
 
   const upsertContactProfile = useCallback(
     (profile: ContactProfile) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       triggerHaptic('success');
       const key = profile.key || getContactKey(profile.number);
       const cleanProfile: ContactProfile = healContactProfile({
@@ -7338,13 +7599,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         }),
       );
     },
-    [addCustomTag, requireSignedInUser],
+    [addCustomTag, requireLocalAccountUid],
   );
 
   const removeContactProfile = useCallback(
     (keyOrNumber: string) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       const current = stateRef.current.contacts;
       const key = current[keyOrNumber] ? keyOrNumber : getContactKey(keyOrNumber);
       if (!current[key]) return;
@@ -7357,7 +7618,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       });
       showNotice('Contact removed.', 'warning');
     },
-    [requireSignedInUser, showNotice],
+    [requireLocalAccountUid, showNotice],
   );
 
   const getContactProfile = useCallback(
@@ -7384,8 +7645,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         notifiedAt: null,
         createdAt: Date.now(),
       };
-      const user = requireSignedInUser();
-      if (!user) return item;
+      const uid = requireLocalAccountUid();
+      if (!uid) return item;
 
       setScheduledCalls((prev) =>
         [item, ...prev].sort((a, b) => a.scheduledFor - b.scheduledFor),
@@ -7448,15 +7709,15 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       nativeAlarmReliability.exactAlarm,
       notificationsEnabled,
       refreshNativeAlarmReliability,
-      requireSignedInUser,
+      requireLocalAccountUid,
       showNotice,
     ],
   );
 
   const completeScheduledCall = useCallback(
     (id: string) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       if (isNativeCapacitor() && hasNativeNotificationsPlugin()) {
         void cancelNativeNotification(id);
       }
@@ -7465,13 +7726,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       );
       showNotice('Scheduled call marked done.', 'success');
     },
-    [requireSignedInUser, showNotice],
+    [requireLocalAccountUid, showNotice],
   );
 
   const snoozeScheduledCall = useCallback(
     (id: string, minutes: number, customNextTime?: number, skipNativeAlarm?: boolean) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       const nextTime =
         typeof customNextTime === 'number' && customNextTime > 0
           ? customNextTime
@@ -7533,35 +7794,35 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     [
       nativeAlarmReliability.exactAlarm,
       notificationsEnabled,
-      requireSignedInUser,
+      requireLocalAccountUid,
       showNotice,
     ],
   );
 
   const removeScheduledCall = useCallback(
     (id: string) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       if (isNativeCapacitor() && hasNativeNotificationsPlugin()) {
         void cancelNativeNotification(id);
       }
       setScheduledCalls((prev) => prev.filter((item) => item.id !== id));
       showNotice('Scheduled call removed.', 'warning');
     },
-    [requireSignedInUser, showNotice],
+    [requireLocalAccountUid, showNotice],
   );
 
   const dismissMissedCall = useCallback(
     (id: string) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       const current = stateRef.current.dismissedMissedArray;
       if (current.includes(id)) return;
       triggerHaptic('tap');
       const next = [...current, id];
       setDismissedMissedArray(next);
     },
-    [requireSignedInUser],
+    [requireLocalAccountUid],
   );
 
   const dismissLongGapCall = useCallback(
@@ -7570,22 +7831,22 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setReadAlertKeys((prev) =>
         prev.includes(token) ? prev : [token, ...prev].slice(0, 600),
       );
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       const current = stateRef.current.dismissedMissedArray;
       if (current.includes(token)) return;
       triggerHaptic('tap');
       setDismissedMissedArray([token, ...current].slice(0, 500));
     },
-    [requireSignedInUser],
+    [requireLocalAccountUid],
   );
 
   const muteAlertKey = useCallback(
     (rawKey: string) => {
       const key = clampStr(rawKey.trim(), 128);
       if (!key) return;
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       const current = stateRef.current.mutedAlertKeys;
       if (current.includes(key)) return;
       triggerHaptic('tap');
@@ -7593,21 +7854,21 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setMutedAlertKeys(next);
       showNotice('Muted alerts for this contact/event.');
     },
-    [requireSignedInUser, showNotice],
+    [requireLocalAccountUid, showNotice],
   );
 
   const unmuteAlertKey = useCallback(
     (rawKey: string) => {
       const key = rawKey.trim();
       if (!key) return;
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       triggerHaptic('tap');
       const next = stateRef.current.mutedAlertKeys.filter((item) => item !== key);
       setMutedAlertKeys(next);
       showNotice('Alerts unmuted.', 'success');
     },
-    [requireSignedInUser, showNotice],
+    [requireLocalAccountUid, showNotice],
   );
 
   const updateUserProfile = useCallback(
@@ -8016,62 +8277,117 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   const setTariffs = useCallback(
     (next: TariffConfig) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       const clean = sanitizeTariffs(next);
       stateRef.current = { ...stateRef.current, tariffs: clean };
       setTariffsState(clean);
-      void ensureWorkspaceReady(user.uid)
-        .then(() => persistWorkspaceToCloud(user, { tariffs: clean }))
-        .catch(() => {});
+      const liveUser = auth.currentUser;
+      if (liveUser && liveUser.emailVerified && liveUser.uid === uid) {
+        void ensureWorkspaceReady(uid)
+          .then(() => persistWorkspaceToCloud(liveUser, { tariffs: clean }))
+          .catch(() => {});
+      }
       showNotice('Tariff settings saved.', 'success');
     },
-    [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser, showNotice],
+    [ensureWorkspaceReady, persistWorkspaceToCloud, requireLocalAccountUid, showNotice],
   );
 
   const setSimLabels = useCallback(
     (next: SimLabels) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       const clean = sanitizeSimLabels(next);
       stateRef.current = { ...stateRef.current, simLabels: clean };
       setSimLabelsState(clean);
-      void ensureWorkspaceReady(user.uid)
-        .then(() => persistWorkspaceToCloud(user, { simLabels: clean }))
-        .catch(() => {});
+      const liveUser = auth.currentUser;
+      if (liveUser && liveUser.emailVerified && liveUser.uid === uid) {
+        void ensureWorkspaceReady(uid)
+          .then(() => persistWorkspaceToCloud(liveUser, { simLabels: clean }))
+          .catch(() => {});
+      }
       showNotice('SIM labels saved.', 'success');
     },
-    [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser, showNotice],
+    [ensureWorkspaceReady, persistWorkspaceToCloud, requireLocalAccountUid, showNotice],
   );
 
   const setCalendarPrefs = useCallback(
     (next: CalendarPrefs) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       const clean = sanitizeCalendarPrefs(next);
       stateRef.current = { ...stateRef.current, calendarPrefs: clean };
       setCalendarPrefsState(clean);
-      void ensureWorkspaceReady(user.uid)
-        .then(() => persistWorkspaceToCloud(user, { calendarPrefs: clean }))
-        .catch(() => {});
+      const liveUser = auth.currentUser;
+      if (liveUser && liveUser.emailVerified && liveUser.uid === uid) {
+        void ensureWorkspaceReady(uid)
+          .then(() => persistWorkspaceToCloud(liveUser, { calendarPrefs: clean }))
+          .catch(() => {});
+      }
       showNotice('Calendar defaults saved.', 'success');
     },
-    [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser, showNotice],
+    [ensureWorkspaceReady, persistWorkspaceToCloud, requireLocalAccountUid, showNotice],
   );
+
+  const setUiLang = useCallback(
+    (next: UiLang) => {
+      const normalized: UiLang = next === 'am' ? 'am' : 'en';
+      triggerHaptic('tap');
+      saveUiLang(normalized);
+      setUiLangState(normalized);
+      const targetCalLang = uiLangToCalendarLang(normalized);
+      if (stateRef.current.calendarPrefs.defaultLang !== targetCalLang) {
+        const updatedCal = sanitizeCalendarPrefs({
+          ...stateRef.current.calendarPrefs,
+          defaultLang: targetCalLang,
+        });
+        stateRef.current = { ...stateRef.current, calendarPrefs: updatedCal };
+        setCalendarPrefsState(updatedCal);
+        const liveUser = auth.currentUser;
+        const uid = getActiveVerifiedUid();
+        if (liveUser && liveUser.emailVerified && uid && liveUser.uid === uid) {
+          void ensureWorkspaceReady(uid)
+            .then(() => persistWorkspaceToCloud(liveUser, { calendarPrefs: updatedCal }))
+            .catch(() => {});
+        }
+      }
+      showNotice(
+        normalized === 'am'
+          ? 'ቋንቋ ወደ አማርኛ ተቀይሯል።'
+          : 'App language switched to English.',
+        'success',
+      );
+    },
+    [ensureWorkspaceReady, getActiveVerifiedUid, persistWorkspaceToCloud, showNotice],
+  );
+
+  const t = useCallback(
+    (key: UiStringKey, vars?: Record<string, string | number>) =>
+      translateUi(uiLang, key, vars),
+    [uiLang],
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.lang = uiLang === 'am' ? 'am' : 'en';
+  }, [uiLang]);
 
   const setReminderPrefs = useCallback(
     (next: ReminderPrefs) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       const clean = sanitizeReminderPrefs(next);
       stateRef.current = { ...stateRef.current, reminderPrefs: clean };
       setReminderPrefsState(clean);
-      void ensureWorkspaceReady(user.uid)
-        .then(() => persistWorkspaceToCloud(user, { reminderPrefs: clean }))
-        .catch(() => {});
+      const liveUser = auth.currentUser;
+      if (liveUser && liveUser.emailVerified && liveUser.uid === uid) {
+        void ensureWorkspaceReady(uid)
+          .then(() => persistWorkspaceToCloud(liveUser, { reminderPrefs: clean }))
+          .catch(() => {});
+      }
       showNotice('Reminder timing saved.', 'success');
     },
-    [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser, showNotice],
+    [ensureWorkspaceReady, persistWorkspaceToCloud, requireLocalAccountUid, showNotice],
   );
 
   const setAlertTypePrefs = useCallback(
@@ -8137,37 +8453,43 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   const setVoiceBundles = useCallback(
     (next: VoiceBundles) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       const clean = sanitizeVoiceBundles(next);
       stateRef.current = { ...stateRef.current, voiceBundles: clean };
       setVoiceBundlesState(clean);
-      void ensureWorkspaceReady(user.uid)
-        .then(() => persistWorkspaceToCloud(user, { voiceBundles: clean }))
-        .catch(() => {});
+      const liveUser = auth.currentUser;
+      if (liveUser && liveUser.emailVerified && liveUser.uid === uid) {
+        void ensureWorkspaceReady(uid)
+          .then(() => persistWorkspaceToCloud(liveUser, { voiceBundles: clean }))
+          .catch(() => {});
+      }
       showNotice('Voice bundle tracker updated.', 'success');
     },
-    [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser, showNotice],
+    [ensureWorkspaceReady, persistWorkspaceToCloud, requireLocalAccountUid, showNotice],
   );
 
   const setNotificationsEnabled = useCallback(
     (enabled: boolean) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       triggerHaptic('tap');
       stateRef.current = { ...stateRef.current, notificationsEnabled: enabled };
       setNotificationsEnabledState(enabled);
-      void ensureWorkspaceReady(user.uid)
-        .then(() => persistWorkspaceToCloud(user, { notificationsEnabled: enabled }))
-        .catch(() => {});
+      const liveUser = auth.currentUser;
+      if (liveUser && liveUser.emailVerified && liveUser.uid === uid) {
+        void ensureWorkspaceReady(uid)
+          .then(() => persistWorkspaceToCloud(liveUser, { notificationsEnabled: enabled }))
+          .catch(() => {});
+      }
     },
-    [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser],
+    [ensureWorkspaceReady, persistWorkspaceToCloud, requireLocalAccountUid],
   );
 
   const toggleFavorite = useCallback(
     (number: string) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       triggerHaptic('tap');
       const key = getContactKey(number);
       const prev = stateRef.current.favoritesArray;
@@ -8179,7 +8501,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           : [number, ...prev];
       setFavoritesArray(next);
     },
-    [requireSignedInUser],
+    [requireLocalAccountUid],
   );
 
   const setThemeMode = useCallback(
@@ -8239,8 +8561,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   const saveWishTemplate = useCallback(
     (templateKey: string, templateText: string) => {
-      const user = requireSignedInUser();
-      if (!user) return;
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
       const cleanKey = clampStr(templateKey.trim(), 120);
       const cleanText = clampStr(templateText.trim(), 1000);
       if (!cleanKey || !cleanText) return;
@@ -8249,7 +8571,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setWishTemplatesState(next);
       showNotice('Saved as your default wish template.', 'success');
     },
-    [requireSignedInUser, showNotice],
+    [requireLocalAccountUid, showNotice],
   );
 
   const recordWishOpened = useCallback(
@@ -8279,7 +8601,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       stateRef.current = { ...stateRef.current, sentWishes: nextSent };
       setSentWishesState(nextSent);
 
-      if (!auth.currentUser?.emailVerified || isGuestRef.current) {
+      if (!getActiveVerifiedUid() || isGuestRef.current) {
         return { awardedPoints: 0 };
       }
 
@@ -8358,7 +8680,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         setReconnectProgressState(nextProgress);
       }
 
-      if (!auth.currentUser?.emailVerified || isGuestRef.current) {
+      if (!getActiveVerifiedUid() || isGuestRef.current) {
         return { awardedPoints: 0 };
       }
 
@@ -8403,6 +8725,23 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     () => new Set(dismissedMissedArray),
     [dismissedMissedArray],
   );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isNativeCapacitor()) return;
+    const timer = window.setTimeout(() => {
+      const snapshot = buildHomeWidgetSnapshot({
+        calls,
+        dismissedMissedIds,
+        favorites,
+        voiceBundles,
+        billingMode: tariffs.billingMode,
+        uiLang,
+        isDark: theme === 'dark-gray',
+      });
+      void syncNativeHomeWidget(snapshot);
+    }, 380);
+    return () => window.clearTimeout(timer);
+  }, [calls, dismissedMissedIds, favorites, voiceBundles, tariffs.billingMode, uiLang, theme, todayEat]);
   const mutedAlertSet = useMemo(() => new Set(mutedAlertKeys), [mutedAlertKeys]);
   const readAlertSet = useMemo(() => new Set(readAlertKeys), [readAlertKeys]);
   const pinEnabled = Boolean(pinHash);
@@ -8594,7 +8933,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   // Automatically award points for quick missed callbacks and contact streak milestones
   useEffect(() => {
-    if (!authUser?.emailVerified || !hydratedUid || hydratedUid !== authUser.uid || isGuest) {
+    const activeUid = getActiveVerifiedUid();
+    if (!activeUid || !hydratedUid || hydratedUid !== activeUid || isGuest) {
       return;
     }
     const detectedQuick = detectQuickMissedCallbacks(
@@ -8643,16 +8983,25 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       stateRef.current = { ...stateRef.current, badges: badgeResult.badges };
       setBadgesState(badgeResult.badges);
     }
-  }, [authUser, hydratedUid, isGuest, calls, contactStatuses, reminderPrefs.missedCallReminderDelayMinutes]);
+  }, [
+    authUser,
+    cachedSession,
+    getActiveVerifiedUid,
+    hydratedUid,
+    isGuest,
+    calls,
+    contactStatuses,
+    reminderPrefs.missedCallReminderDelayMinutes,
+  ]);
 
   const pendingMilestoneCelebration = useMemo(() => {
-    if (isGuest || !authUser?.emailVerified || isLocked) return null;
+    if (isGuest || !getActiveVerifiedUid() || isLocked) return null;
     const uncelebrated = contactMilestones.filter((m) => m.celebratedAt === null);
     if (uncelebrated.length === 0) return null;
     return [...uncelebrated].sort(
       (a, b) => b.days - a.days || b.awardedAt - a.awardedAt,
     )[0] ?? null;
-  }, [authUser?.emailVerified, contactMilestones, isGuest, isLocked]);
+  }, [authUser, cachedSession, contactMilestones, getActiveVerifiedUid, isGuest, isLocked]);
 
   const markContactMilestoneCelebrated = useCallback((milestoneId: string) => {
     if (!milestoneId) return;
@@ -8876,7 +9225,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       signInWithBiometric,
       unlockWithBiometric,
       authUser,
+      cachedSession,
       authLoading,
+      skipOfflineBootWait,
       isGuest,
       needsEmailVerification,
       authProvider,
@@ -8977,6 +9328,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setTariffs,
       setSimLabels,
       setCalendarPrefs,
+      uiLang,
+      setUiLang,
+      t,
       setReminderPrefs,
       setVoiceBundles,
       setNotificationsEnabled,
@@ -9071,7 +9425,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       signInWithBiometric,
       unlockWithBiometric,
       authUser,
+      cachedSession,
       authLoading,
+      skipOfflineBootWait,
       isGuest,
       needsEmailVerification,
       authProvider,
@@ -9172,6 +9528,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setTariffs,
       setSimLabels,
       setCalendarPrefs,
+      uiLang,
+      setUiLang,
+      t,
       setReminderPrefs,
       setVoiceBundles,
       setNotificationsEnabled,
