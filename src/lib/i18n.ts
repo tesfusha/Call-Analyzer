@@ -10,6 +10,7 @@ export const UI_STRINGS_EN = {
   'nav.analytics': 'Analytics',
   'nav.usage': 'Usage',
   'nav.calendar': 'Calendar',
+  'nav.career': 'Career',
   'nav.settings': 'Settings',
   'nav.admin': 'Admin',
 
@@ -142,6 +143,7 @@ export const UI_STRINGS_AM: Record<UiStringKey, string> = {
   'nav.analytics': 'ትንታኔ',
   'nav.usage': 'አጠቃቀም',
   'nav.calendar': 'ቀን መቁጠሪያ',
+  'nav.career': 'የስራ ዕድል',
   'nav.settings': 'ቅንብሮች',
   'nav.admin': 'አስተዳዳሪ',
 

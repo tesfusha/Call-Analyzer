@@ -13,6 +13,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   BarChart3,
   Bell,
+  Briefcase,
   Calendar,
   Check,
   ChevronRight,
@@ -101,6 +102,9 @@ const SettingsTab = lazyWithRetry(() =>
 );
 const UsageTab = lazyWithRetry(() =>
   import('@/src/components/UsageTab').then((m) => ({ default: m.UsageTab })),
+);
+const CareerTab = lazyWithRetry(() =>
+  import('@/src/components/CareerTab').then((m) => ({ default: m.CareerTab })),
 );
 const LandingHeroV105 = lazyWithRetry(() =>
   import('@/src/preview/LandingHeroV105').then((m) => ({ default: m.LandingHeroV105 })),
@@ -202,6 +206,7 @@ const TABS: Array<{ key: TabKey; label: string; icon: typeof Phone }> = [
   { key: 'analytics', label: 'Analytics', icon: BarChart3 },
   { key: 'usage', label: 'Usage', icon: Smartphone },
   { key: 'calendar', label: 'Calendar', icon: Calendar },
+  { key: 'career', label: 'Career', icon: Briefcase },
   { key: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -625,6 +630,7 @@ function AppShell() {
       analytics: t('nav.analytics'),
       usage: t('nav.usage'),
       calendar: t('nav.calendar'),
+      career: t('nav.career'),
       settings: t('nav.settings'),
       admin: t('nav.admin'),
     };
@@ -2130,6 +2136,13 @@ function AppShell() {
                   onSelectContact={handleSelectContact}
                   onOpenWishes={handleOpenWishes}
                 />
+              </Suspense>
+            </div>
+          )}
+          {visitedTabs.has('career') && (
+            <div className={activeTab === 'career' ? 'block' : 'hidden'}>
+              <Suspense fallback={<TabLoadingFallback />}>
+                <CareerTab />
               </Suspense>
             </div>
           )}

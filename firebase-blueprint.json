@@ -476,6 +476,165 @@
         "updatedBy",
         "updatedAt"
       ]
+    },
+    "CareerProfile": {
+      "title": "CareerProfile",
+      "description": "Public professional career directory profile created by verified users.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 100000
+        },
+        "portfolioLinks": {
+          "type": "array"
+        },
+        "experience": {
+          "type": "array"
+        },
+        "contacts": {
+          "type": "object"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "ratingAvg": {
+          "type": "number"
+        },
+        "ratingCount": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "title",
+        "category",
+        "bio",
+        "published",
+        "ratingAvg",
+        "ratingCount",
+        "updatedAt"
+      ]
+    },
+    "CareerRating": {
+      "title": "CareerRating",
+      "description": "1-5 star rating and optional review left by a verified user on a career profile.",
+      "type": "object",
+      "properties": {
+        "raterUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profileUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rating": {
+          "type": "integer"
+        },
+        "review": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "raterUid",
+        "profileUid",
+        "rating",
+        "createdAt"
+      ]
+    },
+    "CareerMessage": {
+      "title": "CareerMessage",
+      "description": "Direct professional inquiry message between verified users.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "recipientUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "senderUid",
+        "senderName",
+        "recipientUid",
+        "recipientName",
+        "subject",
+        "text",
+        "read",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -532,6 +691,24 @@
         "$ref": "#/entities/SupportMessage"
       },
       "description": "Immutable chat messages inside a support thread. Accessible only to the thread owner or an admin."
+    },
+    "/careerProfiles/{profileUid}": {
+      "schema": {
+        "$ref": "#/entities/CareerProfile"
+      },
+      "description": "Public professional career directory profiles. Verified users can read published profiles and manage their own profile."
+    },
+    "/careerProfiles/{profileUid}/ratings/{raterUid}": {
+      "schema": {
+        "$ref": "#/entities/CareerRating"
+      },
+      "description": "1-5 star ratings left by verified users. Each verified user can rate a profile once."
+    },
+    "/careerMessages/{msgId}": {
+      "schema": {
+        "$ref": "#/entities/CareerMessage"
+      },
+      "description": "Direct professional inquiry messages between verified users (inbox and outbox)."
     }
   }
 }

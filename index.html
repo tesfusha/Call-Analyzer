@@ -139,9 +139,13 @@
           }
         }, true);
         window.addEventListener('unhandledrejection', function (ev) {
-          if (mounted) return;
           var r = ev && ev.reason;
-          var detail = r && r.message ? r.message : String(r || 'Unhandled startup rejection');
+          var detail = r && r.message ? r.message : String(r || '');
+          if (detail.includes('WebSocket closed without opened') || detail.includes('@vite/client')) {
+            ev.preventDefault();
+            return;
+          }
+          if (mounted) return;
           bootErrors.push(detail);
         });
         watchdogTimer = setTimeout(function () {

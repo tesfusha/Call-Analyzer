@@ -29,7 +29,7 @@ export type DateRangeFilter = {
   end: string;   // YYYY-MM-DD
 } | null;
 
-export type TabKey = 'calls' | 'analytics' | 'usage' | 'calendar' | 'settings' | 'admin';
+export type TabKey = 'calls' | 'analytics' | 'usage' | 'calendar' | 'career' | 'settings' | 'admin';
 
 export type CalendarKind = 'gregorian' | 'ethiopian';
 
@@ -412,3 +412,57 @@ export type InAppNotificationPop = {
   holidayKey?: string;
   createdAtMs: number;
 };
+
+export type CareerExperience = {
+  id: string;
+  role: string;
+  company: string;
+  period: string;
+  highlights?: string;
+};
+
+export type CareerContacts = {
+  phone?: string;
+  telegram?: string;
+  whatsapp?: string;
+  email?: string;
+};
+
+export type CareerProfile = {
+  uid: string;
+  name: string;
+  title: string;
+  category: string;
+  bio: string;
+  location?: string;
+  photoURL?: string;
+  portfolioLinks: string[];
+  experience: CareerExperience[];
+  contacts: CareerContacts;
+  published: boolean;
+  ratingAvg: number;
+  ratingCount: number;
+  updatedAtMs: number;
+};
+
+export type CareerRatingRecord = {
+  raterUid: string;
+  profileUid: string;
+  rating: number;
+  review?: string;
+  createdAtMs: number;
+};
+
+export type CareerMessage = {
+  id: string;
+  senderUid: string;
+  senderName: string;
+  recipientUid: string;
+  recipientName: string;
+  subject: string;
+  text: string;
+  read: boolean;
+  createdAtMs: number;
+};
+
+

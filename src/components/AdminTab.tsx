@@ -44,6 +44,7 @@ import { CollapsibleSection } from '@/src/components/CollapsibleSection';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
 import { TelegramBotAdminCard } from '@/src/components/TelegramBotAdminCard';
+import { VercelBackendCard } from '@/src/components/VercelBackendCard';
 
 const PromoVideoStudio = lazy(() =>
   import('@/src/components/PromoVideoStudio').then((m) => ({ default: m.PromoVideoStudio })),
@@ -2763,11 +2764,18 @@ export function AdminTab() {
         )}
 
         {activeCategory === 'telegram' && (
-          <TelegramBotAdminCard
-            onNotice={(msg, kind) =>
-              showNotice(msg, kind === 'success' ? 'success' : kind === 'error' ? 'warning' : 'tap')
-            }
-          />
+          <div className="space-y-4">
+            <TelegramBotAdminCard
+              onNotice={(msg, kind) =>
+                showNotice(msg, kind === 'success' ? 'success' : kind === 'error' ? 'warning' : 'tap')
+              }
+            />
+            <VercelBackendCard
+              onNotice={(msg, kind) =>
+                showNotice(msg, kind === 'success' ? 'success' : kind === 'error' ? 'warning' : 'tap')
+              }
+            />
+          </div>
         )}
 
         {activeCategory === 'test' && (

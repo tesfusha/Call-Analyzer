@@ -425,6 +425,114 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidCareerProfile(data, profileUid) {
+      return data.keys().hasAll([
+          'uid',
+          'name',
+          'title',
+          'category',
+          'bio',
+          'published',
+          'ratingAvg',
+          'ratingCount',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'name',
+          'title',
+          'category',
+          'bio',
+          'location',
+          'photoURL',
+          'portfolioLinks',
+          'experience',
+          'contacts',
+          'published',
+          'ratingAvg',
+          'ratingCount',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == profileUid
+        && isBoundedString(data.name, 1, 120)
+        && isBoundedString(data.title, 1, 120)
+        && isBoundedString(data.category, 1, 60)
+        && isBoundedString(data.bio, 1, 600)
+        && (!('location' in data) || isNullableString(data.location, 100))
+        && (!('photoURL' in data) || data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 100000))
+        && (!('portfolioLinks' in data) || (data.portfolioLinks is list && data.portfolioLinks.size() <= 6))
+        && (!('experience' in data) || (data.experience is list && data.experience.size() <= 8))
+        && (!('contacts' in data) || data.contacts is map)
+        && data.published is bool
+        && data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5
+        && data.ratingCount is number && data.ratingCount >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCareerRating(data, profileUid, raterUid) {
+      return data.keys().hasAll([
+          'raterUid',
+          'profileUid',
+          'rating',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'raterUid',
+          'profileUid',
+          'rating',
+          'review',
+          'createdAt'
+        ])
+        && isValidId(data.raterUid)
+        && data.raterUid == request.auth.uid
+        && data.raterUid == raterUid
+        && isValidId(data.profileUid)
+        && data.profileUid == profileUid
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && (!('review' in data) || isNullableString(data.review, 300))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCareerMessage(data, msgId) {
+      return data.keys().hasAll([
+          'id',
+          'senderUid',
+          'senderName',
+          'recipientUid',
+          'recipientName',
+          'subject',
+          'text',
+          'read',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'senderUid',
+          'senderName',
+          'recipientUid',
+          'recipientName',
+          'subject',
+          'text',
+          'read',
+          'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == msgId
+        && isValidId(data.senderUid)
+        && data.senderUid == request.auth.uid
+        && isValidId(data.recipientUid)
+        && data.recipientUid != request.auth.uid
+        && isBoundedString(data.senderName, 1, 120)
+        && isBoundedString(data.recipientName, 1, 120)
+        && isBoundedString(data.subject, 1, 100)
+        && isBoundedString(data.text, 1, 800)
+        && data.read is bool
+        && data.read == false
+        && data.createdAt is timestamp;
+    }
+
     function isValidSupportMessage(data, threadUid, messageId) {
       return data.keys().hasAll([
           'id',
@@ -619,6 +727,87 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(threadUid) && isValidId(messageId) && isAdmin();
       }
+    }
+
+    // Public professional career directory profiles and ratings (/careerProfiles/{profileUid}).
+    match /careerProfiles/{profileUid} {
+      allow get: if isValidId(profileUid) && isVerifiedUser() && (resource.data.published == true || request.auth.uid == profileUid);
+      allow list: if isVerifiedUser();
+      allow create: if isValidId(profileUid)
+        && isOwner(profileUid)
+        && isValidCareerProfile(incoming(), profileUid)
+        && incoming().uid == request.auth.uid
+        && incoming().ratingAvg >= 0
+        && incoming().ratingCount >= 0
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(profileUid)
+        && isVerifiedUser()
+        && isValidCareerProfile(incoming(), profileUid)
+        && incoming().uid == profileUid
+        && incoming().updatedAt == request.time
+        && (
+          (request.auth.uid == profileUid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'title',
+            'category',
+            'bio',
+            'location',
+            'photoURL',
+            'portfolioLinks',
+            'experience',
+            'contacts',
+            'published',
+            'ratingAvg',
+            'ratingCount',
+            'updatedAt'
+          ]))
+          ||
+          (request.auth.uid != profileUid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'ratingAvg',
+            'ratingCount',
+            'updatedAt'
+          ]) && incoming().name == existing().name && incoming().title == existing().title && incoming().category == existing().category && incoming().bio == existing().bio && incoming().published == existing().published)
+        );
+      allow delete: if isValidId(profileUid) && isOwner(profileUid);
+
+      match /ratings/{raterUid} {
+        allow get, list: if isValidId(profileUid) && isValidId(raterUid) && isVerifiedUser();
+        allow create: if isValidId(profileUid)
+          && isValidId(raterUid)
+          && isVerifiedUser()
+          && request.auth.uid == raterUid
+          && raterUid != profileUid
+          && isValidCareerRating(incoming(), profileUid, raterUid)
+          && incoming().raterUid == request.auth.uid
+          && incoming().profileUid == profileUid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/careerProfiles/$(profileUid));
+        allow update: if isValidId(profileUid)
+          && isValidId(raterUid)
+          && isVerifiedUser()
+          && request.auth.uid == raterUid
+          && raterUid != profileUid
+          && isValidCareerRating(incoming(), profileUid, raterUid)
+          && existing().raterUid == request.auth.uid
+          && incoming().raterUid == existing().raterUid
+          && incoming().profileUid == existing().profileUid
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(profileUid) && isValidId(raterUid) && isVerifiedUser() && request.auth.uid == raterUid;
+      }
+    }
+
+    // Direct professional inquiry messages between verified users (/careerMessages/{msgId}).
+    match /careerMessages/{msgId} {
+      allow get, list: if isVerifiedUser() && (resource.data.recipientUid == request.auth.uid || resource.data.senderUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(msgId)
+        && isValidCareerMessage(incoming(), msgId);
+      allow update: if isVerifiedUser()
+        && resource.data.recipientUid == request.auth.uid
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().senderUid == existing().senderUid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isVerifiedUser() && (resource.data.recipientUid == request.auth.uid || resource.data.senderUid == request.auth.uid);
     }
 
     // Basic registered user directory for admin totals only (no customer/call-log PII).
