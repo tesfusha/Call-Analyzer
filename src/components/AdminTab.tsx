@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   BarChart3,
   Bell,
+  Briefcase,
   CalendarDays,
   CheckCircle2,
   Clock,
@@ -49,6 +50,9 @@ import { VercelBackendCard } from '@/src/components/VercelBackendCard';
 const PromoVideoStudio = lazy(() =>
   import('@/src/components/PromoVideoStudio').then((m) => ({ default: m.PromoVideoStudio })),
 );
+const CareerTab = lazy(() =>
+  import('@/src/components/CareerTab').then((m) => ({ default: m.CareerTab })),
+);
 import {
   APP_TELEGRAM_HANDLE,
   APP_TELEGRAM_URL,
@@ -92,6 +96,7 @@ type AdminCategory =
   | 'users'
   | 'chat'
   | 'broadcasts'
+  | 'career'
   | 'promo'
   | 'telegram'
   | 'test';
@@ -731,6 +736,12 @@ export function AdminTab() {
         count: activeBroadcastCount > 0 ? activeBroadcastCount : undefined,
       },
       {
+        key: 'career' as AdminCategory,
+        label: 'Career',
+        description: 'Ethiopian Career Directory & Talent Hub — browse, publish, and message professionals',
+        icon: Briefcase,
+      },
+      {
         key: 'promo' as AdminCategory,
         label: 'Promo',
         description: 'Generate & export 9:16, 1:1, and 16:9 social promo animations',
@@ -1263,7 +1274,8 @@ export function AdminTab() {
               {activeMeta.description}
             </p>
           </div>
-          {activeCategory !== 'promo' &&
+          {activeCategory !== 'career' &&
+            activeCategory !== 'promo' &&
             activeCategory !== 'telegram' &&
             activeCategory !== 'chat' &&
             activeCategory !== 'test' && (
@@ -1288,7 +1300,8 @@ export function AdminTab() {
         />
       </div>
 
-      {activeCategory !== 'promo' &&
+      {activeCategory !== 'career' &&
+        activeCategory !== 'promo' &&
         activeCategory !== 'telegram' &&
         activeCategory !== 'test' &&
         loadError && (
@@ -2749,6 +2762,18 @@ export function AdminTab() {
               )}
             </CollapsibleSection>
           </div>
+        )}
+
+        {activeCategory === 'career' && (
+          <Suspense
+            fallback={
+              <div className="rounded-2xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] p-6 text-center text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                Loading Career Directory...
+              </div>
+            }
+          >
+            <CareerTab />
+          </Suspense>
         )}
 
         {activeCategory === 'promo' && (

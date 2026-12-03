@@ -5,9 +5,11 @@ import {
   doc,
   getDoc,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -19,7 +21,13 @@ import {
   handleFirestoreError,
   isFirestoreOfflineError,
 } from '@/src/lib/firebase';
-import type { CareerProfile, CareerRatingRecord, CareerMessage } from '@/src/types/call';
+import type {
+  CareerAvailability,
+  CareerMessage,
+  CareerProfile,
+  CareerRatingRecord,
+  CareerWorkMode,
+} from '@/src/types/call';
 
 function toMillis(val: unknown): number {
   if (val instanceof Timestamp) return val.toMillis();
@@ -30,6 +38,17 @@ function toMillis(val: unknown): number {
 }
 
 export function parseCareerProfileDoc(docId: string, raw: Record<string, unknown>): CareerProfile {
+  const rawAvail = raw.availability;
+  const availability: CareerAvailability =
+    rawAvail === 'available' || rawAvail === 'freelance' || rawAvail === 'busy'
+      ? rawAvail
+      : 'available';
+  const rawWorkMode = raw.workMode;
+  const workMode: CareerWorkMode =
+    rawWorkMode === 'onsite' || rawWorkMode === 'remote' || rawWorkMode === 'hybrid'
+      ? rawWorkMode
+      : 'hybrid';
+
   return {
     uid: typeof raw.uid === 'string' && raw.uid ? raw.uid : docId,
     name: typeof raw.name === 'string' ? raw.name : '',
@@ -38,6 +57,12 @@ export function parseCareerProfileDoc(docId: string, raw: Record<string, unknown
     bio: typeof raw.bio === 'string' ? raw.bio : '',
     location: typeof raw.location === 'string' ? raw.location : undefined,
     photoURL: typeof raw.photoURL === 'string' && raw.photoURL ? raw.photoURL : undefined,
+    skills: Array.isArray(raw.skills)
+      ? raw.skills.map((s) => String(s).trim()).filter(Boolean).slice(0, 10)
+      : [],
+    availability,
+    workMode,
+    verified: Boolean(raw.verified),
     portfolioLinks: Array.isArray(raw.portfolioLinks)
       ? raw.portfolioLinks.map(String).filter(Boolean)
       : [],
@@ -70,13 +95,12 @@ export function subscribePublishedCareerProfiles(
   onChange: (profiles: CareerProfile[]) => void,
   onError?: (err: unknown) => void,
 ): Unsubscribe {
-  const colRef = collection(db, 'careerProfiles');
+  const q = query(collection(db, 'careerProfiles'), where('published', '==', true));
   return onSnapshot(
-    colRef,
+    q,
     (snap) => {
       const list = snap.docs
         .map((d) => parseCareerProfileDoc(d.id, d.data() as Record<string, unknown>))
-        .filter((p) => p.published || (auth.currentUser && p.uid === auth.currentUser.uid))
         .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
       onChange(list);
     },
@@ -105,6 +129,9 @@ export async function saveCareerProfile(input: {
   bio: string;
   location?: string;
   photoURL?: string;
+  skills?: string[];
+  availability?: CareerAvailability;
+  workMode?: CareerWorkMode;
   portfolioLinks: string[];
   experience: Array<{ id: string; role: string; company: string; period: string; highlights?: string }>;
   contacts: { phone?: string; telegram?: string; whatsapp?: string; email?: string };
@@ -122,11 +149,31 @@ export async function saveCareerProfile(input: {
   const cleanTitle = clampStr(input.title, 120);
   const cleanCategory = clampStr(input.category, 60) || 'General';
   const cleanBio = clampStr(input.bio, 600);
-  const cleanPhotoURL = input.photoURL ? clampStr(input.photoURL.trim(), 100000) : (user.photoURL || '');
+  const cleanPhotoURL = input.photoURL ? clampStr(input.photoURL.trim(), 100000) : '';
 
   if (!cleanName || !cleanTitle || !cleanBio) {
     throw new Error('Name, Title, and Bio are required.');
   }
+
+  const cleanSkills = Array.isArray(input.skills)
+    ? Array.from(
+        new Set(
+          input.skills
+            .map((s) => clampStr(String(s).trim(), 40))
+            .filter(Boolean),
+        ),
+      ).slice(0, 10)
+    : [];
+
+  const cleanAvailability: CareerAvailability =
+    input.availability === 'freelance' || input.availability === 'busy'
+      ? input.availability
+      : 'available';
+
+  const cleanWorkMode: CareerWorkMode =
+    input.workMode === 'onsite' || input.workMode === 'remote'
+      ? input.workMode
+      : 'hybrid';
 
   const cleanLinks = input.portfolioLinks
     .map((l) => clampStr(l.trim(), 300))
@@ -152,14 +199,16 @@ export async function saveCareerProfile(input: {
     const docRef = doc(db, 'careerProfiles', uid);
     const existing = await getDoc(docRef);
 
-    const payload: Record<string, unknown> = {
-      uid,
+    const editableFields = {
       name: cleanName,
       title: cleanTitle,
       category: cleanCategory,
       bio: cleanBio,
       location: input.location ? clampStr(input.location, 100) : '',
       photoURL: cleanPhotoURL,
+      skills: cleanSkills,
+      availability: cleanAvailability,
+      workMode: cleanWorkMode,
       portfolioLinks: cleanLinks,
       experience: cleanExperience,
       contacts: cleanContacts,
@@ -167,17 +216,41 @@ export async function saveCareerProfile(input: {
       updatedAt: serverTimestamp(),
     };
 
-    if (!existing.exists()) {
-      payload.ratingAvg = 0;
-      payload.ratingCount = 0;
+    if (existing.exists()) {
+      await updateDoc(docRef, editableFields);
+    } else {
+      await setDoc(docRef, {
+        uid,
+        ...editableFields,
+        verified: false,
+        ratingAvg: 0,
+        ratingCount: 0,
+      });
     }
-
-    await setDoc(docRef, payload, { merge: true });
   } catch (error) {
     if (isFirestoreOfflineError(error)) {
       throw new Error('You are offline. Reconnect to save your career profile.');
     }
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function setCareerProfileVerified(profileUid: string, verified: boolean): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Admin sign-in is required.');
+  }
+  const path = `careerProfiles/${profileUid}`;
+  try {
+    await updateDoc(doc(db, 'careerProfiles', profileUid), {
+      verified: Boolean(verified),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      throw new Error('You are offline. Reconnect to update verification.');
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
@@ -225,21 +298,24 @@ export async function rateCareerProfile(input: {
       currentSum += ratingVal;
     }
 
-    const newAvg = Number((currentSum / Math.max(currentCount, 1)).toFixed(2));
+    const newAvg = Math.min(5, Math.max(0, Number((currentSum / Math.max(currentCount, 1)).toFixed(2))));
 
     const b = writeBatch(db);
 
-    b.set(
-      ratingRef,
-      {
+    if (ratingSnap.exists()) {
+      b.update(ratingRef, {
+        rating: ratingVal,
+        review: cleanReview,
+      });
+    } else {
+      b.set(ratingRef, {
         raterUid,
         profileUid: input.profileUid,
         rating: ratingVal,
         review: cleanReview,
         createdAt: serverTimestamp(),
-      },
-      { merge: true },
-    );
+      });
+    }
 
     b.update(profileRef, {
       ratingAvg: newAvg,
@@ -260,9 +336,12 @@ export function subscribeProfileRatings(
   profileUid: string,
   onChange: (ratings: CareerRatingRecord[]) => void,
 ): Unsubscribe {
-  const colRef = collection(db, 'careerProfiles', profileUid, 'ratings');
+  const q = query(
+    collection(db, 'careerProfiles', profileUid, 'ratings'),
+    where('profileUid', '==', profileUid),
+  );
   return onSnapshot(
-    colRef,
+    q,
     (snap) => {
       const list = snap.docs
         .map((d) => {

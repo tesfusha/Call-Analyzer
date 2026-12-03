@@ -511,6 +511,20 @@
           "type": "string",
           "maxLength": 100000
         },
+        "skills": {
+          "type": "array"
+        },
+        "availability": {
+          "type": "string",
+          "enum": ["available", "freelance", "busy"]
+        },
+        "workMode": {
+          "type": "string",
+          "enum": ["onsite", "remote", "hybrid"]
+        },
+        "verified": {
+          "type": "boolean"
+        },
         "portfolioLinks": {
           "type": "array"
         },

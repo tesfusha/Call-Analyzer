@@ -635,9 +635,13 @@ function AppShell() {
       admin: t('nav.admin'),
     };
     const base = TABS.map((tab) => ({ ...tab, label: labelMap[tab.key] }));
-    return isAdmin
-      ? [...base, { key: 'admin' as TabKey, label: labelMap.admin, icon: ShieldCheck }]
-      : base;
+    if (isAdmin) {
+      return [
+        ...base.filter((tab) => tab.key !== 'career'),
+        { key: 'admin' as TabKey, label: labelMap.admin, icon: ShieldCheck },
+      ];
+    }
+    return base;
   }, [isAdmin, t, uiLang]);
 
   const activeAccountUid = activeAccount?.uid ?? null;
@@ -954,6 +958,10 @@ function AppShell() {
     if (activeTab === 'admin' && !isAdmin) {
       tabHistoryRef.current = ['calls'];
       setActiveTab('calls');
+    } else if (activeTab === 'career' && isAdmin) {
+      tabHistoryRef.current = ['calls', 'admin'];
+      setVisitedTabs((prev) => new Set(prev).add('admin'));
+      setActiveTab('admin');
     }
   }, [activeTab, isAdmin]);
 
@@ -2139,7 +2147,7 @@ function AppShell() {
               </Suspense>
             </div>
           )}
-          {visitedTabs.has('career') && (
+          {!isAdmin && visitedTabs.has('career') && (
             <div className={activeTab === 'career' ? 'block' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
                 <CareerTab />
@@ -2223,7 +2231,7 @@ function AppShell() {
                 <span
                   className={`${
                     visibleTabs.length === 6 ? 'text-[9px] tracking-tight' : 'text-[10px]'
-                  } font-semibold leading-none whitespace-nowrap max-w-full`}
+                  } font-semibold leading-none whitespace-nowrap truncate max-w-full`}
                 >
                   {tab.label}
                 </span>

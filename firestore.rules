@@ -445,6 +445,10 @@ service cloud.firestore {
           'bio',
           'location',
           'photoURL',
+          'skills',
+          'availability',
+          'workMode',
+          'verified',
           'portfolioLinks',
           'experience',
           'contacts',
@@ -454,7 +458,6 @@ service cloud.firestore {
           'updatedAt'
         ])
         && isValidId(data.uid)
-        && data.uid == request.auth.uid
         && data.uid == profileUid
         && isBoundedString(data.name, 1, 120)
         && isBoundedString(data.title, 1, 120)
@@ -462,6 +465,10 @@ service cloud.firestore {
         && isBoundedString(data.bio, 1, 600)
         && (!('location' in data) || isNullableString(data.location, 100))
         && (!('photoURL' in data) || data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 100000))
+        && (!('skills' in data) || (data.skills is list && data.skills.size() <= 10 && (data.skills.size() == 0 || (data.skills[0] is string && data.skills[0].size() <= 40))))
+        && (!('availability' in data) || data.availability in ['available', 'freelance', 'busy'])
+        && (!('workMode' in data) || data.workMode in ['onsite', 'remote', 'hybrid'])
+        && (!('verified' in data) || data.verified is bool)
         && (!('portfolioLinks' in data) || (data.portfolioLinks is list && data.portfolioLinks.size() <= 6))
         && (!('experience' in data) || (data.experience is list && data.experience.size() <= 8))
         && (!('contacts' in data) || data.contacts is map)
@@ -490,7 +497,7 @@ service cloud.firestore {
         && data.raterUid == raterUid
         && isValidId(data.profileUid)
         && data.profileUid == profileUid
-        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
         && (!('review' in data) || isNullableString(data.review, 300))
         && data.createdAt is timestamp;
     }
@@ -731,19 +738,20 @@ service cloud.firestore {
 
     // Public professional career directory profiles and ratings (/careerProfiles/{profileUid}).
     match /careerProfiles/{profileUid} {
-      allow get: if isValidId(profileUid) && isVerifiedUser() && (resource.data.published == true || request.auth.uid == profileUid);
-      allow list: if isVerifiedUser();
+      allow get: if isValidId(profileUid) && isVerifiedUser() && (resource.data.published == true || request.auth.uid == profileUid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.published == true || resource.data.uid == request.auth.uid);
       allow create: if isValidId(profileUid)
         && isOwner(profileUid)
         && isValidCareerProfile(incoming(), profileUid)
         && incoming().uid == request.auth.uid
-        && incoming().ratingAvg >= 0
-        && incoming().ratingCount >= 0
+        && (!('verified' in incoming()) || incoming().verified == false)
+        && incoming().ratingAvg == 0
+        && incoming().ratingCount == 0
         && incoming().updatedAt == request.time;
       allow update: if isValidId(profileUid)
         && isVerifiedUser()
         && isValidCareerProfile(incoming(), profileUid)
-        && incoming().uid == profileUid
+        && incoming().uid == existing().uid
         && incoming().updatedAt == request.time
         && (
           (request.auth.uid == profileUid && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -753,25 +761,35 @@ service cloud.firestore {
             'bio',
             'location',
             'photoURL',
+            'skills',
+            'availability',
+            'workMode',
             'portfolioLinks',
             'experience',
             'contacts',
             'published',
-            'ratingAvg',
-            'ratingCount',
             'updatedAt'
           ]))
           ||
-          (request.auth.uid != profileUid && incoming().diff(existing()).affectedKeys().hasOnly([
-            'ratingAvg',
-            'ratingCount',
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'verified',
             'updatedAt'
-          ]) && incoming().name == existing().name && incoming().title == existing().title && incoming().category == existing().category && incoming().bio == existing().bio && incoming().published == existing().published)
+          ]))
+          ||
+          (request.auth.uid != profileUid
+            && existing().published == true
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'ratingAvg',
+              'ratingCount',
+              'updatedAt'
+            ])
+            && existsAfter(/databases/$(database)/documents/careerProfiles/$(profileUid)/ratings/$(request.auth.uid)))
         );
-      allow delete: if isValidId(profileUid) && isOwner(profileUid);
+      allow delete: if isValidId(profileUid) && (isOwner(profileUid) || isAdmin());
 
       match /ratings/{raterUid} {
-        allow get, list: if isValidId(profileUid) && isValidId(raterUid) && isVerifiedUser();
+        allow get: if isValidId(profileUid) && isValidId(raterUid) && isVerifiedUser();
+        allow list: if isValidId(profileUid) && isVerifiedUser() && resource.data.profileUid == profileUid;
         allow create: if isValidId(profileUid)
           && isValidId(raterUid)
           && isVerifiedUser()
@@ -791,8 +809,9 @@ service cloud.firestore {
           && existing().raterUid == request.auth.uid
           && incoming().raterUid == existing().raterUid
           && incoming().profileUid == existing().profileUid
-          && incoming().createdAt == existing().createdAt;
-        allow delete: if isValidId(profileUid) && isValidId(raterUid) && isVerifiedUser() && request.auth.uid == raterUid;
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'review']);
+        allow delete: if isValidId(profileUid) && isValidId(raterUid) && isVerifiedUser() && (request.auth.uid == raterUid || isAdmin());
       }
     }
 

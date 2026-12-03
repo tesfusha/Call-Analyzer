@@ -428,6 +428,9 @@ export type CareerContacts = {
   email?: string;
 };
 
+export type CareerAvailability = 'available' | 'freelance' | 'busy';
+export type CareerWorkMode = 'onsite' | 'remote' | 'hybrid';
+
 export type CareerProfile = {
   uid: string;
   name: string;
@@ -436,6 +439,10 @@ export type CareerProfile = {
   bio: string;
   location?: string;
   photoURL?: string;
+  skills?: string[];
+  availability?: CareerAvailability;
+  workMode?: CareerWorkMode;
+  verified?: boolean;
   portfolioLinks: string[];
   experience: CareerExperience[];
   contacts: CareerContacts;
