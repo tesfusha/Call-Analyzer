@@ -1,4 +1,4 @@
-export type PromoStoryId = 'interview' | 'birthday' | 'emergency' | 'quietSelam' | 'holiday';
+export type PromoStoryId = 'interview' | 'birthday' | 'emergency' | 'quietSelam' | 'holiday' | 'v109';
 
 export type PromoStorySceneId =
   | 'story_interview_call'
@@ -20,7 +20,11 @@ export type PromoStorySceneId =
   | 'story_holiday_calendar'
   | 'story_holiday_detail'
   | 'story_holiday_wishes'
-  | 'story_holiday_cta';
+  | 'story_holiday_cta'
+  | 'story_v109_widget'
+  | 'story_v109_bilingual'
+  | 'story_v109_bundles'
+  | 'story_v109_cta';
 
 export interface PromoStorySceneTemplate {
   id: PromoStorySceneId;
@@ -109,6 +113,19 @@ export const PROMO_STORIES: ReadonlyArray<PromoStoryDefinition> = [
       { id: 'story_holiday_detail', shortTitle: 'Genna Details', durationSec: 4.4 },
       { id: 'story_holiday_wishes', shortTitle: 'Send Wishes', durationSec: 4.6 },
       { id: 'story_holiday_cta', shortTitle: 'Every Holiday', durationSec: 4.0 },
+    ],
+  },
+  {
+    id: 'v109',
+    title: '06. v1.0.9 B21: Widget & Bilingual UI',
+    shortLabel: 'v1.0.9 Build 21',
+    tagline: 'Android Home-Screen Widget, English & አማርኛ bilingual UI, and carrier bundle alerts.',
+    defaultHeadline: 'Call Analyzer v1.0.9 Build 21 is here.',
+    scenes: [
+      { id: 'story_v109_widget', shortTitle: 'Home-Screen Widget', durationSec: 4.3 },
+      { id: 'story_v109_bilingual', shortTitle: 'English / አማርኛ UI', durationSec: 4.4 },
+      { id: 'story_v109_bundles', shortTitle: 'Carrier Bundles & Work', durationSec: 4.6 },
+      { id: 'story_v109_cta', shortTitle: 'Get v1.0.9 Build 21', durationSec: 4.0 },
     ],
   },
 ];
@@ -297,6 +314,40 @@ export function getStoryScenePromoCopy(id: PromoStorySceneId, headline: string):
         bullet1: 'Enkutatash · Meskel · Genna · Timket · Fasika',
         bullet2: 'Download Call Analyzer - ETH for Android',
       };
+
+    // Story 6: v1.0.9 Build 21 — Widget & Bilingual UI
+    case 'story_v109_widget':
+      return {
+        kicker: 'v1.0.9 Build 21 · Native Android Widget',
+        title: customHook || 'Today’s Ethiopian Date & Missed Calls at a Glance',
+        subtitle: 'A lightweight Kotlin home-screen widget brings your EC calendar, unreturned missed calls, and remaining voice minutes right to your launcher.',
+        bullet1: 'Zero caller PII stored or rendered on home screen',
+        bullet2: '1-tap deep links to Calendar, Reminders & Usage',
+      };
+    case 'story_v109_bilingual':
+      return {
+        kicker: 'v1.0.9 Build 21 · Full Bilingual UI',
+        title: 'Switch Between English and አማርኛ Instantly',
+        subtitle: 'Enjoy the entire app navigation, onboarding, Calls, Analytics, and Settings in Amharic or English with instant persistence.',
+        bullet1: 'Complete navigation & settings translation parity',
+        bullet2: 'Maintains strict Bright and Dark theme perfection',
+      };
+    case 'story_v109_bundles':
+      return {
+        kicker: 'v1.0.9 Build 21 · Carrier Money-Saver',
+        title: 'Ethio Telecom (09x) & Safaricom (07x) Bundles',
+        subtitle: 'Track voice package expiry, prefix-aware outgoing splits, and generate professional Work Expense PDF reports.',
+        bullet1: 'Low-minute (<15%) & 24h expiry alerts',
+        bullet2: 'Work vs Personal SIM mode & expense tracking',
+      };
+    case 'story_v109_cta':
+      return {
+        kicker: 'Call Analyzer - ETH v1.0.9 Build 21',
+        title: 'Experience the Best Ethiopian Call Companion',
+        subtitle: 'Dual-SIM insights, 13-month calendar, native widget, and full bilingual reach.',
+        bullet1: 'Private on-device call logs & secure storage',
+        bullet2: 'Download Call Analyzer - ETH on Android today',
+      };
   }
 }
 
@@ -350,6 +401,16 @@ export const AMHARIC_STORY_SCENE_LINES: Record<PromoStorySceneId, string> = {
     'ውብ የአማርኛ የበዓል መልካም ምኞት፣ በአንድ ንክኪ ለቤተሰብ እና ለጓደኞች ይላኩ!',
   story_holiday_cta:
     'የኢትዮጵያ ካላንደር እና የበዓል ምኞቶች በአንድ አፕ! ኮል አናላይዘር ኢትዮጵያን አሁኑኑ ይጫኑ!',
+
+  // Story 6: v1.0.9 Build 21
+  story_v109_widget:
+    'አዲሱ የአንድሮይድ መነሻ ገጽ ዊጀት፣ የዛሬውን የኢትዮጵያ ቀን፣ ያልተመለሱ ጥሪዎች እና ቀሪ የድምጽ ደቂቃዎች ያለ ፎቶ ቁጥር በግልጽ ያሳያል።',
+  story_v109_bilingual:
+    'አጠቃላይ አፑን፣ ጥሪዎችን፣ ትንታኔዎችን እና ቅንብሮችን በአንድ ንክኪ ወደ አማርኛ ወይም እንግሊዝኛ መቀየር ይችላሉ።',
+  story_v109_bundles:
+    'የኢትዮ ቴሌኮም (09x) እና ሳፋሪኮም (07x) የድምጽ ጥቅል አጠቃቀምን ይከታተሉ፤ የስራ ወጪ ሪፖርትም በPDF ያውርዱ።',
+  story_v109_cta:
+    'በሁለት ሲም፣ በኢትዮጵያ ካላንደር እና በአዲሱ ዊጀት የተሟላውን ኮል አናላይዘር ኢትዮጵያ 1.0.9 አሁኑኑ ያውርዱ!',
 };
 
 export const ENGLISH_STORY_SCENE_LINES: Record<PromoStorySceneId, string> = {
@@ -402,4 +463,14 @@ export const ENGLISH_STORY_SCENE_LINES: Record<PromoStorySceneId, string> = {
     'Send heartfelt Amharic holiday wishes to family and friends over Telegram or SMS in one tap.',
   story_holiday_cta:
     'Ethiopian calendar and holiday wishes together in one app. Download Call Analyzer Ethiopia.',
+
+  // Story 6: v1.0.9 Build 21
+  story_v109_widget:
+    'The new native Android Home-Screen Widget displays today’s Ethiopian Date, missed calls, and voice bundles at a glance.',
+  story_v109_bilingual:
+    'Switch the entire app UI between English and አማርኛ instantly across navigation, analytics, and settings.',
+  story_v109_bundles:
+    'Track Ethio Telecom (09x) and Safaricom (07x) bundles with low-minute alerts and Work Expense PDF reports.',
+  story_v109_cta:
+    'Experience Call Analyzer - ETH v1.0.9 Build 21 with native Android widget and bilingual reach.',
 };

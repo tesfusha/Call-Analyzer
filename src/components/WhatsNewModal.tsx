@@ -5,6 +5,7 @@ import {
   BarChart3,
   BellRing,
   CheckCircle2,
+  Clock,
   Cloud,
   Film,
   Fingerprint,
@@ -22,6 +23,7 @@ import {
   Smartphone,
   Type,
   UserCog,
+  Users,
   X,
 } from 'lucide-react';
 import { BrandLogo } from '@/src/components/BrandLogo';
@@ -66,6 +68,10 @@ const NOTE_ICONS = {
   'paginated-cloud-sync': Cloud,
   'reliable-voice-bundles': Package,
   'admin-test-lab': FlaskConical,
+  'multi-number-contacts': Phone,
+  'duplicate-contact-merger': Users,
+  'best-time-and-savings': Clock,
+  'spam-flash-guard': ShieldCheck,
 } as const;
 
 export function WhatsNewModal({

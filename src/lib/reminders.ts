@@ -344,10 +344,95 @@ function formatCompactTalkAvg(seconds: number): string {
   return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
 }
 
+const SPAM_TAG_RE = /^(spam|scam|telemarketer|robocall|fraud|junk)$/i;
+
+export function isSpamTag(tag: string | null | undefined): boolean {
+  if (!tag) return false;
+  return SPAM_TAG_RE.test(tag.trim());
+}
+
+export type SpamFlashDetection = {
+  spamKeys: Set<string>;
+  flashKeys: Set<string>;
+  allKeys: Set<string>;
+};
+
+/**
+ * Identifies callers that are explicitly tagged as Spam/Scam/Telemarketer as well as
+ * unsaved unknown numbers with repeated short-ring ("flash") attempts and zero real talks.
+ */
+export function detectSpamOrFlashCallers(
+  calls: readonly CallRecord[],
+  contacts: Record<string, ContactProfile> = {},
+): SpamFlashDetection {
+  const spamKeys = new Set<string>();
+  const flashKeys = new Set<string>();
+  const statsByKey = new Map<
+    string,
+    {
+      total: number;
+      shortOrMissed: number;
+      realTalks: number;
+      hasSavedName: boolean;
+    }
+  >();
+
+  Object.values(contacts).forEach((profile) => {
+    if (isSpamTag(profile.tag)) {
+      const k = profile.key || getContactKey(profile.number);
+      if (k) spamKeys.add(k);
+    }
+  });
+
+  calls.forEach((call) => {
+    if (isHiddenCallerNumber(call.number)) return;
+    const key = getContactKey(call.number);
+    if (!key) return;
+    if (isSpamTag(call.tag)) {
+      spamKeys.add(key);
+    }
+    const saved = contacts[key];
+    const hasSavedName = Boolean(saved && !isSpamTag(saved.tag));
+    const entry = statsByKey.get(key) ?? {
+      total: 0,
+      shortOrMissed: 0,
+      realTalks: 0,
+      hasSavedName,
+    };
+    entry.total += 1;
+    if (hasSavedName) entry.hasSavedName = true;
+    if (
+      call.direction === 'missed' ||
+      call.direction === 'rejected' ||
+      call.direction === 'blocked' ||
+      (call.direction === 'incoming' && call.duration <= 3)
+    ) {
+      entry.shortOrMissed += 1;
+    }
+    if (
+      (call.direction === 'incoming' || call.direction === 'outgoing') &&
+      call.duration > 10
+    ) {
+      entry.realTalks += 1;
+    }
+    statsByKey.set(key, entry);
+  });
+
+  statsByKey.forEach((stat, key) => {
+    if (spamKeys.has(key)) return;
+    if (!stat.hasSavedName && stat.total >= 2 && stat.realTalks === 0 && stat.shortOrMissed === stat.total) {
+      flashKeys.add(key);
+    }
+  });
+
+  const allKeys = new Set<string>([...spamKeys, ...flashKeys]);
+  return { spamKeys, flashKeys, allKeys };
+}
+
 /**
  * Groups unreturned missed calls per contact, counts repeat attempts since the last answered call,
  * attaches a historical talk-pattern hint (regular talker vs likely flash/beeper vs new caller),
- * and sorts by urgency (repeat missed + VIP first, then repeat missed, then VIP, then newest).
+ * excludes spam-tagged callers, and sorts by urgency.
  */
 export function triageUnreturnedMissedCalls(
   calls: CallRecord[],
@@ -355,6 +440,7 @@ export function triageUnreturnedMissedCalls(
   favorites: Set<string> = new Set(),
   now: Date = new Date(),
   maxAgeDays = 7,
+  contacts: Record<string, ContactProfile> = {},
 ): MissedCallTriageItem[] {
   const nowMs = now.getTime();
   const maxAgeMs = maxAgeDays * MS_PER_DAY;
@@ -414,6 +500,15 @@ export function triageUnreturnedMissedCalls(
     if (unreturned.length === 0) return;
 
     const latest = unreturned[0];
+    const contactKeyNorm = getContactKey(latest.number);
+    const savedProfile = contacts[contactKeyNorm];
+    if (
+      isSpamTag(latest.tag) ||
+      isSpamTag(savedProfile?.tag) ||
+      unreturned.some((c) => isSpamTag(c.tag))
+    ) {
+      return;
+    }
     const attemptCount = unreturned.length;
     const isVip =
       normalizedFavs.has(latest.number) || normalizedFavs.has(key);

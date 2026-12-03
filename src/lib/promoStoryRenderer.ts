@@ -1798,6 +1798,124 @@ export function renderStorySceneContent(sceneId: PromoStorySceneId, h: StoryRend
     return;
   }
 
+  if (sceneId === 'story_v109_widget') {
+    const { bodyX, bodyY, bodyW } = drawPhoneAppChrome({
+      activeTab: 'Settings',
+      pageTitle: 'Android Home Widget',
+      pageSub: 'EC Date, Missed & Voice Bundle',
+      subTabs: ['Widget', 'Pin'],
+      activeSubTabFloat: 0,
+      bellCount: 0,
+    });
+
+    const cardY = bodyY + u * 0.03;
+    const cardH = u * 0.38;
+    roundRectPath(ctx, bodyX, cardY, bodyW, cardH, Math.round(u * 0.04));
+    ctx.fillStyle = palette.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = palette.accent;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = palette.accent;
+    drawFittedLine(ctx, 'NATIVE ANDROID APP WIDGET', bodyX + u * 0.04, cardY + u * 0.035, bodyW - u * 0.08, 700, u * 0.022, MONO);
+    ctx.fillStyle = palette.textPrimary;
+    drawFittedLine(ctx, 'Tahsas 12 2019 EC', bodyX + u * 0.04, cardY + u * 0.075, bodyW - u * 0.08, 800, u * 0.044, SANS);
+
+    ctx.fillStyle = palette.textSecondary;
+    drawFittedLine(ctx, 'Unreturned Missed: 1 · Bundle: 42m left', bodyX + u * 0.04, cardY + u * 0.13, bodyW - u * 0.08, 600, u * 0.026, SANS);
+
+    const btnY = cardY + cardH + u * 0.04;
+    const btnH = u * 0.1;
+    roundRectPath(ctx, bodyX, btnY, bodyW, btnH, Math.round(u * 0.028));
+    ctx.fillStyle = palette.accent;
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFFFFF';
+    drawFittedLine(ctx, 'Add to Home Screen ✓', bodyX + bodyW / 2, btnY + btnH / 2, bodyW - u * 0.08, 800, u * 0.032, SANS);
+
+    drawBottomNavAndGesture('Settings');
+    return;
+  }
+
+  if (sceneId === 'story_v109_bilingual') {
+    const { bodyX, bodyY, bodyW } = drawPhoneAppChrome({
+      activeTab: 'Settings',
+      pageTitle: 'App Language · ቋንቋ',
+      pageSub: 'English / አማርኛ UI Toggle',
+      subTabs: ['EN', 'አማርኛ'],
+      activeSubTabFloat: 0.5,
+      bellCount: 0,
+    });
+
+    const boxY = bodyY + u * 0.04;
+    const boxH = u * 0.32;
+    roundRectPath(ctx, bodyX, boxY, bodyW, boxH, Math.round(u * 0.036));
+    ctx.fillStyle = palette.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = palette.cardBorder;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = palette.textPrimary;
+    drawFittedLine(ctx, 'Active Language: አማርኛ (Amharic)', bodyX + u * 0.04, boxY + u * 0.04, bodyW - u * 0.08, 800, u * 0.036, SANS);
+    ctx.fillStyle = palette.textSecondary;
+    drawWrappedBlock(ctx, 'Navigation, Calls, Analytics, Usage & Settings translate instantly with persistent local storage.', bodyX + u * 0.04, boxY + u * 0.09, bodyW - u * 0.08, Math.round(u * 0.045), 3);
+
+    drawBottomNavAndGesture('Settings');
+    return;
+  }
+
+  if (sceneId === 'story_v109_bundles') {
+    const { bodyX, bodyY, bodyW } = drawPhoneAppChrome({
+      activeTab: 'Usage',
+      pageTitle: 'SIM Usage & Bundles',
+      pageSub: 'Ethio Telecom (09x) & Safaricom (07x)',
+      subTabs: ['SIM', 'Bundles'],
+      activeSubTabFloat: 0.33,
+      bellCount: 0,
+    });
+
+    const boxY = bodyY + u * 0.03;
+    const boxH = u * 0.36;
+    roundRectPath(ctx, bodyX, boxY, bodyW, boxH, Math.round(u * 0.036));
+    ctx.fillStyle = palette.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = palette.emerald;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = palette.emerald;
+    drawFittedLine(ctx, 'VOICE BUNDLE ACTIVE · 42 MIN LEFT', bodyX + u * 0.04, boxY + u * 0.035, bodyW - u * 0.08, 700, u * 0.022, MONO);
+    ctx.fillStyle = palette.textPrimary;
+    drawFittedLine(ctx, 'ETC Weekly 100 Min', bodyX + u * 0.04, boxY + u * 0.075, bodyW - u * 0.08, 800, u * 0.042, SANS);
+    ctx.fillStyle = palette.textSecondary;
+    drawFittedLine(ctx, 'Work Expense PDF Report Ready · SIM 2 Work', bodyX + u * 0.04, boxY + u * 0.13, bodyW - u * 0.08, 600, u * 0.026, SANS);
+
+    drawBottomNavAndGesture('Usage');
+    return;
+  }
+
+  // story_holiday_cta or story_v109_cta
+  if (sceneId === 'story_v109_cta') {
+    drawStoryOutcomeCtaScreen(h, {
+      eyebrow: 'V1.0.9 BUILD 21 RELEASED',
+      headline: 'Android Widget & Bilingual UI',
+      highlightValue: 'Native Home Widget · English & አማርኛ',
+      highlightSub: 'Carrier bundle alerts · Work expense PDF reports',
+      detailLine: 'Experience the definitive Ethiopian Dual-SIM call companion on Android.',
+      accentColor: palette.accent,
+    });
+    return;
+  }
+
   // story_holiday_cta
   drawStoryOutcomeCtaScreen(h, {
     eyebrow: '13-MONTH ETHIOPIAN CALENDAR',

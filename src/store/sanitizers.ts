@@ -485,6 +485,11 @@ export function healContactProfile(profile: ContactProfile): ContactProfile {
   } else {
     delete next.instagramUsername;
   }
+  if (profile.isPrimary === true) {
+    next.isPrimary = true;
+  } else {
+    delete next.isPrimary;
+  }
   return next;
 }
 

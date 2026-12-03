@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Tag,
+  TrendingDown,
 } from 'lucide-react';
 import { CarrierUssdModal, type UssdCategory } from '@/src/components/CarrierUssdModal';
 import { CategoryPanel, CategoryTabs, type CategoryItem } from '@/src/components/CategoryTabs';
@@ -23,8 +24,10 @@ import { SavedContactsSection } from '@/src/components/SavedContactsSection';
 import { getContactKey } from '@/src/lib/contacts';
 import {
   VOICE_BUNDLE_PRESETS,
+  computeBundleSavingsAdvice,
   computeBundleStatus,
   computePrefixCarrierSplit,
+  detectCarrier,
   estimateCallCostEtb,
   formatEtb,
   formatSimDisplay,
@@ -50,22 +53,33 @@ type SimFilter = 'all' | 'SIM 1' | 'SIM 2';
 type DirectionFilter = 'all' | CallDirection;
 type UsageCategory = 'sim' | 'bundles' | 'contacts' | 'tools';
 
-const USAGE_META: Record<UsageCategory, { title: string; description: string }> = {
+const USAGE_META: Record<
+  UsageCategory,
+  { title: string; titleAm: string; description: string; descriptionAm: string }
+> = {
   sim: {
     title: 'Dual-SIM Usage & Caller Breakdown',
+    titleAm: 'ባለሁለት SIM አጠቃቀም እና ዝርዝር',
     description: 'SIM 1 vs SIM 2 talk time & spend',
+    descriptionAm: 'SIM 1 እና SIM 2 የንግግር ጊዜ እና ወጪ',
   },
   bundles: {
     title: 'Voice Bundles & Expiry Tracker',
+    titleAm: 'የድምጽ ጥቅሎች እና ማብቂያ መከታተያ',
     description: 'Track voice minutes & expiry',
+    descriptionAm: 'የድምጽ ደቂቃዎችን እና የማብቂያ ቀንን ይከታተሉ',
   },
   contacts: {
     title: 'Saved Contacts',
+    titleAm: 'የተቀመጡ እውቂያዎች',
     description: 'Birthdays, tags & quick wishes',
+    descriptionAm: 'ልደቶች፣ መለያዎች እና ፈጣን ምኞቶች',
   },
   tools: {
     title: 'Carrier USSD & Contact Merge',
+    titleAm: 'የኦፕሬተር USSD እና እውቂያ ማዋሃድ',
     description: 'Carrier codes & duplicate cleanup',
+    descriptionAm: 'የኦፕሬተር ኮዶች እና የተደጋገሙ እውቂያዎች ማጽዳት',
   },
 };
 
@@ -210,9 +224,16 @@ export function UsageTab({
     [voiceBundles, calls, tariffs, simLabels],
   );
 
+  const callsLast30d = useMemo(() => filterByRange(calls, '30d'), [calls]);
+
   const prefixCarrierSplit = useMemo(
-    () => computePrefixCarrierSplit(filterByRange(calls, '30d'), tariffs),
-    [calls, tariffs],
+    () => computePrefixCarrierSplit(callsLast30d, tariffs),
+    [callsLast30d, tariffs],
+  );
+
+  const bundleSavingsAdvice = useMemo(
+    () => computeBundleSavingsAdvice(callsLast30d, tariffs, voiceBundles, simLabels),
+    [callsLast30d, tariffs, voiceBundles, simLabels],
   );
 
   const workSummary = useMemo(
@@ -258,10 +279,13 @@ export function UsageTab({
         />
       </div>
 
-      <CategoryPanel activeKey={activeCategory} label={activeMeta.title}>
+      <CategoryPanel
+        activeKey={activeCategory}
+        label={uiLang === 'am' ? activeMeta.titleAm : activeMeta.title}
+      >
         <div className="flex items-center justify-between gap-2 px-1">
           <h2 className="text-sm font-bold text-[#08246B] dark:text-white">
-            {activeMeta.title}
+            {uiLang === 'am' ? activeMeta.titleAm : activeMeta.title}
           </h2>
         </div>
         {activeCategory === 'sim' &&
@@ -302,7 +326,7 @@ export function UsageTab({
                   <CustomSelect
                     value={simFilter}
                     options={[
-                      { value: 'all', label: 'All SIMs' },
+                      { value: 'all', label: uiLang === 'am' ? 'ሁሉም SIM' : 'All SIMs' },
                       { value: 'SIM 1', label: 'SIM 1' },
                       { value: 'SIM 2', label: 'SIM 2' },
                     ]}
@@ -318,13 +342,13 @@ export function UsageTab({
                   <CustomSelect
                     value={dirFilter}
                     options={[
-                      { value: 'all', label: 'All calls' },
-                      { value: 'incoming', label: 'Incoming' },
-                      { value: 'outgoing', label: 'Outgoing' },
-                      { value: 'missed', label: 'Missed' },
-                      { value: 'rejected', label: 'Rejected' },
-                      { value: 'blocked', label: 'Blocked' },
-                      { value: 'voicemail', label: 'Voicemail' },
+                      { value: 'all', label: uiLang === 'am' ? 'ሁሉም ጥሪዎች' : 'All calls' },
+                      { value: 'incoming', label: uiLang === 'am' ? 'ገቢ' : 'Incoming' },
+                      { value: 'outgoing', label: uiLang === 'am' ? 'ወጪ' : 'Outgoing' },
+                      { value: 'missed', label: uiLang === 'am' ? 'ያልተነሳ' : 'Missed' },
+                      { value: 'rejected', label: uiLang === 'am' ? 'የተመለሰ' : 'Rejected' },
+                      { value: 'blocked', label: uiLang === 'am' ? 'የታገደ' : 'Blocked' },
+                      { value: 'voicemail', label: uiLang === 'am' ? 'የድምጽ መልእክት' : 'Voicemail' },
                     ]}
                     onChange={(v) => {
                       triggerHaptic('tap');
@@ -345,13 +369,19 @@ export function UsageTab({
                         triggerHaptic('tap');
                         setMetric(m);
                       }}
-                      className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                      className={`min-h-[38px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                         metric === m
                           ? 'bg-[#FF6A00] text-white'
                           : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
                       }`}
                     >
-                      {m === 'duration' ? 'Duration' : 'Calls'}
+                      {m === 'duration'
+                        ? uiLang === 'am'
+                          ? 'ቆይታ'
+                          : 'Duration'
+                        : uiLang === 'am'
+                          ? 'ጥሪዎች'
+                          : 'Calls'}
                     </button>
                   ))}
                 </div>
@@ -366,7 +396,7 @@ export function UsageTab({
 
               <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 space-y-4">
                 <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                  Dual-SIM breakdown
+                  {uiLang === 'am' ? 'የባለሁለት SIM ክፍፍል' : 'Dual-SIM breakdown'}
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {sims.map((sim, idx) => {
@@ -449,7 +479,7 @@ export function UsageTab({
                                 key={role}
                                 type="button"
                                 onClick={() => updateWorkRole(key, role)}
-                                className={`min-h-[34px] rounded-lg text-[11px] font-semibold capitalize transition-colors ${
+                                className={`min-h-[38px] rounded-lg text-[11px] font-semibold capitalize transition-colors ${
                                   workConfig[key] === role
                                     ? 'bg-[#FF6A00] text-white'
                                     : 'bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
@@ -471,7 +501,9 @@ export function UsageTab({
 
               <div className="rounded-3xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 space-y-4">
                 <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                  Per-contact usage (tap to expand timeline)
+                  {uiLang === 'am'
+                    ? 'በእውቂያ አጠቃቀም (ዝርዝር ለማየት ይንኩ)'
+                    : 'Per-contact usage (tap to expand timeline)'}
                 </h2>
 
                 {contacts.length === 0 ? (
@@ -568,27 +600,102 @@ export function UsageTab({
                               </button>
                             </div>
 
-                            {isExpanded && (
-                              <div className="mt-3 ml-6 pl-3 border-l border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-1.5">
-                                {contact.calls.map((call) => (
-                                  <button
-                                    key={call.id}
-                                    type="button"
-                                    onClick={() => onSelectCall(call)}
-                                    className="w-full py-1.5 px-2 rounded-lg hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-between gap-2 text-left text-xs transition-colors"
-                                  >
-                                    <span className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] capitalize tabular-nums min-w-0 truncate">
-                                      {call.direction}
-                                      {hasMultipleNumbers ? ` · ${call.number}` : ''} · {formatDateTime(call.timestamp)}
-                                      {call.sim ? ` · ${formatSimDisplay(call.sim, simLabels)}` : ''}
-                                    </span>
-                                    <span className="font-mono tabular-nums text-[#08246B] dark:text-white shrink-0">
-                                      {formatDuration(call.duration)}
-                                    </span>
-                                  </button>
-                                ))}
-                              </div>
-                            )}
+                            {isExpanded && (() => {
+                              const perNumberBreakdown = hasMultipleNumbers
+                                ? multiNumbers
+                                    .map((num) => {
+                                      const key = getContactKey(num);
+                                      const matching = contact.calls.filter(
+                                        (c) => getContactKey(c.number) === key,
+                                      );
+                                      const duration = matching.reduce((s, c) => s + c.duration, 0);
+                                      return {
+                                        number: num,
+                                        carrier: detectCarrier(num),
+                                        count: matching.length,
+                                        duration,
+                                      };
+                                    })
+                                    .sort((a, b) => b.count - a.count || b.duration - a.duration)
+                                : [];
+
+                              return (
+                                <div className="mt-3 ml-6 pl-3 border-l border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2">
+                                  {perNumberBreakdown.length > 1 && contact.count > 0 && (
+                                    <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 space-y-1.5">
+                                      <div className="h-1.5 w-full rounded-full bg-[#E5E9F0] dark:bg-[var(--dark-surface)] overflow-hidden flex gap-0.5">
+                                        {perNumberBreakdown.map((item, idx) => {
+                                          const share = (item.count / contact.count) * 100;
+                                          if (share <= 0) return null;
+                                          const barColor =
+                                            item.carrier === 'ETC'
+                                              ? 'bg-[#FF6A00]'
+                                              : item.carrier === 'SFC'
+                                                ? 'bg-emerald-500'
+                                                : idx % 2 === 0
+                                                  ? 'bg-[#4FA3F7]'
+                                                  : 'bg-[#08246B] dark:bg-slate-400';
+                                          return (
+                                            <div
+                                              key={item.number}
+                                              className={`h-full ${barColor}`}
+                                              style={{ width: `${Math.max(4, share)}%` }}
+                                            />
+                                          );
+                                        })}
+                                      </div>
+                                      <div className="space-y-1">
+                                        {perNumberBreakdown.map((item) => {
+                                          const share = Math.round((item.count / contact.count) * 100);
+                                          const carrierTone =
+                                            item.carrier === 'ETC'
+                                              ? 'text-[#FF6A00]'
+                                              : item.carrier === 'SFC'
+                                                ? 'text-emerald-600 dark:text-emerald-400'
+                                                : 'text-[#4FA3F7]';
+                                          return (
+                                            <div
+                                              key={item.number}
+                                              className="flex items-center justify-between gap-2 text-[11px] tabular-nums"
+                                            >
+                                              <span className="min-w-0 truncate font-mono text-[#08246B] dark:text-white">
+                                                <span className={`font-sans font-bold mr-1.5 ${carrierTone}`}>
+                                                  {item.carrier}
+                                                </span>
+                                                {item.number}
+                                              </span>
+                                              <span className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0">
+                                                {item.count} ({share}%) · {formatDuration(item.duration)}
+                                              </span>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  <div className="space-y-1.5">
+                                    {contact.calls.map((call) => (
+                                      <button
+                                        key={call.id}
+                                        type="button"
+                                        onClick={() => onSelectCall(call)}
+                                        className="w-full py-1.5 px-2 rounded-lg hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-between gap-2 text-left text-xs transition-colors"
+                                      >
+                                        <span className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] capitalize tabular-nums min-w-0 truncate">
+                                          {call.direction}
+                                          {hasMultipleNumbers ? ` · ${call.number}` : ''} · {formatDateTime(call.timestamp)}
+                                          {call.sim ? ` · ${formatSimDisplay(call.sim, simLabels)}` : ''}
+                                        </span>
+                                        <span className="font-mono tabular-nums text-[#08246B] dark:text-white shrink-0">
+                                          {formatDuration(call.duration)}
+                                        </span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              );
+                            })()}
                           </div>
                         );
                       })}
@@ -722,6 +829,68 @@ export function UsageTab({
                       <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
                         {item.outgoingMinutes} min · {formatEtb(item.estimatedSpendEtb)}
                       </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Smart Airtime & Bundle Savings Advisor */}
+            {bundleSavingsAdvice.length > 0 && (
+              <div className="rounded-xl border border-[#10B981]/35 bg-[#ECFDF5]/60 dark:bg-[#10B981]/10 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <TrendingDown size={15} className="text-[#059669] dark:text-[#34D399] shrink-0" />
+                    <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                      {uiLang === 'am'
+                        ? 'የጥቅል ቁጠባ ምክር (ያለፉት 30 ቀናት)'
+                        : 'Airtime Savings Advisor (Last 30 Days)'}
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-medium text-[#059669] dark:text-[#34D399] tabular-nums shrink-0">
+                    Based on outgoing minutes
+                  </span>
+                </div>
+
+                <div className="divide-y divide-[#10B981]/20">
+                  {bundleSavingsAdvice.map((rec) => (
+                    <div
+                      key={`${rec.carrier}-${rec.preset.id}`}
+                      className="py-2.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-xs font-semibold text-[#08246B] dark:text-white tabular-nums">
+                          {rec.preset.name} · Save ~{formatEtb(rec.estimatedSavingsEtb)}/mo
+                        </p>
+                        <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                          {rec.carrierLabel}: {rec.monthlyMinutes} min/mo · Pay-as-you-go ~{formatEtb(rec.payAsYouGoEtb)} vs bundle ~{formatEtb(rec.projectedBundleEtb)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap');
+                          const now = Date.now();
+                          setVoiceBundles({
+                            ...voiceBundles,
+                            [rec.targetSlotKey]: {
+                              enabled: true,
+                              name: rec.preset.name,
+                              totalMinutes: rec.preset.totalMinutes,
+                              priceEtb: rec.preset.priceEtb,
+                              startedAt: now,
+                              expiresAt: now + rec.preset.days * 86_400_000,
+                            },
+                          });
+                          showNotice(
+                            `Tracking ${rec.preset.name} on ${rec.targetSlotKey === 'sim1' ? 'SIM 1' : 'SIM 2'}.`,
+                            'success',
+                          );
+                        }}
+                        className="min-h-[36px] px-3 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+                      >
+                        Track {rec.preset.priceEtb} ETB bundle
+                      </button>
                     </div>
                   ))}
                 </div>

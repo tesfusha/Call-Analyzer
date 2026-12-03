@@ -166,6 +166,7 @@ export function computeWorkReport(
     favorites,
     now,
     14,
+    contacts,
   );
   const missedWorkLeads = allTriaged.filter((item) =>
     isWorkCall(item.latest, contacts, config),

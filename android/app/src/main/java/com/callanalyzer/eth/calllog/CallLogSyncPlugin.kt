@@ -114,6 +114,16 @@ class CallLogSyncPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun getActiveSims(call: PluginCall) {
+        val sims = CallLogReader.getActiveSims(context)
+        val arr = JSArray()
+        for (sim in sims) {
+            arr.put(sim.toJson())
+        }
+        call.resolve(JSObject().put("sims", arr))
+    }
+
+    @PluginMethod
     fun getInstalledMessagingApps(call: PluginCall) {
         val pm = context.packageManager
         val whatsapp = isAnyPackageInstalled(pm, listOf("com.whatsapp", "com.whatsapp.w4b"))

@@ -186,6 +186,13 @@ export function resolveLinkedContactPhones(
     });
   }
 
+  // If any linked profile is explicitly marked primary, sort it first while preserving relative order.
+  const explicitPrimaryIdx = entries.findIndex((entry) => entry.profile?.isPrimary === true);
+  if (explicitPrimaryIdx > 0) {
+    const [primaryEntry] = entries.splice(explicitPrimaryIdx, 1);
+    entries.unshift(primaryEntry);
+  }
+
   return entries;
 }
 
@@ -316,12 +323,14 @@ export function groupSavedContactsByPerson(
       if ((profile.updatedAt || 0) > existing.latestUpdatedAt) {
         existing.latestUpdatedAt = profile.updatedAt || 0;
       }
-      // Prefer primary profile with birthday/events/tag/most calls
+      // Prefer explicit primary flag first, then birthday/events/tag richness
       const currentScore =
+        (existing.primary.isPrimary ? 100 : 0) +
         (existing.primary.birthday ? 4 : 0) +
         (existing.primary.events.length > 0 ? 2 : 0) +
         (existing.primary.tag ? 1 : 0);
       const nextScore =
+        (profile.isPrimary ? 100 : 0) +
         (profile.birthday ? 4 : 0) +
         (profile.events.length > 0 ? 2 : 0) +
         (profile.tag ? 1 : 0);
@@ -342,6 +351,17 @@ export function groupSavedContactsByPerson(
     groups.push(entry);
     if (personKey) {
       byPersonName.set(personKey, entry);
+    }
+  });
+
+  // Always place the primary phone first in each person's profiles list.
+  groups.forEach((group) => {
+    if (group.profiles.length > 1) {
+      const pIdx = group.profiles.findIndex((p) => p.key === group.primary.key);
+      if (pIdx > 0) {
+        const [primaryProfile] = group.profiles.splice(pIdx, 1);
+        group.profiles.unshift(primaryProfile);
+      }
     }
   });
 
@@ -1434,4 +1454,221 @@ export function findUnsavedFrequentCallers(
     .sort((a, b) => b.totalCalls - a.totalCalls || b.lastTimestamp - a.lastTimestamp)
     .slice(0, maxResults);
 }
+
+export type DuplicateContactCandidate = {
+  id: string;
+  suggestedName: string;
+  profiles: ContactProfile[];
+  reason: string;
+};
+
+const DUPLICATE_SUFFIX_RE =
+  /(?:[\s\-_/·()]+(?:sfc|etc|safaricom|ethio(?:\s*telecom)?|ethiotel|telecom|sim\s*[12]|work|office|home|mobile|cell|personal|business|new|old|alt|2nd|second|line\s*[12]|#\s*[12]|[12]))+\s*$/i;
+
+function normaliseDuplicateBaseName(raw: string): string {
+  let cleaned = raw
+    .trim()
+    .replace(/^(?:dr|mr|mrs|ms|eng|ato|w\/ro|w\/t)\.?\s+/i, '')
+    .replace(/[()[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // Iteratively strip trailing carrier/slot suffixes like "Abebe SFC (2)"
+  for (let i = 0; i < 3; i += 1) {
+    const next = cleaned.replace(DUPLICATE_SUFFIX_RE, '').trim();
+    if (!next || next === cleaned) break;
+    cleaned = next;
+  }
+  return cleaned
+    .toLowerCase()
+    .replace(/[^a-z0-9\u1200-\u137f\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Detects saved contacts that likely belong to the same person under slightly
+ * different names (e.g. "Abebe" + "Abebe SFC", "Selam Work" + "Selam 2").
+ * Exact identical names are already grouped by `groupSavedContactsByPerson`.
+ */
+export function findDuplicateContactCandidates(
+  profiles: readonly ContactProfile[],
+): DuplicateContactCandidate[] {
+  const byBase = new Map<string, ContactProfile[]>();
+
+  profiles.forEach((profile) => {
+    const rawName = profile.name?.trim() ?? '';
+    if (!rawName || isPhoneLikeName(rawName, profile.number)) return;
+    const base = normaliseDuplicateBaseName(rawName);
+    if (base.length < 3) return;
+    const list = byBase.get(base) ?? [];
+    list.push(profile);
+    byBase.set(base, list);
+  });
+
+  const candidates: DuplicateContactCandidate[] = [];
+
+  byBase.forEach((group, baseKey) => {
+    if (group.length < 2) return;
+    // Only surface if there are at least 2 distinct phone keys AND at least 2 distinct lowercased names
+    // (identical names are already auto-linked as one multi-number contact).
+    const distinctKeys = new Set(group.map((p) => p.key));
+    const distinctNames = new Set(group.map((p) => p.name.trim().toLowerCase()));
+    if (distinctKeys.size < 2 || distinctNames.size < 2) return;
+
+    // Pick the cleanest display name: shortest name that doesn't end with a carrier/slot suffix.
+    const sortedForName = [...group].sort((a, b) => {
+      const aHasSuffix = DUPLICATE_SUFFIX_RE.test(a.name.trim()) ? 1 : 0;
+      const bHasSuffix = DUPLICATE_SUFFIX_RE.test(b.name.trim()) ? 1 : 0;
+      if (aHasSuffix !== bHasSuffix) return aHasSuffix - bHasSuffix;
+      return a.name.trim().length - b.name.trim().length;
+    });
+    const bestRaw = sortedForName[0].name.trim();
+    const suggestedName =
+      bestRaw.replace(DUPLICATE_SUFFIX_RE, '').trim() || bestRaw;
+
+    const hasCarrierVariant = group.some((p) => DUPLICATE_SUFFIX_RE.test(p.name.trim()));
+    const reason = hasCarrierVariant
+      ? 'Matching name with carrier or slot suffix'
+      : 'Matching contact name variation';
+
+    const orderedProfiles = [...group].sort((a, b) => {
+      if (a.isPrimary && !b.isPrimary) return -1;
+      if (!a.isPrimary && b.isPrimary) return 1;
+      return a.name.length - b.name.length;
+    });
+
+    candidates.push({
+      id: `dup:${baseKey}:${orderedProfiles.map((p) => p.key).sort().join(',')}`,
+      suggestedName,
+      profiles: orderedProfiles,
+      reason,
+    });
+  });
+
+  return candidates.sort((a, b) => b.profiles.length - a.profiles.length || a.suggestedName.localeCompare(b.suggestedName));
+}
+
+export type TimeOfDayBucket = 'morning' | 'afternoon' | 'evening' | 'night';
+
+export type BestCallTimeInsight = {
+  bestWindow: TimeOfDayBucket;
+  windowLabel: string;
+  windowHours: string;
+  windowAnswerRate: number;
+  overallAnswerRate: number;
+  answeredCount: number;
+  totalCalls: number;
+  bestCarrierHint: string | null;
+  summaryText: string;
+};
+
+const TIME_WINDOWS: Record<TimeOfDayBucket, { label: string; hours: string }> = {
+  morning: { label: 'Morning', hours: '6 AM–12 PM' },
+  afternoon: { label: 'Afternoon', hours: '12–5 PM' },
+  evening: { label: 'Evening', hours: '5–9 PM' },
+  night: { label: 'Night', hours: '9 PM–6 AM' },
+};
+
+function getTimeOfDayBucket(timestamp: number): TimeOfDayBucket {
+  const hr = new Date(timestamp).getHours();
+  if (hr >= 6 && hr < 12) return 'morning';
+  if (hr >= 12 && hr < 17) return 'afternoon';
+  if (hr >= 17 && hr < 21) return 'evening';
+  return 'night';
+}
+
+/**
+ * Computes the best time of day to reach a contact based on historical answered vs missed calls,
+ * plus the most responsive carrier line when the contact has 2+ numbers.
+ */
+export function computeBestCallTimeInsight(
+  calls: readonly CallRecord[],
+  linkedPhones: readonly LinkedContactPhone[] = [],
+): BestCallTimeInsight | null {
+  if (calls.length < 3) return null;
+
+  const buckets: Record<TimeOfDayBucket, { answered: number; total: number }> = {
+    morning: { answered: 0, total: 0 },
+    afternoon: { answered: 0, total: 0 },
+    evening: { answered: 0, total: 0 },
+    night: { answered: 0, total: 0 },
+  };
+
+  let totalAnswered = 0;
+  let totalAttempts = 0;
+  const answeredByKey = new Map<string, number>();
+
+  calls.forEach((call) => {
+    const isAnswered =
+      (call.direction === 'incoming' || call.direction === 'outgoing') && call.duration > 0;
+    const isAttempt =
+      isAnswered || call.direction === 'missed' || call.direction === 'rejected' || call.direction === 'outgoing';
+    if (!isAttempt) return;
+
+    const bucket = getTimeOfDayBucket(call.timestamp);
+    buckets[bucket].total += 1;
+    totalAttempts += 1;
+    if (isAnswered) {
+      buckets[bucket].answered += 1;
+      totalAnswered += 1;
+      const k = getContactKey(call.number);
+      if (k) answeredByKey.set(k, (answeredByKey.get(k) ?? 0) + 1);
+    }
+  });
+
+  if (totalAttempts < 3 || totalAnswered === 0) return null;
+
+  // Score each window using Laplace-smoothed answer rate + log volume bonus so reliable windows win
+  let bestWindow: TimeOfDayBucket = 'afternoon';
+  let bestScore = -1;
+  (Object.keys(buckets) as TimeOfDayBucket[]).forEach((win) => {
+    const b = buckets[win];
+    if (b.answered === 0) return;
+    const smoothedRate = (b.answered + 0.5) / (b.total + 1);
+    const volumeBoost = Math.log2(b.answered + 1) * 0.18;
+    const score = smoothedRate + volumeBoost;
+    if (score > bestScore) {
+      bestScore = score;
+      bestWindow = win;
+    }
+  });
+
+  const bestBucket = buckets[bestWindow];
+  const windowAnswerRate =
+    bestBucket.total > 0 ? Math.round((bestBucket.answered / bestBucket.total) * 100) : 0;
+  const overallAnswerRate = Math.round((totalAnswered / totalAttempts) * 100);
+
+  let bestCarrierHint: string | null = null;
+  if (linkedPhones.length > 1) {
+    const ranked = linkedPhones
+      .map((p) => ({ phone: p, answered: answeredByKey.get(p.key) ?? 0 }))
+      .sort((a, b) => b.answered - a.answered);
+    if (ranked[0] && ranked[0].answered >= 2 && ranked[0].answered > (ranked[1]?.answered ?? 0)) {
+      bestCarrierHint =
+        ranked[0].phone.carrier === 'ETC' || ranked[0].phone.carrier === 'SFC'
+          ? `Best on ${ranked[0].phone.carrier}`
+          : null;
+    }
+  }
+
+  const meta = TIME_WINDOWS[bestWindow];
+  const parts = [
+    `${meta.label} (${meta.hours})`,
+    `${windowAnswerRate}% answered`,
+    bestCarrierHint,
+  ].filter(Boolean);
+
+  return {
+    bestWindow,
+    windowLabel: meta.label,
+    windowHours: meta.hours,
+    windowAnswerRate,
+    overallAnswerRate,
+    answeredCount: totalAnswered,
+    totalCalls: totalAttempts,
+    bestCarrierHint,
+    summaryText: parts.join(' · '),
+  };
+}
+
 

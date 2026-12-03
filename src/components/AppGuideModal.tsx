@@ -19,13 +19,18 @@ import { BrandLogo } from '@/src/components/BrandLogo';
 import { APP_NAME, APP_PRIVACY_NOTE, APP_VERSION } from '@/src/lib/appInfo';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
+import { useCalls } from '@/src/store/CallsContext';
 
 type GuideStep = {
   id: string;
   eyebrow: string;
+  eyebrowAm: string;
   title: string;
+  titleAm: string;
   description: string;
+  descriptionAm: string;
   highlights: string[];
+  highlightsAm: string[];
   icon: typeof Phone;
 };
 
@@ -33,66 +38,112 @@ const GUIDE_STEPS: GuideStep[] = [
   {
     id: 'calls',
     eyebrow: 'Step 1 of 4 · Calls',
+    eyebrowAm: 'ደረጃ 1 ከ 4 · ጥሪዎች',
     title: 'Dual-SIM call timeline',
+    titleAm: 'ባለሁለት SIM የጥሪ ታሪክ',
     description:
       'Auto-sync calls with EC/GC dates, ETB cost, and missed-callback filters.',
+    descriptionAm:
+      'ጥሪዎችን በኢትዮጵያ/ፈረንጅ ቀን፣ በብር ወጪ እና ያልተመለሱ ጥሪዎችን በማጣሪያ ይከታተሉ።',
     highlights: [
       'Instant search by name, number, or tag',
       '1-tap callback alerts & VIPs',
       'CSV / JSON / vCard import preview',
+    ],
+    highlightsAm: [
+      'በስም፣ በቁጥር ወይም በመለያ ፈጣን ፍለጋ',
+      'በ1 ንክኪ የመልሶ መደወያ ማንቂያ እና VIP',
+      'CSV / JSON / vCard ፋይል ማስገቢያ',
     ],
     icon: Phone,
   },
   {
     id: 'sim-ussd',
     eyebrow: 'Step 2 of 4 · SIM & USSD',
+    eyebrowAm: 'ደረጃ 2 ከ 4 · SIM እና USSD',
     title: 'Voice bundles & carrier USSD',
+    titleAm: 'የድምጽ ጥቅሎች እና የኦፕሬተር USSD',
     description:
       'Compare ETC vs SFC talk-time, bundle balance, and dial shortcodes in 1 tap.',
+    descriptionAm:
+      'የኢትዮ ቴሌኮም እና ሳፋሪኮም የንግግር ጊዜን፣ የጥቅል ቀሪን ያወዳድሩ እና USSD በ1 ንክኪ ይደውሉ።',
     highlights: [
       'SIM 1 vs SIM 2 duration & ETB spend',
       'Bundle countdown & expiry alerts',
       'Quick USSD balance & bundle dialer',
+    ],
+    highlightsAm: [
+      'SIM 1 እና SIM 2 የንግግር ጊዜ እና የብር ወጪ',
+      'የጥቅል ቀሪ ቆጠራ እና የማብቂያ ማንቂያ',
+      'ፈጣን የUSSD ቀሪ እና ጥቅል መደወያ',
     ],
     icon: Smartphone,
   },
   {
     id: 'analytics',
     eyebrow: 'Step 3 of 4 · Analytics',
+    eyebrowAm: 'ደረጃ 3 ከ 4 · ትንታኔ',
     title: 'Charts & PDF reports',
+    titleAm: 'ግራፎች እና የPDF ሪፖርቶች',
     description:
       'Tap charts for daily duration & ETB totals, or export PDF statements.',
+    descriptionAm:
+      'ዕለታዊ የንግግር ጊዜ እና የብር ድምርን በግራፍ ይመልከቱ ወይም የPDF ሪፖርት ያውርዱ።',
     highlights: [
       'Interactive volume & carrier charts',
       'Weekly & monthly airtime summaries',
       'Printable PDF & HTML statements',
+    ],
+    highlightsAm: [
+      'በይነተገናኝ የጥሪ መጠን እና የኦፕሬተር ግራፎች',
+      'ሳምንታዊ እና ወርሃዊ የንግግር ማጠቃለያዎች',
+      'ሊታተሙ የሚችሉ የPDF እና HTML ሪፖርቶች',
     ],
     icon: BarChart3,
   },
   {
     id: 'calendar-privacy',
     eyebrow: 'Step 4 of 4 · Calendar & Lock',
+    eyebrowAm: 'ደረጃ 4 ከ 4 · ቀን መቁጠሪያ እና ቁልፍ',
     title: 'Ethiopian holidays & local privacy',
+    titleAm: 'የኢትዮጵያ በዓላት እና የስልክ ግላዊነት',
     description:
       'Send holiday & birthday wishes while keeping data private on your phone.',
+    descriptionAm:
+      'መረጃዎ በስልክዎ ላይ በግል እየተጠበቀ የበዓል እና የልደት መልካም ምኞቶችን ይላኩ።',
     highlights: [
       'Ethiopian & Gregorian dual calendar',
       'Quiet-contact & birthday reminders',
       'Fingerprint / 4-digit PIN app lock',
     ],
+    highlightsAm: [
+      'የኢትዮጵያ እና የፈረንጅ ጥምር ቀን መቁጠሪያ',
+      'የረሳኋቸው እውቂያዎች እና የልደት ማስታወሻዎች',
+      'በጣት አሻራ / 4-አሃዝ PIN መቆለፊያ',
+    ],
     icon: Calendar,
   },
 ];
 
-function StepPreview({ stepIndex }: { stepIndex: number }) {
+function StepPreview({ stepIndex, isAm }: { stepIndex: number; isAm: boolean }) {
   const prefersReducedMotion = useReducedMotion();
 
   if (stepIndex === 0) {
     return (
       <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-2.5 space-y-1.5">
         {[
-          { name: 'Abebe Bikila', sim: 'SIM 1 · ETC', meta: 'Outgoing · 4m 12s · 2.15 ETB', accent: '#FF6A00' },
-          { name: 'Sara Tadesse', sim: 'SIM 2 · SFC', meta: 'Missed · Follow-up 15m', accent: '#EF4444' },
+          {
+            name: 'Abebe Bikila',
+            sim: 'SIM 1 · ETC',
+            meta: isAm ? 'ወጪ · 4m 12s · 2.15 ብር' : 'Outgoing · 4m 12s · 2.15 ETB',
+            accent: '#FF6A00',
+          },
+          {
+            name: 'Sara Tadesse',
+            sim: 'SIM 2 · SFC',
+            meta: isAm ? 'ያልተነሳ · ክትትል 15 ደቂቃ' : 'Missed · Follow-up 15m',
+            accent: '#EF4444',
+          },
         ].map((row, idx) => (
           <motion.div
             key={row.name}
@@ -120,9 +171,9 @@ function StepPreview({ stepIndex }: { stepIndex: number }) {
         <div className="flex items-center justify-between px-1 pt-0.5 text-[10px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
           <span className="flex items-center gap-1 text-[#FF6A00] font-semibold">
             <Clock size={11} />
-            Auto call log sync
+            {isAm ? 'ራስ-ሰር የጥሪ ማስመር' : 'Auto call log sync'}
           </span>
-          <span>EC &amp; GC</span>
+          <span>{isAm ? 'ዓ.ም እና ፈረንጅ' : 'EC & GC'}</span>
         </div>
       </div>
     );
@@ -133,8 +184,12 @@ function StepPreview({ stepIndex }: { stepIndex: number }) {
       <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-2.5 space-y-2">
         <div className="rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-2.5 space-y-1.5">
           <div className="flex items-center justify-between text-[11px] font-semibold">
-            <span className="text-[#08246B] dark:text-white">SIM 1 Monthly Bundle</span>
-            <span className="font-mono tabular-nums text-[#FF6A00]">136 / 200 min</span>
+            <span className="text-[#08246B] dark:text-white">
+              {isAm ? 'SIM 1 ወርሃዊ ጥቅል' : 'SIM 1 Monthly Bundle'}
+            </span>
+            <span className="font-mono tabular-nums text-[#FF6A00]">
+              {isAm ? '136 / 200 ደቂቃ' : '136 / 200 min'}
+            </span>
           </div>
           <div className="h-1.5 rounded-full bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] overflow-hidden">
             <motion.div
@@ -148,8 +203,8 @@ function StepPreview({ stepIndex }: { stepIndex: number }) {
 
         <div className="grid grid-cols-3 gap-1.5">
           {[
-            { code: '*804#', label: 'ETC Balance' },
-            { code: '*999#', label: 'ETC Bundles' },
+            { code: '*804#', label: isAm ? 'ETC ቀሪ' : 'ETC Balance' },
+            { code: '*999#', label: isAm ? 'ETC ጥቅሎች' : 'ETC Bundles' },
             { code: '*707#', label: 'SFC' },
           ].map((item, idx) => (
             <motion.div
@@ -186,9 +241,11 @@ function StepPreview({ stepIndex }: { stepIndex: number }) {
     return (
       <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-2.5 space-y-2">
         <div className="flex items-center justify-between text-[11px]">
-          <span className="font-semibold text-[#08246B] dark:text-white">Weekly Volume</span>
+          <span className="font-semibold text-[#08246B] dark:text-white">
+            {isAm ? 'ሳምንታዊ መጠን' : 'Weekly Volume'}
+          </span>
           <span className="font-mono text-[10px] font-semibold text-[#FF6A00] tabular-nums">
-            Tap bars for ETB &amp; mins
+            {isAm ? 'ብር እና ደቂቃ ለማየት ይንኩ' : 'Tap bars for ETB & mins'}
           </span>
         </div>
         <div className="rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 pt-3 pb-2">
@@ -228,10 +285,10 @@ function StepPreview({ stepIndex }: { stepIndex: number }) {
           </div>
           <div className="min-w-0">
             <p className="text-[11px] font-semibold text-[#08246B] dark:text-white leading-snug">
-              Ethiopian Calendar &amp; Wishes
+              {isAm ? 'የኢትዮጵያ ቀን መቁጠሪያ እና ምኞቶች' : 'Ethiopian Calendar & Wishes'}
             </p>
             <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
-              Birthdays &amp; Amharic/English greetings
+              {isAm ? 'ልደቶች እና የአማርኛ/እንግሊዝኛ ሰላምታዎች' : 'Birthdays & Amharic/English greetings'}
             </p>
           </div>
         </div>
@@ -247,7 +304,9 @@ function StepPreview({ stepIndex }: { stepIndex: number }) {
           <Lock size={13} />
         </div>
         <p className="text-[10px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-          {APP_PRIVACY_NOTE}
+          {isAm
+            ? 'የጥሪ ታሪክዎ እና እውቂያዎችዎ በስልክዎ ላይ በግል ይቀመጣሉ።'
+            : APP_PRIVACY_NOTE}
         </p>
       </motion.div>
     </div>
@@ -268,6 +327,8 @@ export function AppGuideModal({
     priority: 65,
     onBack: onClose,
   });
+  const { uiLang } = useCalls();
+  const isAm = uiLang === 'am';
   const prefersReducedMotion = useReducedMotion();
   const [stepIndex, setStepIndex] = useState(0);
 
@@ -332,7 +393,7 @@ export function AppGuideModal({
                     </span>
                   </div>
                   <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
-                    Quick walkthrough
+                    {isAm ? 'ፈጣን መመሪያ' : 'Quick walkthrough'}
                   </p>
                 </div>
               </div>
@@ -340,8 +401,8 @@ export function AppGuideModal({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close app guide"
-                className="min-h-[36px] min-w-[36px] rounded-xl text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center shrink-0"
+                aria-label={isAm ? 'መመሪያውን ዝጋ' : 'Close app guide'}
+                className="min-h-[38px] min-w-[38px] rounded-xl text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center shrink-0"
               >
                 <X size={16} />
               </button>
@@ -362,22 +423,22 @@ export function AppGuideModal({
                     </div>
                     <div className="min-w-0 space-y-0.5">
                       <p className="text-[10px] font-semibold uppercase tracking-wide text-[#FF6A00]">
-                        {step.eyebrow}
+                        {isAm ? step.eyebrowAm : step.eyebrow}
                       </p>
                       <h3 className="text-sm font-bold text-[#08246B] dark:text-white leading-snug">
-                        {step.title}
+                        {isAm ? step.titleAm : step.title}
                       </h3>
                     </div>
                   </div>
 
                   <p className="text-[10.5px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    {step.description}
+                    {isAm ? step.descriptionAm : step.description}
                   </p>
 
-                  <StepPreview stepIndex={stepIndex} />
+                  <StepPreview stepIndex={stepIndex} isAm={isAm} />
 
                   <ul className="space-y-1 pt-0.5">
-                    {step.highlights.map((item) => (
+                    {(isAm ? step.highlightsAm : step.highlights).map((item) => (
                       <li
                         key={item}
                         className="flex items-start gap-1.5 text-[10.5px] leading-snug text-[#08246B] dark:text-white"
@@ -391,8 +452,8 @@ export function AppGuideModal({
             </div>
 
             {/* Footer Navigation */}
-            <div className="px-5 pt-3.5 pb-[calc(0.875rem+var(--ca-inset-bottom))] sm:pb-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/80 dark:bg-[var(--dark-canvas)]/70 flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-1.5" role="tablist" aria-label="Guide steps">
+            <div className="px-4 sm:px-5 pt-3 pb-[calc(0.875rem+var(--ca-inset-bottom))] sm:pb-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/80 dark:bg-[var(--dark-canvas)]/70 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-0.5" role="tablist" aria-label={isAm ? 'የመመሪያ ደረጃዎች' : 'Guide steps'}>
                 {GUIDE_STEPS.map((s, idx) => {
                   const active = idx === stepIndex;
                   return (
@@ -401,14 +462,19 @@ export function AppGuideModal({
                       type="button"
                       role="tab"
                       aria-selected={active}
-                      aria-label={`Go to step ${idx + 1}`}
+                      aria-label={isAm ? `ወደ ደረጃ ${idx + 1} ሂድ` : `Go to step ${idx + 1}`}
                       onClick={() => setStepIndex(idx)}
-                      className={`h-2 rounded-full transition-[width,background-color] ${
-                        active
-                          ? 'w-6 bg-[#FF6A00]'
-                          : 'w-2 bg-[#DDE4EA] dark:bg-[var(--dark-border)] hover:bg-[#8A93A0]'
-                      }`}
-                    />
+                      className="min-h-[36px] min-w-[28px] px-1 flex items-center justify-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6A00]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`block h-2 rounded-full transition-[width,background-color] ${
+                          active
+                            ? 'w-6 bg-[#FF6A00]'
+                            : 'w-2 bg-[#DDE4EA] dark:bg-[var(--dark-border)] hover:bg-[#8A93A0]'
+                        }`}
+                      />
+                    </button>
                   );
                 })}
               </div>
@@ -420,7 +486,7 @@ export function AppGuideModal({
                     onClick={onClose}
                     className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white"
                   >
-                    Skip
+                    {isAm ? 'ዝለል' : 'Skip'}
                   </button>
                 ) : (
                   <button
@@ -429,7 +495,7 @@ export function AppGuideModal({
                     className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white flex items-center gap-1"
                   >
                     <ChevronLeft size={14} />
-                    Back
+                    {isAm ? 'ተመለስ' : 'Back'}
                   </button>
                 )}
 
@@ -444,7 +510,7 @@ export function AppGuideModal({
                   }}
                   className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1 whitespace-nowrap transition-colors"
                 >
-                  {isLast ? 'Get Started' : 'Next'}
+                  {isLast ? (isAm ? 'ጀምር' : 'Get Started') : isAm ? 'ቀጣይ' : 'Next'}
                   {!isLast && <ChevronRight size={14} />}
                 </button>
               </div>

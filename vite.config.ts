@@ -3,7 +3,6 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig, type Plugin} from 'vite';
-import {VitePWA} from 'vite-plugin-pwa';
 
 function collectUsedFlaticonClasses(dir: string, out: Set<string>): void {
   if (!fs.existsSync(dir)) return;
@@ -71,20 +70,17 @@ function trimFlaticonUicons(srcRoot: string): Plugin {
   };
 }
 
-export default defineConfig(({command}) => {
+export default defineConfig(async ({command}) => {
   const srcRoot = path.resolve(import.meta.dirname, 'src');
-  return {
-    plugins: [
-      trimFlaticonUicons(srcRoot),
-      react(),
-      tailwindcss(),
-      ...(command === 'build'
-        ? [
-            VitePWA({
-              registerType: 'autoUpdate',
-              includeAssets: [
-                'logo.png',
-                'apple-touch-icon.png',
+  const buildOnlyPlugins =
+    command === 'build'
+      ? [
+          trimFlaticonUicons(srcRoot),
+          (await import('vite-plugin-pwa')).VitePWA({
+            registerType: 'autoUpdate',
+            includeAssets: [
+              'logo.png',
+              'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
@@ -162,23 +158,29 @@ export default defineConfig(({command}) => {
           type: 'module',
         },
       }),
-          ]
-        : [
-            {
-              name: 'dev-pwa-register-stub',
-              resolveId(id) {
-                if (id === 'virtual:pwa-register') return '\0virtual:pwa-register';
-                return null;
-              },
-              load(id) {
-                if (id === '\0virtual:pwa-register') {
-                  return 'export function registerSW() { return async () => {}; }\n';
-                }
-                return null;
-              },
-            } satisfies Plugin,
-          ]),
-    ],
+        ]
+      : [
+          {
+            name: 'dev-pwa-register-stub',
+            resolveId(id) {
+              if (id === 'virtual:pwa-register') return '\0virtual:pwa-register';
+              return null;
+            },
+            load(id) {
+              if (id === '\0virtual:pwa-register') {
+                return 'export function registerSW() { return async () => {}; }\n';
+              }
+              return null;
+            },
+          } satisfies Plugin,
+        ];
+
+  return {
+    plugins: [react(), tailwindcss(), ...buildOnlyPlugins],
+    optimizeDeps: {
+      // Only crawl the real app entry — never scan .agents/ or android/ HTML files on cold start.
+      entries: ['index.html'],
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
@@ -189,7 +191,7 @@ export default defineConfig(({command}) => {
       cssTarget: 'chrome87',
       rollupOptions: {
         output: {
-          manualChunks(id) {
+          manualChunks(id: string) {
             if (
               id.includes('node_modules/react/') ||
               id.includes('node_modules/react-dom/') ||
@@ -211,7 +213,19 @@ export default defineConfig(({command}) => {
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      watch:
+        process.env.DISABLE_HMR === 'true'
+          ? null
+          : {
+              ignored: [
+                '**/.agents/**',
+                '**/android/**',
+                '**/dist/**',
+                '**/dev-dist/**',
+                '**/tests/**',
+                '**/graphify-out/**',
+              ],
+            },
     },
   };
 });

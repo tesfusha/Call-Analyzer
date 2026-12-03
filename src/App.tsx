@@ -1347,7 +1347,9 @@ function AppShell() {
 
   const headerDates = useMemo(() => {
     const now = new Date();
-    const ec = `${formatEthiopianShort(now, calendarPrefs.defaultLang)} EC`;
+    const isAmUi = uiLang === 'am';
+    const ecLang = isAmUi ? 'amharic' : calendarPrefs.defaultLang;
+    const ec = `${formatEthiopianShort(now, ecLang)} ${isAmUi || ecLang === 'amharic' ? 'ዓ.ም' : 'EC'}`;
     const gc = now.toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
@@ -1357,7 +1359,7 @@ function AppShell() {
       ec,
       gc: calendarPrefs.dateDisplay === 'both' ? gc : null,
     };
-  }, [calendarPrefs.defaultLang, calendarPrefs.dateDisplay]);
+  }, [calendarPrefs.defaultLang, calendarPrefs.dateDisplay, uiLang]);
 
   if (authLoading) {
     return (
@@ -1559,11 +1561,11 @@ function AppShell() {
             <button
               type="button"
               onClick={() => setGuideOpen(true)}
-              aria-label="Open app guide"
+              aria-label={uiLang === 'am' ? 'የመተግበሪያ መመሪያ ክፈት' : 'Open app guide'}
               className="min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
               <HelpCircle size={14} className="text-[#FF6A00]" />
-              <span>Guide</span>
+              <span>{uiLang === 'am' ? 'መመሪያ' : 'Guide'}</span>
             </button>
             <DarkModeToggle isDark={isDark} mode={themePreference} onToggle={toggleTheme} compact />
           </div>
@@ -1868,14 +1870,14 @@ function AppShell() {
                 className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
               >
                 <LogIn size={15} />
-                Login / Create Account
+                {uiLang === 'am' ? 'ግባ / መለያ ፍጠር' : 'Login / Create Account'}
               </button>
               <button
                 type="button"
                 onClick={exitGuestMode}
                 className="w-full min-h-[36px] px-3 py-1 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white transition-colors"
               >
-                Exit Guest Preview
+                {uiLang === 'am' ? 'ከእንግዳ ሙከራ ውጣ' : 'Exit Guest Preview'}
               </button>
             </div>
           )}
@@ -2010,7 +2012,15 @@ function AppShell() {
                 className="text-[#FF6A00]"
                 style={{ transform: `rotate(${Math.min(270, pullDistance * 3)}deg)` }}
               />
-              <span>{pullDistance >= 64 ? 'Release to refresh' : 'Pull to refresh'}</span>
+              <span>
+                {pullDistance >= 64
+                  ? uiLang === 'am'
+                    ? 'ለማደስ ይልቀቁ'
+                    : 'Release to refresh'
+                  : uiLang === 'am'
+                    ? 'ለማደስ ወደ ታች ይጎትቱ'
+                    : 'Pull to refresh'}
+              </span>
             </div>
           </div>
         )}
@@ -2024,28 +2034,32 @@ function AppShell() {
             <div className="mb-4 rounded-2xl bg-[#FFF0E6] dark:bg-[#FF6A00]/12 border border-[#FF6A00]/35 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                  Guest Preview · Temporary demo
+                  {uiLang === 'am'
+                    ? 'የእንግዳ ሙከራ · ጊዜያዊ ማሳያ'
+                    : 'Guest Preview · Temporary demo'}
                 </p>
                 <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Demo calls clear automatically when you sign in — no sample contacts are ever saved.
+                  {uiLang === 'am'
+                    ? 'ሲገቡ የሙከራ ጥሪዎች በራስ-ሰር ይጠፋሉ — ምንም የናሙና እውቂያ አይቀመጥም።'
+                    : 'Demo calls clear automatically when you sign in — no sample contacts are ever saved.'}
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => openAuthPrompt('signin')}
-                  className="min-h-[36px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                  className="min-h-[38px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap transition-colors"
                 >
                   <LogIn size={13} />
-                  Login
+                  {uiLang === 'am' ? 'ግባ' : 'Login'}
                 </button>
                 <button
                   type="button"
                   onClick={() => openAuthPrompt('signup')}
-                  className="min-h-[36px] px-3 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                  className="min-h-[38px] px-3 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white flex items-center gap-1.5 whitespace-nowrap transition-colors"
                 >
                   <UserPlus size={13} />
-                  Create account
+                  {uiLang === 'am' ? 'መለያ ፍጠር' : 'Create account'}
                 </button>
               </div>
             </div>

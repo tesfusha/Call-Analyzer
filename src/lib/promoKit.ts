@@ -255,12 +255,27 @@ export function buildPromoSfxTimeline(
         at(0.76, 'success', 0.82);
         break;
 
+      // Story 6: v1.0.9 Build 21
+      case 'story_v109_widget':
+        at(0.24, 'whoosh', 0.6);
+        at(0.52, 'tap', 0.8);
+        break;
+      case 'story_v109_bilingual':
+        at(0.32, 'tap', 0.75);
+        at(0.65, 'chime', 0.75);
+        break;
+      case 'story_v109_bundles':
+        at(0.28, 'alert', 0.7);
+        at(0.60, 'success', 0.8);
+        break;
+
       // Closing story CTA end-cards
       case 'story_interview_cta':
       case 'story_birthday_cta':
       case 'story_emergency_cta':
       case 'story_selam_cta':
       case 'story_holiday_cta':
+      case 'story_v109_cta':
         at(0.22, 'success', 0.84);
         break;
 
@@ -550,6 +565,11 @@ const STORY_SOCIAL_COPY: Record<
     am: '📅 ባለ 13 ወር የኢትዮጵያ ካላንደር እና የበዓል መልካም ምኞቶች በአንድ አፕ! ከእንቁጣጣሽ እስከ ገና እና ፋሲካ በ1 ንክኪ ለቤተሰብ ይላኩ።',
     en: '📅 Dual 13-month Ethiopian & Gregorian calendar + ready-made Amharic holiday wishes in one app. Greet family for Enkutatash, Meskel, Genna & Fasika in seconds.',
     extraTags: ['#EthiopianCalendar', '#MelkamBeal', '#Ethiopia'],
+  },
+  v109: {
+    am: '🚀 ኮል አናላይዘር v1.0.9 Build 21 ተለቀቀ! አዲሱ የአንድሮይድ መነሻ ገጽ ዊጀት፣ ሙሉ የአማርኛ/እንግሊዝኛ UI እና የስራ ወጪ PDF ሪፖርት።',
+    en: '🚀 Call Analyzer v1.0.9 Build 21 is live! Native Android Home-Screen Widget, full English & አማርኛ UI toggle, and Work Expense PDF reports.',
+    extraTags: ['#CallAnalyzer', '#AndroidWidget', '#EthiopiaTech'],
   },
 };
 

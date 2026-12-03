@@ -42,3 +42,10 @@ All 328 ECC skills are installed under `.agents/skills/<skill-name>/SKILL.md` (a
 
 - High-value skills for **Call Analyzer - ETH**: `react-patterns`, `react-performance`, `react-testing`, `typescript-patterns`, `vite-patterns`, `android-clean-architecture`, `kotlin-patterns`, `kotlin-coroutines-flows`, `kotlin-testing`, `accessibility`, `frontend-a11y`, `frontend-patterns`, `frontend-design-direction`, `motion-foundations`, `motion-patterns`, `motion-advanced`, `make-interfaces-feel-better`, `security-review`, `security-scan`, `web-perimeter-owasp-2025-audit`, `tdd-workflow`, `e2e-testing`, `verification-loop`, `coding-standards`, `error-handling`, `i18n-sync`, `seo`, `unified-notifications-ops`, `git-workflow`, `search-first`, `strategic-compact`, and `ecc-guide`.
 - When working on architecture, security audits, React/Vite performance, Android/Kotlin plugins, accessibility, or verification loops, read the matching `.agents/skills/<skill>/SKILL.md` first.
+
+## Mobile Agent Testers (`pierridotite/mobile-agent-testers`)
+
+Installed at `.agents/skills/mobile-agent-testers/SKILL.md` (with bundled `references/AGENT_BRIEF.md`, `references/personas.json`, `references/briefs/`, and `references/docs/`).
+
+- Supports parallel headless AI testers on GitHub Actions for Android emulators and iOS Simulators across 20 device/locale/accessibility personas (including Capacitor apps like `com.callanalyzer.eth`) with encrypted reports and screenshots.
+- When setting up automated mobile QA, multi-persona Android/Capacitor emulator testing, or triaging agent test runs, read `.agents/skills/mobile-agent-testers/SKILL.md` first.

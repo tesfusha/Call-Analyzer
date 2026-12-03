@@ -263,6 +263,101 @@ class CallLogSyncStore(context: Context) {
         }
     }
 
+    fun recordRecentCallSim(normalizedNumber: String, simSlot: String, timestampMs: Long) {
+        if (simSlot != "SIM 1" && simSlot != "SIM 2") return
+        val cutoff = timestampMs - RECENT_SIM_TTL_MS
+        val existing = getRecentCallSimsInternal().filter { it.timestampMs >= cutoff }.toMutableList()
+        existing.add(RecentCallSim(normalizedNumber = normalizedNumber.trim(), simSlot = simSlot, timestampMs = timestampMs))
+        val capped = if (existing.size > MAX_RECENT_SIM_ENTRIES) {
+            existing.takeLast(MAX_RECENT_SIM_ENTRIES)
+        } else {
+            existing
+        }
+        val arr = JSONArray()
+        capped.forEach { entry ->
+            arr.put(
+                JSONObject().apply {
+                    put("num", entry.normalizedNumber)
+                    put("sim", entry.simSlot)
+                    put("ts", entry.timestampMs)
+                }
+            )
+        }
+        prefs.edit().putString(KEY_RECENT_CALL_SIMS, arr.toString()).apply()
+    }
+
+    fun findRecentCallSim(
+        normalizedNumber: String,
+        callTimestampMs: Long,
+        windowMs: Long = 15 * 60_000L
+    ): String? {
+        if (callTimestampMs <= 0L) return null
+        val entries = getRecentCallSimsInternal()
+        if (entries.isEmpty()) return null
+
+        val targetNorm = normalizedNumber.trim()
+        val targetDigits = targetNorm.replace(Regex("[^0-9]"), "")
+        val targetTail = if (targetDigits.length >= 9) targetDigits.takeLast(9) else ""
+
+        // Pass 1: Match by normalized phone number (or last 9 digits) within window
+        if (targetNorm.isNotEmpty()) {
+            var bestMatch: RecentCallSim? = null
+            var bestDiff = Long.MAX_VALUE
+            for (entry in entries) {
+                if (entry.normalizedNumber.isEmpty()) continue
+                val diff = abs(entry.timestampMs - callTimestampMs)
+                if (diff > windowMs) continue
+                val entryDigits = entry.normalizedNumber.replace(Regex("[^0-9]"), "")
+                val entryTail = if (entryDigits.length >= 9) entryDigits.takeLast(9) else ""
+                val matched = entry.normalizedNumber == targetNorm ||
+                    (targetTail.isNotEmpty() && targetTail == entryTail)
+                if (matched && diff < bestDiff) {
+                    bestDiff = diff
+                    bestMatch = entry
+                }
+            }
+            if (bestMatch != null) return bestMatch.simSlot
+        }
+
+        // Pass 2: Fallback for outgoing/incoming broadcasts without number extra within 2 minutes
+        var bestAnonymous: RecentCallSim? = null
+        var bestAnonDiff = Long.MAX_VALUE
+        for (entry in entries) {
+            if (entry.normalizedNumber.isNotEmpty()) continue
+            val diff = abs(entry.timestampMs - callTimestampMs)
+            if (diff <= ANONYMOUS_SIM_WINDOW_MS && diff < bestAnonDiff) {
+                bestAnonDiff = diff
+                bestAnonymous = entry
+            }
+        }
+        return bestAnonymous?.simSlot
+    }
+
+    private data class RecentCallSim(
+        val normalizedNumber: String,
+        val simSlot: String,
+        val timestampMs: Long
+    )
+
+    private fun getRecentCallSimsInternal(): List<RecentCallSim> {
+        val raw = prefs.getString(KEY_RECENT_CALL_SIMS, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<RecentCallSim>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val sim = obj.optString("sim", "")
+                val ts = obj.optLong("ts", 0L)
+                if ((sim == "SIM 1" || sim == "SIM 2") && ts > 0L) {
+                    list.add(RecentCallSim(obj.optString("num", ""), sim, ts))
+                }
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     companion object {
         private const val PREFS_NAME = "call_log_sync_store"
         private const val KEY_LAST_WEB_SYNCED_ID = "last_web_synced_id"
@@ -277,5 +372,9 @@ class CallLogSyncStore(context: Context) {
         private const val KEY_PENDING_ALARMS = "pending_missed_alarms"
         private const val KEY_NOTIFIED_CALL_IDS = "notified_call_ids"
         private const val KEY_RETURNED_CALL_IDS = "returned_call_ids"
+        private const val KEY_RECENT_CALL_SIMS = "recent_call_sims"
+        private const val MAX_RECENT_SIM_ENTRIES = 24
+        private const val RECENT_SIM_TTL_MS = 30 * 60_000L
+        private const val ANONYMOUS_SIM_WINDOW_MS = 2 * 60_000L
     }
 }

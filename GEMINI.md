@@ -30,3 +30,7 @@ Installed at `.agents/skills/video-shotcraft/SKILL.md` (with 100+ shot recipe ca
 ## Everything Claude Code Skills (`affaan-m/ECC`)
 
 All 328 ECC skills are installed under `.agents/skills/<skill-name>/SKILL.md`. Key skills for this codebase include `react-patterns`, `react-performance`, `react-testing`, `typescript-patterns`, `vite-patterns`, `android-clean-architecture`, `kotlin-patterns`, `kotlin-coroutines-flows`, `kotlin-testing`, `accessibility`, `frontend-a11y`, `frontend-patterns`, `frontend-design-direction`, `motion-foundations`, `motion-patterns`, `motion-advanced`, `make-interfaces-feel-better`, `security-review`, `security-scan`, `web-perimeter-owasp-2025-audit`, `tdd-workflow`, `e2e-testing`, `verification-loop`, `coding-standards`, `error-handling`, `i18n-sync`, `seo`, `unified-notifications-ops`, and `ecc-guide`.
+
+## Mobile Agent Testers (`pierridotite/mobile-agent-testers`)
+
+Installed at `.agents/skills/mobile-agent-testers/SKILL.md` (with `references/AGENT_BRIEF.md`, `references/personas.json`, `references/briefs/`, and `references/docs/`). Use it when setting up parallel multi-persona Android/Capacitor (`com.callanalyzer.eth`) or iOS emulator AI testing on GitHub Actions or triaging encrypted test reports.

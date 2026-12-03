@@ -12,10 +12,34 @@ class PhoneStateReceiver : BroadcastReceiver() {
         if (context == null || intent == null) return
         if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) return
 
+        val appContext = context.applicationContext
         val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE)
+
+        // Capture live SIM slot from RINGING / OFFHOOK / IDLE broadcasts so incoming & outgoing calls
+        // keep accurate SIM 1 / SIM 2 attribution even on OEMs that omit CallLog SIM columns.
+        if (state == TelephonyManager.EXTRA_STATE_RINGING ||
+            state == TelephonyManager.EXTRA_STATE_OFFHOOK ||
+            state == TelephonyManager.EXTRA_STATE_IDLE
+        ) {
+            try {
+                val detectedSim = CallLogReader.resolveSimFromIntentExtras(appContext, intent)
+                if (detectedSim != null) {
+                    @Suppress("DEPRECATION")
+                    val rawNumber = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)?.trim().orEmpty()
+                    val normalizedNumber = if (rawNumber.isNotEmpty()) PhoneNormalizer.normalize(rawNumber) else ""
+                    CallLogSyncStore(appContext).recordRecentCallSim(
+                        normalizedNumber = normalizedNumber,
+                        simSlot = detectedSim,
+                        timestampMs = System.currentTimeMillis()
+                    )
+                }
+            } catch (_: Exception) {
+                // Best-effort SIM observation
+            }
+        }
+
         if (state != TelephonyManager.EXTRA_STATE_IDLE) return
 
-        val appContext = context.applicationContext
         // Enqueue a WorkManager one-shot backup in case OEM kills the process before the delay elapses
         CallLogSyncWorker.enqueueOneShot(appContext)
 

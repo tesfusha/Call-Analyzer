@@ -747,6 +747,7 @@ export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddle
   });
 
   // Auto-start live polling in dev mode so testing works immediately behind private preview URLs.
+  // Defer slightly so it never contends with cold server / Vite startup.
   // In production (Google Cloud Run), stay in stateless webhook mode unless TELEGRAM_BOT_MODE=polling.
   const modeEnv = (process.env.TELEGRAM_BOT_MODE ?? '').trim().toLowerCase();
   const shouldAutoPoll =
@@ -754,17 +755,24 @@ export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddle
     (modeEnv === 'polling' ||
       (process.env.NODE_ENV !== 'production' && modeEnv !== 'webhook' && modeEnv !== 'off'));
   if (shouldAutoPoll) {
-    void startPollingLoop()
-      .then((res) => {
-        if (res.ok) {
-          console.log('[telegram-bot] Live polling started and support commands synced.');
-        }
-      })
-      .catch((err) => {
-        console.warn(
-          '[telegram-bot] Live polling skipped:',
-          err instanceof Error ? err.message : String(err),
-        );
-      });
+    const startTimer = setTimeout(() => {
+      void startPollingLoop()
+        .then((res) => {
+          if (res.ok) {
+            console.log('[telegram-bot] Live polling started and support commands synced.');
+          }
+        })
+        .catch((err) => {
+          console.warn(
+            '[telegram-bot] Live polling skipped:',
+            err instanceof Error ? err.message : String(err),
+          );
+        });
+    }, 2_000);
+    startTimer.unref?.();
   }
+}
+
+export function stopTelegramBotPolling(): void {
+  stopPollingLoop();
 }

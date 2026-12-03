@@ -2,6 +2,7 @@ package com.callanalyzer.eth.calllog
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.os.Build
@@ -65,6 +66,88 @@ object CallLogReader {
         val hiddenCount: Int,
         val maxCallId: Long
     )
+
+    data class ActiveSimInfo(
+        val slot: String,
+        val carrierName: String,
+        val displayName: String,
+        val subscriptionId: Int
+    ) {
+        fun toJson(): JSONObject = JSONObject().apply {
+            put("slot", slot)
+            put("carrierName", carrierName)
+            put("displayName", displayName)
+            put("subscriptionId", subscriptionId)
+        }
+    }
+
+    private val OEM_SIM_COLUMN_CANDIDATES = listOf(
+        "simid",
+        "sub_id",
+        "subscription_id",
+        "sim_id",
+        "sim_slot",
+        "sim_slot_index",
+        "phone_account_address",
+        "account_id"
+    )
+
+    @Volatile
+    private var cachedOemSimColumns: List<String>? = null
+
+    private fun getAvailableOemSimColumns(context: Context): List<String> {
+        cachedOemSimColumns?.let { return it }
+        val discovered = mutableListOf<String>()
+        try {
+            context.contentResolver.query(
+                CallLog.Calls.CONTENT_URI,
+                null,
+                "1=0",
+                null,
+                null
+            )?.use { cursor ->
+                val available = cursor.columnNames.map { it.lowercase() }.toSet()
+                for (candidate in OEM_SIM_COLUMN_CANDIDATES) {
+                    if (available.contains(candidate.lowercase())) {
+                        discovered.add(candidate)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Fall back safely to standard PHONE_ACCOUNT_ID projection
+        }
+        cachedOemSimColumns = discovered
+        return discovered
+    }
+
+    fun getActiveSims(context: Context): List<ActiveSimInfo> {
+        if (!hasReadPhoneStatePermission(context)) return emptyList()
+        return try {
+            val subManager = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+            val subs: List<SubscriptionInfo> = try {
+                subManager?.activeSubscriptionInfoList ?: emptyList()
+            } catch (_: SecurityException) {
+                emptyList()
+            }
+            subs.sortedBy { it.simSlotIndex }.mapNotNull { info ->
+                val slotLabel = when (info.simSlotIndex) {
+                    0 -> "SIM 1"
+                    1 -> "SIM 2"
+                    else -> null
+                } ?: return@mapNotNull null
+                val carrier = info.carrierName?.toString()?.trim().orEmpty()
+                val display = info.displayName?.toString()?.trim().orEmpty()
+                ActiveSimInfo(
+                    slot = slotLabel,
+                    carrierName = carrier.ifEmpty { display },
+                    displayName = display.ifEmpty { carrier },
+                    subscriptionId = info.subscriptionId
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
 
     private fun isAnonymousNumberToken(rawNumber: String?): Boolean {
         if (rawNumber.isNullOrBlank()) return true
@@ -175,7 +258,21 @@ object CallLogReader {
         }
 
         val simLookup = getSimLookupCached(context)
-        val fullProjection = arrayOf(
+        val syncStore = CallLogSyncStore(context)
+        val oemSimColumns = getAvailableOemSimColumns(context)
+        val fullProjection = (
+            listOf(
+                CallLog.Calls._ID,
+                CallLog.Calls.NUMBER,
+                CallLog.Calls.CACHED_NAME,
+                CallLog.Calls.TYPE,
+                CallLog.Calls.DATE,
+                CallLog.Calls.DURATION,
+                CallLog.Calls.PHONE_ACCOUNT_ID,
+                CallLog.Calls.NUMBER_PRESENTATION
+            ) + oemSimColumns
+        ).distinct().toTypedArray()
+        val standardProjection = arrayOf(
             CallLog.Calls._ID,
             CallLog.Calls.NUMBER,
             CallLog.Calls.CACHED_NAME,
@@ -226,13 +323,23 @@ object CallLogReader {
                     sortOrder
                 )
             } catch (_: IllegalArgumentException) {
-                context.contentResolver.query(
-                    CallLog.Calls.CONTENT_URI,
-                    baseProjection,
-                    selection,
-                    selectionArgs,
-                    sortOrder
-                )
+                try {
+                    context.contentResolver.query(
+                        CallLog.Calls.CONTENT_URI,
+                        standardProjection,
+                        selection,
+                        selectionArgs,
+                        sortOrder
+                    )
+                } catch (_: IllegalArgumentException) {
+                    context.contentResolver.query(
+                        CallLog.Calls.CONTENT_URI,
+                        baseProjection,
+                        selection,
+                        selectionArgs,
+                        sortOrder
+                    )
+                }
             }
             if (cursor == null) {
                 return CallLogPageResult(emptyList(), 0L, 0L, false)
@@ -246,6 +353,10 @@ object CallLogReader {
             val durIdx = cursor.getColumnIndex(CallLog.Calls.DURATION)
             val acctIdx = cursor.getColumnIndex(CallLog.Calls.PHONE_ACCOUNT_ID)
             val presIdx = cursor.getColumnIndex(CallLog.Calls.NUMBER_PRESENTATION)
+            val oemIdxPairs = oemSimColumns.mapNotNull { col ->
+                val idx = cursor.getColumnIndex(col)
+                if (idx >= 0) col to idx else null
+            }
 
             while (cursor.moveToNext()) {
                 val rawId = if (idIdx >= 0) cursor.getLong(idIdx) else continue
@@ -278,7 +389,15 @@ object CallLogReader {
                 val timestamp = if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L
                 val duration = (if (durIdx >= 0) cursor.getLong(durIdx) else 0L).coerceAtLeast(0L)
                 val phoneAccountId = if (acctIdx >= 0) cursor.getString(acctIdx) else null
-                val sim = resolveSimSlot(phoneAccountId, simLookup)
+                val sim = resolveSimSlotForRow(
+                    cursor = cursor,
+                    phoneAccountId = phoneAccountId,
+                    oemIdxPairs = oemIdxPairs,
+                    normalizedNumber = normalizedNumber,
+                    timestamp = timestamp,
+                    lookup = simLookup,
+                    store = syncStore
+                )
 
                 results.add(
                     NativeCallEntry(
@@ -317,8 +436,21 @@ object CallLogReader {
             return emptyList()
         }
 
-        val simLookup = buildSimLookup(context)
-        val fullProjection = arrayOf(
+        val simLookup = getSimLookupCached(context)
+        val syncStore = CallLogSyncStore(context)
+        val oemSimColumns = getAvailableOemSimColumns(context)
+        val fullProjection = (
+            listOf(
+                CallLog.Calls._ID,
+                CallLog.Calls.NUMBER,
+                CallLog.Calls.CACHED_NAME,
+                CallLog.Calls.TYPE,
+                CallLog.Calls.DATE,
+                CallLog.Calls.DURATION,
+                CallLog.Calls.PHONE_ACCOUNT_ID
+            ) + oemSimColumns
+        ).distinct().toTypedArray()
+        val standardProjection = arrayOf(
             CallLog.Calls._ID,
             CallLog.Calls.NUMBER,
             CallLog.Calls.CACHED_NAME,
@@ -352,13 +484,23 @@ object CallLogReader {
                     sortOrder
                 )
             } catch (_: IllegalArgumentException) {
-                context.contentResolver.query(
-                    CallLog.Calls.CONTENT_URI,
-                    baseProjection,
-                    selection,
-                    selectionArgs,
-                    sortOrder
-                )
+                try {
+                    context.contentResolver.query(
+                        CallLog.Calls.CONTENT_URI,
+                        standardProjection,
+                        selection,
+                        selectionArgs,
+                        sortOrder
+                    )
+                } catch (_: IllegalArgumentException) {
+                    context.contentResolver.query(
+                        CallLog.Calls.CONTENT_URI,
+                        baseProjection,
+                        selection,
+                        selectionArgs,
+                        sortOrder
+                    )
+                }
             }
             if (cursor == null) return emptyList()
 
@@ -369,6 +511,10 @@ object CallLogReader {
             val dateIdx = cursor.getColumnIndex(CallLog.Calls.DATE)
             val durIdx = cursor.getColumnIndex(CallLog.Calls.DURATION)
             val acctIdx = cursor.getColumnIndex(CallLog.Calls.PHONE_ACCOUNT_ID)
+            val oemIdxPairs = oemSimColumns.mapNotNull { col ->
+                val idx = cursor.getColumnIndex(col)
+                if (idx >= 0) col to idx else null
+            }
 
             while (cursor.moveToNext()) {
                 val rawId = if (idIdx >= 0) cursor.getLong(idIdx) else continue
@@ -383,14 +529,23 @@ object CallLogReader {
                 val direction = mapCallType(callType)
                 val timestamp = if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L
                 val duration = (if (durIdx >= 0) cursor.getLong(durIdx) else 0L).coerceAtLeast(0L)
+                val normalizedNumber = PhoneNormalizer.normalize(number)
                 val phoneAccountId = if (acctIdx >= 0) cursor.getString(acctIdx) else null
-                val sim = resolveSimSlot(phoneAccountId, simLookup)
+                val sim = resolveSimSlotForRow(
+                    cursor = cursor,
+                    phoneAccountId = phoneAccountId,
+                    oemIdxPairs = oemIdxPairs,
+                    normalizedNumber = normalizedNumber,
+                    timestamp = timestamp,
+                    lookup = simLookup,
+                    store = syncStore
+                )
 
                 results.add(
                     NativeCallEntry(
                         rawId = rawId,
                         number = number,
-                        normalizedNumber = PhoneNormalizer.normalize(number),
+                        normalizedNumber = normalizedNumber,
                         name = cachedName,
                         direction = direction,
                         sim = sim,
@@ -424,7 +579,9 @@ object CallLogReader {
 
     private data class SimLookup(
         val idToSlot: Map<String, String>,
-        val orderedIds: List<String>
+        val orderedIds: List<String>,
+        val activeSlotCount: Int = 0,
+        val singleActiveSlot: String? = null
     )
 
     @Volatile
@@ -448,8 +605,30 @@ object CallLogReader {
     private fun buildSimLookup(context: Context): SimLookup {
         val map = mutableMapOf<String, String>()
         val orderedIds = mutableListOf<String>()
+        val activeSlots = linkedSetOf<String>()
+        val labelCounts = mutableMapOf<String, MutableSet<String>>()
         if (!hasReadPhoneStatePermission(context)) {
-            return SimLookup(map, orderedIds)
+            return SimLookup(map, orderedIds, 0, null)
+        }
+
+        fun registerUniqueLabel(raw: String?, slot: String) {
+            val clean = raw?.trim()?.lowercase()?.takeIf { it.length >= 2 } ?: return
+            labelCounts.getOrPut(clean) { mutableSetOf() }.add(slot)
+        }
+
+        fun registerNumberTokens(raw: String?, slot: String) {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.isEmpty()) return
+            map[trimmed] = slot
+            val norm = PhoneNormalizer.normalize(trimmed)
+            if (norm.length >= 7) {
+                map[norm] = slot
+            }
+            val digits = trimmed.replace(Regex("[^0-9]"), "")
+            if (digits.length >= 9) {
+                map[digits] = slot
+                map[digits.takeLast(9)] = slot
+            }
         }
 
         try {
@@ -467,6 +646,7 @@ object CallLogReader {
                     else -> null
                 } ?: continue
 
+                activeSlots.add(slotLabel)
                 val subIdStr = info.subscriptionId.toString()
                 map[subIdStr] = slotLabel
                 orderedIds.add(subIdStr)
@@ -477,6 +657,11 @@ object CallLogReader {
                     map[iccId.lowercase()] = slotLabel
                     map[iccId.uppercase()] = slotLabel
                 }
+
+                @Suppress("DEPRECATION")
+                registerNumberTokens(info.number, slotLabel)
+                registerUniqueLabel(info.carrierName?.toString(), slotLabel)
+                registerUniqueLabel(info.displayName?.toString(), slotLabel)
             }
 
             val telephonyManager = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
@@ -503,20 +688,145 @@ object CallLogReader {
                     }
                 }
 
+                val phoneAccount = try {
+                    telecom?.getPhoneAccount(handle)
+                } catch (_: Exception) {
+                    null
+                }
+
+                if (resolvedSlot == null && phoneAccount != null) {
+                    val addr = phoneAccount.address?.schemeSpecificPart?.trim()
+                    if (!addr.isNullOrEmpty()) {
+                        resolvedSlot = map[addr]
+                            ?: map[PhoneNormalizer.normalize(addr)]
+                            ?: addr.replace(Regex("[^0-9]"), "").takeIf { it.length >= 9 }?.let { map[it.takeLast(9)] }
+                    }
+                }
+
                 if (resolvedSlot == null && index in 0..1 && accounts.size <= 2) {
                     resolvedSlot = if (index == 0) "SIM 1" else "SIM 2"
                 }
 
                 if (resolvedSlot != null) {
+                    activeSlots.add(resolvedSlot)
                     map[handleId] = resolvedSlot
                     map[handleId.lowercase()] = resolvedSlot
+                    if (phoneAccount != null) {
+                        registerNumberTokens(phoneAccount.address?.schemeSpecificPart, resolvedSlot)
+                        registerUniqueLabel(phoneAccount.label?.toString(), resolvedSlot)
+                    }
+                }
+            }
+
+            // Only add carrier/display labels when they uniquely identify a single SIM slot
+            for ((label, slots) in labelCounts) {
+                if (slots.size == 1 && !map.containsKey(label)) {
+                    map[label] = slots.first()
                 }
             }
         } catch (_: Exception) {
             // Fall back to empty lookup
         }
 
-        return SimLookup(map, orderedIds)
+        val singleSlot = if (activeSlots.size == 1) activeSlots.first() else null
+        return SimLookup(map, orderedIds, activeSlots.size, singleSlot)
+    }
+
+    fun resolveSimFromIntentExtras(context: Context, intent: Intent): String? {
+        val extras = intent.extras ?: return null
+        val lookup = getSimLookupCached(context)
+        val candidateKeys = listOf(
+            "subscription",
+            "android.telephony.extra.SUBSCRIPTION_INDEX",
+            "android.telecom.extra.SUBSCRIPTION_ID",
+            "sub_id",
+            "subscription_id",
+            "simId",
+            "sim_id",
+            "simid",
+            "slot",
+            "sim_slot",
+            "sim_slot_index",
+            "com.android.phone.extra.slot",
+            "phone",
+            "phone_id"
+        )
+        for (key in candidateKeys) {
+            if (!extras.containsKey(key)) continue
+            @Suppress("DEPRECATION")
+            val raw = extras.get(key) ?: continue
+            val valueStr = when (raw) {
+                is Number -> raw.toLong().toString()
+                is String -> raw.trim()
+                else -> raw.toString().trim()
+            }
+            if (valueStr.isEmpty() || valueStr == "-1") continue
+            val resolved = resolveSimFromColumn(key, valueStr, lookup)
+            if (resolved != null) return resolved
+        }
+        return if (lookup.activeSlotCount == 1) lookup.singleActiveSlot else null
+    }
+
+    private fun resolveSimSlotForRow(
+        cursor: Cursor,
+        phoneAccountId: String?,
+        oemIdxPairs: List<Pair<String, Int>>,
+        normalizedNumber: String,
+        timestamp: Long,
+        lookup: SimLookup,
+        store: CallLogSyncStore
+    ): String? {
+        // 1. Standard Android PHONE_ACCOUNT_ID
+        resolveSimSlot(phoneAccountId, lookup)?.let { return it }
+
+        // 2. OEM-specific SIM columns (Samsung, Tecno/Infinix HiOS/XOS, Xiaomi MIUI/HyperOS, Huawei, MediaTek)
+        for ((colName, colIdx) in oemIdxPairs) {
+            val rawVal = try {
+                cursor.getString(colIdx)?.trim()
+            } catch (_: Exception) {
+                null
+            }
+            if (!rawVal.isNullOrEmpty() && rawVal != "-1") {
+                resolveSimFromColumn(colName, rawVal, lookup)?.let { return it }
+            }
+        }
+
+        // 3. Live PhoneStateReceiver SIM cache for recent incoming/outgoing calls
+        store.findRecentCallSim(normalizedNumber, timestamp)?.let { return it }
+
+        // 4. Single active SIM fallback
+        if (lookup.activeSlotCount == 1) {
+            return lookup.singleActiveSlot
+        }
+        return null
+    }
+
+    private fun resolveSimFromColumn(columnName: String, rawValue: String?, lookup: SimLookup): String? {
+        if (rawValue.isNullOrBlank()) return null
+        val trimmed = rawValue.trim()
+        val colLower = columnName.lowercase()
+
+        // Explicit 0-based slot index columns always map 0 -> SIM 1, 1 -> SIM 2
+        if (colLower.contains("slot") || colLower == "phone" || colLower == "phone_id") {
+            return when (trimmed) {
+                "0" -> "SIM 1"
+                "1" -> "SIM 2"
+                else -> resolveSimSlot(trimmed, lookup)
+            }
+        }
+
+        // First match real subscriptionId / ICCID / PhoneAccountHandle / carrier label
+        resolveSimSlot(trimmed, lookup)?.let { return it }
+
+        // For 1-based OEM simid / sim_id columns (when not matched as a subscriptionId)
+        if (colLower == "simid" || colLower == "sim_id") {
+            return when (trimmed) {
+                "1" -> "SIM 1"
+                "2" -> "SIM 2"
+                else -> null
+            }
+        }
+        return null
     }
 
     private fun resolveSimSlot(phoneAccountId: String?, lookup: SimLookup): String? {
@@ -526,10 +836,13 @@ object CallLogReader {
         lookup.idToSlot[trimmed]?.let { return it }
         lookup.idToSlot[trimmed.lowercase()]?.let { return it }
 
-        // Check substring/ICCID prefix/suffix match (some OEMs strip trailing check digit or add prefixes like "E:"/"sub:")
+        // Check substring/ICCID/number prefix/suffix match (some OEMs strip trailing check digit or add prefixes like "E:"/"sub:")
         val digitsOnly = trimmed.replace(Regex("[^0-9]"), "")
         if (digitsOnly.isNotEmpty()) {
             lookup.idToSlot[digitsOnly]?.let { return it }
+            if (digitsOnly.length >= 9) {
+                lookup.idToSlot[digitsOnly.takeLast(9)]?.let { return it }
+            }
             for ((key, slot) in lookup.idToSlot) {
                 if (key.length >= 6 && (trimmed.contains(key, ignoreCase = true) || key.contains(trimmed, ignoreCase = true))) {
                     return slot
@@ -538,9 +851,9 @@ object CallLogReader {
         }
 
         // Fallback for 0/1 slot-based PHONE_ACCOUNT_ID
-        return when (trimmed) {
-            "0", "sim1", "SIM1", "SIM 1" -> "SIM 1"
-            "1", "sim2", "SIM2", "SIM 2" -> "SIM 2"
+        return when (trimmed.lowercase()) {
+            "0", "sim1", "sim 1", "slot0", "slot 0" -> "SIM 1"
+            "1", "sim2", "sim 2", "slot1", "slot 1" -> "SIM 2"
             else -> null
         }
     }

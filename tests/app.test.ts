@@ -29,7 +29,9 @@ import {
 import { clusterConsecutiveCalls, filterCalls, groupCalls } from '@/src/lib/calls';
 import { syncNativeCallLogIncremental } from '@/src/lib/capacitor';
 import {
+  computeBestCallTimeInsight,
   countLinkedNumbersByName,
+  findDuplicateContactCandidates,
   findSiblingContactProfiles,
   findUnsavedFrequentCallers,
   getContactKey,
@@ -40,7 +42,9 @@ import {
   summarizeLinkedPhoneCalls,
 } from '@/src/lib/contacts';
 import {
+  DEFAULT_VOICE_BUNDLES,
   VOICE_BUNDLE_PRESETS,
+  computeBundleSavingsAdvice,
   computeBundleStatus,
   computePrefixCarrierSplit,
   detectCarrier,
@@ -117,6 +121,8 @@ import {
   getStoryScenePromoCopy,
 } from '@/src/lib/promoStories';
 import {
+  detectSpamOrFlashCallers,
+  isSpamTag,
   quietContactsAnalysis,
   triageUnreturnedMissedCalls,
   typicalIntervalDays,
@@ -386,38 +392,38 @@ test('help bot FAQ matcher resolves key topics, greetings, and search results', 
 test('update manifest validator rejects insecure HTTP URLs and accepts valid HTTPS manifest', () => {
   assert.equal(
     parseUpdateManifest({
-      versionCode: 21,
-      versionName: '1.0.9',
+      versionCode: 22,
+      versionName: '1.0.10',
       apkUrl: 'http://example.com/app.apk',
       notes: 'insecure',
     }),
     null,
   );
   const valid = parseUpdateManifest({
-    versionCode: 21,
-    versionName: '1.0.9',
-    apkUrl: 'https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.9.apk',
-    notes: 'Release 1.0.9',
+    versionCode: 22,
+    versionName: '1.0.10',
+    apkUrl: 'https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.10.apk',
+    notes: 'Release 1.0.10',
     mandatory: false,
   });
   assert.ok(valid);
-  assert.equal(valid.versionCode, 21);
-  assert.equal(valid.versionName, '1.0.9');
+  assert.equal(valid.versionCode, 22);
+  assert.equal(valid.versionName, '1.0.10');
 });
 
-test('release v1.0.9 Build 21 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
-  assert.equal(APP_VERSION_NAME, '1.0.9');
-  assert.equal(APP_VERSION_CODE, 21);
+test('release v1.0.10 Build 22 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
+  assert.equal(APP_VERSION_NAME, '1.0.10');
+  assert.equal(APP_VERSION_CODE, 22);
   assert.equal(APP_TELEGRAM_URL, 'https://t.me/callanalyzer_eth');
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
     version: string;
   };
-  assert.equal(pkg.version, '1.0.9');
+  assert.equal(pkg.version, '1.0.10');
 
   const gradle = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
-  assert.match(gradle, /\bversionCode\s+21\b/);
-  assert.match(gradle, /\bversionName\s+"1\.0\.9"/);
+  assert.match(gradle, /\bversionCode\s+22\b/);
+  assert.match(gradle, /\bversionName\s+"1\.0\.10"/);
 
   const versionJson = JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public/version.json'), 'utf8'),
@@ -427,9 +433,9 @@ test('release v1.0.9 Build 21 versions and Telegram URL stay synchronized across
     apkUrl: string;
     notes: string;
   };
-  assert.equal(versionJson.versionCode, 21);
-  assert.equal(versionJson.versionName, '1.0.9');
-  assert.match(versionJson.apkUrl, /^https:\/\/.*1\.0\.9\.apk$/);
+  assert.equal(versionJson.versionCode, 22);
+  assert.equal(versionJson.versionName, '1.0.10');
+  assert.match(versionJson.apkUrl, /^https:\/\/.*1\.0\.10\.apk$/);
   assert.equal(/promo/i.test(versionJson.notes), false);
 
   for (const note of LATEST_RELEASE_NOTES) {
@@ -546,10 +552,10 @@ test('promo voice-to-video sync maps one script line per scene and calculates pa
   assert.equal(computeSyncedSceneDuration(4.5), 5.02);
 });
 
-test('storytelling scenarios expose 5 4-act stories with synced Amharic and English narration scripts', () => {
+test('storytelling scenarios expose 6 4-act stories with synced Amharic and English narration scripts', () => {
   assert.deepEqual(
     PROMO_STORIES.map((story) => story.id),
-    ['interview', 'birthday', 'emergency', 'quietSelam', 'holiday'],
+    ['interview', 'birthday', 'emergency', 'quietSelam', 'holiday', 'v109'],
   );
 
   for (const story of PROMO_STORIES) {
@@ -1716,3 +1722,284 @@ test('Phase 4 native Android home-screen widget files and manifest registration 
   const mainActivity = fs.readFileSync(mainActivityPath, 'utf8');
   assert.match(mainActivity, /HomeWidgetBridgePlugin::class\.java/);
 });
+
+test('Android native dual-SIM detection supports OEM column probing, live PhoneState capture, and active SIM discovery', () => {
+  const readerPath = path.join(
+    ROOT,
+    'android/app/src/main/java/com/callanalyzer/eth/calllog/CallLogReader.kt',
+  );
+  const receiverPath = path.join(
+    ROOT,
+    'android/app/src/main/java/com/callanalyzer/eth/calllog/PhoneStateReceiver.kt',
+  );
+  const storePath = path.join(
+    ROOT,
+    'android/app/src/main/java/com/callanalyzer/eth/calllog/CallLogSyncStore.kt',
+  );
+  const pluginPath = path.join(
+    ROOT,
+    'android/app/src/main/java/com/callanalyzer/eth/calllog/CallLogSyncPlugin.kt',
+  );
+  const capPath = path.join(ROOT, 'src/lib/capacitor.ts');
+  const ctxPath = path.join(ROOT, 'src/store/CallsContext.tsx');
+
+  const reader = fs.readFileSync(readerPath, 'utf8');
+  assert.match(reader, /fun getActiveSims\(/);
+  assert.match(reader, /getAvailableOemSimColumns/);
+  assert.match(reader, /resolveSimFromIntentExtras/);
+  assert.match(reader, /resolveSimSlotForRow/);
+
+  const receiver = fs.readFileSync(receiverPath, 'utf8');
+  assert.match(receiver, /resolveSimFromIntentExtras/);
+  assert.match(receiver, /recordRecentCallSim/);
+
+  const store = fs.readFileSync(storePath, 'utf8');
+  assert.match(store, /fun recordRecentCallSim\(/);
+  assert.match(store, /fun findRecentCallSim\(/);
+
+  const plugin = fs.readFileSync(pluginPath, 'utf8');
+  assert.match(plugin, /fun getActiveSims\(/);
+
+  const cap = fs.readFileSync(capPath, 'utf8');
+  assert.match(cap, /export async function getNativeActiveSims/);
+
+  const ctx = fs.readFileSync(ctxPath, 'utf8');
+  assert.match(ctx, /getNativeActiveSims/);
+});
+
+test('ContactDetailModal omits SIM indicator and renders modern 2-number switcher & SavedContactsSection direct dial', () => {
+  const modalPath = path.join(ROOT, 'src/components/ContactDetailModal.tsx');
+  const savedPath = path.join(ROOT, 'src/components/SavedContactsSection.tsx');
+  const usagePath = path.join(ROOT, 'src/components/UsageTab.tsx');
+
+  const modal = fs.readFileSync(modalPath, 'utf8');
+  assert.equal(modal.includes('formatSimDisplay'), false);
+  assert.equal(modal.includes('stats.sims'), false);
+  assert.match(modal, /role="tablist"/);
+  assert.match(modal, /Phone Numbers/);
+  assert.match(modal, /statusTier/);
+
+  const saved = fs.readFileSync(savedPath, 'utf8');
+  assert.match(saved, /handleDirectDial/);
+  assert.match(saved, /statusSummary/);
+
+  const usage = fs.readFileSync(usagePath, 'utf8');
+  assert.match(usage, /perNumberBreakdown/);
+});
+
+test('Contacts support explicit Primary/Secondary phone ordering and add/edit/delete management', () => {
+  const etcKey = getContactKey('+251911223344');
+  const sfcKey = getContactKey('+251711223344');
+  const etcProfile = {
+    key: etcKey,
+    number: '+251911223344',
+    name: 'Selam Bekele',
+    tag: 'Family' as const,
+    birthday: { calendar: 'gregorian' as const, month: 5, day: 12 },
+    events: [],
+    notes: '',
+    updatedAt: 1_700_000_000_000,
+  };
+  const sfcPrimaryProfile = {
+    key: sfcKey,
+    number: '+251711223344',
+    name: 'Selam Bekele',
+    tag: 'Family' as const,
+    birthday: null,
+    events: [],
+    notes: '',
+    isPrimary: true,
+    updatedAt: 1_700_000_100_000,
+  };
+
+  const contactsMap = {
+    [etcKey]: etcProfile,
+    [sfcKey]: sfcPrimaryProfile,
+  };
+
+  // Even though etcProfile has a birthday and appears first, sfcPrimaryProfile is explicitly Primary
+  const linked = resolveLinkedContactPhones(etcProfile.number, contactsMap, []);
+  assert.equal(linked.length, 2);
+  assert.equal(linked[0].number, '+251711223344');
+  assert.equal(linked[0].profile?.isPrimary, true);
+  assert.equal(linked[1].number, '+251911223344');
+
+  const grouped = groupSavedContactsByPerson([etcProfile, sfcPrimaryProfile], []);
+  assert.equal(grouped.length, 1);
+  assert.equal(grouped[0].primary.number, '+251711223344');
+  assert.equal(grouped[0].profiles[0].number, '+251711223344');
+  assert.equal(grouped[0].profiles[1].number, '+251911223344');
+
+  // Verify store actions and UI controls for add/edit/delete and Primary/Secondary switching
+  const ctx = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  assert.match(ctx, /addContactPhoneNumber/);
+  assert.match(ctx, /updateContactPhoneNumber/);
+  assert.match(ctx, /setPrimaryContactPhone/);
+
+  const modal = fs.readFileSync(path.join(ROOT, 'src/components/ContactDetailModal.tsx'), 'utf8');
+  assert.match(modal, /Make Primary/);
+  assert.match(modal, /Make Secondary/);
+  assert.match(modal, /Confirm delete/);
+  assert.match(modal, /Add number/);
+
+  const formModal = fs.readFileSync(path.join(ROOT, 'src/components/SavedContactFormModal.tsx'), 'utf8');
+  assert.match(formModal, /Add secondary phone number/);
+  assert.match(formModal, /Swap primary/);
+});
+
+test('Smart Duplicate Contact Detector merges carrier/slot suffix variants without touching distinct contacts', () => {
+  const profiles: ContactProfile[] = [
+    {
+      key: getContactKey('+251911223344'),
+      number: '+251911223344',
+      name: 'Abebe Kebede',
+      tag: 'Work',
+      birthday: null,
+      events: [],
+      notes: '',
+      updatedAt: 1_700_000_000_000,
+    },
+    {
+      key: getContactKey('+251711223344'),
+      number: '+251711223344',
+      name: 'Abebe Kebede SFC',
+      tag: '',
+      birthday: null,
+      events: [],
+      notes: '',
+      updatedAt: 1_700_000_050_000,
+    },
+    {
+      key: getContactKey('+251922556677'),
+      number: '+251922556677',
+      name: 'Hanna Girma',
+      tag: 'Family',
+      birthday: null,
+      events: [],
+      notes: '',
+      updatedAt: 1_700_000_060_000,
+    },
+  ];
+
+  const dupes = findDuplicateContactCandidates(profiles);
+  assert.equal(dupes.length, 1);
+  assert.equal(dupes[0].suggestedName, 'Abebe Kebede');
+  assert.equal(dupes[0].profiles.length, 2);
+
+  const savedSec = fs.readFileSync(path.join(ROOT, 'src/components/SavedContactsSection.tsx'), 'utf8');
+  assert.match(savedSec, /Possible duplicate contacts/);
+  assert.match(savedSec, /handleMergeDuplicateCandidate/);
+});
+
+test('Best Time to Call insight identifies peak answered window and preferred carrier line', () => {
+  const makeLocalTs = (dayOffset: number, hour: number) => {
+    const d = new Date(2026, 4, 10 + dayOffset, hour, 15, 0, 0);
+    return d.getTime();
+  };
+
+  const contactCalls: CallRecord[] = [
+    makeCall({ id: 'a1', number: '+251911223344', direction: 'outgoing', duration: 180, timestamp: makeLocalTs(0, 14) }),
+    makeCall({ id: 'a2', number: '+251911223344', direction: 'incoming', duration: 240, timestamp: makeLocalTs(1, 15) }),
+    makeCall({ id: 'a3', number: '+251911223344', direction: 'outgoing', duration: 120, timestamp: makeLocalTs(2, 13) }),
+    makeCall({ id: 'm1', number: '+251711223344', direction: 'missed', duration: 0, timestamp: makeLocalTs(3, 8) }),
+    makeCall({ id: 'm2', number: '+251711223344', direction: 'missed', duration: 0, timestamp: makeLocalTs(4, 9) }),
+  ];
+
+  const linked = [
+    { key: getContactKey('+251911223344'), number: '+251911223344', carrier: 'ETC' as const },
+    { key: getContactKey('+251711223344'), number: '+251711223344', carrier: 'SFC' as const },
+  ];
+
+  const insight = computeBestCallTimeInsight(contactCalls, linked);
+  assert.ok(insight);
+  assert.equal(insight.bestWindow, 'afternoon');
+  assert.equal(insight.windowAnswerRate, 100);
+  assert.equal(insight.bestCarrierHint, 'Best on ETC');
+  assert.match(insight.summaryText, /Afternoon/);
+
+  const modalSrc = fs.readFileSync(path.join(ROOT, 'src/components/ContactDetailModal.tsx'), 'utf8');
+  assert.match(modalSrc, /Best time to reach/);
+});
+
+test('Airtime Savings Advisor recommends cheaper Ethiopian voice bundle based on 30-day outgoing minutes', () => {
+  const tariffs: TariffConfig = {
+    sim1RatePerMin: 0.5,
+    sim2RatePerMin: 0.55,
+    billingMode: 'per-second',
+    monthlyBudgetEtb: 500,
+  };
+  const now = Date.now();
+  // 450 outgoing minutes on ETC (09x) at 0.50 ETB/min = 225 ETB pay-as-you-go vs 180 ETB monthly bundle -> saves ~45 ETB
+  const heavyEtcCalls: CallRecord[] = Array.from({ length: 15 }, (_, idx) =>
+    makeCall({
+      id: `etc-${idx}`,
+      number: '+251911223344',
+      direction: 'outgoing',
+      sim: 'SIM 1',
+      duration: 30 * 60, // 30 min each -> 450 min total
+      timestamp: now - (idx + 1) * 86_400_000,
+    }),
+  );
+
+  const advice = computeBundleSavingsAdvice(
+    heavyEtcCalls,
+    tariffs,
+    DEFAULT_VOICE_BUNDLES,
+    { sim1Label: 'ETC', sim2Label: 'SFC' },
+  );
+  assert.equal(advice.length, 1);
+  assert.equal(advice[0].carrier, 'ETC');
+  assert.equal(advice[0].preset.id, 'ethio-monthly-500');
+  assert.ok(advice[0].estimatedSavingsEtb >= 40);
+
+  const usageSrc = fs.readFileSync(path.join(ROOT, 'src/components/UsageTab.tsx'), 'utf8');
+  assert.match(usageSrc, /Airtime Savings Advisor/);
+  assert.match(usageSrc, /computeBundleSavingsAdvice/);
+});
+
+test('Spam & Flash-Ring Guard detects spam/flash callers and excludes spam from unreturned missed triage', () => {
+  const now = new Date();
+  const nowMs = now.getTime();
+  const spamKey = getContactKey('+251944000111');
+  const flashKey = getContactKey('+251944000222');
+
+  const contacts: Record<string, ContactProfile> = {
+    [spamKey]: {
+      key: spamKey,
+      number: '+251944000111',
+      name: 'Promo Bot',
+      tag: 'Spam',
+      birthday: null,
+      events: [],
+      notes: '',
+      updatedAt: nowMs,
+    },
+  };
+
+  const sampleCalls: CallRecord[] = [
+    makeCall({ id: 'sp1', number: '+251944000111', direction: 'missed', duration: 0, timestamp: nowMs - 60_000 }),
+    makeCall({ id: 'fl1', number: '+251944000222', direction: 'missed', duration: 0, timestamp: nowMs - 120_000 }),
+    makeCall({ id: 'fl2', number: '+251944000222', direction: 'incoming', duration: 2, timestamp: nowMs - 180_000 }),
+    makeCall({ id: 'ok1', number: '+251911223344', direction: 'missed', duration: 0, timestamp: nowMs - 90_000 }),
+  ];
+
+  assert.equal(isSpamTag('Spam'), true);
+  assert.equal(isSpamTag('Telemarketer'), true);
+  assert.equal(isSpamTag('Family'), false);
+
+  const detected = detectSpamOrFlashCallers(sampleCalls, contacts);
+  assert.equal(detected.spamKeys.has(spamKey), true);
+  assert.equal(detected.flashKeys.has(flashKey), true);
+  assert.equal(detected.allKeys.has(getContactKey('+251911223344')), false);
+
+  const triaged = triageUnreturnedMissedCalls(sampleCalls, new Set(), new Set(), now, 7, contacts);
+  assert.equal(triaged.some((item) => item.contactKey === spamKey), false);
+  assert.equal(triaged.some((item) => item.contactKey === getContactKey('+251911223344')), true);
+
+  const callsTabSrc = fs.readFileSync(path.join(ROOT, 'src/components/CallsTab.tsx'), 'utf8');
+  assert.match(callsTabSrc, /Hide Spam & Flash/);
+});
+
+
+
+

@@ -49,12 +49,12 @@ test('Support bot /start, /guide, /info, /faq, /feedback, and /share return orga
   const info = handleTelegramTextCommand('/info', {
     lang: 'english',
     release: {
-      versionName: '1.0.9',
+      versionName: '1.0.10',
       apkUrl: 'https://example.com/call-analyzer.apk',
       notes: 'Morning recap & holiday wishes',
     },
   });
-  assert.match(info.reply.text, /v1\.0\.9/);
+  assert.match(info.reply.text, /v1\.0\.10/);
   assert.ok(
     info.reply.reply_markup?.inline_keyboard.some((row) =>
       row.some((btn) => 'url' in btn && btn.url === 'https://example.com/call-analyzer.apk'),
@@ -64,7 +64,7 @@ test('Support bot /start, /guide, /info, /faq, /feedback, and /share return orga
   const whatsNew = handleTelegramCallbackData('info:whatsnew', {
     lang: 'english',
     release: {
-      versionName: '1.0.9',
+      versionName: '1.0.10',
       notes: 'Morning recap & holiday wishes',
     },
   });

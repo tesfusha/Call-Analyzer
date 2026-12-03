@@ -5,6 +5,8 @@ import {
   Cake,
   ChevronDown,
   Clock,
+  GitMerge,
+  Phone,
   RefreshCw,
   Search,
   Tag,
@@ -23,6 +25,7 @@ import {
   canSyncAllPhoneContacts,
   cleanContactNote,
   daysUntilAnnualDate,
+  findDuplicateContactCandidates,
   findUnsavedFrequentCallers,
   groupSavedContactsByPerson,
   isContactPickerSupported,
@@ -32,6 +35,7 @@ import {
   parseVCardContacts,
   pickPhoneContacts,
   readUploadedTextFile,
+  type DuplicateContactCandidate,
   type UnsavedFrequentCaller,
 } from '@/src/lib/contacts';
 import { detectCarrier } from '@/src/lib/ethiopia';
@@ -89,12 +93,15 @@ export function SavedContactsSection({
   } | null>(null);
   const [unsavedOpen, setUnsavedOpen] = useState(false);
   const [showAllUnsaved, setShowAllUnsaved] = useState(false);
+  const [duplicatesOpen, setDuplicatesOpen] = useState(false);
+  const [dismissedDupIds, setDismissedDupIds] = useState<string[]>([]);
   const [scheduleTarget, setScheduleTarget] = useState<ContactProfile | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const prefersReducedMotion = useReducedMotion();
   const tagDrawerId = useId();
   const unsavedDrawerId = useId();
+  const duplicatesDrawerId = useId();
 
   const pickerAvailable = useMemo(() => isContactPickerSupported(), []);
   const bulkSyncAvailable = useMemo(() => canSyncAllPhoneContacts(), []);
@@ -106,10 +113,77 @@ export function SavedContactsSection({
 
   const rawProfiles = useMemo(() => Object.values(contacts), [contacts]);
 
+  const duplicateCandidates = useMemo(
+    () =>
+      findDuplicateContactCandidates(rawProfiles).filter(
+        (cand) => !dismissedDupIds.includes(cand.id),
+      ),
+    [rawProfiles, dismissedDupIds],
+  );
+
   const unsavedFrequentCallers = useMemo(
     () => findUnsavedFrequentCallers(calls, contacts, { minCalls: 3, maxResults: 30 }),
     [calls, contacts],
   );
+
+  const handleMergeDuplicateCandidate = (candidate: DuplicateContactCandidate) => {
+    if (isGuest || !activeAccount) {
+      openAuthPrompt('signin', 'Login or create an account to merge contacts.');
+      return;
+    }
+    triggerHaptic('tap');
+    const unifiedName = candidate.suggestedName.trim();
+    const sharedBirthday =
+      candidate.profiles.find((p) => p.birthday)?.birthday ?? null;
+    const sharedTag =
+      candidate.profiles.find((p) => p.tag.trim())?.tag.trim() ?? '';
+    const sharedTelegram =
+      candidate.profiles.find((p) => p.telegramUsername)?.telegramUsername;
+    const sharedInstagram =
+      candidate.profiles.find((p) => p.instagramUsername)?.instagramUsername;
+    const mergedNotes = Array.from(
+      new Set(
+        candidate.profiles
+          .map((p) => cleanContactNote(p.notes))
+          .filter(Boolean),
+      ),
+    ).join(' · ');
+
+    const seenEvents = new Set<string>();
+    const mergedEvents = candidate.profiles.flatMap((p) => p.events).filter((evt) => {
+      const sig = `${evt.title.toLowerCase()}|${evt.calendar}|${evt.month}|${evt.day}`;
+      if (seenEvents.has(sig)) return false;
+      seenEvents.add(sig);
+      return true;
+    });
+
+    const now = Date.now();
+    candidate.profiles.forEach((profile, index) => {
+      const isPrimaryProfile = index === 0;
+      const next: ContactProfile = {
+        ...profile,
+        name: unifiedName,
+        tag: profile.tag.trim() || sharedTag,
+        birthday: isPrimaryProfile ? sharedBirthday : profile.birthday,
+        events: isPrimaryProfile ? mergedEvents : profile.events,
+        notes: isPrimaryProfile ? mergedNotes : profile.notes,
+        telegramUsername: profile.telegramUsername || sharedTelegram,
+        instagramUsername: profile.instagramUsername || sharedInstagram,
+        updatedAt: now,
+      };
+      if (isPrimaryProfile) {
+        next.isPrimary = true;
+      } else {
+        delete next.isPrimary;
+      }
+      upsertContactProfile(next);
+    });
+
+    showNotice(
+      `Combined ${candidate.profiles.length} numbers under ${unifiedName}.`,
+      'success',
+    );
+  };
 
   const handleQuickTagUnsaved = (
     caller: UnsavedFrequentCaller,
@@ -478,6 +552,98 @@ export function SavedContactsSection({
         </AnimatePresence>
       </div>
 
+      {/* Collapsible Smart Duplicate Contact Merger */}
+      {duplicateCandidates.length > 0 && (
+        <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#FF6A00]/35 overflow-hidden">
+          <button
+            type="button"
+            aria-expanded={duplicatesOpen}
+            aria-controls={duplicatesDrawerId}
+            onClick={() => {
+              triggerHaptic('tap');
+              setDuplicatesOpen((prev) => !prev);
+            }}
+            className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#FFF0E6]/40 dark:hover:bg-[#FF6A00]/10 transition-colors"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                <GitMerge size={15} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[#08246B] dark:text-white tabular-nums">
+                  Possible duplicate contacts ({duplicateCandidates.length})
+                </p>
+                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  Combine carrier or slot entries into one Primary + Secondary contact
+                </p>
+              </div>
+            </div>
+            <ChevronDown
+              size={16}
+              className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-150 ${
+                duplicatesOpen ? 'rotate-180 text-[#FF6A00]' : ''
+              }`}
+            />
+          </button>
+
+          <AnimatePresence initial={false}>
+            {duplicatesOpen && (
+              <motion.div
+                id={duplicatesDrawerId}
+                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                transition={{
+                  duration: prefersReducedMotion ? 0.1 : 0.16,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="overflow-hidden border-t border-[#DDE4EA] dark:border-[var(--dark-border)]"
+              >
+                <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] px-4">
+                  {duplicateCandidates.map((candidate) => (
+                    <div
+                      key={candidate.id}
+                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                          Merge as {candidate.suggestedName}
+                        </p>
+                        <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums break-words">
+                          {candidate.profiles
+                            .map((p) => `${p.name} (${detectCarrier(p.number)} · ${p.number})`)
+                            .join('  +  ')}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('tap');
+                            setDismissedDupIds((prev) => [...prev, candidate.id]);
+                          }}
+                          className="min-h-[36px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap"
+                        >
+                          Ignore
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMergeDuplicateCandidate(candidate)}
+                          className="min-h-[36px] px-3 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap flex items-center gap-1 transition-colors"
+                        >
+                          <GitMerge size={12} />
+                          <span>Merge ({candidate.profiles.length})</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
+
       {/* Collapsible Unsaved Frequent Callers (3+ calls, not yet in Saved Contacts) */}
       {unsavedFrequentCallers.length > 0 && (
         <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
@@ -714,6 +880,25 @@ export function SavedContactsSection({
                 });
               };
               const isCompactLayout = savedContactsLayout === 'compact';
+              const statusSummary = hasStatusMeta
+                ? contactStatus.currentStreak >= 3
+                  ? `Active · ${contactStatus.currentStreak}d`
+                  : contactStatus.currentStreak > 0
+                    ? `${contactStatus.currentStreak}d streak`
+                    : contactStatus.longestStreak >= 3
+                      ? `Best ${contactStatus.longestStreak}d`
+                      : `${contactStatus.contactScore} pts`
+                : null;
+              const statusTone =
+                contactStatus && contactStatus.currentStreak >= 3
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-[#FF6A00]';
+              const handleDirectDial = (phoneNumber: string) => {
+                triggerHaptic('tap');
+                const cleaned = phoneNumber.replace(/[^\d+*#]/g, '');
+                if (!cleaned) return;
+                window.location.href = `tel:${cleaned}`;
+              };
 
               return (
                 <div
@@ -721,95 +906,139 @@ export function SavedContactsSection({
                   className={
                     isCompactLayout
                       ? 'px-3.5 py-3 flex items-center justify-between gap-2.5 bg-white dark:bg-[var(--dark-surface)] border-b border-[#DDE4EA] dark:border-[var(--dark-border)] last:border-b-0'
-                      : 'px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white dark:bg-[var(--dark-surface)] border-b border-[#DDE4EA] dark:border-[var(--dark-border)] last:border-b-0'
+                      : 'px-4 py-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 bg-white dark:bg-[var(--dark-surface)] border-b border-[#DDE4EA] dark:border-[var(--dark-border)] last:border-b-0'
                   }
                 >
-                  <button
-                    type="button"
-                    onClick={() => onSelectContact(profile.number)}
-                    className="flex items-start gap-3 min-w-0 flex-1 text-left touch-manipulation"
-                  >
-                    <ContactAvatar
-                      name={profile.name}
-                      number={profile.number}
-                      size="md"
-                      className="mt-0.5 shrink-0"
-                    />
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span className="text-sm font-semibold text-[#08246B] dark:text-white break-words">
-                          {formatDisplayNameOrPhone(profile.name, profile.number)}
-                        </span>
-                        {linkedCount > 1 && (
-                          <span className="text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums shrink-0">
-                            · {linkedCount} numbers
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => onSelectContact(profile.number)}
+                      className="w-full flex items-start gap-3 min-w-0 text-left touch-manipulation"
+                    >
+                      <ContactAvatar
+                        name={profile.name}
+                        number={profile.number}
+                        size="md"
+                        className="mt-0.5 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="text-sm font-semibold text-[#08246B] dark:text-white break-words">
+                            {formatDisplayNameOrPhone(profile.name, profile.number)}
                           </span>
+                          {statusSummary && (
+                            <span className={`text-[11px] font-semibold font-mono tabular-nums shrink-0 ${statusTone}`}>
+                              · {statusSummary}
+                            </span>
+                          )}
+                          {displayTag && (
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#FF6A00] shrink-0">
+                              <Tag size={11} className="shrink-0" />
+                              <span>{displayTag}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {(linkedCount === 1 || isCompactLayout) && (
+                          <p className="text-xs font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-words">
+                            {linkedCount === 1
+                              ? `${profile.number} · ${detectCarrier(profile.number)}`
+                              : `${profile.number} · ${detectCarrier(profile.number)} · +${linkedCount - 1} more`}
+                          </p>
                         )}
-                        {displayTag && (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-[#FF6A00] shrink-0">
-                            <Tag size={11} className="shrink-0" />
-                            <span>{displayTag}</span>
-                          </span>
+
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                          {bdayLabel && bdayDays !== null && (
+                            <span className="inline-flex items-center gap-1 text-[#FF6A00] font-medium">
+                              <Cake size={12} />
+                              {bdayLabel} ({bdayDays === 0 ? 'Today!' : `in ${bdayDays}d`})
+                            </span>
+                          )}
+                          {eventsCount > 0 && (
+                            <span>
+                              {bdayLabel ? '· ' : ''}
+                              {eventsCount} event{eventsCount === 1 ? '' : 's'}
+                            </span>
+                          )}
+                          {group.totalCalls > 0 ? (
+                            <span>
+                              {bdayLabel || eventsCount > 0 ? '· ' : ''}
+                              {group.totalCalls} call{group.totalCalls === 1 ? '' : 's'} ({formatDuration(group.totalDuration)})
+                            </span>
+                          ) : (
+                            <span>
+                              {bdayLabel || eventsCount > 0 ? '· ' : ''}
+                              No calls logged yet
+                            </span>
+                          )}
+                          {hasStatusMeta && contactStatus.earnedBadgesCount > 0 && (
+                            <span className="text-[#8A93A0] dark:text-[var(--dark-text-muted)] font-mono tabular-nums">
+                              · {contactStatus.earnedBadgesCount} badge{contactStatus.earnedBadgesCount === 1 ? '' : 's'}
+                            </span>
+                          )}
+                        </div>
+
+                        {displayNote && (
+                          <p className="text-[11px] leading-relaxed text-[#8A93A0] dark:text-[var(--dark-text-muted)] break-words">
+                            {displayNote}
+                          </p>
                         )}
                       </div>
+                    </button>
 
-                      <p className="text-xs font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-words">
-                        {linkedCount === 1
-                          ? `${profile.number} · ${detectCarrier(profile.number)}`
-                          : group.profiles
-                              .map((p) => `${p.number} (${detectCarrier(p.number)})`)
-                              .join(' · ')}
-                      </p>
-
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                        {bdayLabel && bdayDays !== null && (
-                          <span className="inline-flex items-center gap-1 text-[#FF6A00] font-medium">
-                            <Cake size={12} />
-                            {bdayLabel} ({bdayDays === 0 ? 'Today!' : `in ${bdayDays}d`})
-                          </span>
-                        )}
-                        {eventsCount > 0 && (
-                          <span>
-                            {bdayLabel ? '· ' : ''}
-                            {eventsCount} event{eventsCount === 1 ? '' : 's'}
-                          </span>
-                        )}
-                        {group.totalCalls > 0 ? (
-                          <span>
-                            {bdayLabel || eventsCount > 0 ? '· ' : ''}
-                            {group.totalCalls} call{group.totalCalls === 1 ? '' : 's'} ({formatDuration(group.totalDuration)})
-                          </span>
-                        ) : (
-                          <span>
-                            {bdayLabel || eventsCount > 0 ? '· ' : ''}
-                            No calls logged yet
-                          </span>
-                        )}
-                        {hasStatusMeta && (
-                          <span className="text-[#FF6A00] font-semibold font-mono tabular-nums">
-                            ·{' '}
-                            {contactStatus.currentStreak > 0
-                              ? `${contactStatus.currentStreak}d streak`
-                              : contactStatus.longestStreak >= 3
-                                ? `Best ${contactStatus.longestStreak}d`
-                                : `${contactStatus.totalConnectedDays}d connected`}
-                            {contactStatus.contactScore > 0
-                              ? ` · ${contactStatus.contactScore} pts`
-                              : ''}
-                            {contactStatus.earnedBadgesCount > 0
-                              ? ` · ${contactStatus.earnedBadgesCount} badge${contactStatus.earnedBadgesCount === 1 ? '' : 's'}`
-                              : ''}
-                          </span>
-                        )}
+                    {!isCompactLayout && linkedCount > 1 && (
+                      <div className="pl-12">
+                        <div className="divide-y divide-[#DDE4EA]/80 dark:divide-[var(--dark-border)] rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
+                          {group.profiles.map((p, idx) => {
+                            const carrier = detectCarrier(p.number);
+                            const carrierTone =
+                              carrier === 'ETC'
+                                ? 'text-[#FF6A00]'
+                                : carrier === 'SFC'
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-[#4FA3F7]';
+                            return (
+                              <div
+                                key={p.key}
+                                className="px-2.5 py-1.5 flex items-center justify-between gap-2"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectContact(p.number)}
+                                  className="min-w-0 flex-1 flex items-center gap-2 text-left py-1 touch-manipulation"
+                                >
+                                  <span className={`text-[11px] font-bold uppercase tracking-wide shrink-0 ${carrierTone}`}>
+                                    {carrier}
+                                  </span>
+                                  <span className="text-xs font-mono tabular-nums text-[#08246B] dark:text-white truncate">
+                                    {p.number}
+                                  </span>
+                                  <span
+                                    className={`text-[10px] font-semibold shrink-0 ${
+                                      idx === 0
+                                        ? 'text-[#FF6A00]'
+                                        : 'text-[#8A93A0] dark:text-[var(--dark-text-muted)]'
+                                    }`}
+                                  >
+                                    {idx === 0 ? 'Primary' : 'Secondary'}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDirectDial(p.number)}
+                                  aria-label={`Call ${p.number}`}
+                                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] hover:bg-[#FF6A00] hover:text-white text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 transition-colors touch-manipulation"
+                                >
+                                  <Phone size={11} />
+                                  <span>Call</span>
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-
-                      {displayNote && (
-                        <p className="text-[11px] leading-relaxed text-[#8A93A0] dark:text-[var(--dark-text-muted)] break-words">
-                          {displayNote}
-                        </p>
-                      )}
-                    </div>
-                  </button>
+                    )}
+                  </div>
 
                   {isCompactLayout ? (
                     <div className="shrink-0 flex items-center gap-1.5">

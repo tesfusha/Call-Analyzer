@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Cake, Check, Plus, Tag, UserPlus, X } from 'lucide-react';
+import { ArrowUpDown, Cake, Check, Plus, Tag, UserPlus, X } from 'lucide-react';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import { SpecialEventsEditor } from '@/src/components/SpecialEventsEditor';
 import { getContactKey, mergeTagOptions } from '@/src/lib/contacts';
+import { detectCarrier } from '@/src/lib/ethiopia';
 import { getEthiopianMonthName } from '@/src/lib/ethiopianCalendar';
+import { isPhoneLikeName } from '@/src/lib/format';
 import { sanitizeSocialUsername } from '@/src/lib/security';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
@@ -60,6 +62,8 @@ export function SavedContactFormModal({
 
   const [name, setName] = useState('');
   const [number, setNumber] = useState('');
+  const [showSecondary, setShowSecondary] = useState(false);
+  const [secondaryNumber, setSecondaryNumber] = useState('');
   const [tag, setTag] = useState('');
   const [notes, setNotes] = useState('');
   const [hasBirthday, setHasBirthday] = useState(false);
@@ -82,6 +86,8 @@ export function SavedContactFormModal({
   const resetForm = () => {
     setName('');
     setNumber('');
+    setShowSecondary(false);
+    setSecondaryNumber('');
     setTag('');
     setNotes('');
     setHasBirthday(false);
@@ -198,21 +204,53 @@ export function SavedContactFormModal({
     const cleanTg = sanitizeSocialUsername(telegramUsername);
     const cleanIg = sanitizeSocialUsername(instagramUsername);
 
+    const cleanSecondary = secondaryNumber.trim();
+    const secondaryKey = cleanSecondary ? getContactKey(cleanSecondary) : '';
+    const hasDistinctSecondary = Boolean(secondaryKey && secondaryKey !== key);
+
+    const resolvedName = name.trim() || existing?.name || cleanNumber;
+    if (hasDistinctSecondary && (!resolvedName || isPhoneLikeName(resolvedName, cleanNumber))) {
+      showNotice('Enter a contact name to link both phone numbers together.');
+      return;
+    }
+    const now = Date.now();
+
     const profile: ContactProfile = {
       key,
       number: cleanNumber,
-      name: name.trim() || existing?.name || cleanNumber,
+      name: resolvedName,
       tag: cleanTag,
       birthday,
       events: mergedEvents,
       notes: notes.trim() || existing?.notes || '',
       telegramUsername: cleanTg || existing?.telegramUsername,
       instagramUsername: cleanIg || existing?.instagramUsername,
-      updatedAt: Date.now(),
+      ...(hasDistinctSecondary || existing?.isPrimary ? { isPrimary: true } : {}),
+      updatedAt: now,
     };
 
     upsertContactProfile(profile);
-    showNotice(`Saved ${profile.name} to contacts.`);
+
+    if (hasDistinctSecondary) {
+      const existingSecondary = contacts[secondaryKey];
+      const secondaryProfile: ContactProfile = {
+        key: secondaryKey,
+        number: cleanSecondary,
+        name: resolvedName,
+        tag: cleanTag || existingSecondary?.tag || '',
+        birthday: existingSecondary?.birthday ?? null,
+        events: existingSecondary?.events ?? [],
+        notes: existingSecondary?.notes ?? '',
+        telegramUsername: cleanTg || existingSecondary?.telegramUsername,
+        instagramUsername: cleanIg || existingSecondary?.instagramUsername,
+        updatedAt: now,
+      };
+      upsertContactProfile(secondaryProfile);
+      showNotice(`Saved ${profile.name} with 2 phone numbers.`);
+    } else {
+      showNotice(`Saved ${profile.name} to contacts.`);
+    }
+
     onSaved?.(profile);
     resetForm();
     onClose();
@@ -288,8 +326,13 @@ export function SavedContactFormModal({
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Phone number *
+              <span className="flex items-center justify-between gap-2 text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                <span>Primary phone *</span>
+                {number.trim() && (
+                  <span className="text-[11px] font-bold text-[#FF6A00]">
+                    {detectCarrier(number.trim())}
+                  </span>
+                )}
               </span>
               <input
                 type="tel"
@@ -297,9 +340,65 @@ export function SavedContactFormModal({
                 value={number}
                 onChange={(e) => setNumber(e.target.value)}
                 placeholder="+251911..."
-                className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2.5 text-sm font-mono text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2.5 text-sm font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
               />
             </label>
+          </div>
+
+          <div className="space-y-2">
+            {!showSecondary ? (
+              <button
+                type="button"
+                onClick={() => setShowSecondary(true)}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg border border-dashed border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] text-xs font-semibold text-[#FF6A00] inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Plus size={13} />
+                <span>Add secondary phone number</span>
+              </button>
+            ) : (
+              <div className="rounded-xl bg-[#EEF2F6]/70 dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Secondary phone (optional)
+                    {secondaryNumber.trim() ? ` · ${detectCarrier(secondaryNumber.trim())}` : ''}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {secondaryNumber.trim() && number.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const prevPrimary = number;
+                          setNumber(secondaryNumber);
+                          setSecondaryNumber(prevPrimary);
+                        }}
+                        className="min-h-[30px] px-2 py-1 rounded-md border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] inline-flex items-center gap-1 whitespace-nowrap"
+                        title="Swap primary and secondary numbers"
+                      >
+                        <ArrowUpDown size={11} />
+                        <span>Swap primary</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSecondaryNumber('');
+                        setShowSecondary(false);
+                      }}
+                      className="min-h-[30px] px-2 py-1 rounded-md text-[11px] font-semibold text-[#8A93A0] hover:text-[#DC2626]"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="tel"
+                  value={secondaryNumber}
+                  onChange={(e) => setSecondaryNumber(e.target.value)}
+                  placeholder="07… or second 09… number"
+                  className="w-full rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-sm font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                />
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">

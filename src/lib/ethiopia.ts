@@ -509,6 +509,89 @@ export function computePrefixCarrierSplit(
   ];
 }
 
+export type BundleSavingsRecommendation = {
+  carrier: 'ETC' | 'SFC';
+  carrierLabel: string;
+  targetSlotKey: 'sim1' | 'sim2';
+  preset: VoiceBundlePreset;
+  monthlyMinutes: number;
+  payAsYouGoEtb: number;
+  projectedBundleEtb: number;
+  estimatedSavingsEtb: number;
+  cyclesPerMonth: number;
+};
+
+/**
+ * Compares the user's actual last-30-day outgoing minutes on ETC (09x) and SFC (07x)
+ * against standard pay-as-you-go tariffs and recommends the most cost-effective voice bundle.
+ */
+export function computeBundleSavingsAdvice(
+  callsLast30d: readonly CallRecord[],
+  tariffs: TariffConfig,
+  voiceBundles: VoiceBundles,
+  simLabels: SimLabels,
+): BundleSavingsRecommendation[] {
+  const split = computePrefixCarrierSplit(callsLast30d, tariffs);
+  const sim1Carrier = /sfc|safaricom/i.test(simLabels.sim1Label) ? 'SFC' : 'ETC';
+  const sim2Carrier = /etc|ethio/i.test(simLabels.sim2Label) ? 'ETC' : 'SFC';
+
+  const recommendations: BundleSavingsRecommendation[] = [];
+
+  (['ETC', 'SFC'] as const).forEach((carrier) => {
+    const item = split.find((s) => s.carrier === carrier);
+    if (!item || item.outgoingMinutes < 15) return;
+
+    const targetSlotKey: 'sim1' | 'sim2' =
+      sim1Carrier === carrier ? 'sim1' : sim2Carrier === carrier ? 'sim2' : carrier === 'ETC' ? 'sim1' : 'sim2';
+
+    // Skip recommending if user already tracks an active bundle on that carrier's SIM slot
+    if (voiceBundles[targetSlotKey].enabled) return;
+
+    const ratePerMin =
+      targetSlotKey === 'sim1'
+        ? Math.max(0.1, tariffs.sim1RatePerMin)
+        : Math.max(0.1, tariffs.sim2RatePerMin);
+    const payAsYouGoEtb = Number(
+      (item.estimatedSpendEtb > 0 ? item.estimatedSpendEtb : item.outgoingMinutes * ratePerMin).toFixed(2),
+    );
+
+    const eligiblePresets = VOICE_BUNDLE_PRESETS.filter(
+      (p) => p.carrier === carrier && p.period !== 'night',
+    );
+
+    let best: BundleSavingsRecommendation | null = null;
+
+    eligiblePresets.forEach((preset) => {
+      const cyclesPerMonth = preset.days >= 28 ? 1 : Number((30 / preset.days).toFixed(1));
+      const monthlyIncludedMinutes = preset.totalMinutes * cyclesPerMonth;
+      const overageMinutes = Math.max(0, item.outgoingMinutes - monthlyIncludedMinutes);
+      const projectedBundleEtb = Number(
+        (preset.priceEtb * cyclesPerMonth + overageMinutes * ratePerMin).toFixed(2),
+      );
+      const estimatedSavingsEtb = Number((payAsYouGoEtb - projectedBundleEtb).toFixed(2));
+
+      if (estimatedSavingsEtb < 8) return;
+      if (!best || estimatedSavingsEtb > best.estimatedSavingsEtb) {
+        best = {
+          carrier,
+          carrierLabel: carrier === 'ETC' ? 'Ethio Telecom (09x)' : 'Safaricom (07x)',
+          targetSlotKey,
+          preset,
+          monthlyMinutes: item.outgoingMinutes,
+          payAsYouGoEtb,
+          projectedBundleEtb,
+          estimatedSavingsEtb,
+          cyclesPerMonth,
+        };
+      }
+    });
+
+    if (best) recommendations.push(best);
+  });
+
+  return recommendations.sort((a, b) => b.estimatedSavingsEtb - a.estimatedSavingsEtb);
+}
+
 export type UssdShortcut = {
   id: string;
   carrier: 'ETC' | 'SFC';

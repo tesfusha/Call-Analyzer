@@ -51,7 +51,7 @@ export function LandingHero({
           <button
             type="button"
             onClick={() => setUiLang('en')}
-            className={`min-h-[28px] px-2.5 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
+            className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
               !isAm
                 ? 'bg-[#FF6A00] text-white'
                 : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
@@ -62,7 +62,7 @@ export function LandingHero({
           <button
             type="button"
             onClick={() => setUiLang('am')}
-            className={`min-h-[28px] px-2.5 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
+            className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
               isAm
                 ? 'bg-[#FF6A00] text-white'
                 : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'

@@ -14,7 +14,7 @@ export type CategoryItem<T extends string> = {
 const GRID_CLASS: Record<number, string> = {
   2: 'grid grid-cols-2',
   3: 'grid grid-cols-3',
-  4: 'grid grid-cols-4',
+  4: 'flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:grid-cols-4',
   5: 'grid grid-cols-6 sm:grid-cols-5',
 };
 
@@ -35,6 +35,7 @@ export function CategoryTabs<T extends string>({
   showIcons?: boolean;
   className?: string;
 }) {
+  const isFourTabs = items.length === 4;
   const isFiveTabs = items.length === 5;
   const isOverflowTabs = items.length > 5;
   const layoutClass = GRID_CLASS[items.length] ?? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4';
@@ -73,8 +74,12 @@ export function CategoryTabs<T extends string>({
               onChange(item.key);
             }}
             className={`relative min-h-[42px] ${fiveTabSpanClass} ${
-              isOverflowTabs ? 'min-w-0 px-2.5' : 'min-w-0 px-2 sm:px-3'
-            } py-2 rounded-xl text-[11.5px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-100 ${
+              isFourTabs
+                ? 'flex-1 shrink-0 min-w-max px-2.5 sm:min-w-0 sm:px-3'
+                : isOverflowTabs
+                  ? 'min-w-0 px-2.5'
+                  : 'min-w-0 px-2.5 sm:px-3'
+            } py-2 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors duration-100 ${
               active
                 ? 'bg-[#FF6A00] text-white shadow-sm'
                 : `text-[#4B5563] dark:text-[var(--dark-text-secondary)] ${inactiveHover}`

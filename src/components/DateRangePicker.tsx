@@ -5,17 +5,18 @@ import {
   toEthiopianDate,
   toIsoYmd,
 } from '@/src/lib/ethiopianCalendar';
+import { useCalls } from '@/src/store/CallsContext';
 import type { DateRangeFilter, TimeRange } from '@/src/types/call';
 
-const PRESETS: Array<{ value: TimeRange; label: string }> = [
-  { value: 'all', label: 'All' },
-  { value: 'today', label: 'Today' },
-  { value: 'yesterday', label: 'Yesterday' },
-  { value: '7d', label: '7d' },
-  { value: '30d', label: '30d' },
-  { value: '90d', label: '90d' },
-  { value: 'year', label: '1y' },
-  { value: 'custom', label: 'Custom' },
+const PRESETS: Array<{ value: TimeRange; labelEn: string; labelAm: string }> = [
+  { value: 'all', labelEn: 'All', labelAm: 'ሁሉም' },
+  { value: 'today', labelEn: 'Today', labelAm: 'ዛሬ' },
+  { value: 'yesterday', labelEn: 'Yesterday', labelAm: 'ትናንት' },
+  { value: '7d', labelEn: '7d', labelAm: '7 ቀን' },
+  { value: '30d', labelEn: '30d', labelAm: '30 ቀን' },
+  { value: '90d', labelEn: '90d', labelAm: '90 ቀን' },
+  { value: 'year', labelEn: '1y', labelAm: '1 ዓመት' },
+  { value: 'custom', labelEn: 'Custom', labelAm: 'ብጁ' },
 ];
 
 export function DateRangePicker({
@@ -29,6 +30,8 @@ export function DateRangePicker({
   onChangeRange: (next: TimeRange) => void;
   onChangeCustomRange: (next: DateRangeFilter) => void;
 }) {
+  const { uiLang } = useCalls();
+  const isAm = uiLang === 'am';
   const today = new Date();
   const ecToday = toEthiopianDate(today);
   const thisEcMonth = getEthiopianMonthGregorianBounds(ecToday.year, ecToday.month);
@@ -55,13 +58,13 @@ export function DateRangePicker({
             key={item.value}
             type="button"
             onClick={() => selectPreset(item.value)}
-            className={`min-h-[34px] px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center whitespace-nowrap transition-colors ${
+            className={`min-h-[38px] px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center whitespace-nowrap transition-colors ${
               range === item.value
                 ? 'bg-[#FF6A00] text-white'
                 : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
             }`}
           >
-            {item.label}
+            {isAm ? item.labelAm : item.labelEn}
           </button>
         ))}
       </div>
@@ -70,7 +73,7 @@ export function DateRangePicker({
         <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[#08246B] dark:text-white">
-              Custom date window
+              {isAm ? 'ብጁ የቀን ክልል' : 'Custom date window'}
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -78,7 +81,7 @@ export function DateRangePicker({
                 onClick={() =>
                   onChangeCustomRange({ start: thisEcMonth.start, end: thisEcMonth.end })
                 }
-                className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-medium text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap shrink-0"
+                className="min-h-[38px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-medium text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap shrink-0"
               >
                 {thisEcMonth.label}
               </button>
@@ -87,7 +90,7 @@ export function DateRangePicker({
                 onClick={() =>
                   onChangeCustomRange({ start: prevEcMonth.start, end: prevEcMonth.end })
                 }
-                className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-medium text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap shrink-0"
+                className="min-h-[38px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-medium text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap shrink-0"
               >
                 {prevEcMonth.label}
               </button>
@@ -96,14 +99,16 @@ export function DateRangePicker({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <span className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">From date</span>
+              <span className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                {isAm ? 'ከቀን' : 'From date'}
+              </span>
               <DatePickerField
                 value={startValue}
                 maxDate={endValue || undefined}
                 onChange={(nextStart) =>
                   onChangeCustomRange({ start: nextStart, end: endValue })
                 }
-                ariaLabel="From date"
+                ariaLabel={isAm ? 'ከቀን' : 'From date'}
                 variant="inset"
               />
               {startValue && (
@@ -114,7 +119,9 @@ export function DateRangePicker({
             </div>
 
             <div className="space-y-1">
-              <span className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">To date</span>
+              <span className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                {isAm ? 'እስከ ቀን' : 'To date'}
+              </span>
               <DatePickerField
                 value={endValue}
                 minDate={startValue || undefined}

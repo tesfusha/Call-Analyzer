@@ -59,6 +59,7 @@ export type ContactProfile = {
   notes: string;
   telegramUsername?: string;
   instagramUsername?: string;
+  isPrimary?: boolean;
   updatedAt: number;
 };
 

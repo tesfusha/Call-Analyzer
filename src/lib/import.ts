@@ -605,6 +605,7 @@ function sanitiseImportedContacts(raw: unknown): ContactProfile[] {
       notes,
       ...(telegramUsername ? { telegramUsername } : {}),
       ...(instagramUsername ? { instagramUsername } : {}),
+      ...(obj.isPrimary === true ? { isPrimary: true } : {}),
       updatedAt:
         typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) && obj.updatedAt > 0
           ? Math.round(obj.updatedAt)

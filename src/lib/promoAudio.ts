@@ -248,6 +248,16 @@ export const ENGLISH_INTERACTIVE_DUO_LINES: Record<string, string> = {
     'Host: Pick a warm Amharic Genna greeting and send it out in one tap. || CoHost: <laugh> Five loved ones greeted before morning buna is even ready!',
   story_holiday_cta:
     'Host: Celebrate Enkutatash, Meskel, Genna, and Fasika right on time. || CoHost: Call Analyzer Ethiopia — crafted for every Ethiopian holiday.',
+
+  // Story 6: v1.0.9 Build 21
+  story_v109_widget:
+    'Host: Want today’s Ethiopian date and unreturned missed calls right on your home screen? || CoHost: |yeah| The new native Android widget displays EC date and voice bundles at a glance without any personal PII.',
+  story_v109_bilingual:
+    'Host: You can also switch the entire app between English and አማርኛ instantly. || CoHost: |yeah| Complete navigation, analytics, and settings parity with gorgeous theme styling.',
+  story_v109_bundles:
+    'Host: Plus smart Ethio Telecom and Safaricom bundle alerts and Work Expense PDF reports! || CoHost: <gasp> Everything you need in v1.0.9 Build 21.',
+  story_v109_cta:
+    'Host: Experience Call Analyzer Ethiopia v1.0.9 Build 21 today. || CoHost: Dual-SIM intelligence, native widget, and bilingual reach!',
 };
 
 export function buildInteractiveEnglishSceneScripts(

@@ -38,8 +38,10 @@ export function AuthForm({
     createAccountWithEmail,
     sendPasswordReset,
     enterGuestMode,
+    uiLang,
   } = useCalls();
 
+  const isAm = uiLang === 'am';
   const prefersReducedMotion = useReducedMotion();
   const isNative = isNativeCapacitor();
   const showGoogleButton = !isNative || hasNativeGoogleAuth();
@@ -134,7 +136,11 @@ export function AuthForm({
       if (!res.ok && res.error) {
         setFormError(res.error);
       } else {
-        setFormInfo(`Password reset link sent to ${email.trim()}. Check your inbox.`);
+        setFormInfo(
+          isAm
+            ? `የይለፍ ቃል ዳግም ማስጀመሪያ ሊንክ ወደ ${email.trim()} ተልኳል። ኢሜይልዎን ያረጋግጡ።`
+            : `Password reset link sent to ${email.trim()}. Check your inbox.`,
+        );
       }
     } finally {
       setResetBusy(false);
@@ -146,19 +152,29 @@ export function AuthForm({
       <div className="flex items-start justify-between gap-2.5">
         <div className="space-y-0.5 min-w-0">
           <h2 className="text-[17px] sm:text-lg font-bold tracking-tight text-[#08246B] dark:text-white leading-snug">
-            {mode === 'signin' ? 'Sign in' : 'Create account'}
+            {mode === 'signin'
+              ? isAm
+                ? 'ግባ'
+                : 'Sign in'
+              : isAm
+                ? 'መለያ ፍጠር'
+                : 'Create account'}
           </h2>
           <p className="text-[11.5px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
             {mode === 'signin'
-              ? 'Access your private call history, contacts & reminders.'
-              : 'Set up your private on-device call workspace.'}
+              ? isAm
+                ? 'የግል የጥሪ ታሪክዎን፣ እውቂያዎችዎን እና ማስታወሻዎችዎን ይድረሱ።'
+                : 'Access your private call history, contacts & reminders.'
+              : isAm
+                ? 'በስልክዎ ላይ የሚቀመጥ የግል የጥሪ መለያዎን ያዘጋጁ።'
+                : 'Set up your private on-device call workspace.'}
           </p>
         </div>
         {onClose && (
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close login prompt"
+            aria-label={isAm ? 'የመግቢያ መስኮቱን ዝጋ' : 'Close login prompt'}
             className="min-h-[36px] min-w-[36px] rounded-xl text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center shrink-0"
           >
             <X size={17} />
@@ -207,7 +223,7 @@ export function AuthForm({
             />
           )}
           <LogIn size={13} className="relative z-10" />
-          <span className="relative z-10">Sign In</span>
+          <span className="relative z-10">{isAm ? 'ግባ' : 'Sign In'}</span>
         </button>
         <button
           type="button"
@@ -238,7 +254,7 @@ export function AuthForm({
             />
           )}
           <UserPlus size={13} className="relative z-10" />
-          <span className="relative z-10">Create Account</span>
+          <span className="relative z-10">{isAm ? 'መለያ ፍጠር' : 'Create Account'}</span>
         </button>
       </div>
 
@@ -273,12 +289,20 @@ export function AuthForm({
                 d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
               />
             </svg>
-            <span>{googleBusy ? 'Connecting Google...' : 'Continue with Google'}</span>
+            <span>
+              {googleBusy
+                ? isAm
+                  ? 'Google በማገናኘት ላይ...'
+                  : 'Connecting Google...'
+                : isAm
+                  ? 'በGoogle ይቀጥሉ'
+                  : 'Continue with Google'}
+            </span>
           </button>
 
           <div className="flex items-center gap-2.5 text-[10.5px] font-medium text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
             <span className="h-px flex-1 bg-[#DDE4EA] dark:bg-[var(--dark-border)]" />
-            <span>or use email</span>
+            <span>{isAm ? 'ወይም በኢሜይል ይግቡ' : 'or use email'}</span>
             <span className="h-px flex-1 bg-[#DDE4EA] dark:bg-[var(--dark-border)]" />
           </div>
         </>
@@ -293,7 +317,7 @@ export function AuthForm({
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-2.5">
           <label className="block space-y-1">
             <span className="text-[11.5px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-              Email
+              {isAm ? 'ኢሜይል' : 'Email'}
             </span>
             <div className="relative">
               <Mail
@@ -316,7 +340,7 @@ export function AuthForm({
           {mode === 'signup' && (
             <label className="block space-y-1">
               <span className="text-[11.5px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Phone
+                {isAm ? 'ስልክ ቁጥር' : 'Phone'}
               </span>
               <div className="relative">
                 <Phone
@@ -340,16 +364,22 @@ export function AuthForm({
           <label className="block space-y-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11.5px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Password
+                {isAm ? 'የይለፍ ቃል' : 'Password'}
               </span>
               {mode === 'signin' && (
                 <button
                   type="button"
                   disabled={resetBusy || emailBusy}
                   onClick={() => void handleForgotPassword()}
-                  className="text-[11px] font-semibold text-[#FF6A00] hover:underline disabled:opacity-50"
+                  className="min-h-[36px] px-1 -my-1.5 inline-flex items-center text-[11px] font-semibold text-[#FF6A00] hover:underline disabled:opacity-50"
                 >
-                  {resetBusy ? 'Sending...' : 'Forgot password?'}
+                  {resetBusy
+                    ? isAm
+                      ? 'በመላክ ላይ...'
+                      : 'Sending...'
+                    : isAm
+                      ? 'የይለፍ ቃል ረሱ?'
+                      : 'Forgot password?'}
                 </button>
               )}
             </div>
@@ -365,16 +395,32 @@ export function AuthForm({
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === 'signup' ? 'At least 6 characters' : 'Enter your password'}
-                className="w-full min-h-[40px] pl-9 pr-10 rounded-xl bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[13px] text-[#08246B] dark:text-white placeholder:text-[#8A93A0] focus:outline-none focus:border-[#FF6A00]"
+                placeholder={
+                  mode === 'signup'
+                    ? isAm
+                      ? 'ቢያንስ 6 ፊደላት'
+                      : 'At least 6 characters'
+                    : isAm
+                      ? 'የይለፍ ቃልዎን ያስገቡ'
+                      : 'Enter your password'
+                }
+                className="w-full min-h-[42px] pl-9 pr-11 rounded-xl bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[13px] text-[#08246B] dark:text-white placeholder:text-[#8A93A0] focus:outline-none focus:border-[#FF6A00]"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[34px] min-w-[34px] flex items-center justify-center text-[#8A93A0] hover:text-[#08246B] dark:hover:text-white"
+                aria-label={
+                  showPassword
+                    ? isAm
+                      ? 'የይለፍ ቃል ደብቅ'
+                      : 'Hide password'
+                    : isAm
+                      ? 'የይለፍ ቃል አሳይ'
+                      : 'Show password'
+                }
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-[#8A93A0] hover:text-[#08246B] dark:hover:text-white"
               >
-                {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
             </div>
           </label>
@@ -383,7 +429,7 @@ export function AuthForm({
             <>
               <label className="block space-y-1">
                 <span className="text-[11.5px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Confirm Password
+                  {isAm ? 'የይለፍ ቃል ያረጋግጡ' : 'Confirm Password'}
                 </span>
                 <div className="relative">
                   <Lock
@@ -397,16 +443,24 @@ export function AuthForm({
                     minLength={6}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter password"
-                    className="w-full min-h-[40px] pl-9 pr-10 rounded-xl bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[13px] text-[#08246B] dark:text-white placeholder:text-[#8A93A0] focus:outline-none focus:border-[#FF6A00]"
+                    placeholder={isAm ? 'የይለፍ ቃል እንደገና ያስገቡ' : 'Re-enter password'}
+                    className="w-full min-h-[42px] pl-9 pr-11 rounded-xl bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[13px] text-[#08246B] dark:text-white placeholder:text-[#8A93A0] focus:outline-none focus:border-[#FF6A00]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword((prev) => !prev)}
-                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[34px] min-w-[34px] flex items-center justify-center text-[#8A93A0] hover:text-[#08246B] dark:hover:text-white"
+                    aria-label={
+                      showConfirmPassword
+                        ? isAm
+                          ? 'ማረጋገጫ የይለፍ ቃል ደብቅ'
+                          : 'Hide confirm password'
+                        : isAm
+                          ? 'ማረጋገጫ የይለፍ ቃል አሳይ'
+                          : 'Show confirm password'
+                    }
+                    className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-[#8A93A0] hover:text-[#08246B] dark:hover:text-white"
                   >
-                    {showConfirmPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                    {showConfirmPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                   </button>
                 </div>
               </label>
@@ -419,9 +473,13 @@ export function AuthForm({
                   className="mt-0.5 h-3.5 w-3.5 rounded accent-[#FF6A00] shrink-0"
                 />
                 <span className="text-[11px] leading-snug text-[#08246B] dark:text-white">
-                  <strong className="font-semibold">Agreed to terms:</strong>{' '}
+                  <strong className="font-semibold">
+                    {isAm ? 'በውሉ ተስማምቻለሁ:' : 'Agreed to terms:'}
+                  </strong>{' '}
                   <span className="text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Call logs stay private to your account with zero 3rd-party sharing.{' '}
+                    {isAm
+                      ? 'የጥሪ ታሪክዎ በግል መለያዎ ውስጥ ብቻ ይቀመጣል፣ ለሶስተኛ ወገን አይጋራም። '
+                      : 'Call logs stay private to your account with zero 3rd-party sharing. '}
                   </span>
                   <button
                     type="button"
@@ -432,7 +490,7 @@ export function AuthForm({
                     }}
                     className="font-semibold text-[#FF6A00] hover:underline"
                   >
-                    Read Privacy Policy
+                    {isAm ? 'የግላዊነት ፖሊሲ ያንብቡ' : 'Read Privacy Policy'}
                   </button>
                 </span>
               </label>
@@ -459,11 +517,19 @@ export function AuthForm({
             {mode === 'signin' ? <LogIn size={16} /> : <UserPlus size={16} />}
             {emailBusy
               ? mode === 'signin'
-                ? 'Signing in...'
-                : 'Creating account...'
+                ? isAm
+                  ? 'በመግባት ላይ...'
+                  : 'Signing in...'
+                : isAm
+                  ? 'መለያ በመፍጠር ላይ...'
+                  : 'Creating account...'
               : mode === 'signin'
-                ? 'Sign In'
-                : 'Create Account'}
+                ? isAm
+                  ? 'ግባ'
+                  : 'Sign In'
+                : isAm
+                  ? 'መለያ ፍጠር'
+                  : 'Create Account'}
           </button>
         </form>
       </motion.div>
@@ -474,29 +540,31 @@ export function AuthForm({
             type="button"
             disabled={emailBusy}
             onClick={enterGuestMode}
-            className="w-full min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center gap-1.5 transition-colors"
+            className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center gap-1.5 transition-colors"
           >
             <Users size={14} className="text-[#FF6A00]" />
-            Continue as Guest
+            {isAm ? 'በእንግዳ ይቀጥሉ' : 'Continue as Guest'}
           </button>
           <p className="text-[10.5px] text-center text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-            Demo preview calls — automatically cleared when you sign in.
+            {isAm
+              ? 'የሙከራ ጥሪዎች — ሲገቡ በራስ-ሰር ይጠፋሉ።'
+              : 'Demo preview calls — automatically cleared when you sign in.'}
           </p>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-        <span className="inline-flex items-center gap-1">
+      <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+        <span className="inline-flex items-center gap-1 min-h-[36px] px-1">
           <ShieldCheck size={12} className="text-[#10B981] shrink-0" />
-          <span>100% On-Device</span>
+          <span>{isAm ? '100% በስልክ ላይ' : '100% On-Device'}</span>
         </span>
         <span aria-hidden="true" className="opacity-50">·</span>
         <button
           type="button"
           onClick={() => setPrivacyOpen(true)}
-          className="font-semibold text-[#FF6A00] hover:underline"
+          className="min-h-[36px] px-1.5 inline-flex items-center font-semibold text-[#FF6A00] hover:underline"
         >
-          Privacy Policy
+          {isAm ? 'የግላዊነት ፖሊሲ' : 'Privacy Policy'}
         </button>
         {onOpenGuide && (
           <>
@@ -504,10 +572,10 @@ export function AuthForm({
             <button
               type="button"
               onClick={onOpenGuide}
-              className="inline-flex items-center gap-1 font-semibold text-[#08246B] dark:text-white hover:text-[#FF6A00] transition-colors"
+              className="min-h-[36px] px-1.5 inline-flex items-center gap-1 font-semibold text-[#08246B] dark:text-white hover:text-[#FF6A00] transition-colors"
             >
               <HelpCircle size={12} className="text-[#FF6A00]" />
-              App Guide
+              {isAm ? 'የመተግበሪያ መመሪያ' : 'App Guide'}
             </button>
           </>
         )}

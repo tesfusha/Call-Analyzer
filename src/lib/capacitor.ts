@@ -143,6 +143,13 @@ export type DeviceCallLogStats = {
   lastWebSyncedId: number;
 };
 
+export type NativeActiveSimInfo = {
+  slot: 'SIM 1' | 'SIM 2';
+  carrierName: string;
+  displayName: string;
+  subscriptionId: number;
+};
+
 type NativeCallLogSyncPlugin = {
   getPermissionStatus?: () => Promise<Partial<NativeCallLogSyncPermissionStatus>>;
   requestPermissions?: () => Promise<Partial<NativeCallLogSyncPermissionStatus>>;
@@ -150,6 +157,7 @@ type NativeCallLogSyncPlugin = {
   openBatteryOptimizationSettings?: () => Promise<{ opened?: boolean }>;
   openAutostartSettings?: () => Promise<{ opened?: boolean }>;
   getDeviceBrandInfo?: () => Promise<Partial<NativeDeviceBrandInfo>>;
+  getActiveSims?: () => Promise<{ sims?: Array<Partial<NativeActiveSimInfo>> }>;
   getInstalledMessagingApps?: () => Promise<Partial<InstalledMessagingApps>>;
   syncCallLog?: (opts?: {
     sinceId?: number;
@@ -731,6 +739,27 @@ export async function getDeviceCallLogStats(): Promise<DeviceCallLogStats | null
     };
   } catch {
     return null;
+  }
+}
+
+export async function getNativeActiveSims(): Promise<NativeActiveSimInfo[]> {
+  const plugin = getCapacitor()?.Plugins?.CallLogSync;
+  if (!plugin || typeof plugin.getActiveSims !== 'function') return [];
+  try {
+    const res = await plugin.getActiveSims();
+    const list = Array.isArray(res?.sims) ? res.sims : [];
+    return list
+      .filter((item): item is Partial<NativeActiveSimInfo> & { slot: 'SIM 1' | 'SIM 2' } =>
+        item?.slot === 'SIM 1' || item?.slot === 'SIM 2',
+      )
+      .map((item) => ({
+        slot: item.slot,
+        carrierName: String(item.carrierName || '').trim(),
+        displayName: String(item.displayName || '').trim(),
+        subscriptionId: Number(item.subscriptionId) || 0,
+      }));
+  } catch {
+    return [];
   }
 }
 

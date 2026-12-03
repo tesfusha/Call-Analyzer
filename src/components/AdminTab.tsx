@@ -553,11 +553,11 @@ export function AdminTab() {
     const parsedCode = Number.parseInt(relVersionCode.trim(), 10);
     const trimmedUrl = relApkUrl.trim();
     if (!trimmedName) {
-      setRelError('Version name is required (e.g. 1.0.9).');
+      setRelError('Version name is required (e.g. 1.0.10).');
       return;
     }
     if (!Number.isInteger(parsedCode) || parsedCode < 1 || parsedCode > 100000) {
-      setRelError('Build code must be a whole number (e.g. 19).');
+      setRelError('Build code must be a whole number (e.g. 22).');
       return;
     }
     if (!/^https?:\/\//i.test(trimmedUrl)) {
@@ -2165,7 +2165,7 @@ export function AdminTab() {
                     type="text"
                     value={relVersionName}
                     onChange={(e) => setRelVersionName(e.target.value)}
-                    placeholder="1.0.9"
+                    placeholder="1.0.10"
                     maxLength={32}
                     className="w-full min-h-[40px] px-3 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-mono text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
                   />
@@ -2181,7 +2181,7 @@ export function AdminTab() {
                     step={1}
                     value={relVersionCode}
                     onChange={(e) => setRelVersionCode(e.target.value)}
-                    placeholder="19"
+                    placeholder="22"
                     className="w-full min-h-[40px] px-3 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
                   />
                 </div>

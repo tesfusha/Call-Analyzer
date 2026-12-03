@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
-import { registerTelegramBotRoutes } from './server/telegramBot';
+import { registerTelegramBotRoutes, stopTelegramBotPolling } from './server/telegramBot';
 
 function parseCliFlag(flag: string): string | undefined {
   const args = process.argv.slice(2);
@@ -2056,6 +2056,8 @@ async function startServer(): Promise<void> {
     process.exit(1);
   });
 
+  let viteServerInstance: { close: () => Promise<void> } | null = null;
+
   if (process.env.NODE_ENV !== 'production') {
     let viteMiddleware: express.RequestHandler | null = null;
     let viteInitError: unknown = null;
@@ -2073,6 +2075,7 @@ async function startServer(): Promise<void> {
           },
           appType: 'spa',
         });
+        viteServerInstance = vite;
         viteMiddleware = vite.middlewares as unknown as express.RequestHandler;
       } catch (err) {
         viteInitError = err;
@@ -2104,6 +2107,24 @@ async function startServer(): Promise<void> {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    stopTelegramBotPolling();
+    const forceExit = setTimeout(() => process.exit(0), 2_000);
+    forceExit.unref?.();
+    Promise.allSettled([
+      new Promise<void>((resolve) => httpServer.close(() => resolve())),
+      viteServerInstance ? viteServerInstance.close() : Promise.resolve(),
+    ]).finally(() => {
+      console.log(`[server] Shutdown complete (${signal}).`);
+      process.exit(0);
+    });
+  };
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 
   httpServer.listen(PORT, HOST, () => {
     console.log(`Server listening on http://${HOST}:${PORT}`);

@@ -80,7 +80,10 @@ import {
 import { formatDuration, formatTime, isPhoneLikeName } from '@/src/lib/format';
 import { triggerHaptic } from '@/src/lib/haptics';
 import { buildImportPreview, parseBackupImport } from '@/src/lib/import';
-import { triageUnreturnedMissedCalls } from '@/src/lib/reminders';
+import {
+  detectSpamOrFlashCallers,
+  triageUnreturnedMissedCalls,
+} from '@/src/lib/reminders';
 import { formatScheduledCountdown, formatScheduledLabel } from '@/src/lib/schedule';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { filterByRange, totalSpendEtb } from '@/src/lib/stats';
@@ -92,22 +95,33 @@ type CallsCategory = 'log' | 'action' | 'vip' | 'tools';
 
 const CALLS_PAGE_SIZE = 100;
 
-const CALLS_META: Record<CallsCategory, { title: string; description: string }> = {
+const CALLS_META: Record<
+  CallsCategory,
+  { title: string; titleAm: string; description: string; descriptionAm: string }
+> = {
   log: {
     title: 'All Calls History',
+    titleAm: 'ሁሉም የጥሪ ታሪክ',
     description: 'Search, filter & review your calls',
+    descriptionAm: 'ጥሪዎችዎን ይፈልጉ፣ ያጣሩ እና ይገምግሙ',
   },
   action: {
     title: 'Follow-ups & Budget Alerts',
+    titleAm: 'ክትትሎች እና የበጀት ማንቂያዎች',
     description: 'Missed callbacks, schedules & budget alerts',
+    descriptionAm: 'ያልተመለሱ ጥሪዎች፣ ቀጠሮዎች እና የበጀት ማንቂያዎች',
   },
   vip: {
     title: 'VIP Priority Contacts',
+    titleAm: 'VIP ቅድሚያ እውቂያዎች',
     description: 'Starred contacts for 1-tap calling',
+    descriptionAm: 'በ1 ንክኪ ለመደወል የተመረጡ እውቂያዎች',
   },
   tools: {
     title: 'Quick Tools, USSD & Schedules',
+    titleAm: 'ፈጣን መሳሪያዎች፣ USSD እና ቀጠሮዎች',
     description: 'Import calls, schedule callbacks & USSD',
+    descriptionAm: 'ጥሪዎችን ያስገቡ፣ መልሶ መደወያ ያቅዱ እና USSD',
   },
 };
 
@@ -130,13 +144,13 @@ function DirectionIcon({ direction }: { direction: CallDirection }) {
   return <PhoneMissed size={14} className="text-[#EF4444] shrink-0" />;
 }
 
-function formatCallStatus(direction: CallDirection): string {
-  if (direction === 'incoming') return 'Incoming Call';
-  if (direction === 'outgoing') return 'Outgoing Call';
-  if (direction === 'rejected') return 'Rejected';
-  if (direction === 'blocked') return 'Blocked';
-  if (direction === 'voicemail') return 'Voicemail';
-  return 'Missed Call';
+function formatCallStatus(direction: CallDirection, isAm = false): string {
+  if (direction === 'incoming') return isAm ? 'ገቢ' : 'Incoming';
+  if (direction === 'outgoing') return isAm ? 'ወጪ' : 'Outgoing';
+  if (direction === 'rejected') return isAm ? 'የተመለሰ' : 'Rejected';
+  if (direction === 'blocked') return isAm ? 'የታገደ' : 'Blocked';
+  if (direction === 'voicemail') return isAm ? 'የድምጽ መልእክት' : 'Voicemail';
+  return isAm ? 'ያልተነሳ' : 'Missed';
 }
 
 function callStatusTextClass(direction: CallDirection): string {
@@ -208,6 +222,7 @@ export const CallsTab = memo(function CallsTab({
   const [simFilter, setSimFilter] = useState<'all' | 'SIM 1' | 'SIM 2'>('all');
   const [tagFilter, setTagFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'longest'>('newest');
+  const [hideSpamFlash, setHideSpamFlash] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [expandedClusters, setExpandedClusters] = useState<Record<string, boolean>>({});
   const [visibleClusterLimit, setVisibleClusterLimit] = useState(CALLS_PAGE_SIZE);
@@ -278,7 +293,7 @@ export const CallsTab = memo(function CallsTab({
 
   useEffect(() => {
     setVisibleClusterLimit(CALLS_PAGE_SIZE);
-  }, [query, dirFilter, simFilter, tagFilter, sortBy]);
+  }, [query, dirFilter, simFilter, tagFilter, sortBy, hideSpamFlash]);
 
   const resolveCallTag = useCallback(
     (call: CallRecord): string =>
@@ -300,9 +315,14 @@ export const CallsTab = memo(function CallsTab({
     ];
   }, [calls, resolveCallTag]);
 
+  const spamFlashDetection = useMemo(
+    () => detectSpamOrFlashCallers(calls, contacts),
+    [calls, contacts],
+  );
+
   const unreturnedTriaged = useMemo(
-    () => triageUnreturnedMissedCalls(calls, dismissedMissedIds, favorites),
-    [calls, dismissedMissedIds, favorites],
+    () => triageUnreturnedMissedCalls(calls, dismissedMissedIds, favorites, new Date(), 7, contacts),
+    [calls, dismissedMissedIds, favorites, contacts],
   );
   const unreturnedList = useMemo(
     () => unreturnedTriaged.map((item) => item.latest),
@@ -338,6 +358,9 @@ export const CallsTab = memo(function CallsTab({
   const visible = useMemo(() => {
     const searched = filterCalls(calls, query, contacts);
     return searched.filter((call) => {
+      if (hideSpamFlash && spamFlashDetection.allKeys.has(getContactKey(call.number))) {
+        return false;
+      }
       if (dirFilter === 'unreturned') {
         if (!unreturnedIds.has(call.id)) return false;
       } else if (dirFilter !== 'all' && call.direction !== dirFilter) {
@@ -347,13 +370,25 @@ export const CallsTab = memo(function CallsTab({
       if (tagFilter !== 'all' && resolveCallTag(call) !== tagFilter) return false;
       return true;
     });
-  }, [calls, contacts, query, dirFilter, simFilter, tagFilter, unreturnedIds, resolveCallTag]);
+  }, [
+    calls,
+    contacts,
+    query,
+    dirFilter,
+    simFilter,
+    tagFilter,
+    hideSpamFlash,
+    spamFlashDetection.allKeys,
+    unreturnedIds,
+    resolveCallTag,
+  ]);
 
   const activeFilterCount =
     (dirFilter !== 'all' ? 1 : 0) +
     (simFilter !== 'all' ? 1 : 0) +
     (tagFilter !== 'all' ? 1 : 0) +
-    (sortBy !== 'newest' ? 1 : 0);
+    (sortBy !== 'newest' ? 1 : 0) +
+    (hideSpamFlash ? 1 : 0);
 
   const resetAllFilters = () => {
     triggerHaptic('tap');
@@ -361,16 +396,18 @@ export const CallsTab = memo(function CallsTab({
     setSimFilter('all');
     setTagFilter('all');
     setSortBy('newest');
+    setHideSpamFlash(false);
   };
 
   const sections = useMemo(() => {
+    const isAm = uiLang === 'am';
     if (sortBy === 'longest') {
       if (visible.length === 0) return [];
       const sortedLongest = [...visible].sort((a, b) => b.duration - a.duration);
       return [
         {
           key: 'longest',
-          title: 'Longest calls first',
+          title: isAm ? 'ረጅም ጥሪዎች መጀመሪያ' : 'Longest calls first',
           totalCalls: sortedLongest.length,
           clusters: sortedLongest.map((call) => ({
             id: call.id,
@@ -383,11 +420,16 @@ export const CallsTab = memo(function CallsTab({
     }
     return groupCalls(visible).map((sec) => ({
       key: sec.key,
-      title: sec.title,
+      title:
+        isAm && sec.title === 'Today'
+          ? 'ዛሬ'
+          : isAm && sec.title === 'Yesterday'
+            ? 'ትናንት'
+            : sec.title,
       totalCalls: sec.data.length,
       clusters: clusterConsecutiveCalls(sec.data, getContactKey),
     }));
-  }, [visible, sortBy]);
+  }, [visible, sortBy, uiLang]);
 
   const { paginatedSections, totalClusterCount, renderedClusterCount } = useMemo(() => {
     let total = 0;
@@ -532,12 +574,12 @@ export const CallsTab = memo(function CallsTab({
 
   const categoryDropdownOptions = useMemo(
     () => [
-      { value: 'log', label: 'All calls', count: calls.length },
-      { value: 'action', label: 'Follow-ups', count: actionNeededCount },
+      { value: 'log', label: uiLang === 'am' ? 'ሁሉም' : 'All calls', count: calls.length },
+      { value: 'action', label: uiLang === 'am' ? 'ክትትሎች' : 'Follow-ups', count: actionNeededCount },
       { value: 'vip', label: 'VIP', count: vipContactsList.length },
-      { value: 'tools', label: 'Tools' },
+      { value: 'tools', label: uiLang === 'am' ? 'መሳሪያዎች' : 'Tools' },
     ],
-    [calls.length, actionNeededCount, vipContactsList.length],
+    [calls.length, actionNeededCount, vipContactsList.length, uiLang],
   );
 
   const activeCategoryIcon =
@@ -815,7 +857,7 @@ export const CallsTab = memo(function CallsTab({
           </div>
         </div>
         <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-          {activeMeta.description} ·{' '}
+          {uiLang === 'am' ? activeMeta.descriptionAm : activeMeta.description} ·{' '}
           {formatEthiopianShort(new Date(), uiLang === 'am' ? 'amharic' : 'english')}{' '}
           {uiLang === 'am' ? 'ዓ.ም' : 'EC'}
         </p>
@@ -833,10 +875,13 @@ export const CallsTab = memo(function CallsTab({
         />
       )}
 
-      <CategoryPanel activeKey={activeCategory} label={activeMeta.title}>
+      <CategoryPanel
+        activeKey={activeCategory}
+        label={uiLang === 'am' ? activeMeta.titleAm : activeMeta.title}
+      >
         <div className="flex items-center justify-between gap-2 px-1">
           <h2 className="text-sm font-bold text-[#08246B] dark:text-white leading-snug break-words">
-            {activeMeta.title}
+            {uiLang === 'am' ? activeMeta.titleAm : activeMeta.title}
           </h2>
 
           {activeCategory === 'log' && (
@@ -854,8 +899,8 @@ export const CallsTab = memo(function CallsTab({
                   });
                 }}
                 aria-expanded={searchOpen || Boolean(query)}
-                aria-label="Search phone numbers, names, and tags"
-                title="Search phone no., names & tags"
+                aria-label={uiLang === 'am' ? 'ስልክ ቁጥር፣ ስም ወይም መለያ ፈልግ' : 'Search phone numbers, names, and tags'}
+                title={uiLang === 'am' ? 'ስልክ ቁጥር፣ ስም ወይም መለያ ፈልግ' : 'Search phone no., names & tags'}
                 className={`min-h-[38px] min-w-[38px] px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors ${
                   searchOpen || query.trim().length > 0
                     ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
@@ -881,7 +926,7 @@ export const CallsTab = memo(function CallsTab({
                   }`}
                 >
                   <ListFilter size={15} className="shrink-0" />
-                  <span>Filter</span>
+                  <span>{uiLang === 'am' ? 'ማጣሪያ' : 'Filter'}</span>
                   {activeFilterCount > 0 && (
                     <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF6A00] text-white text-[11px] font-mono font-bold tabular-nums flex items-center justify-center">
                       {activeFilterCount}
@@ -1042,7 +1087,7 @@ export const CallsTab = memo(function CallsTab({
                     <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 space-y-3">
                       <div className="space-y-1.5">
                         <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                          Call Type
+                          {uiLang === 'am' ? 'የጥሪ አይነት' : 'Call Type'}
                         </span>
                         <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                           {(
@@ -1060,9 +1105,9 @@ export const CallsTab = memo(function CallsTab({
                                       ? t('calls.filterUnreturned')
                                       : 'Unret',
                               },
-                              { value: 'rejected', label: 'Rejected' },
-                              { value: 'blocked', label: 'Blocked' },
-                              { value: 'voicemail', label: 'Voicemail' },
+                              { value: 'rejected', label: uiLang === 'am' ? 'የተመለሰ' : 'Rejected' },
+                              { value: 'blocked', label: uiLang === 'am' ? 'የታገደ' : 'Blocked' },
+                              { value: 'voicemail', label: uiLang === 'am' ? 'ድምጽ' : 'Voicemail' },
                             ] as const
                           ).map((opt) => {
                             const active = dirFilter === opt.value;
@@ -1074,7 +1119,7 @@ export const CallsTab = memo(function CallsTab({
                                   triggerHaptic('tap');
                                   setDirFilter(opt.value);
                                 }}
-                                className={`min-h-[34px] px-1 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                                className={`min-h-[38px] px-1 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors ${
                                   active
                                     ? 'bg-[#FF6A00] text-white shadow-sm'
                                     : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
@@ -1091,7 +1136,7 @@ export const CallsTab = memo(function CallsTab({
                         <CustomSelect
                           value={simFilter}
                           options={[
-                            { value: 'all', label: 'All SIMs' },
+                            { value: 'all', label: uiLang === 'am' ? 'ሁሉም SIM' : 'All SIMs' },
                             { value: 'SIM 1', label: formatSimDisplay('SIM 1', simLabels) },
                             { value: 'SIM 2', label: formatSimDisplay('SIM 2', simLabels) },
                           ]}
@@ -1125,8 +1170,35 @@ export const CallsTab = memo(function CallsTab({
                           }`}
                         >
                           <ArrowUpDown size={13} className="text-[#FF6A00] shrink-0" />
-                          {sortBy === 'newest' ? 'Sort: Newest' : 'Sort: Longest'}
+                          {sortBy === 'newest'
+                            ? uiLang === 'am'
+                              ? 'ቅደም ተከተል: አዲስ'
+                              : 'Sort: Newest'
+                            : uiLang === 'am'
+                              ? 'ቅደም ተከተል: ረጅም'
+                              : 'Sort: Longest'}
                         </button>
+
+                        {spamFlashDetection.allKeys.size > 0 && (
+                          <button
+                            type="button"
+                            aria-pressed={hideSpamFlash}
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              setHideSpamFlash((prev) => !prev);
+                            }}
+                            className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 tabular-nums transition-colors ${
+                              hideSpamFlash
+                                ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
+                                : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]'
+                            }`}
+                          >
+                            <ShieldBan size={13} className="text-[#FF6A00] shrink-0" />
+                            <span>
+                              {hideSpamFlash ? 'Spam & Flash hidden' : 'Hide Spam & Flash'} ({spamFlashDetection.allKeys.size})
+                            </span>
+                          </button>
+                        )}
 
                         <div className="ml-auto flex items-center gap-2">
                           <span className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
@@ -1139,9 +1211,9 @@ export const CallsTab = memo(function CallsTab({
                                 resetAllFilters();
                                 setQuery('');
                               }}
-                              className="min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold text-[#FF6A00] hover:bg-[#FFF0E6] dark:hover:bg-[#FF6A00]/12 whitespace-nowrap"
+                              className="min-h-[36px] px-2.5 rounded-lg text-[11px] font-semibold text-[#FF6A00] hover:bg-[#FFF0E6] dark:hover:bg-[#FF6A00]/12 whitespace-nowrap"
                             >
-                              Reset
+                              {uiLang === 'am' ? 'ዳግም አስጀምር' : 'Reset'}
                             </button>
                           )}
                         </div>
@@ -1264,7 +1336,7 @@ export const CallsTab = memo(function CallsTab({
 
                         return (
                           <div key={cluster.id}>
-                            <div className="flex items-center gap-3 px-4 py-3 hover:bg-[#EEF2F6]/60 dark:hover:bg-[var(--dark-elevated-60)] transition-colors">
+                            <div className="flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-3 hover:bg-[#EEF2F6]/60 dark:hover:bg-[var(--dark-elevated-60)] transition-colors">
                               <button
                                 type="button"
                                 onClick={() => onSelectContact(call.number)}
@@ -1335,20 +1407,24 @@ export const CallsTab = memo(function CallsTab({
                                   )}
                                 </div>
 
-                                <div className="flex items-center gap-1.5 min-w-0 whitespace-nowrap overflow-hidden text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                                  <DirectionIcon direction={call.direction} />
-                                  <span className={`${callStatusTextClass(call.direction)} shrink-0`}>
-                                    {formatCallStatus(call.direction)}
+                                <div className="flex flex-wrap items-center gap-x-1 sm:gap-x-1.5 gap-y-0.5 min-w-0 text-[11px] sm:text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                                  <span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
+                                    <DirectionIcon direction={call.direction} />
+                                    <span className={callStatusTextClass(call.direction)}>
+                                      {formatCallStatus(call.direction, uiLang === 'am')}
+                                    </span>
                                   </span>
-                                  <span aria-hidden="true" className="shrink-0">·</span>
-                                  <span className="shrink-0">
-                                    {cluster.totalDuration > 0
-                                      ? formatDuration(cluster.totalDuration)
-                                      : '0s'}
+                                  <span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
+                                    <span aria-hidden="true">·</span>
+                                    <span>
+                                      {cluster.totalDuration > 0
+                                        ? formatDuration(cluster.totalDuration)
+                                        : '0s'}
+                                    </span>
                                   </span>
-                                  <span aria-hidden="true" className="shrink-0">·</span>
-                                  <span className="font-mono text-[11px] shrink-0">
-                                    {formatTime(call.timestamp)}
+                                  <span className="inline-flex items-center gap-1 font-mono text-[10.5px] sm:text-[11px] shrink-0 whitespace-nowrap">
+                                    <span aria-hidden="true">·</span>
+                                    <span>{formatTime(call.timestamp)}</span>
                                   </span>
                                 </div>
                               </button>
@@ -1451,7 +1527,7 @@ export const CallsTab = memo(function CallsTab({
                                         <div className="min-w-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
                                           <DirectionIcon direction={subCall.direction} />
                                           <span className={callStatusTextClass(subCall.direction)}>
-                                            {formatCallStatus(subCall.direction)}
+                                            {formatCallStatus(subCall.direction, uiLang === 'am')}
                                           </span>
                                           {sessionNewCallIds.has(subCall.id) && (
                                             <span className="px-1.5 py-0.5 rounded bg-[#FF6A00] text-white text-[9px] font-bold uppercase tracking-wider leading-none shrink-0">
@@ -1476,7 +1552,7 @@ export const CallsTab = memo(function CallsTab({
                                           )}
                                         </div>
                                         <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#8A93A0] dark:text-[var(--dark-text-muted)] shrink-0">
-                                          Details
+                                          {uiLang === 'am' ? 'ዝርዝር' : 'Details'}
                                           <ChevronRight size={13} />
                                         </span>
                                       </button>

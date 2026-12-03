@@ -46,3 +46,18 @@ All 8 approved improvements and feature initiatives, organized into 4 focused ph
    - Deep-links directly into Calendar, Reminders, and Usage tabs, with automatic Bright/Dark theme and English/Amharic parity plus one-tap **Add to Home Screen** pinning from Settings.
 9. **Full English / አማርኛ App UI Language Toggle**
    - Settings- and onboarding-driven bilingual UI (`English` / `አማርኛ`) across bottom navigation, Welcome & Landing Heroes, Calls, Analytics, Usage, Settings, and the Android Home-Screen Widget while keeping Bright/Dark theme parity and zero Firestore schema changes.
+
+---
+
+## Phase 5 — Smart Contacts, Savings & Spam Guard *(Shipped in v1.0.10 Build 22)*
+
+10. **Automatic Dual-SIM Call Detection & Modern Multi-Number Contacts**
+    - Native Android OEM column probing, live `PhoneState` capture, and active SIM discovery without pill clutter in Contact views.
+    - Full Add, Edit, Delete, and explicit Primary / Secondary phone ordering per contact with direct dialing from Saved Contacts.
+11. **Smart Duplicate Contact Detector & One-Tap Merger**
+    - Automatically flags duplicate contacts with carrier or slot suffixes (e.g., `"Abebe"` + `"Abebe SFC"`) and merges them into one Primary + Secondary profile while preserving notes, events, birthdays, and tags.
+12. **Per-Contact Best Time to Call & 30-Day Airtime Savings Advisor**
+    - Surfaces each contact's peak answer-rate time window and preferred carrier line (`Best on ETC` / `Best on SFC`).
+    - Compares last-30-day outgoing minutes against Ethio Telecom & Safaricom voice packages in **Usage → Bundles** with 1-tap bundle tracking.
+13. **Spam & Flash-Ring Guard**
+    - Auto-excludes spam-tagged callers from **Unreturned Missed Calls** and **Work Report** missed leads, and adds a 1-tap **Hide Spam & Flash** toggle in **Calls → History**.
