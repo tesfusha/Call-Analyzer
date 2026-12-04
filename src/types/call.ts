@@ -400,11 +400,21 @@ export type AppReleaseInput = {
 
 export type InAppNotificationPop = {
   id: string;
-  kind: 'inbox-user' | 'inbox-admin' | 'broadcast' | 'holiday' | 'morning-summary';
+  kind:
+    | 'inbox-user'
+    | 'inbox-admin'
+    | 'career-message'
+    | 'broadcast'
+    | 'holiday'
+    | 'morning-summary'
+    | 'schedule-reminder';
   title: string;
   body: string;
   badgeLabel: string;
   actionLabel: string;
+  secondaryActionLabel?: string;
+  scheduledCallId?: string;
+  phoneNumber?: string;
   senderPhotoUrl?: string | null;
   threadUid?: string;
   broadcastId?: string;

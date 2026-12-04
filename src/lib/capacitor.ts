@@ -214,6 +214,7 @@ export type NotificationCategory =
   | 'update'
   | 'reconnect'
   | 'support'
+  | 'career'
   | 'broadcast'
   | 'other';
 
@@ -275,7 +276,7 @@ type NativeAppNotificationsPlugin = {
       triggerAtMs: number;
     } & NotificationMeta,
   ) => Promise<{ scheduled?: boolean; mode?: string } | void>;
-  cancelNotification?: (opts: { id: number }) => Promise<void>;
+  cancelNotification?: (opts: { id: number; keepDisplayed?: boolean }) => Promise<void>;
   getPendingActions?: () => Promise<{ actions?: NotificationActionEvent[] }>;
   getDeliveredKeys?: () => Promise<{ keys?: string[] }>;
   getAlarmReliabilityStatus?: () => Promise<{
@@ -1262,11 +1263,17 @@ export async function scheduleNativeNotification(
   return res.scheduled;
 }
 
-export async function cancelNativeNotification(idKey: string): Promise<void> {
+export async function cancelNativeNotification(
+  idKey: string,
+  options?: { keepDisplayed?: boolean },
+): Promise<void> {
   const plugin = getCapacitor()?.Plugins?.AppNotifications;
   if (!plugin || typeof plugin.cancelNotification !== 'function') return;
   try {
-    await plugin.cancelNotification({ id: hashNotificationId(idKey) });
+    await plugin.cancelNotification({
+      id: hashNotificationId(idKey),
+      keepDisplayed: Boolean(options?.keepDisplayed),
+    });
   } catch {
     // ignore
   }

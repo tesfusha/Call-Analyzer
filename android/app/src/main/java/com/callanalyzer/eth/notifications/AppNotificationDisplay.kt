@@ -75,6 +75,7 @@ object AppNotificationDisplay {
             "update" -> 0xFF2563EB.toInt()
             "reconnect" -> 0xFF0D9488.toInt()
             "support" -> 0xFF4F46E5.toInt()
+            "career" -> 0xFFFF6A00.toInt()
             "broadcast" -> 0xFF08246B.toInt()
             else -> 0xFF059669.toInt()
         }
@@ -213,7 +214,7 @@ object AppNotificationDisplay {
                 )
             }
 
-            "support" -> {
+            "support", "career" -> {
                 builder.addAction(0, "Reply", viewPendingIntent)
                 builder.addAction(
                     0,
@@ -277,7 +278,7 @@ object AppNotificationDisplay {
                     occasionKey = record.occasionKey
                 )
                 if (shown) {
-                    store.markDelivered(record.idKey)
+                    store.markDelivered(deliveredKeyFor(record))
                 }
             }
             return "immediate"
@@ -345,14 +346,16 @@ object AppNotificationDisplay {
         }
     }
 
-    fun cancel(context: Context, id: Int) {
+    fun cancel(context: Context, id: Int, keepDisplayed: Boolean = false) {
         val appContext = context.applicationContext
         synchronized(deliveryLock) {
             val store = AppNotificationStore(appContext)
             store.markAlarmProcessed(id)
             store.removeScheduled(id)
         }
-        NotificationHelper.cancelNotification(appContext, id)
+        if (!keepDisplayed) {
+            NotificationHelper.cancelNotification(appContext, id)
+        }
         ScheduledNotificationWorker.cancelBackup(appContext, id)
 
         val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
@@ -501,7 +504,7 @@ object AppNotificationDisplay {
                 occasionKey = record.occasionKey
             )
             if (shown) {
-                store.markDelivered(record.idKey)
+                store.markDelivered(deliveredKeyFor(record))
             }
             return shown
         }
@@ -552,7 +555,7 @@ object AppNotificationDisplay {
                     occasionKey = record.occasionKey
                 )
                 if (shown) {
-                    store.markDelivered(record.idKey)
+                    store.markDelivered(deliveredKeyFor(record))
                     deliveredCount += 1
                 }
             }
@@ -590,6 +593,14 @@ object AppNotificationDisplay {
             scheduleAlarm(appContext, record)
         }
         scheduleNextMorningSummary(appContext)
+    }
+
+    private fun deliveredKeyFor(record: ScheduledNotificationRecord): String {
+        return if (record.category == "schedule" && record.triggerAtMs > 0L) {
+            "${record.idKey}@${record.triggerAtMs}"
+        } else {
+            record.idKey
+        }
     }
 
     private fun cancelPendingAlarmOnly(context: Context, id: Int) {
@@ -774,7 +785,7 @@ object AppNotificationDisplay {
     private fun resolveIconCategory(category: String, idKey: String, occasionType: String?): String {
         val normalizedCat = category.trim().lowercase()
         when (normalizedCat) {
-            "summary", "missed", "schedule", "birthday", "holiday", "update", "reconnect", "support", "broadcast" -> {
+            "summary", "missed", "schedule", "birthday", "holiday", "update", "reconnect", "support", "career", "broadcast" -> {
                 return normalizedCat
             }
         }
@@ -788,6 +799,7 @@ object AppNotificationDisplay {
             key.startsWith("missed") -> "missed"
             key.startsWith("longgap-") || key.startsWith("daily-quiet-") -> "reconnect"
             key.startsWith("support-") -> "support"
+            key.startsWith("career-") -> "career"
             key.startsWith("broadcast-") -> "broadcast"
             key.startsWith("update-") -> "update"
             else -> "other"

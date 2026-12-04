@@ -67,6 +67,7 @@ import {
   formatScheduledLabel,
   parseDateTimeLocalValue,
   toDateTimeLocalValue,
+  validateScheduledTime,
 } from '@/src/lib/schedule';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { useBackHandler } from '@/src/lib/backNavigation';
@@ -182,11 +183,18 @@ export function RemindersModal({
       setDormantOpen(false);
       setMutedUndo(null);
       setSwipeState(null);
+      setSchedAt(toDateTimeLocalValue(Date.now() + 60 * 60_000));
       if (isNativeCapacitor()) {
         void refreshNativeAlarmReliability();
       }
     }
   }, [open, initialCategory, refreshNativeAlarmReliability]);
+
+  useEffect(() => {
+    if (open && newSchedOpen) {
+      setSchedAt(toDateTimeLocalValue(Date.now() + 60 * 60_000));
+    }
+  }, [open, newSchedOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -1083,17 +1091,23 @@ export function RemindersModal({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const parsed = parseDateTimeLocalValue(schedAt);
-                  if (!schedNumber.trim() || Number.isNaN(parsed)) {
-                    showNotice('Enter a valid number and date/time.');
+                  if (!schedNumber.trim()) {
+                    showNotice('Enter a valid phone number.', 'warning');
                     return;
                   }
-                  scheduleCall({
+                  const parsed = parseDateTimeLocalValue(schedAt);
+                  const checked = validateScheduledTime(parsed);
+                  if (checked.ok === false) {
+                    showNotice(checked.reason, 'warning');
+                    return;
+                  }
+                  const created = scheduleCall({
                     number: schedNumber,
                     name: schedName || null,
-                    scheduledFor: parsed,
+                    scheduledFor: checked.scheduledFor,
                     note: schedNote || null,
                   });
+                  if (!created) return;
                   setSchedNumber('');
                   setSchedName('');
                   setSchedNote('');

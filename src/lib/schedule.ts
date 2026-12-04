@@ -133,3 +133,31 @@ export function buildScheduledCallIcs(item: ScheduledCall): string {
 export function formatScheduledLabel(item: ScheduledCall): string {
   return `${formatDateTime(item.scheduledFor)} · ${formatEthiopianShort(item.scheduledFor)} EC`;
 }
+
+export function buildScheduleDeliveryKey(id: string, scheduledFor: number): string {
+  return `${id}@${Math.round(scheduledFor)}`;
+}
+
+export function isScheduleDelivered(
+  item: Pick<ScheduledCall, 'id' | 'scheduledFor'>,
+  deliveredSet: ReadonlySet<string>,
+): boolean {
+  if (deliveredSet.size === 0) return false;
+  if (deliveredSet.has(buildScheduleDeliveryKey(item.id, item.scheduledFor))) {
+    return true;
+  }
+  return deliveredSet.has(item.id);
+}
+
+export function validateScheduledTime(
+  timestampMs: number,
+  nowMs: number = Date.now(),
+): { ok: true; scheduledFor: number } | { ok: false; reason: string } {
+  if (!Number.isFinite(timestampMs) || timestampMs <= 0) {
+    return { ok: false, reason: 'Choose a valid date and time.' };
+  }
+  if (timestampMs <= nowMs) {
+    return { ok: false, reason: 'Choose a future time for the reminder.' };
+  }
+  return { ok: true, scheduledFor: timestampMs };
+}

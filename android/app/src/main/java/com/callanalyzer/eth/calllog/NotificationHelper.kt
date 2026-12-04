@@ -271,8 +271,8 @@ object NotificationHelper {
                 canvas.drawPath(botHead, strokePaint)
             }
 
-            "support" -> {
-                // Chat / Support bubble
+            "support", "career" -> {
+                // Chat / Support / Career bubble
                 val bubble = Path().apply {
                     addRoundRect(RectF(s * 0.26f, s * 0.29f, s * 0.74f, s * 0.62f), s * 0.09f, s * 0.09f, Path.Direction.CW)
                 }

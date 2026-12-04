@@ -176,3 +176,78 @@ export function formatChatTimestamp(ms: number, nowMs = Date.now()): string {
     minute: '2-digit',
   });
 }
+
+export interface CareerShareTextOptions {
+  categoryLabel?: string;
+  availabilityLabel?: string;
+  workModeLabel?: string;
+  ctaLine?: string;
+  telegramUrl?: string;
+}
+
+/**
+ * Formats a clean, shareable Career Profile text card + Telegram download link.
+ * Avoids sharing Capacitor `http://localhost` or local dev URLs.
+ */
+export function buildCareerShareText(
+  profile: CareerProfile,
+  options: CareerShareTextOptions = {},
+): string {
+  const category = (options.categoryLabel || profile.category || '').trim();
+  const location = (profile.location || '').trim();
+  const availability = (options.availabilityLabel || '').trim();
+  const workMode = (options.workModeLabel || '').trim();
+  const telegramUrl = (options.telegramUrl || 'https://t.me/callanalyzer_eth').trim();
+  const ctaLine = (
+    options.ctaLine || 'View full profile & message directly on Call Analyzer - ETH:'
+  ).trim();
+
+  const headerLine = `${profile.name} — ${profile.title} ★ ${profile.ratingAvg.toFixed(1)} (${profile.ratingCount})`;
+  const metaParts = [category, location, availability, workMode].filter(Boolean);
+
+  const rawBio = (profile.bio || '').trim().replace(/\s+/g, ' ');
+  const bioSnippet = rawBio.length > 220 ? `${rawBio.slice(0, 217).trimEnd()}…` : rawBio;
+
+  const skills = Array.isArray(profile.skills)
+    ? profile.skills.map((s) => s.trim()).filter(Boolean).slice(0, 6)
+    : [];
+
+  const contactParts: string[] = [];
+  if (profile.contacts?.phone?.trim()) {
+    contactParts.push(`Phone: ${profile.contacts.phone.trim()}`);
+  }
+  if (profile.contacts?.telegram?.trim()) {
+    const handle = profile.contacts.telegram.trim().replace(/^@/, '');
+    contactParts.push(`Telegram: @${handle}`);
+  }
+  if (profile.contacts?.whatsapp?.trim()) {
+    contactParts.push(`WhatsApp: ${profile.contacts.whatsapp.trim()}`);
+  }
+  if (profile.contacts?.email?.trim()) {
+    contactParts.push(`Email: ${profile.contacts.email.trim()}`);
+  }
+
+  const lines: string[] = [headerLine];
+  if (metaParts.length > 0) {
+    lines.push(metaParts.join(' · '));
+  }
+  if (bioSnippet) {
+    lines.push('');
+    lines.push(bioSnippet);
+  }
+  if (skills.length > 0) {
+    lines.push('');
+    lines.push(`Skills: ${skills.join(', ')}`);
+  }
+  if (contactParts.length > 0) {
+    lines.push(contactParts.join(' · '));
+  }
+  if (profile.portfolioLinks?.length > 0) {
+    lines.push(`Portfolio: ${profile.portfolioLinks[0]}`);
+  }
+  lines.push('');
+  lines.push(ctaLine);
+  lines.push(telegramUrl);
+
+  return lines.join('\n');
+}

@@ -3,6 +3,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   BarChart3,
+  Briefcase,
+  Clock,
   Lightbulb,
   Megaphone,
   MessageSquare,
@@ -43,6 +45,14 @@ function PopLeadingBadge({ item }: { item: InAppNotificationPop }) {
     );
   }
 
+  if (item.kind === 'career-message') {
+    return (
+      <div className="w-10 h-10 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+        <Briefcase size={18} />
+      </div>
+    );
+  }
+
   if (item.kind === 'holiday') {
     return (
       <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] dark:bg-[#F59E0B]/15 text-[#D97706] dark:text-[#FBBF24] flex items-center justify-center shrink-0">
@@ -55,6 +65,14 @@ function PopLeadingBadge({ item }: { item: InAppNotificationPop }) {
     return (
       <div className="w-10 h-10 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
         <BarChart3 size={19} />
+      </div>
+    );
+  }
+
+  if (item.kind === 'schedule-reminder') {
+    return (
+      <div className="w-10 h-10 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+        <Clock size={19} />
       </div>
     );
   }
@@ -93,10 +111,12 @@ function PopLeadingBadge({ item }: { item: InAppNotificationPop }) {
 export function NotificationPopToast({
   item,
   onAction,
+  onSecondaryAction,
   onDismiss,
 }: {
   item: InAppNotificationPop | null;
   onAction: (item: InAppNotificationPop) => void;
+  onSecondaryAction?: (item: InAppNotificationPop) => void;
   onDismiss: (id: string) => void;
 }) {
   const prefersReducedMotion = useReducedMotion();
@@ -153,6 +173,18 @@ export function NotificationPopToast({
               </p>
 
               <div className="pt-1 flex items-center justify-end gap-2">
+                {item.secondaryActionLabel && onSecondaryAction && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      onSecondaryAction(item);
+                    }}
+                    className="min-h-[32px] px-3 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
+                  >
+                    {item.secondaryActionLabel}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {

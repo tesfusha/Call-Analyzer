@@ -177,8 +177,9 @@ class AppNotificationsPlugin : Plugin() {
     @PluginMethod
     fun cancelNotification(call: PluginCall) {
         val id = call.getInt("id")
+        val keepDisplayed = call.getBoolean("keepDisplayed") ?: false
         if (id != null && id >= 0) {
-            AppNotificationDisplay.cancel(context, id)
+            AppNotificationDisplay.cancel(context, id, keepDisplayed)
         }
         call.resolve()
     }

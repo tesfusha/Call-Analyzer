@@ -63,12 +63,14 @@ import {
 } from '@/src/lib/careerSkills';
 import {
   buildCareerChatThreads,
+  buildCareerShareText,
   filterCareerChatThreads,
   formatChatTimestamp,
   DEFAULT_CHAT_SUBJECT,
   type CareerChatFilter,
   type CareerChatPeer,
 } from '@/src/lib/careerChat';
+import { APP_TELEGRAM_URL } from '@/src/lib/appInfo';
 
 import type { UiStringKey } from '@/src/lib/i18n';
 import {
@@ -245,7 +247,16 @@ function CareerAvatar({
 }
 
 export function CareerTab() {
-  const { authUser, isAdmin, isGuest, t, showNotice, openAuthPrompt } = useCalls();
+  const {
+    authUser,
+    isAdmin,
+    isGuest,
+    t,
+    showNotice,
+    openAuthPrompt,
+    pendingCareerChatPeer,
+    setPendingCareerChatPeer,
+  } = useCalls();
   const isVerifiedSignedIn = Boolean(authUser && authUser.emailVerified && !isGuest);
   const activeUid = isVerifiedSignedIn ? authUser!.uid : isGuest ? GUEST_DEMO_UID : null;
 
@@ -286,6 +297,21 @@ export function CareerTab() {
     setActiveChatPeer(peer);
     setMessagesModalOpen(true);
   };
+
+  useEffect(() => {
+    if (!pendingCareerChatPeer) return;
+    const target =
+      profiles.find((p) => p.uid === pendingCareerChatPeer.uid) ??
+      (myProfile?.uid === pendingCareerChatPeer.uid ? myProfile : undefined);
+    setActiveChatPeer({
+      uid: pendingCareerChatPeer.uid,
+      name: target?.name || pendingCareerChatPeer.name,
+      photoURL: target?.photoURL,
+      title: target?.title,
+    });
+    setMessagesModalOpen(true);
+    setPendingCareerChatPeer(null);
+  }, [pendingCareerChatPeer, profiles, myProfile, setPendingCareerChatPeer]);
 
   useEffect(() => {
     if (isGuest) {
@@ -2464,20 +2490,6 @@ function CareerProfileDetailModal({
     }
   };
 
-  const handleShare = async () => {
-    const shareText = `Check out ${profile.name} (${profile.title}) on Call Analyzer - ETH Career Directory! ★ ${profile.ratingAvg.toFixed(1)}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: profile.name, text: shareText, url: window.location.href });
-        return;
-      } catch {
-        // Fallback
-      }
-    }
-    await navigator.clipboard.writeText(window.location.href);
-    showNotice('Profile link copied to clipboard!', 'success');
-  };
-
   const availabilityText =
     profile.availability === 'freelance'
       ? t('career.availFreelance')
@@ -2491,6 +2503,31 @@ function CareerProfileDetailModal({
       : profile.workMode === 'remote'
         ? t('career.modeRemote')
         : t('career.modeHybrid');
+
+  const handleShare = async () => {
+    const shareText = buildCareerShareText(profile, {
+      categoryLabel: getCareerCategoryLabel(profile.category, t),
+      availabilityLabel: availabilityText,
+      workModeLabel: workModeText,
+      ctaLine: t('career.shareCta'),
+      telegramUrl: APP_TELEGRAM_URL,
+    });
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${profile.name} — ${profile.title}`,
+          text: shareText,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return;
+        }
+      }
+    }
+    await navigator.clipboard.writeText(shareText);
+    showNotice(t('career.shareCopied'), 'success');
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overscroll-contain">
@@ -2866,7 +2903,7 @@ function CareerChatModal({
   onViewProfile: (uid: string) => void;
   onClose: () => void;
 }) {
-  const { authUser, t, showNotice } = useCalls();
+  const { authUser, t, showNotice, setActiveCareerChatPeerUid } = useCalls();
   const myUid = isGuestMode ? GUEST_DEMO_UID : authUser?.uid;
 
   const profilesByUid = useMemo(() => {
@@ -2963,6 +3000,13 @@ function CareerChatModal({
     if (!resolvedPeer) return;
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [resolvedPeer?.uid, activeThread?.messages.length]);
+
+  useEffect(() => {
+    setActiveCareerChatPeerUid(resolvedPeer?.uid ?? null);
+    return () => {
+      setActiveCareerChatPeerUid(null);
+    };
+  }, [resolvedPeer?.uid, setActiveCareerChatPeerUid]);
 
   const totalIncoming = useMemo(
     () => messages.filter((m) => m.recipientUid === myUid).length,

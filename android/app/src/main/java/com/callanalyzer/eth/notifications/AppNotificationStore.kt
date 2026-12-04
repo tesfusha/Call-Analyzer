@@ -105,6 +105,7 @@ class AppNotificationStore(context: Context) {
         val capped = if (remaining.size > 200) remaining.takeLast(200) else remaining
         saveScheduledList(capped)
         clearAlarmProcessedLocked(record.id)
+        clearDeliveredKeysForIdLocked(record.idKey)
     }
 
     @Synchronized
@@ -114,8 +115,11 @@ class AppNotificationStore(context: Context) {
 
     @Synchronized
     fun removeScheduled(id: Int) {
-        val remaining = getScheduledNotifications().filterNot { it.id == id }
+        val current = getScheduledNotifications()
+        val removed = current.filter { it.id == id }
+        val remaining = current.filterNot { it.id == id }
         saveScheduledList(remaining)
+        removed.forEach { clearDeliveredKeysForIdLocked(it.idKey) }
     }
 
     @Synchronized
@@ -206,6 +210,22 @@ class AppNotificationStore(context: Context) {
             prefs.edit().remove(KEY_DELIVERED_KEYS).commit()
         }
         return keys
+    }
+
+    private fun clearDeliveredKeysForIdLocked(idKey: String) {
+        val clean = idKey.trim()
+        if (clean.isEmpty()) return
+        val current = readDeliveredKeys()
+        val filtered = current.filterNot { it == clean || it.startsWith("$clean@") }
+        if (filtered.size != current.size) {
+            if (filtered.isEmpty()) {
+                prefs.edit().remove(KEY_DELIVERED_KEYS).commit()
+            } else {
+                val arr = JSONArray()
+                filtered.forEach { arr.put(it) }
+                prefs.edit().putString(KEY_DELIVERED_KEYS, arr.toString()).commit()
+            }
+        }
     }
 
     private fun readDeliveredKeys(): List<String> {

@@ -193,6 +193,7 @@ import {
   subscribeAdminSupportThreads,
   subscribeUserSupportThread,
 } from '@/src/lib/supportChat';
+import { subscribeCareerMessages } from '@/src/lib/career';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
 import { CallsProvider, useCalls } from '@/src/store/CallsContext';
 import type { AnalyticsLaunchRequest } from '@/src/components/AnalyticsTab';
@@ -226,6 +227,8 @@ function AppShell() {
     calls,
     contacts,
     scheduledCalls,
+    completeScheduledCall,
+    snoozeScheduledCall,
     favorites,
     dismissedMissedIds,
     mutedAlertSet,
@@ -286,6 +289,10 @@ function AppShell() {
     pushPopNotification,
     dismissPopNotification,
     setPendingAdminChatThreadUid,
+    unreadCareerCount,
+    setUnreadCareerCount,
+    setPendingCareerChatPeer,
+    activeCareerChatPeerUid,
     syncStatus,
     syncNow,
     callLogSyncEnabled,
@@ -665,9 +672,15 @@ function AppShell() {
   helpSupportTabRef.current = helpSupportTab;
   const notificationsEnabledRef = useRef(notificationsEnabled);
   notificationsEnabledRef.current = notificationsEnabled;
+  const activeCareerChatPeerUidRef = useRef<string | null>(activeCareerChatPeerUid);
+  activeCareerChatPeerUidRef.current = activeCareerChatPeerUid;
+  const tRef = useRef(t);
+  tRef.current = t;
   const prevUserReplyAtRef = useRef(0);
   const seenAdminThreadAtRef = useRef<Map<string, number>>(new Map());
   const adminThreadsSeededRef = useRef(false);
+  const seenCareerMsgIdsRef = useRef<Set<string>>(new Set());
+  const careerMsgsSeededRef = useRef(false);
 
   useEffect(() => {
     prevUserReplyAtRef.current = 0;
@@ -783,6 +796,81 @@ function AppShell() {
     );
     return () => unsub();
   }, [isAdmin, verifiedUserUid, pushPopNotification, deliverSystemNotification]);
+
+  useEffect(() => {
+    seenCareerMsgIdsRef.current.clear();
+    careerMsgsSeededRef.current = false;
+    if (!verifiedUserUid) {
+      setUnreadCareerCount(0);
+      return;
+    }
+    const unsub = subscribeCareerMessages((messages) => {
+      const unreadIncoming = messages.filter(
+        (m) => m.recipientUid === verifiedUserUid && !m.read,
+      );
+      setUnreadCareerCount(unreadIncoming.length);
+
+      if (!careerMsgsSeededRef.current) {
+        careerMsgsSeededRef.current = true;
+        for (const m of messages) {
+          seenCareerMsgIdsRef.current.add(m.id);
+        }
+        const newestUnread = unreadIncoming[0];
+        if (
+          newestUnread &&
+          activeCareerChatPeerUidRef.current !== newestUnread.senderUid
+        ) {
+          const sender = newestUnread.senderName?.trim() || 'Career Member';
+          const preview = newestUnread.text?.trim() || 'New career message';
+          pushPopNotification({
+            id: `career-${newestUnread.id}`,
+            kind: 'career-message',
+            badgeLabel: tRef.current('career.newMessageBadge'),
+            title: sender,
+            body: preview,
+            actionLabel: tRef.current('career.replyAction'),
+            threadUid: newestUnread.senderUid,
+          });
+        }
+        return;
+      }
+
+      const freshIncoming = unreadIncoming.filter(
+        (m) => !seenCareerMsgIdsRef.current.has(m.id),
+      );
+      for (const m of messages) {
+        seenCareerMsgIdsRef.current.add(m.id);
+      }
+
+      for (const msg of [...freshIncoming].reverse()) {
+        if (activeCareerChatPeerUidRef.current === msg.senderUid) continue;
+        const sender = msg.senderName?.trim() || 'Career Member';
+        const preview = msg.text?.trim() || 'New career message';
+        pushPopNotification({
+          id: `career-${msg.id}`,
+          kind: 'career-message',
+          badgeLabel: tRef.current('career.newMessageBadge'),
+          title: sender,
+          body: preview,
+          actionLabel: tRef.current('career.replyAction'),
+          threadUid: msg.senderUid,
+        });
+        if (notificationsEnabledRef.current) {
+          void deliverSystemNotification(
+            `career-${msg.id}`,
+            `${sender} · ${tRef.current('career.chatTitle')}`,
+            preview,
+            {
+              category: 'career',
+              eventId: msg.senderUid,
+              contactKey: sender,
+            },
+          );
+        }
+      }
+    });
+    return () => unsub();
+  }, [verifiedUserUid, pushPopNotification, deliverSystemNotification, setUnreadCareerCount]);
 
   const handleOpenHelpSupport = useCallback((initialTab: HelpSupportInitialTab = 'bot') => {
     triggerHaptic('tap');
@@ -1105,10 +1193,13 @@ function AppShell() {
       setSelectedContactNumber(null);
       setRemindersInitialCategory(notificationActionTarget.openReminders);
       setRemindersOpen(true);
-    } else if (notificationActionTarget.tab) {
+    } else if (notificationActionTarget.openCareerChatPeer || notificationActionTarget.tab) {
       setDetailId(null);
       setSelectedContactNumber(null);
       setRemindersOpen(false);
+      if (notificationActionTarget.openCareerChatPeer) {
+        setPendingCareerChatPeer(notificationActionTarget.openCareerChatPeer);
+      }
       if (notificationActionTarget.analyticsRange) {
         setAnalyticsLaunchRequest({
           range: notificationActionTarget.analyticsRange,
@@ -1116,7 +1207,7 @@ function AppShell() {
           nonce: Date.now(),
         });
       }
-      handleSwitchTab(notificationActionTarget.tab);
+      handleSwitchTab(notificationActionTarget.tab ?? (isAdmin ? 'admin' : 'career'));
     }
     clearNotificationActionTarget();
   }, [
@@ -1127,6 +1218,8 @@ function AppShell() {
     clearNotificationActionTarget,
     handleManualUpdateCheck,
     handleSwitchTab,
+    isAdmin,
+    setPendingCareerChatPeer,
   ]);
 
   // Unified Pull-to-Refresh across ALL tabs
@@ -1747,8 +1840,11 @@ function AppShell() {
               const active = activeTab === tab.key;
               const showNewBadge =
                 tab.key === 'calls' && unseenNewCallIds.length > 0 && activeTab !== 'calls';
+              const showCareerUnreadBadge =
+                tab.key === 'career' && unreadCareerCount > 0 && activeTab !== 'career';
+              const adminUnreadTotal = unreadAdminSupportCount + unreadCareerCount;
               const showAdminUnreadBadge =
-                tab.key === 'admin' && unreadAdminSupportCount > 0 && activeTab !== 'admin';
+                tab.key === 'admin' && adminUnreadTotal > 0 && activeTab !== 'admin';
               return (
                 <button
                   key={tab.key}
@@ -1768,9 +1864,14 @@ function AppShell() {
                       NEW
                     </span>
                   )}
+                  {showCareerUnreadBadge && (
+                    <span className="ml-auto px-1.5 py-0.5 rounded bg-[#FF6A00] text-white text-[10px] font-mono font-bold tabular-nums leading-none shrink-0">
+                      {unreadCareerCount}
+                    </span>
+                  )}
                   {showAdminUnreadBadge && (
                     <span className="ml-auto px-1.5 py-0.5 rounded bg-[#FF6A00] text-white text-[10px] font-mono font-bold tabular-nums leading-none shrink-0">
-                      {unreadAdminSupportCount}
+                      {adminUnreadTotal}
                     </span>
                   )}
                 </button>
@@ -2200,8 +2301,11 @@ function AppShell() {
             const active = activeTab === tab.key;
             const showNewBadge =
               tab.key === 'calls' && unseenNewCallIds.length > 0 && activeTab !== 'calls';
+            const showCareerUnreadBadge =
+              tab.key === 'career' && unreadCareerCount > 0 && activeTab !== 'career';
+            const adminUnreadTotal = unreadAdminSupportCount + unreadCareerCount;
             const showAdminUnreadBadge =
-              tab.key === 'admin' && unreadAdminSupportCount > 0 && activeTab !== 'admin';
+              tab.key === 'admin' && adminUnreadTotal > 0 && activeTab !== 'admin';
             return (
               <button
                 key={tab.key}
@@ -2222,9 +2326,14 @@ function AppShell() {
                     NEW
                   </span>
                 )}
+                {showCareerUnreadBadge && (
+                  <span className="pointer-events-none absolute top-1.5 right-1.5 min-w-[16px] px-1 py-[1px] rounded bg-[#FF6A00] text-white text-[9px] font-mono font-bold tabular-nums leading-none text-center">
+                    {unreadCareerCount}
+                  </span>
+                )}
                 {showAdminUnreadBadge && (
                   <span className="pointer-events-none absolute top-1.5 right-1.5 min-w-[16px] px-1 py-[1px] rounded bg-[#FF6A00] text-white text-[9px] font-mono font-bold tabular-nums leading-none text-center">
-                    {unreadAdminSupportCount}
+                    {adminUnreadTotal}
                   </span>
                 )}
                 <Icon size={18} className="shrink-0" />
@@ -2365,6 +2474,12 @@ function AppShell() {
       <NotificationPopToast
         item={popNotifications[0] ?? null}
         onDismiss={dismissPopNotification}
+        onSecondaryAction={(item) => {
+          dismissPopNotification(item.id);
+          if (item.kind === 'schedule-reminder' && item.scheduledCallId) {
+            snoozeScheduledCall(item.scheduledCallId, 15);
+          }
+        }}
         onAction={(item) => {
           dismissPopNotification(item.id);
           if (item.kind === 'inbox-user') {
@@ -2372,6 +2487,24 @@ function AppShell() {
           } else if (item.kind === 'inbox-admin') {
             setPendingAdminChatThreadUid(item.threadUid ?? null);
             handleSwitchTab('admin');
+          } else if (item.kind === 'career-message') {
+            setDetailId(null);
+            setSelectedContactNumber(null);
+            setRemindersOpen(false);
+            if (item.threadUid) {
+              setPendingCareerChatPeer({ uid: item.threadUid, name: item.title });
+            }
+            handleSwitchTab(isAdmin ? 'admin' : 'career');
+          } else if (item.kind === 'schedule-reminder') {
+            if (item.scheduledCallId) {
+              completeScheduledCall(item.scheduledCallId);
+            }
+            if (item.phoneNumber) {
+              handleCallBack(item.phoneNumber);
+            } else {
+              setRemindersInitialCategory('action');
+              setRemindersOpen(true);
+            }
           } else if (item.kind === 'holiday') {
             setDetailId(null);
             setSelectedContactNumber(null);

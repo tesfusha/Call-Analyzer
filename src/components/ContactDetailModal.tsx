@@ -59,6 +59,7 @@ import {
   formatScheduledLabel,
   parseDateTimeLocalValue,
   toDateTimeLocalValue,
+  validateScheduledTime,
 } from '@/src/lib/schedule';
 import { formatDisplayNameOrPhone, sanitizeSocialUsername } from '@/src/lib/security';
 import { findLongGapReturnCalls, getEatWeekKey } from '@/src/lib/reminders';
@@ -370,6 +371,11 @@ export const ContactDetailModal = memo(function ContactDetailModal({
     setScheduleNote('');
     setConfirmDelete(false);
   }, [contactNumber, initialName, initialTag, profile]);
+
+  useEffect(() => {
+    if (!contactNumber || !scheduleOpen) return;
+    setScheduleAt(toDateTimeLocalValue(Date.now() + 60 * 60_000));
+  }, [contactNumber, scheduleOpen]);
 
   useEffect(() => {
     if (!contactNumber) return;
@@ -1072,13 +1078,18 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                 type="button"
                 onClick={() => {
                   const parsed = parseDateTimeLocalValue(scheduleAt);
-                  if (Number.isNaN(parsed)) return;
-                  scheduleCall({
+                  const checked = validateScheduledTime(parsed);
+                  if (checked.ok === false) {
+                    showNotice(checked.reason, 'warning');
+                    return;
+                  }
+                  const created = scheduleCall({
                     number: contactCalls[0]?.number || contactNumber,
                     name: displayName,
-                    scheduledFor: parsed,
+                    scheduledFor: checked.scheduledFor,
                     note: scheduleNote.trim() || null,
                   });
+                  if (!created) return;
                   setScheduleNote('');
                   setScheduleOpen(false);
                 }}

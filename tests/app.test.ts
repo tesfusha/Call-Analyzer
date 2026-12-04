@@ -16,6 +16,7 @@ import {
   APP_VERSION_NAME,
   LATEST_RELEASE_NOTES,
 } from '@/src/lib/appInfo';
+import { buildCareerShareText } from '@/src/lib/careerChat';
 import {
   CLOUD_CALL_SYNC_BATCH_SIZE,
   CLOUD_CALL_SYNC_COMMIT_MAX_BYTES,
@@ -128,9 +129,12 @@ import {
   typicalIntervalDays,
 } from '@/src/lib/reminders';
 import {
+  buildScheduleDeliveryKey,
   formatScheduledCountdown,
+  isScheduleDelivered,
   parseDateTimeLocalValue,
   toDateTimeLocalValue,
+  validateScheduledTime,
 } from '@/src/lib/schedule';
 import {
   getPinLockoutDelayMs,
@@ -1999,6 +2003,139 @@ test('Spam & Flash-Ring Guard detects spam/flash callers and excludes spam from 
   const callsTabSrc = fs.readFileSync(path.join(ROOT, 'src/components/CallsTab.tsx'), 'utf8');
   assert.match(callsTabSrc, /Hide Spam & Flash/);
 });
+
+test('Career Share Profile formats text card with Telegram link and zero localhost URLs', () => {
+  const formatted = buildCareerShareText(
+    {
+      uid: 'pro-1',
+      name: 'Tesfish',
+      title: 'Graphics Designer',
+      category: 'Design & Creative',
+      bio: 'Creating brand identities, posters, and mobile UI systems.',
+      location: 'Addis Ababa',
+      skills: ['Adobe Illustrator', 'Photoshop', 'Figma'],
+      availability: 'available',
+      workMode: 'hybrid',
+      verified: true,
+      portfolioLinks: ['https://behance.net/tesfish'],
+      experience: [],
+      contacts: {
+        phone: '+251911223344',
+        telegram: '@tesfish_design',
+        email: 'tesfish@example.com',
+      },
+      published: true,
+      ratingAvg: 4.8,
+      ratingCount: 12,
+      updatedAtMs: 1_760_000_000_000,
+    },
+    {
+      categoryLabel: 'Design & Creative',
+      availabilityLabel: 'Available for Hire',
+      workModeLabel: 'Hybrid',
+      telegramUrl: APP_TELEGRAM_URL,
+    },
+  );
+
+  assert.match(formatted, /Tesfish — Graphics Designer ★ 4\.8 \(12\)/);
+  assert.match(formatted, /Design & Creative · Addis Ababa · Available for Hire · Hybrid/);
+  assert.match(formatted, /Skills: Adobe Illustrator, Photoshop, Figma/);
+  assert.match(formatted, /Telegram: @tesfish_design/);
+  assert.match(formatted, /https:\/\/t\.me\/callanalyzer_eth/);
+  assert.doesNotMatch(formatted, /localhost|127\.0\.0\.1|window\.location/i);
+
+  const careerTabSrc = fs.readFileSync(path.join(ROOT, 'src/components/CareerTab.tsx'), 'utf8');
+  assert.match(careerTabSrc, /buildCareerShareText/);
+  assert.doesNotMatch(careerTabSrc, /window\.location\.href/);
+});
+
+test('Career incoming message notifications wire global listener, pop toast, Android category, and deep-link to chat', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /subscribeCareerMessages/);
+  assert.match(appSrc, /kind: 'career-message'/);
+  assert.match(appSrc, /category: 'career'/);
+  assert.match(appSrc, /setPendingCareerChatPeer/);
+
+  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  assert.match(ctxSrc, /openCareerChatPeer/);
+  assert.match(ctxSrc, /event\.category === 'career'/);
+  assert.match(ctxSrc, /activeCareerChatPeerUid/);
+
+  const toastSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/NotificationPopToast.tsx'),
+    'utf8',
+  );
+  assert.match(toastSrc, /item\.kind === 'career-message'/);
+
+  const adminSrc = fs.readFileSync(path.join(ROOT, 'src/components/AdminTab.tsx'), 'utf8');
+  assert.match(adminSrc, /pendingCareerChatPeer/);
+  assert.match(adminSrc, /unreadCareerCount/);
+
+  const displayKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/notifications/AppNotificationDisplay.kt'),
+    'utf8',
+  );
+  assert.match(displayKt, /"career" -> 0xFFFF6A00\.toInt\(\)/);
+  assert.match(displayKt, /key\.startsWith\("career-"\) -> "career"/);
+});
+
+test('Schedule Reminder delivery keys isolate snoozed timestamps and validate future times cleanly', () => {
+  const now = 1_760_000_000_000;
+  const t1 = now + 60 * 60_000;
+  const t2 = t1 + 15 * 60_000;
+
+  // Versioned key matches exact trigger timestamp, never an older snoozed/expired fire
+  const deliveredT1 = new Set([buildScheduleDeliveryKey('sched-1', t1)]);
+  assert.equal(isScheduleDelivered({ id: 'sched-1', scheduledFor: t1 }, deliveredT1), true);
+  assert.equal(isScheduleDelivered({ id: 'sched-1', scheduledFor: t2 }, deliveredT1), false);
+
+  // Legacy un-versioned key still matches for backward compatibility
+  assert.equal(isScheduleDelivered({ id: 'sched-legacy', scheduledFor: t2 }, new Set(['sched-legacy'])), true);
+
+  // Future-time validation guards past/invalid inputs
+  assert.deepEqual(validateScheduledTime(Number.NaN, now), {
+    ok: false,
+    reason: 'Choose a valid date and time.',
+  });
+  assert.deepEqual(validateScheduledTime(now - 5_000, now), {
+    ok: false,
+    reason: 'Choose a future time for the reminder.',
+  });
+  assert.deepEqual(validateScheduledTime(t1, now), {
+    ok: true,
+    scheduledFor: t1,
+  });
+
+  // Kotlin + JS wiring checks for Option A reliability fixes
+  const storeKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/notifications/AppNotificationStore.kt'),
+    'utf8',
+  );
+  assert.match(storeKt, /clearDeliveredKeysForIdLocked/);
+
+  const displayKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/notifications/AppNotificationDisplay.kt'),
+    'utf8',
+  );
+  assert.match(displayKt, /deliveredKeyFor\(/);
+  assert.match(displayKt, /keepDisplayed: Boolean = false/);
+
+  const pluginKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/notifications/AppNotificationsPlugin.kt'),
+    'utf8',
+  );
+  assert.match(pluginKt, /keepDisplayed/);
+
+  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  assert.match(ctxSrc, /for \(const item of needsDelivery\)/);
+  assert.match(ctxSrc, /keepDisplayed: true/);
+  assert.match(ctxSrc, /kind: 'schedule-reminder'/);
+
+  const pickerSrc = fs.readFileSync(path.join(ROOT, 'src/components/SimpleScheduleTimePicker.tsx'), 'utf8');
+  assert.match(pickerSrc, /onChangeRef\.current\(toDateTimeLocalValue/);
+  assert.match(pickerSrc, /already passed/);
+});
+
 
 
 

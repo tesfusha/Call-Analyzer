@@ -423,6 +423,8 @@ export function AdminTab() {
     calendarPrefs,
     pendingAdminChatThreadUid,
     setPendingAdminChatThreadUid,
+    unreadCareerCount,
+    pendingCareerChatPeer,
     showNotice,
   } = useCalls();
 
@@ -659,6 +661,12 @@ export function AdminTab() {
     setPendingAdminChatThreadUid(null);
   }, [isAdmin, pendingAdminChatThreadUid, setPendingAdminChatThreadUid]);
 
+  // Open Admin -> Career directly when tapped from a Career message notification
+  useEffect(() => {
+    if (!isAdmin || !pendingCareerChatPeer) return;
+    setActiveCategory('career');
+  }, [isAdmin, pendingCareerChatPeer]);
+
   // Subscribe to messages for the currently open support thread
   useEffect(() => {
     if (!isAdmin || !selectedThreadUid) {
@@ -740,6 +748,7 @@ export function AdminTab() {
         label: 'Career',
         description: 'Ethiopian Career Directory & Talent Hub — browse, publish, and message professionals',
         icon: Briefcase,
+        count: unreadCareerCount > 0 ? unreadCareerCount : undefined,
       },
       {
         key: 'promo' as AdminCategory,
@@ -760,7 +769,7 @@ export function AdminTab() {
         icon: FlaskConical,
       },
     ],
-    [users.length, unreadSupportCount, activeBroadcastCount],
+    [users.length, unreadSupportCount, activeBroadcastCount, unreadCareerCount],
   );
 
   const nowMs = liveNowMs + serverClockOffsetMs;

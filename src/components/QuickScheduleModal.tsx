@@ -10,7 +10,11 @@ import {
   openExactAlarmSettings,
 } from '@/src/lib/capacitor';
 import { triggerHaptic } from '@/src/lib/haptics';
-import { parseDateTimeLocalValue, toDateTimeLocalValue } from '@/src/lib/schedule';
+import {
+  parseDateTimeLocalValue,
+  toDateTimeLocalValue,
+  validateScheduledTime,
+} from '@/src/lib/schedule';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
@@ -114,17 +118,19 @@ export function QuickScheduleModal({
       return;
     }
     const parsed = parseDateTimeLocalValue(scheduledAt);
-    if (Number.isNaN(parsed)) {
-      showNotice('Choose a valid date and time.');
+    const checked = validateScheduledTime(parsed);
+    if (checked.ok === false) {
+      showNotice(checked.reason, 'warning');
       return;
     }
-    triggerHaptic('success');
-    scheduleCall({
+    const created = scheduleCall({
       number: targetNumber,
       name: targetName || null,
-      scheduledFor: parsed,
+      scheduledFor: checked.scheduledFor,
       note: note.trim() || null,
     });
+    if (!created) return;
+    triggerHaptic('success');
     onClose();
   };
 

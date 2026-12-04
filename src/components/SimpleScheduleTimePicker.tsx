@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, Clock } from 'lucide-react';
 import { DatePickerField } from '@/src/components/DateTimePicker';
 import { triggerHaptic } from '@/src/lib/haptics';
@@ -47,14 +47,24 @@ export function SimpleScheduleTimePicker({
 }) {
   const [activePreset, setActivePreset] = useState<PresetKey>('1h');
   const [customOpen, setCustomOpen] = useState(false);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const didMountRef = useRef(false);
 
   useEffect(() => {
     setActivePreset('1h');
     setCustomOpen(false);
+    const currentParsed = parseDateTimeOrNow(value).getTime();
+    if (didMountRef.current || currentParsed <= Date.now()) {
+      onChangeRef.current(toDateTimeLocalValue(Date.now() + 60 * 60_000));
+    }
+    didMountRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey]);
 
   const currentDate = useMemo(() => parseDateTimeOrNow(value), [value]);
   const parsedMs = currentDate.getTime();
+  const isPastSelected = parsedMs <= Date.now();
 
   const hours24 = currentDate.getHours();
   const isPm = hours24 >= 12;
@@ -348,6 +358,11 @@ export function SimpleScheduleTimePicker({
         <Clock size={12} className="text-[#FF6A00] shrink-0" />
         <span>{formatScheduleSummary(parsedMs)}</span>
       </p>
+      {isPastSelected && (
+        <p className="text-[11px] font-medium text-[#DC2626] dark:text-[#F87171]">
+          That time has already passed — pick a future time.
+        </p>
+      )}
     </div>
   );
 }

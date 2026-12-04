@@ -165,6 +165,10 @@ import {
   quietMessage,
 } from '@/src/lib/reminders';
 import {
+  isScheduleDelivered,
+  validateScheduledTime,
+} from '@/src/lib/schedule';
+import {
   clearPinLockoutState,
   formatDisplayNameOrPhone,
   getPinLockoutDelayMs,
@@ -543,6 +547,7 @@ export type NotificationActionTarget = {
   analyticsHighlight?: boolean;
   openHelpSupport?: 'bot' | 'admin';
   openUpdateCheck?: boolean;
+  openCareerChatPeer?: { uid: string; name: string };
 };
 
 type CallsContextValue = {
@@ -597,6 +602,12 @@ type CallsContextValue = {
   dismissPopNotification: (id: string) => void;
   pendingAdminChatThreadUid: string | null;
   setPendingAdminChatThreadUid: (uid: string | null) => void;
+  unreadCareerCount: number;
+  setUnreadCareerCount: (count: number) => void;
+  pendingCareerChatPeer: { uid: string; name: string } | null;
+  setPendingCareerChatPeer: (peer: { uid: string; name: string } | null) => void;
+  activeCareerChatPeerUid: string | null;
+  setActiveCareerChatPeerUid: (uid: string | null) => void;
   deliverSystemNotification: (
     idKey: string,
     title: string,
@@ -761,7 +772,7 @@ type CallsContextValue = {
   ) => void;
   importContactProfiles: (profiles: ContactProfile[]) => { added: number; updated: number };
   getContactProfile: (number: string) => ContactProfile | null;
-  scheduleCall: (input: ScheduleCallInput) => ScheduledCall;
+  scheduleCall: (input: ScheduleCallInput) => ScheduledCall | null;
   completeScheduledCall: (id: string) => void;
   snoozeScheduledCall: (
     id: string,
@@ -1445,9 +1456,20 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const lastPasswordCredRef = useRef<{ uid: string; email: string; password: string } | null>(null);
   const [popNotifications, setPopNotifications] = useState<InAppNotificationPop[]>([]);
   const [pendingAdminChatThreadUid, setPendingAdminChatThreadUid] = useState<string | null>(null);
+  const [unreadCareerCount, setUnreadCareerCount] = useState<number>(0);
+  const [pendingCareerChatPeer, setPendingCareerChatPeer] = useState<{
+    uid: string;
+    name: string;
+  } | null>(null);
+  const [activeCareerChatPeerUid, setActiveCareerChatPeerUid] = useState<string | null>(null);
   const [notificationActionTarget, setNotificationActionTarget] =
     useState<NotificationActionTarget | null>(null);
   const nativeScheduledSigRef = useRef<Map<string, string>>(new Map());
+  const notificationPermissionRef = useRef<NotificationPermissionStatus>(notificationPermission);
+  notificationPermissionRef.current = notificationPermission;
+  const pushPopNotificationRef = useRef<
+    ((item: Omit<InAppNotificationPop, 'createdAtMs'>) => void) | null
+  >(null);
   const clearNotificationActionTarget = useCallback(() => {
     setNotificationActionTarget(null);
   }, []);
@@ -4082,7 +4104,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         setScheduledCalls((prev) => {
           let changed = false;
           const next = prev.map((item) => {
-            if (deliveredSet.has(item.id) && !item.notifiedAt) {
+            if (isScheduleDelivered(item, deliveredSet) && !item.notifiedAt) {
               changed = true;
               return { ...item, notifiedAt: deliveredAt };
             }
@@ -4106,7 +4128,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           alertTypePrefs.scheduledCalls &&
           item.status === 'pending' &&
           !item.notifiedAt &&
-          !deliveredSet.has(item.id) &&
+          !isScheduleDelivered(item, deliveredSet) &&
           !isMuted &&
           item.scheduledFor > now + 1_500;
 
@@ -4119,6 +4141,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         const sig = `${item.scheduledFor}|${title}|${body}|${nativeAlarmReliability.exactAlarm}`;
         if (sigMap.get(item.id) === sig) continue;
 
+        sigMap.set(item.id, sig);
         void scheduleNativeNotificationDetailed(item.id, title, body, item.scheduledFor, {
           category: 'schedule',
           number: item.number,
@@ -4126,8 +4149,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           eventId: item.id,
           muteKey: `sched:${item.id}`,
         }).then((res) => {
-          if (!cancelled && res.scheduled) {
-            sigMap.set(item.id, sig);
+          if (cancelled) return;
+          if (!res.scheduled && sigMap.get(item.id) === sig) {
+            sigMap.delete(item.id);
           }
         });
       }
@@ -4163,7 +4187,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     nativeAlarmReliability.exactAlarm,
   ]);
 
-  // Trigger callback reminders (toast + system notification) when scheduled time arrives
+  // Trigger callback reminders (in-app pop toast + system notification) when scheduled time arrives
   useEffect(() => {
     const mutedSet = new Set(mutedAlertKeys);
     const nativeMode = isNativeCapacitor() && hasNativeNotificationsPlugin();
@@ -4171,9 +4195,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
     const checkDue = async () => {
       const now = Date.now();
-      // On native Android, give AlarmManager.setAlarmClock a 4s window to deliver cleanly
-      // and check whether native already delivered while the app was closed.
-      const graceMs = nativeMode ? 4_000 : 0;
+      // Give Android AlarmManager.setAlarmClock (or WorkManager/inexact fallback) room
+      // to deliver natively first so we avoid duplicate notifications on resume.
+      const graceMs = nativeMode
+        ? nativeAlarmReliability.exactAlarm === 'granted'
+          ? 5_000
+          : 15_000
+        : 0;
       const candidates = scheduledCalls.filter(
         (item) =>
           item.status === 'pending' &&
@@ -4198,33 +4226,52 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       if (!alertTypePrefs.scheduledCalls || isAlertsSnoozedToday) return;
 
-      const needsDelivery = candidates.filter((item) => !deliveredSet.has(item.id));
-      if (needsDelivery.length === 0) return;
-
-      const first = needsDelivery.find(
+      const needsDelivery = candidates.filter(
         (item) =>
+          !isScheduleDelivered(item, deliveredSet) &&
           !mutedSet.has(`sched:${item.id}`) &&
           !mutedSet.has(`contact:${getContactKey(item.number)}`),
       );
-      if (!first) return;
+      if (needsDelivery.length === 0) return;
 
-      const label = formatDisplayNameOrPhone(first.name, first.number);
-      showNotice(`Scheduled call reminder: ${label}`);
+      for (const item of needsDelivery) {
+        if (cancelled) return;
+        if (nativeMode) {
+          nativeScheduledSigRef.current.delete(item.id);
+          await cancelNativeNotification(item.id, { keepDisplayed: true });
+          if (cancelled) return;
+        }
 
-      // Explicit user-scheduled call reminders always notify even during quiet hours.
-      if (notificationsEnabled) {
-        void deliverSystemNotification(
-          first.id,
-          `Call reminder: ${label}`,
-          first.note?.trim() || `Scheduled call to ${first.number}`,
-          {
-            category: 'schedule',
-            number: first.number,
-            contactKey: getContactKey(first.number),
-            eventId: first.id,
-            muteKey: `sched:${first.id}`,
-          },
-        );
+        const label = formatDisplayNameOrPhone(item.name, item.number);
+        const body = item.note?.trim() || `Scheduled call to ${item.number}`;
+        showNotice(`Scheduled call reminder: ${label}`);
+        pushPopNotificationRef.current?.({
+          id: `sched-pop-${item.id}-${item.scheduledFor}`,
+          kind: 'schedule-reminder',
+          title: `Call reminder: ${label}`,
+          body,
+          badgeLabel: 'Call Reminder',
+          actionLabel: 'Call Now',
+          secondaryActionLabel: '+15m',
+          scheduledCallId: item.id,
+          phoneNumber: item.number,
+        });
+
+        // Explicit user-scheduled call reminders always notify even during quiet hours.
+        if (notificationsEnabled) {
+          void deliverSystemNotification(
+            item.id,
+            `Call reminder: ${label}`,
+            body,
+            {
+              category: 'schedule',
+              number: item.number,
+              contactKey: getContactKey(item.number),
+              eventId: item.id,
+              muteKey: `sched:${item.id}`,
+            },
+          );
+        }
       }
     };
 
@@ -4242,6 +4289,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     notificationsEnabled,
     alertTypePrefs.scheduledCalls,
     isAlertsSnoozedToday,
+    nativeAlarmReliability.exactAlarm,
     showNotice,
     deliverSystemNotification,
   ]);
@@ -4888,6 +4936,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+
+  pushPopNotificationRef.current = pushPopNotification;
 
   const dismissPopNotification = useCallback((id: string) => {
     setPopNotifications((prev) => prev.filter((p) => p.id !== id));
@@ -8067,15 +8117,24 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   );
 
   const scheduleCall = useCallback(
-    (input: ScheduleCallInput): ScheduledCall => {
+    (input: ScheduleCallInput): ScheduledCall | null => {
       const number = input.number.trim();
+      if (!number) {
+        showNotice('Enter a valid phone number.', 'warning');
+        return null;
+      }
+      const timeCheck = validateScheduledTime(input.scheduledFor);
+      if (timeCheck.ok === false) {
+        showNotice(timeCheck.reason, 'warning');
+        return null;
+      }
       const key = getContactKey(number);
       const resolvedName = input.name?.trim() || contacts[key]?.name || null;
       const item: ScheduledCall = {
         id: `sched-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         number,
         name: resolvedName,
-        scheduledFor: input.scheduledFor,
+        scheduledFor: timeCheck.scheduledFor,
         note: input.note?.trim() || null,
         sourceCallId: input.sourceCallId ?? null,
         status: 'pending',
@@ -8083,7 +8142,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         createdAt: Date.now(),
       };
       const uid = requireLocalAccountUid();
-      if (!uid) return item;
+      if (!uid) return null;
 
       setScheduledCalls((prev) =>
         [item, ...prev].sort((a, b) => a.scheduledFor - b.scheduledFor),
@@ -8096,29 +8155,43 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       const notifyLabel = formatDisplayNameOrPhone(resolvedName, number);
 
-      if (
-        notificationsEnabled &&
-        isNativeCapacitor() &&
-        hasNativeNotificationsPlugin()
-      ) {
+      if (isNativeCapacitor() && hasNativeNotificationsPlugin()) {
         const title = `Call reminder: ${notifyLabel}`;
         const body = item.note || `Scheduled call to ${number}`;
         const sig = `${item.scheduledFor}|${title}|${body}|${nativeAlarmReliability.exactAlarm}`;
-        void scheduleNativeNotificationDetailed(
-          item.id,
-          title,
-          body,
-          item.scheduledFor,
-          {
-            category: 'schedule',
-            number: item.number,
-            contactKey: getContactKey(item.number),
-            eventId: item.id,
-            muteKey: `sched:${item.id}`,
-          },
-        ).then((res) => {
-          if (res.scheduled) {
-            nativeScheduledSigRef.current.set(item.id, sig);
+
+        const scheduleNatively = async () => {
+          let canDeliver = notificationsEnabled;
+          if (notificationPermissionRef.current === 'prompt') {
+            const st = await requestAlertPermissions();
+            if (st === 'granted') {
+              canDeliver = true;
+            }
+          }
+          if (!canDeliver) {
+            showNotice(
+              `Saved reminder with ${notifyLabel}. Enable notifications for closed-app alerts.`,
+              'warning',
+            );
+            return;
+          }
+
+          nativeScheduledSigRef.current.set(item.id, sig);
+          const res = await scheduleNativeNotificationDetailed(
+            item.id,
+            title,
+            body,
+            item.scheduledFor,
+            {
+              category: 'schedule',
+              number: item.number,
+              contactKey: getContactKey(item.number),
+              eventId: item.id,
+              muteKey: `sched:${item.id}`,
+            },
+          );
+          if (!res.scheduled && nativeScheduledSigRef.current.get(item.id) === sig) {
+            nativeScheduledSigRef.current.delete(item.id);
           }
           if (!res.scheduled) {
             showNotice(
@@ -8134,7 +8207,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             showNotice(`Scheduled call with ${notifyLabel}.`, 'success');
           }
           void refreshNativeAlarmReliability();
-        });
+        };
+
+        void scheduleNatively();
       } else {
         showNotice(`Scheduled call with ${notifyLabel}.`, 'success');
       }
@@ -8146,6 +8221,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       nativeAlarmReliability.exactAlarm,
       notificationsEnabled,
       refreshNativeAlarmReliability,
+      requestAlertPermissions,
       requireLocalAccountUid,
       showNotice,
     ],
@@ -8155,6 +8231,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     (id: string) => {
       const uid = requireLocalAccountUid();
       if (!uid) return;
+      nativeScheduledSigRef.current.delete(id);
       if (isNativeCapacitor() && hasNativeNotificationsPlugin()) {
         void cancelNativeNotification(id);
       }
@@ -8197,34 +8274,33 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           )
           .sort((a, b) => a.scheduledFor - b.scheduledFor),
       );
-      if (
-        !skipNativeAlarm &&
-        updatedItem &&
-        notificationsEnabled &&
-        isNativeCapacitor() &&
-        hasNativeNotificationsPlugin()
-      ) {
+      if (updatedItem && isNativeCapacitor() && hasNativeNotificationsPlugin()) {
         const snoozeLabel = formatDisplayNameOrPhone(updatedItem.name, updatedItem.number);
         const title = `Call reminder: ${snoozeLabel}`;
         const body = updatedItem.note || `Scheduled call to ${updatedItem.number}`;
         const sig = `${nextTime}|${title}|${body}|${nativeAlarmReliability.exactAlarm}`;
-        void scheduleNativeNotificationDetailed(
-          id,
-          title,
-          body,
-          nextTime,
-          {
-            category: 'schedule',
-            number: updatedItem.number,
-            contactKey: getContactKey(updatedItem.number),
-            eventId: id,
-            muteKey: `sched:${id}`,
-          },
-        ).then((res) => {
-          if (res.scheduled) {
-            nativeScheduledSigRef.current.set(id, sig);
-          }
-        });
+        if (skipNativeAlarm) {
+          nativeScheduledSigRef.current.set(id, sig);
+        } else if (notificationsEnabled) {
+          nativeScheduledSigRef.current.set(id, sig);
+          void scheduleNativeNotificationDetailed(
+            id,
+            title,
+            body,
+            nextTime,
+            {
+              category: 'schedule',
+              number: updatedItem.number,
+              contactKey: getContactKey(updatedItem.number),
+              eventId: id,
+              muteKey: `sched:${id}`,
+            },
+          ).then((res) => {
+            if (!res.scheduled && nativeScheduledSigRef.current.get(id) === sig) {
+              nativeScheduledSigRef.current.delete(id);
+            }
+          });
+        }
       }
       showNotice(`Snoozed reminder by ${minutes} minutes.`, 'tap');
     },
@@ -8240,6 +8316,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     (id: string) => {
       const uid = requireLocalAccountUid();
       if (!uid) return;
+      nativeScheduledSigRef.current.delete(id);
       if (isNativeCapacitor() && hasNativeNotificationsPlugin()) {
         void cancelNativeNotification(id);
       }
@@ -8564,12 +8641,26 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         const baseTs =
           event.timestamp && event.timestamp > 0 ? event.timestamp : Date.now();
         const snoozeUntil = baseTs + mins * 60_000;
-        if (event.handledNatively && snoozeUntil <= Date.now()) {
-          return;
-        }
         if (targetId && stateRef.current.scheduledCalls.some((s) => s.id === targetId)) {
+          if (event.handledNatively && snoozeUntil <= Date.now()) {
+            setScheduledCalls((prev) =>
+              prev
+                .map((item) =>
+                  item.id === targetId && item.scheduledFor < snoozeUntil
+                    ? {
+                        ...item,
+                        scheduledFor: snoozeUntil,
+                        status: 'pending' as const,
+                        notifiedAt: item.notifiedAt ?? snoozeUntil,
+                      }
+                    : item,
+                )
+                .sort((a, b) => a.scheduledFor - b.scheduledFor),
+            );
+            return;
+          }
           snoozeScheduledCall(targetId, mins, snoozeUntil, Boolean(event.handledNatively));
-        } else if (number && !event.handledNatively) {
+        } else if (number && !event.handledNatively && snoozeUntil > Date.now()) {
           scheduleCall({
             number,
             scheduledFor: snoozeUntil,
@@ -8686,6 +8777,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         } else {
           setNotificationActionTarget({ openHelpSupport: 'admin' });
         }
+      } else if (event.category === 'career') {
+        setNotificationActionTarget({
+          tab: isAdminRef.current ? 'admin' : 'career',
+          openCareerChatPeer: event.eventId
+            ? { uid: event.eventId, name: event.contactKey || 'Career Member' }
+            : undefined,
+        });
       } else if (event.category === 'holiday') {
         setNotificationActionTarget({ openReminders: 'wishes' });
       } else if (number) {
@@ -9627,6 +9725,12 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       dismissPopNotification,
       pendingAdminChatThreadUid,
       setPendingAdminChatThreadUid,
+      unreadCareerCount,
+      setUnreadCareerCount,
+      pendingCareerChatPeer,
+      setPendingCareerChatPeer,
+      activeCareerChatPeerUid,
+      setActiveCareerChatPeerUid,
       deliverSystemNotification,
       profileName,
       userPhotoUrl,
@@ -9840,6 +9944,12 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       dismissPopNotification,
       pendingAdminChatThreadUid,
       setPendingAdminChatThreadUid,
+      unreadCareerCount,
+      setUnreadCareerCount,
+      pendingCareerChatPeer,
+      setPendingCareerChatPeer,
+      activeCareerChatPeerUid,
+      setActiveCareerChatPeerUid,
       deliverSystemNotification,
       profileName,
       userPhotoUrl,

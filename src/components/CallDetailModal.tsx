@@ -15,7 +15,11 @@ import {
 } from '@/src/lib/ethiopia';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import { formatDateTime, formatDuration } from '@/src/lib/format';
-import { parseDateTimeLocalValue, toDateTimeLocalValue } from '@/src/lib/schedule';
+import {
+  parseDateTimeLocalValue,
+  toDateTimeLocalValue,
+  validateScheduledTime,
+} from '@/src/lib/schedule';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
@@ -78,6 +82,11 @@ export function CallDetailModal({
     setScheduleAt(toDateTimeLocalValue(Date.now() + 60 * 60_000));
     setScheduleNote(call.direction === 'missed' ? 'Return missed call' : '');
   }, [call, contacts]);
+
+  useEffect(() => {
+    if (!call || activeCategory !== 'schedule') return;
+    setScheduleAt(toDateTimeLocalValue(Date.now() + 60 * 60_000));
+  }, [call, activeCategory]);
 
   const displayedTags = useMemo(
     () =>
@@ -459,16 +468,21 @@ export function CallDetailModal({
                 type="button"
                 onClick={() => {
                   const parsed = parseDateTimeLocalValue(scheduleAt);
-                  if (Number.isNaN(parsed)) return;
-                  scheduleCall({
+                  const checked = validateScheduledTime(parsed);
+                  if (checked.ok === false) {
+                    showNotice(checked.reason, 'warning');
+                    return;
+                  }
+                  const created = scheduleCall({
                     number: call.number,
                     name: name.trim() || call.name,
-                    scheduledFor: parsed,
+                    scheduledFor: checked.scheduledFor,
                     note:
                       scheduleNote.trim() ||
                       (call.direction === 'missed' ? 'Return missed call' : null),
                     sourceCallId: call.direction === 'missed' ? call.id : null,
                   });
+                  if (!created) return;
                   onClose();
                 }}
                 className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold whitespace-nowrap"
