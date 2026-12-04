@@ -411,9 +411,9 @@ test('update manifest validator rejects insecure HTTP URLs and accepts valid HTT
   assert.equal(valid.versionName, '1.0.10');
 });
 
-test('release v1.0.10 Build 22 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
+test('release v1.0.10 Build 23 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
   assert.equal(APP_VERSION_NAME, '1.0.10');
-  assert.equal(APP_VERSION_CODE, 22);
+  assert.equal(APP_VERSION_CODE, 23);
   assert.equal(APP_TELEGRAM_URL, 'https://t.me/callanalyzer_eth');
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
@@ -422,7 +422,7 @@ test('release v1.0.10 Build 22 versions and Telegram URL stay synchronized acros
   assert.equal(pkg.version, '1.0.10');
 
   const gradle = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
-  assert.match(gradle, /\bversionCode\s+22\b/);
+  assert.match(gradle, /\bversionCode\s+23\b/);
   assert.match(gradle, /\bversionName\s+"1\.0\.10"/);
 
   const versionJson = JSON.parse(
@@ -433,7 +433,7 @@ test('release v1.0.10 Build 22 versions and Telegram URL stay synchronized acros
     apkUrl: string;
     notes: string;
   };
-  assert.equal(versionJson.versionCode, 22);
+  assert.equal(versionJson.versionCode, 23);
   assert.equal(versionJson.versionName, '1.0.10');
   assert.match(versionJson.apkUrl, /^https:\/\/.*1\.0\.10\.apk$/);
   assert.equal(/promo/i.test(versionJson.notes), false);

@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   BarChart3,
   BellRing,
+  Briefcase,
   CheckCircle2,
   Clock,
   Cloud,
@@ -72,6 +73,7 @@ const NOTE_ICONS = {
   'duplicate-contact-merger': Users,
   'best-time-and-savings': Clock,
   'spam-flash-guard': ShieldCheck,
+  'ethiopian-talent-hub': Briefcase,
 } as const;
 
 export function WhatsNewModal({

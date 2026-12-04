@@ -1,7 +1,7 @@
 {
-  "versionCode": 22,
+  "versionCode": 23,
   "versionName": "1.0.10",
   "apkUrl": "https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.10.apk",
-  "notes": "Call Analyzer - ETH v1.0.10 (Build 22): Automatic Dual-SIM call detection, modern Primary & Secondary multi-number contact management, Smart Duplicate Contact Merger, per-contact Best Time to Call insights, 30-day Airtime & Bundle Savings Advisor, and Spam & Flash-Ring Guard.",
+  "notes": "Call Analyzer - ETH v1.0.10 (Build 23): Ethiopian Talent Hub with 2-per-row mobile cards, 4-step profile wizard, photo crop/resize, category-aware skill autocomplete, live incoming/outgoing Career Chat, ratings, full Amharic/English localization, plus Dual-SIM & Smart Contact tools.",
   "mandatory": false
 }

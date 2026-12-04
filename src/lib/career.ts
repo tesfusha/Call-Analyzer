@@ -366,7 +366,8 @@ export function subscribeProfileRatings(
 export async function sendCareerMessage(input: {
   recipientUid: string;
   recipientName: string;
-  subject: string;
+  senderName?: string;
+  subject?: string;
   text: string;
 }): Promise<void> {
   const user = auth.currentUser;
@@ -377,11 +378,18 @@ export async function sendCareerMessage(input: {
     throw new Error('You cannot send a message to your own career profile.');
   }
 
-  const subject = clampStr(input.subject, 100);
+  const subject = clampStr(input.subject || 'Direct chat', 100) || 'Direct chat';
   const text = clampStr(input.text, 800);
-  if (!subject || !text) {
-    throw new Error('Subject and message text are required.');
+  if (!text) {
+    throw new Error('Message text is required.');
   }
+
+  const resolvedSenderName =
+    clampStr(
+      input.senderName || user.displayName || user.email?.split('@')[0] || 'Professional',
+      120,
+    ) || 'Professional';
+  const resolvedRecipientName = clampStr(input.recipientName || 'Professional', 120) || 'Professional';
 
   const msgId = doc(collection(db, 'careerMessages')).id;
   const path = `careerMessages/${msgId}`;
@@ -390,9 +398,9 @@ export async function sendCareerMessage(input: {
     await setDoc(doc(db, 'careerMessages', msgId), {
       id: msgId,
       senderUid: user.uid,
-      senderName: clampStr(user.displayName || 'Professional', 120),
+      senderName: resolvedSenderName,
       recipientUid: input.recipientUid,
-      recipientName: clampStr(input.recipientName, 120),
+      recipientName: resolvedRecipientName,
       subject,
       text,
       read: false,
@@ -406,6 +414,20 @@ export async function sendCareerMessage(input: {
   }
 }
 
+function parseCareerMessageDoc(id: string, raw: Record<string, unknown>): CareerMessage {
+  return {
+    id,
+    senderUid: String(raw.senderUid || ''),
+    senderName: String(raw.senderName || ''),
+    recipientUid: String(raw.recipientUid || ''),
+    recipientName: String(raw.recipientName || ''),
+    subject: String(raw.subject || ''),
+    text: String(raw.text || ''),
+    read: Boolean(raw.read),
+    createdAtMs: toMillis(raw.createdAt),
+  };
+}
+
 export function subscribeCareerMessages(
   onChange: (messages: CareerMessage[]) => void,
 ): Unsubscribe {
@@ -414,38 +436,62 @@ export function subscribeCareerMessages(
     onChange([]);
     return () => {};
   }
+
+  const uid = user.uid;
   const colRef = collection(db, 'careerMessages');
-  return onSnapshot(
-    colRef,
+  let incomingMsgs: CareerMessage[] = [];
+  let outgoingMsgs: CareerMessage[] = [];
+
+  const emitMerged = () => {
+    const byId = new Map<string, CareerMessage>();
+    for (const m of incomingMsgs) byId.set(m.id, m);
+    for (const m of outgoingMsgs) byId.set(m.id, m);
+    const merged = Array.from(byId.values()).sort(
+      (a, b) => b.createdAtMs - a.createdAtMs || b.id.localeCompare(a.id),
+    );
+    onChange(merged);
+  };
+
+  // Two separate filtered listeners strictly satisfy Firestore `allow list` security rules
+  // (`resource.data.recipientUid == request.auth.uid || resource.data.senderUid == request.auth.uid`)
+  // without requiring composite indexes.
+  const incomingQuery = query(colRef, where('recipientUid', '==', uid));
+  const outgoingQuery = query(colRef, where('senderUid', '==', uid));
+
+  const unsubIncoming = onSnapshot(
+    incomingQuery,
     (snap) => {
-      const uid = auth.currentUser?.uid;
-      if (!uid) {
-        onChange([]);
-        return;
-      }
-      const list = snap.docs
-        .map((d) => {
-          const raw = d.data();
-          return {
-            id: d.id,
-            senderUid: String(raw.senderUid || ''),
-            senderName: String(raw.senderName || ''),
-            recipientUid: String(raw.recipientUid || ''),
-            recipientName: String(raw.recipientName || ''),
-            subject: String(raw.subject || ''),
-            text: String(raw.text || ''),
-            read: Boolean(raw.read),
-            createdAtMs: toMillis(raw.createdAt),
-          } as CareerMessage;
-        })
-        .filter((m) => m.senderUid === uid || m.recipientUid === uid)
-        .sort((a, b) => b.createdAtMs - a.createdAtMs);
-      onChange(list);
+      incomingMsgs = snap.docs.map((d) =>
+        parseCareerMessageDoc(d.id, d.data() as Record<string, unknown>),
+      );
+      emitMerged();
     },
-    () => {
-      onChange([]);
+    (error) => {
+      if (!isFirestoreOfflineError(error)) {
+        console.warn('[careerMessages] incoming listener error:', error);
+      }
     },
   );
+
+  const unsubOutgoing = onSnapshot(
+    outgoingQuery,
+    (snap) => {
+      outgoingMsgs = snap.docs.map((d) =>
+        parseCareerMessageDoc(d.id, d.data() as Record<string, unknown>),
+      );
+      emitMerged();
+    },
+    (error) => {
+      if (!isFirestoreOfflineError(error)) {
+        console.warn('[careerMessages] outgoing listener error:', error);
+      }
+    },
+  );
+
+  return () => {
+    unsubIncoming();
+    unsubOutgoing();
+  };
 }
 
 export async function markCareerMessageRead(msgId: string): Promise<void> {

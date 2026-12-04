@@ -1,0 +1,89 @@
+[
+  {
+    "id": "dawit",
+    "platform": "android",
+    "profile": "Freelance designer in Addis Ababa, 24, taps fast on a compact dark-mode phone.",
+    "goal": "Open Career Hub, browse 2-profiles-per-row cards, filter by category/city/work-mode, bookmark a pro, and check header Messages & Create/Edit Profile placement.",
+    "locale": "en-ET",
+    "geo": [9.0192, 38.7525],
+    "device": {
+      "name": "Small Android Phone (360x740), Dark Mode",
+      "profile": "Nexus 5",
+      "android_api": 30,
+      "width": 360,
+      "height": 740,
+      "font_scale": 1.0,
+      "theme": "dark"
+    }
+  },
+  {
+    "id": "selam",
+    "platform": "android",
+    "profile": "Marketing lead in Hawassa, 31, prefers Amharic UI in daylight light mode.",
+    "goal": "Switch app language to Amharic, verify all Career Hub headings, filters, cards, and empty states fit cleanly without clipped Amharic text.",
+    "locale": "am-ET",
+    "geo": [7.0621, 38.4763],
+    "device": {
+      "name": "Pixel 7 (412x915), Light Mode, Amharic",
+      "profile": "pixel_7",
+      "android_api": 34,
+      "width": 412,
+      "height": 915,
+      "font_scale": 1.0,
+      "theme": "light",
+      "ui_lang": "am"
+    }
+  },
+  {
+    "id": "grace",
+    "platform": "android",
+    "profile": "Senior consultant, 68, low vision, uses large accessibility text size (150%-200%).",
+    "goal": "Navigate Career Hub with large text scaling and confirm header actions, filter controls, and profile cards stay readable with no overlapping buttons or horizontal page overflow.",
+    "locale": "en-US",
+    "geo": [9.0192, 38.7525],
+    "device": {
+      "name": "Compact Phone (375x667), Large Text 1.5x, Light Mode",
+      "profile": "pixel_7",
+      "android_api": 34,
+      "width": 375,
+      "height": 667,
+      "font_scale": 1.5,
+      "theme": "light",
+      "increase_contrast": true
+    }
+  },
+  {
+    "id": "hanna",
+    "platform": "android",
+    "profile": "UI/UX designer, 28, meticulous about spacing, dark mode, tests interactive modals.",
+    "goal": "Switch between 2-per-row and 1-per-row views, test search & Saved shortlist, tap Create Profile / profile cards, and verify modal spacing and touch targets.",
+    "locale": "en-US",
+    "geo": [8.54, 39.27],
+    "device": {
+      "name": "Pixel 8 (390x844), Dark Mode",
+      "profile": "pixel_8",
+      "android_api": 35,
+      "width": 390,
+      "height": 844,
+      "font_scale": 1.0,
+      "theme": "dark"
+    }
+  },
+  {
+    "id": "lucia",
+    "platform": "android",
+    "profile": "HR recruiter, 45, reviews candidates on an Android tablet in light mode.",
+    "goal": "Browse the Career directory on a tablet screen, check 2-col/3-col grid balance, header button alignment, filter bar ergonomics, and ensure no awkward stretched or cramped layouts.",
+    "locale": "en-GB",
+    "geo": [9.0192, 38.7525],
+    "device": {
+      "name": "Android Tablet (820x1180), Light Mode",
+      "profile": "pixel_tablet",
+      "android_api": 34,
+      "width": 820,
+      "height": 1180,
+      "font_scale": 1.0,
+      "theme": "light"
+    }
+  }
+]

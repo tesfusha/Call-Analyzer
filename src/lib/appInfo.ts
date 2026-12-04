@@ -1,8 +1,8 @@
 export const APP_NAME = 'Call Analyzer - ETH';
 export const APP_VERSION_NAME = '1.0.10';
-export const APP_VERSION_CODE = 22;
+export const APP_VERSION_CODE = 23;
 export const APP_VERSION = APP_VERSION_NAME;
-export const APP_RELEASE_LABEL = 'Auto Dual-SIM, Multi-Number Contacts, Savings Advisor & Spam Guard';
+export const APP_RELEASE_LABEL = 'Ethiopian Talent Hub, Career Chat, Auto Dual-SIM & Smart Contacts';
 export const APP_CONTACT_EMAIL = 'tesfutilahun33@gmail.com';
 export const APP_TELEGRAM_HANDLE = 't.me/callanalyzer_eth';
 export const APP_TELEGRAM_URL = 'https://t.me/callanalyzer_eth';
@@ -15,6 +15,11 @@ export const APP_PRIVACY_NOTE =
   'Call logs, contacts, schedules, wishes, and notes stay strictly local on your device.';
 
 export const LATEST_RELEASE_NOTES = [
+  {
+    id: 'ethiopian-talent-hub',
+    title: 'Ethiopian Talent Hub & Real-Time Career Chat',
+    detail: '2-per-row mobile talent cards, 4-step profile wizard with photo crop/resize, category-aware skill suggestions, live incoming/outgoing Career Chat, ratings, and full Amharic/English support.',
+  },
   {
     id: 'multi-number-contacts',
     title: 'Multi-Number Contacts & Auto Dual-SIM',

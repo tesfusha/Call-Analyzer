@@ -185,7 +185,7 @@ export function CustomSelect({
 
   const triggerWidthClass = fullWidth
     ? 'w-full justify-between'
-    : 'max-w-[min(100%,165px)] sm:max-w-[min(100%,195px)]';
+    : 'max-w-[min(100%,220px)] sm:max-w-[min(100%,240px)]';
 
   const triggerSizingClass = compact
     ? 'min-h-[40px] px-2.5 py-1.5 text-xs'

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Briefcase,
   Star,
@@ -25,6 +25,13 @@ import {
   ShieldCheck,
   Sparkles,
   Laptop,
+  Crop,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  LayoutGrid,
+  List,
+  CheckCheck,
 } from 'lucide-react';
 import {
   subscribePublishedCareerProfiles,
@@ -48,6 +55,28 @@ import type {
 } from '@/src/types/call';
 import { useCalls } from '@/src/store/CallsContext';
 import { CustomSelect } from '@/src/components/CustomSelect';
+import {
+  getCategoryQuickSkills,
+  suggestCareerSkills,
+  computeSquareCropGeometry,
+  computeSourceCropRect,
+} from '@/src/lib/careerSkills';
+import {
+  buildCareerChatThreads,
+  filterCareerChatThreads,
+  formatChatTimestamp,
+  DEFAULT_CHAT_SUBJECT,
+  type CareerChatFilter,
+  type CareerChatPeer,
+} from '@/src/lib/careerChat';
+
+import type { UiStringKey } from '@/src/lib/i18n';
+import {
+  GUEST_DEMO_UID,
+  buildGuestCareerMessages,
+  buildGuestCareerProfiles,
+  buildGuestCareerRatings,
+} from '@/src/lib/careerGuestDemo';
 
 const CAREER_CATEGORIES = [
   'All',
@@ -58,6 +87,24 @@ const CAREER_CATEGORIES = [
   'Engineering & Trades',
   'Education & Consulting',
 ];
+
+const CAREER_CATEGORY_KEY_MAP: Record<string, UiStringKey> = {
+  All: 'common.all',
+  'Design & Creative': 'career.catDesign',
+  'Software & Tech': 'career.catTech',
+  'Business & Finance': 'career.catBusiness',
+  'Marketing & Media': 'career.catMarketing',
+  'Engineering & Trades': 'career.catEngineering',
+  'Education & Consulting': 'career.catEducation',
+};
+
+function getCareerCategoryLabel(
+  category: string,
+  t: (key: UiStringKey, vars?: Record<string, string | number>) => string,
+): string {
+  const key = CAREER_CATEGORY_KEY_MAP[category];
+  return key ? t(key) : category;
+}
 
 const ETHIOPIAN_CITIES = [
   'Addis Ababa',
@@ -71,22 +118,8 @@ const ETHIOPIAN_CITIES = [
   'Remote',
 ];
 
-const SUGGESTED_SKILLS = [
-  'Photoshop',
-  'Figma',
-  'React',
-  'TypeScript',
-  'Video Editing',
-  'Accounting',
-  'Digital Marketing',
-  'AutoCAD',
-  'Amharic / English',
-  'UI/UX',
-  'Python',
-  'Project Management',
-];
-
 const SAVED_CAREER_PROFILES_KEY = 'callanalyzer.careerSaved.v1';
+const CAREER_GRID_COLS_KEY = 'callanalyzer.careerGridCols.v1';
 
 function loadSavedCareerUids(): string[] {
   if (typeof window === 'undefined') return [];
@@ -96,6 +129,15 @@ function loadSavedCareerUids(): string[] {
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
   } catch {
     return [];
+  }
+}
+
+function loadCareerGridCols(): '2' | '1' {
+  if (typeof window === 'undefined') return '2';
+  try {
+    return window.localStorage.getItem(CAREER_GRID_COLS_KEY) === '1' ? '1' : '2';
+  } catch {
+    return '2';
   }
 }
 
@@ -133,9 +175,11 @@ function computeProfileCompleteness(p: CareerProfile): { pct: number; nextHint: 
 function AvailabilityBadge({
   availability = 'available',
   label,
+  compact = false,
 }: {
   availability?: CareerAvailability;
   label: string;
+  compact?: boolean;
 }) {
   const styles: Record<CareerAvailability, { dot: string; pill: string }> = {
     available: {
@@ -153,9 +197,13 @@ function AvailabilityBadge({
   };
   const cfg = styles[availability] ?? styles.available;
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-[10px] font-semibold whitespace-nowrap ${cfg.pill}`}>
+    <span
+      className={`inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap ${
+        compact ? 'px-1.5 py-0.5 text-[9px] sm:text-[10px]' : 'px-2 py-0.5 text-[10px]'
+      } ${cfg.pill}`}
+    >
       <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${cfg.dot}`} />
-      {label}
+      <span className="truncate">{label}</span>
     </span>
   );
 }
@@ -197,8 +245,12 @@ function CareerAvatar({
 }
 
 export function CareerTab() {
-  const { authUser, isAdmin, t, showNotice, openAuthPrompt } = useCalls();
+  const { authUser, isAdmin, isGuest, t, showNotice, openAuthPrompt } = useCalls();
+  const isVerifiedSignedIn = Boolean(authUser && authUser.emailVerified && !isGuest);
+  const activeUid = isVerifiedSignedIn ? authUser!.uid : isGuest ? GUEST_DEMO_UID : null;
+
   const [profiles, setProfiles] = useState<CareerProfile[]>([]);
+  const [guestRatingsByUid, setGuestRatingsByUid] = useState<Record<string, CareerRatingRecord[]>>({});
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -207,42 +259,81 @@ export function CareerTab() {
   const [selectedAvailability, setSelectedAvailability] = useState<'all' | CareerAvailability>('all');
   const [savedOnly, setSavedOnly] = useState(false);
   const [savedUids, setSavedUids] = useState<string[]>(() => loadSavedCareerUids());
+  const [gridCols, setGridCols] = useState<'2' | '1'>(() => loadCareerGridCols());
   const [sortBy, setSortBy] = useState<'rating' | 'newest' | 'verified'>('rating');
+
+  const handleSetGridCols = (cols: '2' | '1') => {
+    setGridCols(cols);
+    try {
+      window.localStorage.setItem(CAREER_GRID_COLS_KEY, cols);
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
 
   const [myProfile, setMyProfile] = useState<CareerProfile | null>(null);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [viewProfileUid, setViewProfileUid] = useState<string | null>(null);
   const [messages, setMessages] = useState<CareerMessage[]>([]);
   const [messagesModalOpen, setMessagesModalOpen] = useState(false);
-  const [sendMessageTo, setSendMessageTo] = useState<{ uid: string; name: string } | null>(null);
+  const [activeChatPeer, setActiveChatPeer] = useState<CareerChatPeer | null>(null);
 
-  useEffect(() => {
-    const unsub = subscribePublishedCareerProfiles(
-      (list) => {
-        setProfiles(list);
-        setLoading(false);
-      },
-      () => {
-        setLoading(false);
-      },
-    );
-    return () => unsub();
-  }, []);
-
-  useEffect(() => {
-    if (!authUser || !authUser.emailVerified) {
-      setMyProfile(null);
-      setMessages([]);
+  const openChatWithPeer = (peer: CareerChatPeer) => {
+    if (!isVerifiedSignedIn && !isGuest) {
+      openAuthPrompt('signin');
       return;
     }
+    setActiveChatPeer(peer);
+    setMessagesModalOpen(true);
+  };
+
+  useEffect(() => {
+    if (isGuest) {
+      setProfiles(buildGuestCareerProfiles());
+      setMessages(buildGuestCareerMessages());
+      setGuestRatingsByUid(buildGuestCareerRatings());
+      setMyProfile(null);
+      setLoading(false);
+      return;
+    }
+
+    if (!isVerifiedSignedIn || !authUser) {
+      setProfiles([]);
+      setMyProfile(null);
+      setMessages([]);
+      setGuestRatingsByUid({});
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    let cancelled = false;
+    const unsubProfiles = subscribePublishedCareerProfiles(
+      (list) => {
+        if (!cancelled) {
+          setProfiles(list);
+          setLoading(false);
+        }
+      },
+      () => {
+        if (!cancelled) setLoading(false);
+      },
+    );
+
     fetchMyCareerProfile(authUser.uid).then((p) => {
-      setMyProfile(p);
+      if (!cancelled) setMyProfile(p);
     });
+
     const unsubMsg = subscribeCareerMessages((list) => {
-      setMessages(list);
+      if (!cancelled) setMessages(list);
     });
-    return () => unsubMsg();
-  }, [authUser]);
+
+    return () => {
+      cancelled = true;
+      unsubProfiles();
+      unsubMsg();
+    };
+  }, [authUser, isGuest, isVerifiedSignedIn]);
 
   const savedUidSet = useMemo(() => new Set(savedUids), [savedUids]);
 
@@ -273,9 +364,9 @@ export function CareerTab() {
   }, [allVisibleProfiles, viewProfileUid]);
 
   const unreadCount = useMemo(() => {
-    if (!authUser) return 0;
-    return messages.filter((m) => m.recipientUid === authUser.uid && !m.read).length;
-  }, [messages, authUser]);
+    if (!activeUid) return 0;
+    return messages.filter((m) => m.recipientUid === activeUid && !m.read).length;
+  }, [messages, activeUid]);
 
   const availabilityLabel = (a?: CareerAvailability) => {
     if (a === 'freelance') return t('career.availFreelance');
@@ -366,7 +457,7 @@ export function CareerTab() {
   );
 
   const handleOpenCreateOrEdit = () => {
-    if (!authUser || !authUser.emailVerified) {
+    if (!isVerifiedSignedIn && !isGuest) {
       openAuthPrompt('signin');
       return;
     }
@@ -390,29 +481,34 @@ export function CareerTab() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 ml-auto md:ml-0">
-          {authUser && authUser.emailVerified && (
+        <div className="w-full md:w-auto flex items-center justify-between gap-2.5 pt-1 md:pt-0 shrink-0">
+          {isVerifiedSignedIn || isGuest ? (
             <button
               type="button"
-              onClick={() => setMessagesModalOpen(true)}
-              className="min-h-[38px] px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/25 text-white text-xs font-semibold flex items-center gap-1.5 backdrop-blur-sm transition-colors relative"
+              onClick={() => {
+                setActiveChatPeer(null);
+                setMessagesModalOpen(true);
+              }}
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-white/12 hover:bg-white/20 border border-white/15 text-white text-xs font-semibold flex items-center gap-1.5 backdrop-blur-sm transition-colors relative whitespace-nowrap"
             >
               <MessageCircle size={15} className="text-[#FF6A00]" />
               {t('career.messages')}
               {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full bg-[#FF6A00] text-[10px] font-bold text-white shadow">
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF6A00] text-[10px] font-mono tabular-nums font-bold text-white shadow flex items-center justify-center">
                   {unreadCount}
                 </span>
               )}
             </button>
+          ) : (
+            <span />
           )}
 
           <button
             type="button"
             onClick={handleOpenCreateOrEdit}
-            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1.5 shadow-md transition-colors whitespace-nowrap"
+            className="min-h-[40px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1.5 shadow-md transition-colors whitespace-nowrap ml-auto md:ml-0"
           >
-            <Plus size={14} />
+            {myProfile ? <Edit3 size={14} /> : <Plus size={14} />}
             {myProfile ? t('career.editProfile') : t('career.createProfile')}
           </button>
         </div>
@@ -462,35 +558,70 @@ export function CareerTab() {
             />
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setSavedOnly((v) => !v)}
-              className={`min-h-[42px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                savedOnly
-                  ? 'bg-[#FF6A00] text-white border-[#FF6A00]'
-                  : 'bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]'
-              }`}
-            >
-              <Bookmark size={14} className={savedOnly ? 'fill-white' : ''} />
-              <span>{t('career.savedOnly')}</span>
-              {savedUids.length > 0 && (
-                <span className={`font-mono text-[10px] px-1.5 py-0.5 rounded-md ${savedOnly ? 'bg-white/20 text-white' : 'bg-[#FFF0E6] dark:bg-[#FF6A00]/20 text-[#FF6A00]'}`}>
-                  {savedUids.length}
-                </span>
-              )}
-            </button>
+          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => setSavedOnly((v) => !v)}
+                className={`min-h-[42px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                  savedOnly
+                    ? 'bg-[#FF6A00] text-white border-[#FF6A00]'
+                    : 'bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]'
+                }`}
+              >
+                <Bookmark size={14} className={savedOnly ? 'fill-white' : ''} />
+                <span>{t('career.savedOnly')}</span>
+                {savedUids.length > 0 && (
+                  <span className={`font-mono text-[10px] px-1.5 py-0.5 rounded-md ${savedOnly ? 'bg-white/20 text-white' : 'bg-[#FFF0E6] dark:bg-[#FF6A00]/20 text-[#FF6A00]'}`}>
+                    {savedUids.length}
+                  </span>
+                )}
+              </button>
 
-            <CustomSelect
-              value={sortBy}
-              options={[
-                { value: 'rating', label: t('career.sortTopRated') },
-                { value: 'verified', label: t('career.sortVerified') },
-                { value: 'newest', label: t('career.sortNewest') },
-              ]}
-              onChange={(v) => setSortBy(v as 'rating' | 'newest' | 'verified')}
-              ariaLabel="Sort profiles"
-            />
+              <CustomSelect
+                value={sortBy}
+                options={[
+                  { value: 'rating', label: t('career.sortTopRated') },
+                  { value: 'verified', label: t('career.sortVerified') },
+                  { value: 'newest', label: t('career.sortNewest') },
+                ]}
+                onChange={(v) => setSortBy(v as 'rating' | 'newest' | 'verified')}
+                ariaLabel="Sort profiles"
+              />
+            </div>
+
+            <div
+              className="inline-flex items-center p-1 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] shrink-0"
+              role="group"
+              aria-label="Directory layout"
+            >
+              <button
+                type="button"
+                onClick={() => handleSetGridCols('2')}
+                title={t('career.layoutGrid2')}
+                aria-label={t('career.layoutGrid2')}
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
+                  gridCols === '2'
+                    ? 'bg-[#08246B] dark:bg-[#FF6A00] text-white shadow-sm'
+                    : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                }`}
+              >
+                <LayoutGrid size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetGridCols('1')}
+                title={t('career.layoutList1')}
+                aria-label={t('career.layoutList1')}
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
+                  gridCols === '1'
+                    ? 'bg-[#08246B] dark:bg-[#FF6A00] text-white shadow-sm'
+                    : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                }`}
+              >
+                <List size={14} />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -556,7 +687,7 @@ export function CareerTab() {
                   : 'bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:border-[#FF6A00]'
               }`}
             >
-              {cat === 'All' ? t('common.all') : cat}
+              {getCareerCategoryLabel(cat, t)}
             </button>
           );
         })}
@@ -594,119 +725,195 @@ export function CareerTab() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        <div
+          className={
+            gridCols === '2'
+              ? 'grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5'
+              : 'grid grid-cols-1 gap-3.5'
+          }
+        >
           {filteredProfiles.map((profile) => {
             const isSaved = savedUidSet.has(profile.uid);
             const skills = profile.skills ?? [];
+            const isCompact2Col = gridCols === '2';
+            const visibleSkillLimit = isCompact2Col ? 2 : 4;
             return (
               <div
                 key={profile.uid}
                 onClick={() => setViewProfileUid(profile.uid)}
-                className="group rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex flex-col justify-between hover:border-[#FF6A00]/60 hover:shadow-md transition-all cursor-pointer"
+                className={`group rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-col justify-between hover:border-[#FF6A00]/60 hover:shadow-md transition-all cursor-pointer min-w-0 overflow-hidden ${
+                  isCompact2Col ? 'p-3 sm:p-4' : 'p-4'
+                }`}
               >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <CareerAvatar photoURL={profile.photoURL} name={profile.name} className="w-10 h-10 rounded-xl" />
+                <div className={isCompact2Col ? 'space-y-2 sm:space-y-2.5' : 'space-y-3'}>
+                  {isCompact2Col ? (
+                    <>
+                      {/* 2-Column Mobile-Friendly Header: Avatar left, Rating + Bookmark right */}
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+                        <CareerAvatar
+                          photoURL={profile.photoURL}
+                          name={profile.name}
+                          className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl"
+                          textClassName="text-sm sm:text-base"
+                        />
+                        <div className="flex items-center gap-1 shrink-0">
+                          <div className="flex items-center gap-0.5 bg-[#FFF0E6] dark:bg-[#FF6A00]/15 px-1.5 py-0.5 rounded-lg">
+                            <Star size={11} className="text-[#FF6A00] fill-[#FF6A00]" />
+                            <span className="text-[11px] font-mono tabular-nums font-bold text-[#08246B] dark:text-white">
+                              {profile.ratingAvg.toFixed(1)}
+                            </span>
+                            <span className="hidden sm:inline text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                              ({profile.ratingCount})
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={isSaved ? 'Remove bookmark' : 'Save talent'}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleSavedUid(profile.uid);
+                            }}
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+                              isSaved
+                                ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/20 text-[#FF6A00]'
+                                : 'text-[#8A93A0] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] hover:text-[#08246B] dark:hover:text-white'
+                            }`}
+                          >
+                            <Bookmark size={13} className={isSaved ? 'fill-[#FF6A00]' : ''} />
+                          </button>
+                        </div>
+                      </div>
+
                       <div className="min-w-0">
-                        <h2 className="text-sm font-bold text-[#08246B] dark:text-white truncate group-hover:text-[#FF6A00] transition-colors flex items-center gap-1.5">
+                        <h2 className="text-xs sm:text-sm font-bold text-[#08246B] dark:text-white group-hover:text-[#FF6A00] transition-colors flex items-center gap-1 min-w-0">
                           <span className="truncate">{profile.name}</span>
                           {profile.verified && (
-                            <span title={t('career.verifiedBadge')}>
-                              <CheckCircle2 size={14} className="text-blue-500 fill-blue-500/15 shrink-0" />
+                            <span title={t('career.verifiedBadge')} className="shrink-0">
+                              <CheckCircle2 size={13} className="text-blue-500 fill-blue-500/15" />
                             </span>
                           )}
                           {!profile.published && (
-                            <span className="px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-500 dark:text-slate-300 text-[9px] font-bold uppercase shrink-0">
+                            <span className="px-1 py-0.5 rounded bg-slate-500/15 text-slate-500 dark:text-slate-300 text-[8px] font-bold uppercase shrink-0">
                               Draft
                             </span>
                           )}
                         </h2>
-                        <p className="text-xs font-semibold text-[#FF6A00] truncate">{profile.title}</p>
+                        <p className="text-[11px] sm:text-xs font-semibold text-[#FF6A00] truncate">
+                          {profile.title}
+                        </p>
                       </div>
-                    </div>
+                    </>
+                  ) : (
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <CareerAvatar photoURL={profile.photoURL} name={profile.name} className="w-10 h-10 rounded-xl" />
+                        <div className="min-w-0">
+                          <h2 className="text-sm font-bold text-[#08246B] dark:text-white truncate group-hover:text-[#FF6A00] transition-colors flex items-center gap-1.5">
+                            <span className="truncate">{profile.name}</span>
+                            {profile.verified && (
+                              <span title={t('career.verifiedBadge')}>
+                                <CheckCircle2 size={14} className="text-blue-500 fill-blue-500/15 shrink-0" />
+                              </span>
+                            )}
+                            {!profile.published && (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-500 dark:text-slate-300 text-[9px] font-bold uppercase shrink-0">
+                                Draft
+                              </span>
+                            )}
+                          </h2>
+                          <p className="text-xs font-semibold text-[#FF6A00] truncate">{profile.title}</p>
+                        </div>
+                      </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <div className="flex items-center gap-1 bg-[#FFF0E6] dark:bg-[#FF6A00]/15 px-2 py-1 rounded-lg">
-                        <Star size={13} className="text-[#FF6A00] fill-[#FF6A00]" />
-                        <span className="text-xs font-mono font-bold text-[#08246B] dark:text-white">
-                          {profile.ratingAvg.toFixed(1)}
-                        </span>
-                        <span className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                          ({profile.ratingCount})
-                        </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-1 bg-[#FFF0E6] dark:bg-[#FF6A00]/15 px-2 py-1 rounded-lg">
+                          <Star size={13} className="text-[#FF6A00] fill-[#FF6A00]" />
+                          <span className="text-xs font-mono tabular-nums font-bold text-[#08246B] dark:text-white">
+                            {profile.ratingAvg.toFixed(1)}
+                          </span>
+                          <span className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                            ({profile.ratingCount})
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={isSaved ? 'Remove bookmark' : 'Save talent'}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleSavedUid(profile.uid);
+                          }}
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+                            isSaved
+                              ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/20 text-[#FF6A00]'
+                              : 'text-[#8A93A0] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] hover:text-[#08246B] dark:hover:text-white'
+                          }`}
+                        >
+                          <Bookmark size={14} className={isSaved ? 'fill-[#FF6A00]' : ''} />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        aria-label={isSaved ? 'Remove bookmark' : 'Save talent'}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleSavedUid(profile.uid);
-                        }}
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
-                          isSaved
-                            ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/20 text-[#FF6A00]'
-                            : 'text-[#8A93A0] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] hover:text-[#08246B] dark:hover:text-white'
-                        }`}
-                      >
-                        <Bookmark size={14} className={isSaved ? 'fill-[#FF6A00]' : ''} />
-                      </button>
                     </div>
-                  </div>
+                  )}
 
                   {/* Availability + Work Mode Row */}
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1">
                     <AvailabilityBadge
                       availability={profile.availability}
                       label={availabilityLabel(profile.availability)}
+                      compact={isCompact2Col}
                     />
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#F1F5F9] dark:bg-[var(--dark-elevated)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] text-[10px] font-semibold">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-lg bg-[#F1F5F9] dark:bg-[var(--dark-elevated)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] font-semibold whitespace-nowrap ${
+                        isCompact2Col ? 'px-1.5 py-0.5 text-[9px] sm:text-[10px]' : 'px-2 py-0.5 text-[10px]'
+                      }`}
+                    >
                       <Laptop size={10} />
                       {workModeLabel(profile.workMode)}
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    <span>{profile.category}</span>
+                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] min-w-0">
+                    <span className="truncate">{getCareerCategoryLabel(profile.category, t)}</span>
                     {profile.location && (
                       <>
-                        <span>·</span>
-                        <span className="flex items-center gap-1">
-                          <MapPin size={11} />
-                          {profile.location}
+                        <span className="shrink-0">·</span>
+                        <span className="inline-flex items-center gap-0.5 truncate min-w-0">
+                          <MapPin size={10} className="shrink-0" />
+                          <span className="truncate">{profile.location}</span>
                         </span>
                       </>
                     )}
                   </div>
 
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] line-clamp-2 leading-relaxed">
+                  <p className="text-[11px] sm:text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] line-clamp-2 leading-snug sm:leading-relaxed">
                     {profile.bio}
                   </p>
 
                   {skills.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1">
-                      {skills.slice(0, 4).map((skill) => (
+                      {skills.slice(0, visibleSkillLimit).map((skill) => (
                         <span
                           key={skill}
-                          className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[10px] font-medium text-[#08246B] dark:text-slate-200"
+                          className="px-1.5 sm:px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[9px] sm:text-[10px] font-medium text-[#08246B] dark:text-slate-200 max-w-full truncate"
                         >
                           {skill}
                         </span>
                       ))}
-                      {skills.length > 4 && (
-                        <span className="text-[10px] font-mono text-[#8A93A0]">
-                          +{skills.length - 4}
+                      {skills.length > visibleSkillLimit && (
+                        <span className="text-[9px] sm:text-[10px] font-mono text-[#8A93A0]">
+                          +{skills.length - visibleSkillLimit}
                         </span>
                       )}
                     </div>
                   )}
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between text-xs font-semibold text-[#08246B] dark:text-white">
-                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                <div className="mt-3 pt-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between gap-1.5 font-semibold text-[#08246B] dark:text-white">
+                  <span className="text-[10px] sm:text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
                     {t('career.experienceCount', { count: profile.experience.length })}
                   </span>
-                  <span className="text-[#FF6A00] group-hover:underline">{t('career.viewProfile')} &rarr;</span>
+                  <span className="text-[11px] sm:text-xs text-[#FF6A00] group-hover:underline whitespace-nowrap shrink-0">
+                    {t('career.viewProfile')} &rarr;
+                  </span>
                 </div>
               </div>
             );
@@ -718,9 +925,16 @@ export function CareerTab() {
       {editModalOpen && (
         <CareerProfileEditModal
           initialProfile={myProfile}
+          isGuestMode={isGuest}
           onClose={() => setEditModalOpen(false)}
           onSaved={(updated) => {
             setMyProfile(updated);
+            if (isGuest) {
+              setProfiles((prev) => {
+                const rest = prev.filter((p) => p.uid !== updated.uid);
+                return updated.published ? [updated, ...rest] : rest;
+              });
+            }
             setEditModalOpen(false);
           }}
         />
@@ -730,9 +944,44 @@ export function CareerTab() {
       {viewProfile && (
         <CareerProfileDetailModal
           profile={viewProfile}
+          isGuestMode={isGuest}
+          guestRatings={isGuest ? guestRatingsByUid[viewProfile.uid] ?? [] : undefined}
+          onGuestRate={(ratingVal, reviewText) => {
+            if (!isGuest) return;
+            const cleanReview = reviewText.trim();
+            setGuestRatingsByUid((prev) => {
+              const existingList = prev[viewProfile.uid] ?? [];
+              const prevMine = existingList.find((r) => r.raterUid === GUEST_DEMO_UID);
+              const nextRecord: CareerRatingRecord = {
+                raterUid: GUEST_DEMO_UID,
+                profileUid: viewProfile.uid,
+                rating: ratingVal,
+                review: cleanReview || undefined,
+                createdAtMs: Date.now(),
+              };
+              const nextList = prevMine
+                ? existingList.map((r) => (r.raterUid === GUEST_DEMO_UID ? nextRecord : r))
+                : [nextRecord, ...existingList];
+
+              setProfiles((prevProfiles) =>
+                prevProfiles.map((p) => {
+                  if (p.uid !== viewProfile.uid) return p;
+                  const count = prevMine ? p.ratingCount : p.ratingCount + 1;
+                  const total =
+                    p.ratingAvg * p.ratingCount - (prevMine ? prevMine.rating : 0) + ratingVal;
+                  return {
+                    ...p,
+                    ratingCount: count,
+                    ratingAvg: Number((total / Math.max(count, 1)).toFixed(2)),
+                  };
+                }),
+              );
+              return { ...prev, [viewProfile.uid]: nextList };
+            });
+          }}
           onClose={() => setViewProfileUid(null)}
-          isOwner={authUser?.uid === viewProfile.uid}
-          isAdmin={isAdmin}
+          isOwner={activeUid === viewProfile.uid}
+          isAdmin={isAdmin && !isGuest}
           isSaved={savedUidSet.has(viewProfile.uid)}
           onToggleSave={() => toggleSavedUid(viewProfile.uid)}
           onEdit={() => {
@@ -740,29 +989,54 @@ export function CareerTab() {
             setEditModalOpen(true);
           }}
           onSendMessage={(uid, name) => {
+            const targetProfile = allVisibleProfiles.find((p) => p.uid === uid);
             setViewProfileUid(null);
-            setSendMessageTo({ uid, name });
+            openChatWithPeer({
+              uid,
+              name,
+              photoURL: targetProfile?.photoURL,
+              title: targetProfile?.title,
+            });
           }}
         />
       )}
 
-      {/* Messages Center Modal */}
+      {/* Real-Time Career Chat Modal */}
       {messagesModalOpen && (
-        <CareerMessagesCenterModal
+        <CareerChatModal
           messages={messages}
-          onClose={() => setMessagesModalOpen(false)}
-          onReply={(recipientUid, recipientName) => {
-            setSendMessageTo({ uid: recipientUid, name: recipientName });
+          profiles={allVisibleProfiles}
+          myProfileName={myProfile?.name || (isGuest ? 'Guest Preview' : undefined)}
+          initialPeer={activeChatPeer}
+          isGuestMode={isGuest}
+          onGuestSendMessage={(recipientUid, recipientName, text) => {
+            const msg: CareerMessage = {
+              id: `guest-msg-${Date.now()}`,
+              senderUid: GUEST_DEMO_UID,
+              senderName: myProfile?.name || 'Guest Preview',
+              recipientUid,
+              recipientName,
+              subject: DEFAULT_CHAT_SUBJECT,
+              text,
+              read: true,
+              createdAtMs: Date.now(),
+            };
+            setMessages((prev) => [msg, ...prev]);
           }}
-        />
-      )}
-
-      {/* Send Message Modal */}
-      {sendMessageTo && (
-        <CareerMessageModal
-          recipientUid={sendMessageTo.uid}
-          recipientName={sendMessageTo.name}
-          onClose={() => setSendMessageTo(null)}
+          onGuestMarkRead={(msgId) => {
+            setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, read: true } : m)));
+          }}
+          onGuestDeleteMessage={(msgId) => {
+            setMessages((prev) => prev.filter((m) => m.id !== msgId));
+          }}
+          onViewProfile={(uid) => {
+            setMessagesModalOpen(false);
+            setViewProfileUid(uid);
+          }}
+          onClose={() => {
+            setMessagesModalOpen(false);
+            setActiveChatPeer(null);
+          }}
         />
       )}
     </div>
@@ -778,10 +1052,12 @@ const PROFILE_WIZARD_STEPS = [
 
 function CareerProfileEditModal({
   initialProfile,
+  isGuestMode = false,
   onClose,
   onSaved,
 }: {
   initialProfile: CareerProfile | null;
+  isGuestMode?: boolean;
   onClose: () => void;
   onSaved: (p: CareerProfile) => void;
 }) {
@@ -811,12 +1087,31 @@ function CareerProfileEditModal({
     initialProfile?.experience || [],
   );
   const [saving, setSaving] = useState(false);
+  const [cropModalSrc, setCropModalSrc] = useState<string | null>(null);
+  const [rawUploadedPhotoSrc, setRawUploadedPhotoSrc] = useState<string | null>(null);
+  const [skillHighlightIdx, setSkillHighlightIdx] = useState(0);
+  const [skillDropdownOpen, setSkillDropdownOpen] = useState(false);
+
+  const typedSkillSuggestions = useMemo(
+    () => suggestCareerSkills(skillInput, category, skills, 8),
+    [skillInput, category, skills],
+  );
+
+  const categoryQuickSkills = useMemo(
+    () => getCategoryQuickSkills(category, skills, 8),
+    [category, skills],
+  );
+
+  useEffect(() => {
+    setSkillHighlightIdx(0);
+  }, [skillInput, category]);
 
   const addSkillTag = (rawSkill: string) => {
     const clean = rawSkill.trim().slice(0, 40);
     if (!clean) return;
     if (skills.some((s) => s.toLowerCase() === clean.toLowerCase())) {
       setSkillInput('');
+      setSkillDropdownOpen(false);
       return;
     }
     if (skills.length >= 10) {
@@ -825,6 +1120,7 @@ function CareerProfileEditModal({
     }
     setSkills((prev) => [...prev, clean]);
     setSkillInput('');
+    setSkillDropdownOpen(false);
   };
 
   const removeSkillTag = (target: string) => {
@@ -893,39 +1189,23 @@ function CareerProfileEditModal({
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      showNotice('Image file size must be under 2MB.');
+    if (!file.type.startsWith('image/')) {
+      showNotice('Please select a valid image file (JPG, PNG, or WebP).');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      showNotice('Image file size must be under 8MB.');
       return;
     }
     const reader = new FileReader();
     reader.onload = (event) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const maxSize = 250;
-        let width = img.width;
-        let height = img.height;
-        if (width > height) {
-          if (width > maxSize) {
-            height *= maxSize / width;
-            width = maxSize;
-          }
-        } else {
-          if (height > maxSize) {
-            width *= maxSize / height;
-            height = maxSize;
-          }
-        }
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx?.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-        setPhotoURL(dataUrl);
-        showNotice('Profile picture uploaded successfully!', 'success');
-      };
-      img.src = event.target?.result as string;
+      const result = event.target?.result;
+      if (typeof result === 'string' && result.startsWith('data:image/')) {
+        setRawUploadedPhotoSrc(result);
+        setCropModalSrc(result);
+      }
     };
     reader.readAsDataURL(file);
   };
@@ -957,24 +1237,26 @@ function CareerProfileEditModal({
         (ex) => ex.role.trim() || ex.company.trim() || ex.period.trim(),
       );
 
-      await saveCareerProfile({
-        name: name.trim(),
-        title: title.trim(),
-        category,
-        bio: bio.trim(),
-        location: location.trim(),
-        photoURL: photoURL.trim(),
-        skills,
-        availability,
-        workMode,
-        portfolioLinks,
-        experience: cleanedExperience,
-        contacts: { phone, telegram, whatsapp, email },
-        published,
-      });
+      if (!isGuestMode) {
+        await saveCareerProfile({
+          name: name.trim(),
+          title: title.trim(),
+          category,
+          bio: bio.trim(),
+          location: location.trim(),
+          photoURL: photoURL.trim(),
+          skills,
+          availability,
+          workMode,
+          portfolioLinks,
+          experience: cleanedExperience,
+          contacts: { phone, telegram, whatsapp, email },
+          published,
+        });
+      }
 
       const updatedProfile: CareerProfile = {
-        uid: authUser!.uid,
+        uid: isGuestMode ? GUEST_DEMO_UID : authUser!.uid,
         name: name.trim(),
         title: title.trim(),
         category,
@@ -995,7 +1277,11 @@ function CareerProfileEditModal({
       };
       onSaved(updatedProfile);
       showNotice(
-        published ? 'Career profile published successfully!' : 'Career profile draft saved!',
+        isGuestMode
+          ? 'Guest demo profile saved locally — sign in to publish live.'
+          : published
+            ? 'Career profile published successfully!'
+            : 'Career profile draft saved!',
         'success',
       );
     } catch (err) {
@@ -1040,7 +1326,7 @@ function CareerProfileEditModal({
                   key={s.id}
                   type="button"
                   onClick={() => handleJumpToStep(idx)}
-                  className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-[11px] font-semibold transition-all border ${
+                  className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 py-1.5 sm:py-2 px-1 sm:px-2 rounded-xl text-[10px] sm:text-[11px] font-semibold transition-all border min-w-0 ${
                     isCurrent
                       ? 'bg-[#FF6A00] text-white border-[#FF6A00] shadow-sm'
                       : isDone
@@ -1053,7 +1339,7 @@ function CareerProfileEditModal({
                   ) : (
                     <Icon size={13} className="shrink-0" />
                   )}
-                  <span className="truncate">{s.label}</span>
+                  <span className="truncate max-w-full">{s.label}</span>
                 </button>
               );
             })}
@@ -1107,10 +1393,23 @@ function CareerProfileEditModal({
                           <span>{photoURL ? 'Change Photo' : 'Upload from Device'}</span>
                           <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
                         </label>
+                        {(rawUploadedPhotoSrc || isUploadedDataPhoto) && (
+                          <button
+                            type="button"
+                            onClick={() => setCropModalSrc(rawUploadedPhotoSrc || photoURL)}
+                            className="px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white hover:border-[#FF6A00] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <Crop size={13} className="text-[#FF6A00]" />
+                            <span>{t('career.cropAction')}</span>
+                          </button>
+                        )}
                         {photoURL && (
                           <button
                             type="button"
-                            onClick={() => setPhotoURL('')}
+                            onClick={() => {
+                              setPhotoURL('');
+                              setRawUploadedPhotoSrc(null);
+                            }}
                             className="px-3 py-1.5 rounded-xl border border-red-200 dark:border-red-500/30 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 text-xs font-semibold transition-colors"
                           >
                             Remove
@@ -1157,7 +1456,10 @@ function CareerProfileEditModal({
                     </label>
                     <CustomSelect
                       value={category}
-                      options={CAREER_CATEGORIES.filter((c) => c !== 'All').map((c) => ({ value: c, label: c }))}
+                      options={CAREER_CATEGORIES.filter((c) => c !== 'All').map((c) => ({
+                        value: c,
+                        label: getCareerCategoryLabel(c, t),
+                      }))}
                       onChange={(v) => setCategory(v)}
                       ariaLabel="Category"
                       fullWidth
@@ -1253,7 +1555,7 @@ function CareerProfileEditModal({
                   />
                 </div>
 
-                {/* Skills Tag Input */}
+                {/* Skills Tag Input with Category-Aware Typeahead Suggestions */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
@@ -1263,28 +1565,94 @@ function CareerProfileEditModal({
                       {skills.length} / 10
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={skillInput}
-                      onChange={(e) => setSkillInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ',') {
-                          e.preventDefault();
-                          addSkillTag(skillInput);
-                        }
-                      }}
-                      placeholder="Type a skill (e.g. Photoshop, React, Accounting) & press Enter"
-                      maxLength={40}
-                      className="flex-1 min-h-[38px] px-3 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => addSkillTag(skillInput)}
-                      className="min-h-[38px] px-3.5 rounded-xl bg-[#08246B] dark:bg-[#FF6A00] text-white text-xs font-semibold shrink-0"
-                    >
-                      Add
-                    </button>
+                  <div className="relative">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={skillInput}
+                        onFocus={() => setSkillDropdownOpen(true)}
+                        onBlur={() => {
+                          window.setTimeout(() => setSkillDropdownOpen(false), 140);
+                        }}
+                        onChange={(e) => {
+                          setSkillInput(e.target.value);
+                          setSkillDropdownOpen(true);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'ArrowDown' && typedSkillSuggestions.length > 0) {
+                            e.preventDefault();
+                            setSkillHighlightIdx((prev) => (prev + 1) % typedSkillSuggestions.length);
+                          } else if (e.key === 'ArrowUp' && typedSkillSuggestions.length > 0) {
+                            e.preventDefault();
+                            setSkillHighlightIdx(
+                              (prev) => (prev - 1 + typedSkillSuggestions.length) % typedSkillSuggestions.length,
+                            );
+                          } else if (e.key === 'Escape') {
+                            setSkillDropdownOpen(false);
+                          } else if (e.key === 'Enter' || e.key === ',') {
+                            e.preventDefault();
+                            if (
+                              e.key === 'Enter' &&
+                              skillDropdownOpen &&
+                              typedSkillSuggestions.length > 0 &&
+                              typedSkillSuggestions[skillHighlightIdx]
+                            ) {
+                              addSkillTag(typedSkillSuggestions[skillHighlightIdx].skill);
+                            } else {
+                              addSkillTag(skillInput);
+                            }
+                          }
+                        }}
+                        placeholder={`Type a skill for ${category} (e.g. ${categoryQuickSkills[0] || 'Illustrator'})...`}
+                        maxLength={40}
+                        className="flex-1 min-w-0 min-h-[38px] px-3 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => addSkillTag(skillInput)}
+                        className="min-h-[38px] px-3.5 rounded-xl bg-[#08246B] dark:bg-[#FF6A00] text-white text-xs font-semibold shrink-0"
+                      >
+                        Add
+                      </button>
+                    </div>
+
+                    {skillDropdownOpen && skillInput.trim().length > 0 && typedSkillSuggestions.length > 0 && (
+                      <div className="mt-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] shadow-lg overflow-hidden divide-y divide-[#EEF2F6] dark:divide-[var(--dark-border)]">
+                        {typedSkillSuggestions.map((item, idx) => {
+                          const isHighlighted = idx === skillHighlightIdx;
+                          return (
+                            <button
+                              key={item.skill}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                              }}
+                              onClick={() => addSkillTag(item.skill)}
+                              onMouseEnter={() => setSkillHighlightIdx(idx)}
+                              className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-xs transition-colors ${
+                                isHighlighted
+                                  ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#08246B] dark:text-white'
+                                  : 'text-[#08246B] dark:text-white hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-canvas)]'
+                              }`}
+                            >
+                              <span className="font-semibold flex items-center gap-1.5 truncate">
+                                <Plus size={12} className="text-[#FF6A00] shrink-0" />
+                                <span className="truncate">{item.skill}</span>
+                              </span>
+                              <span
+                                className={`text-[10px] shrink-0 ${
+                                  item.isActiveCategory
+                                    ? 'text-[#FF6A00] font-semibold'
+                                    : 'text-[#8A93A0]'
+                                }`}
+                              >
+                                {item.category}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   {skills.length > 0 && (
@@ -1308,22 +1676,25 @@ function CareerProfileEditModal({
                     </div>
                   )}
 
-                  <div className="flex flex-wrap gap-1 pt-0.5">
-                    {SUGGESTED_SKILLS.filter(
-                      (s) => !skills.some((existing) => existing.toLowerCase() === s.toLowerCase()),
-                    )
-                      .slice(0, 8)
-                      .map((suggested) => (
-                        <button
-                          key={suggested}
-                          type="button"
-                          onClick={() => addSkillTag(suggested)}
-                          className="px-2 py-0.5 rounded-md border border-dashed border-[#DDE4EA] dark:border-[var(--dark-border)] text-[10px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:border-[#FF6A00] hover:text-[#FF6A00] transition-colors"
-                        >
-                          + {suggested}
-                        </button>
-                      ))}
-                  </div>
+                  {categoryQuickSkills.length > 0 && (
+                    <div className="space-y-1 pt-0.5">
+                      <div className="text-[10px] font-semibold text-[#8A93A0]">
+                        {t('career.skillsSuggestedFor', { category })}
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {categoryQuickSkills.map((suggested) => (
+                          <button
+                            key={suggested}
+                            type="button"
+                            onClick={() => addSkillTag(suggested)}
+                            className="px-2 py-0.5 rounded-md border border-dashed border-[#DDE4EA] dark:border-[var(--dark-border)] text-[10px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:border-[#FF6A00] hover:text-[#FF6A00] transition-colors"
+                          >
+                            + {suggested}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -1614,7 +1985,7 @@ function CareerProfileEditModal({
           </div>
 
           {/* Sticky Wizard Footer */}
-          <div className="px-5 py-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] flex items-center justify-between gap-2.5 shrink-0">
+          <div className="px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] flex items-center justify-between gap-2.5 shrink-0">
             <div>
               {step === 0 ? (
                 <button
@@ -1639,6 +2010,7 @@ function CareerProfileEditModal({
             <div className="flex items-center gap-2">
               {!isLastStep ? (
                 <button
+                  key="wizard-next-btn"
                   type="button"
                   onClick={handleNext}
                   className="px-5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white inline-flex items-center gap-1.5 shadow-sm transition-colors"
@@ -1648,6 +2020,7 @@ function CareerProfileEditModal({
                 </button>
               ) : (
                 <button
+                  key="wizard-submit-btn"
                   type="submit"
                   disabled={saving}
                   className="px-5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50 transition-colors"
@@ -1659,12 +2032,320 @@ function CareerProfileEditModal({
           </div>
         </form>
       </div>
+
+      {cropModalSrc && (
+        <CareerPhotoCropModal
+          imageSrc={cropModalSrc}
+          onCancel={() => setCropModalSrc(null)}
+          onApply={(croppedDataUrl) => {
+            setPhotoURL(croppedDataUrl);
+            setCropModalSrc(null);
+            showNotice('Profile picture cropped and ready!', 'success');
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+const CROP_FRAME_SIZE = 240;
+const CROP_OUTPUT_SIZES = [180, 240, 320] as const;
+
+function CareerPhotoCropModal({
+  imageSrc,
+  onCancel,
+  onApply,
+}: {
+  imageSrc: string;
+  onCancel: () => void;
+  onApply: (dataUrl: string) => void;
+}) {
+  const { t, showNotice } = useCalls();
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const dragStateRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    origOffsetX: number;
+    origOffsetY: number;
+  }>({ active: false, startX: 0, startY: 0, origOffsetX: 0, origOffsetY: 0 });
+
+  const [naturalSize, setNaturalSize] = useState<{ w: number; h: number }>({ w: 240, h: 240 });
+  const [imageReady, setImageReady] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [outputSize, setOutputSize] = useState<number>(240);
+  const [dragging, setDragging] = useState(false);
+
+  const geom = useMemo(
+    () =>
+      computeSquareCropGeometry({
+        naturalWidth: naturalSize.w,
+        naturalHeight: naturalSize.h,
+        frameSize: CROP_FRAME_SIZE,
+        zoom,
+        offsetX: offset.x,
+        offsetY: offset.y,
+      }),
+    [naturalSize, zoom, offset],
+  );
+
+  const handleReset = () => {
+    setZoom(1);
+    setOffset({ x: 0, y: 0 });
+  };
+
+  const handleZoomChange = (nextZoomRaw: number) => {
+    const nextZoom = Math.min(3, Math.max(1, Number(nextZoomRaw.toFixed(2))));
+    const clamped = computeSquareCropGeometry({
+      naturalWidth: naturalSize.w,
+      naturalHeight: naturalSize.h,
+      frameSize: CROP_FRAME_SIZE,
+      zoom: nextZoom,
+      offsetX: offset.x,
+      offsetY: offset.y,
+    });
+    setZoom(nextZoom);
+    setOffset({ x: clamped.offsetX, y: clamped.offsetY });
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      origOffsetX: geom.offsetX,
+      origOffsetY: geom.offsetY,
+    };
+    setDragging(true);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragStateRef.current.active) return;
+    const dx = e.clientX - dragStateRef.current.startX;
+    const dy = e.clientY - dragStateRef.current.startY;
+    const clamped = computeSquareCropGeometry({
+      naturalWidth: naturalSize.w,
+      naturalHeight: naturalSize.h,
+      frameSize: CROP_FRAME_SIZE,
+      zoom,
+      offsetX: dragStateRef.current.origOffsetX + dx,
+      offsetY: dragStateRef.current.origOffsetY + dy,
+    });
+    setOffset({ x: clamped.offsetX, y: clamped.offsetY });
+  };
+
+  const handlePointerUp = () => {
+    dragStateRef.current.active = false;
+    setDragging(false);
+  };
+
+  const handleApplyCrop = () => {
+    const imgEl = imgRef.current;
+    if (!imgEl || !imageReady) {
+      showNotice('Image is still loading, please wait a moment.');
+      return;
+    }
+    const { sx, sy, sWidth, sHeight } = computeSourceCropRect({
+      naturalWidth: naturalSize.w,
+      naturalHeight: naturalSize.h,
+      frameSize: CROP_FRAME_SIZE,
+      zoom,
+      offsetX: geom.offsetX,
+      offsetY: geom.offsetY,
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = outputSize;
+    canvas.height = outputSize;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, outputSize, outputSize);
+    ctx.drawImage(imgEl, sx, sy, sWidth, sHeight, 0, 0, outputSize, outputSize);
+
+    // Keep encoded base64 comfortably under Firestore 100k char limit
+    let dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+    if (dataUrl.length > 85000) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+    }
+    if (dataUrl.length > 90000) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.58);
+    }
+    onApply(dataUrl);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[60] bg-black/75 flex items-center justify-center p-3 sm:p-4 overscroll-contain">
+      <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-2xl overflow-hidden flex flex-col">
+        <div className="px-4 py-3.5 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-[#08246B] dark:text-white flex items-center gap-1.5">
+              <Crop size={15} className="text-[#FF6A00]" />
+              {t('career.cropTitle')}
+            </h3>
+            <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+              {t('career.cropHint')}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Close cropper"
+            className="w-8 h-8 rounded-xl flex items-center justify-center text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="p-4 space-y-4">
+          {/* Interactive Square Crop Box */}
+          <div className="flex justify-center">
+            <div
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              className={`relative rounded-2xl overflow-hidden bg-[#0F172A] border-2 border-[#FF6A00]/60 touch-none select-none ${
+                dragging ? 'cursor-grabbing' : 'cursor-grab'
+              }`}
+              style={{ width: CROP_FRAME_SIZE, height: CROP_FRAME_SIZE }}
+            >
+              <img
+                ref={imgRef}
+                src={imageSrc}
+                alt="Crop preview"
+                draggable={false}
+                onLoad={(e) => {
+                  const target = e.currentTarget;
+                  setNaturalSize({
+                    w: target.naturalWidth || 240,
+                    h: target.naturalHeight || 240,
+                  });
+                  setImageReady(true);
+                  setZoom(1);
+                  setOffset({ x: 0, y: 0 });
+                }}
+                style={{
+                  position: 'absolute',
+                  left: (CROP_FRAME_SIZE - geom.scaledWidth) / 2 + geom.offsetX,
+                  top: (CROP_FRAME_SIZE - geom.scaledHeight) / 2 + geom.offsetY,
+                  width: geom.scaledWidth,
+                  height: geom.scaledHeight,
+                  maxWidth: 'none',
+                  pointerEvents: 'none',
+                }}
+              />
+
+              {/* Alignment Grid & Avatar Guide */}
+              <div className="absolute inset-0 pointer-events-none">
+                <div className="absolute inset-3 rounded-2xl border border-white/45 shadow-[0_0_0_999px_rgba(0,0,0,0.28)]" />
+                <div className="absolute inset-y-0 left-1/3 w-px bg-white/20" />
+                <div className="absolute inset-y-0 left-2/3 w-px bg-white/20" />
+                <div className="absolute inset-x-0 top-1/3 h-px bg-white/20" />
+                <div className="absolute inset-x-0 top-2/3 h-px bg-white/20" />
+              </div>
+            </div>
+          </div>
+
+          {/* Zoom Slider */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+              <span className="font-mono tabular-nums">Zoom: {zoom.toFixed(2)}x</span>
+              <button
+                type="button"
+                onClick={handleReset}
+                className="inline-flex items-center gap-1 text-[#FF6A00] hover:underline"
+              >
+                <RotateCcw size={11} />
+                {t('career.cropReset')}
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleZoomChange(zoom - 0.2)}
+                aria-label="Zoom out"
+                className="w-8 h-8 rounded-lg bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-center text-[#08246B] dark:text-white"
+              >
+                <ZoomOut size={14} />
+              </button>
+              <input
+                type="range"
+                min={1}
+                max={3}
+                step={0.05}
+                value={zoom}
+                onChange={(e) => handleZoomChange(Number(e.target.value))}
+                aria-label="Zoom level"
+                className="flex-1 accent-[#FF6A00]"
+              />
+              <button
+                type="button"
+                onClick={() => handleZoomChange(zoom + 0.2)}
+                aria-label="Zoom in"
+                className="w-8 h-8 rounded-lg bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-center text-[#08246B] dark:text-white"
+              >
+                <ZoomIn size={14} />
+              </button>
+            </div>
+          </div>
+
+          {/* Output Resolution Size Selector */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+              {t('career.cropSizeLabel')}
+            </span>
+            <div className="flex items-center gap-1">
+              {CROP_OUTPUT_SIZES.map((sz) => (
+                <button
+                  key={sz}
+                  type="button"
+                  onClick={() => setOutputSize(sz)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-mono tabular-nums font-semibold border transition-colors ${
+                    outputSize === sz
+                      ? 'bg-[#08246B] dark:bg-[#FF6A00] text-white border-[#08246B] dark:border-[#FF6A00]'
+                      : 'bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                  }`}
+                >
+                  {sz}px
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Footer with Safe Area Padding */}
+        <div className="px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]"
+          >
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleApplyCrop}
+            disabled={!imageReady}
+            className="px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <Check size={14} />
+            {t('career.cropApply')}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
 
 function CareerProfileDetailModal({
   profile,
+  isGuestMode = false,
+  guestRatings,
+  onGuestRate,
   onClose,
   isOwner,
   isAdmin,
@@ -1674,6 +2355,9 @@ function CareerProfileDetailModal({
   onSendMessage,
 }: {
   profile: CareerProfile;
+  isGuestMode?: boolean;
+  guestRatings?: CareerRatingRecord[];
+  onGuestRate?: (rating: number, review: string) => void;
   onClose: () => void;
   isOwner: boolean;
   isAdmin: boolean;
@@ -1691,24 +2375,41 @@ function CareerProfileDetailModal({
   const [togglingVerify, setTogglingVerify] = useState(false);
 
   useEffect(() => {
+    if (isGuestMode) {
+      const list = guestRatings ?? [];
+      setRatings(list);
+      const existing = list.find((r) => r.raterUid === GUEST_DEMO_UID);
+      if (existing) {
+        setHasExistingRating(true);
+        setMyRating(existing.rating);
+        setMyReview(existing.review || '');
+      } else {
+        setHasExistingRating(false);
+      }
+      return;
+    }
+
+    if (!authUser || !authUser.emailVerified) {
+      setRatings([]);
+      return;
+    }
+
     const unsub = subscribeProfileRatings(profile.uid, (list) => {
       setRatings(list);
-      if (authUser) {
-        const existing = list.find((r) => r.raterUid === authUser.uid);
-        if (existing) {
-          setHasExistingRating(true);
-          setMyRating(existing.rating);
-          setMyReview(existing.review || '');
-        } else {
-          setHasExistingRating(false);
-        }
+      const existing = list.find((r) => r.raterUid === authUser.uid);
+      if (existing) {
+        setHasExistingRating(true);
+        setMyRating(existing.rating);
+        setMyReview(existing.review || '');
+      } else {
+        setHasExistingRating(false);
       }
     });
     return () => unsub();
-  }, [profile.uid, authUser]);
+  }, [profile.uid, authUser, isGuestMode, guestRatings]);
 
   const handleToggleVerify = async () => {
-    if (!isAdmin) return;
+    if (!isAdmin || isGuestMode) return;
     setTogglingVerify(true);
     try {
       const next = !profile.verified;
@@ -1726,7 +2427,7 @@ function CareerProfileDetailModal({
 
   const handleRateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!authUser || !authUser.emailVerified) {
+    if (!isGuestMode && (!authUser || !authUser.emailVerified)) {
       openAuthPrompt('signin');
       return;
     }
@@ -1737,15 +2438,25 @@ function CareerProfileDetailModal({
 
     setSubmittingRating(true);
     try {
-      await rateCareerProfile({
-        profileUid: profile.uid,
-        rating: myRating,
-        review: myReview,
-      });
-      showNotice(
-        hasExistingRating ? 'Rating updated successfully!' : 'Rating submitted successfully!',
-        'success',
-      );
+      if (isGuestMode) {
+        onGuestRate?.(myRating, myReview);
+        showNotice(
+          hasExistingRating
+            ? 'Guest demo rating updated!'
+            : 'Guest demo rating submitted!',
+          'success',
+        );
+      } else {
+        await rateCareerProfile({
+          profileUid: profile.uid,
+          rating: myRating,
+          review: myReview,
+        });
+        showNotice(
+          hasExistingRating ? 'Rating updated successfully!' : 'Rating submitted successfully!',
+          'success',
+        );
+      }
     } catch (err) {
       showNotice(err instanceof Error ? err.message : 'Failed to submit rating');
     } finally {
@@ -1832,7 +2543,7 @@ function CareerProfileDetailModal({
               <button
                 type="button"
                 onClick={() => {
-                  if (!authUser || !authUser.emailVerified) {
+                  if (!isGuestMode && (!authUser || !authUser.emailVerified)) {
                     openAuthPrompt('signin');
                     return;
                   }
@@ -1865,6 +2576,7 @@ function CareerProfileDetailModal({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Close modal"
               className="w-8 h-8 rounded-xl flex items-center justify-center text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]"
             >
               <X size={16} />
@@ -1875,12 +2587,14 @@ function CareerProfileDetailModal({
         <div className="p-5 overflow-y-auto space-y-5 flex-1">
           {/* Quick Stats & Contacts */}
           <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4">
               <div>
                 <span className="text-[10px] font-semibold text-[#4B5563] uppercase tracking-wider block">
                   Category
                 </span>
-                <span className="text-xs font-bold text-[#08246B] dark:text-white">{profile.category}</span>
+                <span className="text-xs font-bold text-[#08246B] dark:text-white">
+                  {getCareerCategoryLabel(profile.category, t)}
+                </span>
               </div>
               {profile.location && (
                 <div>
@@ -1902,7 +2616,7 @@ function CareerProfileDetailModal({
             </div>
 
             {/* Direct Contact Buttons */}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {profile.contacts?.phone && (
                 <a
                   href={`tel:${profile.contacts.phone}`}
@@ -2048,13 +2762,14 @@ function CareerProfileDetailModal({
                 onSubmit={handleRateSubmit}
                 className="p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-[#08246B] dark:text-white">{t('career.rateTitle')}:</span>
                   <div className="flex items-center gap-1">
                     {[1, 2, 3, 4, 5].map((star) => (
                       <button
                         key={star}
                         type="button"
+                        aria-label={`Rate ${star} stars`}
                         onClick={() => setMyRating(star)}
                         className="p-1 text-[#FF6A00]"
                       >
@@ -2128,36 +2843,161 @@ function CareerProfileDetailModal({
   );
 }
 
-function CareerMessageModal({
-  recipientUid,
-  recipientName,
+function CareerChatModal({
+  messages,
+  profiles,
+  myProfileName,
+  initialPeer,
+  isGuestMode = false,
+  onGuestSendMessage,
+  onGuestMarkRead,
+  onGuestDeleteMessage,
+  onViewProfile,
   onClose,
 }: {
-  recipientUid: string;
-  recipientName: string;
+  messages: CareerMessage[];
+  profiles: CareerProfile[];
+  myProfileName?: string;
+  initialPeer: CareerChatPeer | null;
+  isGuestMode?: boolean;
+  onGuestSendMessage?: (recipientUid: string, recipientName: string, text: string) => void;
+  onGuestMarkRead?: (msgId: string) => void;
+  onGuestDeleteMessage?: (msgId: string) => void;
+  onViewProfile: (uid: string) => void;
   onClose: () => void;
 }) {
-  const { showNotice } = useCalls();
-  const [subject, setSubject] = useState('');
-  const [text, setText] = useState('');
-  const [sending, setSending] = useState(false);
+  const { authUser, t, showNotice } = useCalls();
+  const myUid = isGuestMode ? GUEST_DEMO_UID : authUser?.uid;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!subject.trim() || !text.trim()) {
-      showNotice('Subject and message text are required.');
-      return;
+  const profilesByUid = useMemo(() => {
+    const map = new Map<string, CareerProfile>();
+    for (const p of profiles) {
+      map.set(p.uid, p);
     }
+    return map;
+  }, [profiles]);
+
+  const threads = useMemo(
+    () => buildCareerChatThreads(messages, myUid, profilesByUid),
+    [messages, myUid, profilesByUid],
+  );
+
+  const [filterMode, setFilterMode] = useState<CareerChatFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedPeer, setSelectedPeer] = useState<CareerChatPeer | null>(initialPeer);
+  const [draftText, setDraftText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [showNewChatPicker, setShowNewChatPicker] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (initialPeer) {
+      setSelectedPeer(initialPeer);
+      setShowNewChatPicker(false);
+    }
+  }, [initialPeer]);
+
+  const filteredThreads = useMemo(
+    () => filterCareerChatThreads(threads, filterMode, searchQuery),
+    [threads, filterMode, searchQuery],
+  );
+
+  const activeThread = useMemo(() => {
+    if (!selectedPeer) return null;
+    return threads.find((th) => th.peerUid === selectedPeer.uid) ?? null;
+  }, [threads, selectedPeer]);
+
+  const resolvedPeer = useMemo<CareerChatPeer | null>(() => {
+    if (!selectedPeer) return null;
+    if (activeThread) {
+      return {
+        uid: activeThread.peerUid,
+        name: activeThread.peerName,
+        photoURL: activeThread.peerPhotoURL,
+        title: activeThread.peerTitle,
+      };
+    }
+    const p = profilesByUid.get(selectedPeer.uid);
+    return {
+      uid: selectedPeer.uid,
+      name: p?.name || selectedPeer.name,
+      photoURL: p?.photoURL || selectedPeer.photoURL,
+      title: p?.title || selectedPeer.title,
+    };
+  }, [selectedPeer, activeThread, profilesByUid]);
+
+  const availablePeers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return profiles
+      .filter((p) => p.uid !== myUid && p.published)
+      .filter((p) => {
+        if (!q) return true;
+        return (
+          p.name.toLowerCase().includes(q) ||
+          p.title.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 12);
+  }, [profiles, myUid, searchQuery]);
+
+  // Mark incoming messages in the active conversation as read automatically
+  useEffect(() => {
+    if (!activeThread || !myUid) return;
+    const unreadIncoming = activeThread.messages.filter(
+      (m) => m.recipientUid === myUid && !m.read,
+    );
+    if (unreadIncoming.length === 0) return;
+    unreadIncoming.forEach((m) => {
+      if (isGuestMode) {
+        onGuestMarkRead?.(m.id);
+      } else {
+        markCareerMessageRead(m.id);
+      }
+    });
+  }, [activeThread, myUid, isGuestMode, onGuestMarkRead]);
+
+  // Auto-scroll to newest message when thread changes or messages arrive
+  useEffect(() => {
+    if (!resolvedPeer) return;
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [resolvedPeer?.uid, activeThread?.messages.length]);
+
+  const totalIncoming = useMemo(
+    () => messages.filter((m) => m.recipientUid === myUid).length,
+    [messages, myUid],
+  );
+  const totalOutgoing = useMemo(
+    () => messages.filter((m) => m.senderUid === myUid).length,
+    [messages, myUid],
+  );
+  const totalUnread = useMemo(
+    () => messages.filter((m) => m.recipientUid === myUid && !m.read).length,
+    [messages, myUid],
+  );
+
+  const handleSend = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!resolvedPeer || sending) return;
+    const text = draftText.trim();
+    if (!text) return;
+
     setSending(true);
     try {
-      await sendCareerMessage({
-        recipientUid,
-        recipientName,
-        subject: subject.trim(),
-        text: text.trim(),
-      });
-      showNotice('Message sent successfully!', 'success');
-      onClose();
+      if (isGuestMode) {
+        onGuestSendMessage?.(resolvedPeer.uid, resolvedPeer.name, text);
+      } else {
+        await sendCareerMessage({
+          recipientUid: resolvedPeer.uid,
+          recipientName: resolvedPeer.name,
+          senderName: myProfileName || authUser?.displayName || undefined,
+          subject: DEFAULT_CHAT_SUBJECT,
+          text,
+        });
+      }
+      setDraftText('');
+      composerRef.current?.focus();
     } catch (err: any) {
       showNotice(err?.message || 'Failed to send message.');
     } finally {
@@ -2165,225 +3005,441 @@ function CareerMessageModal({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-fade-in">
-      <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 shadow-2xl space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-[#FF6A00]/10 text-[#FF6A00] flex items-center justify-center font-bold">
-              <MessageCircle size={18} />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-[#08246B] dark:text-white">Message Professional</h2>
-              <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">To: {recipientName}</p>
-            </div>
-          </div>
-          <button type="button" onClick={onClose} className="p-1 text-[#8A93A0] hover:text-[#08246B]">
-            <X size={18} />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">Subject</label>
-            <input
-              type="text"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="e.g. Design Project Inquiry"
-              maxLength={100}
-              required
-              className="w-full min-h-[40px] px-3 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">Message</label>
-            <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Write your professional inquiry or project details here..."
-              rows={4}
-              maxLength={800}
-              required
-              className="w-full p-3 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00] resize-none"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={sending}
-              className="px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold shadow-md disabled:opacity-50"
-            >
-              {sending ? 'Sending...' : 'Send Message'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function CareerMessagesCenterModal({
-  messages,
-  onClose,
-  onReply,
-}: {
-  messages: CareerMessage[];
-  onClose: () => void;
-  onReply: (recipientUid: string, recipientName: string) => void;
-}) {
-  const { authUser, showNotice } = useCalls();
-  const [activeTab, setActiveTab] = useState<'inbox' | 'outbox'>('inbox');
-  const myUid = authUser?.uid;
-
-  const inbox = messages.filter((m) => m.recipientUid === myUid);
-  const outbox = messages.filter((m) => m.senderUid === myUid);
-  const currentList = activeTab === 'inbox' ? inbox : outbox;
-
-  useEffect(() => {
-    if (activeTab === 'inbox') {
-      inbox.forEach((m) => {
-        if (!m.read) {
-          markCareerMessageRead(m.id);
-        }
-      });
-    }
-  }, [activeTab, messages]);
-
-  const handleDelete = async (id: string) => {
+  const handleDeleteMsg = async (id: string) => {
     try {
-      await deleteCareerMessage(id);
+      if (isGuestMode) {
+        onGuestDeleteMessage?.(id);
+      } else {
+        await deleteCareerMessage(id);
+      }
       showNotice('Message deleted.');
     } catch {
       showNotice('Failed to delete message.');
     }
   };
 
+  const handleSelectProfileToChat = (p: CareerProfile) => {
+    setSelectedPeer({
+      uid: p.uid,
+      name: p.name,
+      photoURL: p.photoURL,
+      title: p.title,
+    });
+    setShowNewChatPicker(false);
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-fade-in">
-      <div className="w-full max-w-2xl rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
-        <div className="flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#08246B]/10 text-[#08246B] dark:text-white flex items-center justify-center font-bold">
-              <MessageCircle size={18} className="text-[#FF6A00]" />
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overscroll-contain">
+      <div className="w-full max-w-4xl h-[88dvh] sm:h-[82dvh] rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-2xl overflow-hidden flex flex-col">
+        {/* Top Modal Bar */}
+        <div className="px-4 py-3 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between gap-2 shrink-0 bg-[#F8FAFC] dark:bg-[var(--dark-canvas)]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#08246B] text-white flex items-center justify-center shrink-0">
+              <MessageCircle size={17} className="text-[#FF6A00]" />
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-[#08246B] dark:text-white">Career Messages Center</h2>
-              <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">Manage your inquiries (Inbox & Outbox)</p>
-            </div>
-          </div>
-          <button type="button" onClick={onClose} className="p-1 text-[#8A93A0] hover:text-[#08246B]">
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Tabs */}
-        <div className="flex items-center gap-2 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] pb-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => setActiveTab('inbox')}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 ${
-              activeTab === 'inbox'
-                ? 'bg-[#08246B] text-white dark:bg-[#FF6A00]'
-                : 'bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-slate-100'
-            }`}
-          >
-            Inbox ({inbox.length})
-            {inbox.filter((m) => !m.read).length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-[#FF6A00] text-[10px] text-white font-bold">
-                {inbox.filter((m) => !m.read).length}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('outbox')}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
-              activeTab === 'outbox'
-                ? 'bg-[#08246B] text-white dark:bg-[#FF6A00]'
-                : 'bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-slate-100'
-            }`}
-          >
-            Outbox ({outbox.length})
-          </button>
-        </div>
-
-        {/* Message List */}
-        <div className="space-y-3 overflow-y-auto flex-1 pr-1">
-          {currentList.length === 0 ? (
-            <div className="py-12 text-center space-y-2">
-              <MessageCircle size={32} className="mx-auto text-[#8A93A0]" />
-              <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] italic">
-                No messages in {activeTab}.
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold text-[#08246B] dark:text-white truncate">
+                  {t('career.chatTitle')}
+                </h2>
+                {totalUnread > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#FF6A00] text-[10px] font-mono tabular-nums font-bold text-white">
+                    {totalUnread}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                {t('career.chatSubtitle')} · {totalIncoming} {t('career.chatFilterIncoming')} · {totalOutgoing} {t('career.chatFilterOutgoing')}
               </p>
             </div>
-          ) : (
-            currentList.map((m) => (
-              <div
-                key={m.id}
-                className={`p-3.5 rounded-xl border transition-all space-y-2 ${
-                  !m.read && activeTab === 'inbox'
-                    ? 'bg-[#FFF0E6]/40 dark:bg-[#FF6A00]/10 border-[#FF6A00]/50'
-                    : 'bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-[#08246B] dark:text-white">
-                      {activeTab === 'inbox' ? `From: ${m.senderName}` : `To: ${m.recipientName}`}
-                    </span>
-                    {!m.read && activeTab === 'inbox' && (
-                      <span className="px-1.5 py-0.5 rounded bg-[#FF6A00] text-[9px] font-bold text-white uppercase">
-                        New
-                      </span>
-                    )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setShowNewChatPicker((v) => !v);
+                setSelectedPeer(null);
+              }}
+              className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                showNewChatPicker
+                  ? 'bg-[#FF6A00] text-white'
+                  : 'bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]'
+              }`}
+            >
+              <Plus size={13} />
+              <span className="hidden sm:inline">{t('career.chatStartNew')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close chat"
+              className="w-8 h-8 rounded-xl flex items-center justify-center text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+
+        {/* Two-Pane Chat Body */}
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          {/* Left Pane: Conversations List */}
+          <div
+            className={`${
+              resolvedPeer ? 'hidden md:flex' : 'flex'
+            } w-full md:w-80 lg:w-[340px] flex-col border-r border-[#DDE4EA] dark:border-[var(--dark-border)] min-h-0 bg-white dark:bg-[var(--dark-surface)] shrink-0`}
+          >
+            {/* Search & Incoming/Outgoing Filter */}
+            <div className="p-3 space-y-2.5 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] shrink-0">
+              <div className="relative">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A93A0]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t('career.chatSearch')}
+                  className="w-full min-h-[36px] pl-8 pr-3 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                />
+              </div>
+
+              {!showNewChatPicker && (
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                  {(
+                    [
+                      { id: 'all', label: t('career.chatFilterAll') },
+                      { id: 'incoming', label: t('career.chatFilterIncoming') },
+                      { id: 'outgoing', label: t('career.chatFilterOutgoing') },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setFilterMode(tab.id)}
+                      className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        filterMode === tab.id
+                          ? 'bg-[#08246B] dark:bg-[#FF6A00] text-white shadow-sm'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Thread List OR New Chat Peer Picker */}
+            <div className="flex-1 overflow-y-auto divide-y divide-[#EEF2F6] dark:divide-[var(--dark-border)]">
+              {showNewChatPicker ? (
+                <div className="p-2 space-y-1">
+                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8A93A0]">
+                    {t('career.chatStartNew')}
                   </div>
-                  <span className="text-[10px] font-mono text-[#4B5563]">
-                    {new Date(m.createdAtMs).toLocaleString()}
-                  </span>
+                  {availablePeers.length === 0 ? (
+                    <p className="px-3 py-6 text-center text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      {t('career.emptyTitle')}
+                    </p>
+                  ) : (
+                    availablePeers.map((p) => (
+                      <button
+                        key={p.uid}
+                        type="button"
+                        onClick={() => handleSelectProfileToChat(p)}
+                        className="w-full p-2.5 rounded-xl flex items-center gap-2.5 text-left hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-canvas)] transition-colors"
+                      >
+                        <CareerAvatar photoURL={p.photoURL} name={p.name} className="w-9 h-9 rounded-xl" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                            {p.name}
+                          </div>
+                          <div className="text-[11px] text-[#FF6A00] truncate">{p.title}</div>
+                        </div>
+                        <Send size={13} className="text-[#8A93A0] shrink-0" />
+                      </button>
+                    ))
+                  )}
                 </div>
-
-                <div>
-                  <h4 className="text-xs font-bold text-[#FF6A00]">{m.subject}</h4>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] pt-1 whitespace-pre-wrap leading-relaxed">
-                    {m.text}
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-1 border-t border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                  {activeTab === 'inbox' && (
+              ) : filteredThreads.length === 0 ? (
+                <div className="p-6 text-center space-y-3">
+                  <div className="w-11 h-11 rounded-2xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center mx-auto">
+                    <MessageCircle size={20} />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-[#08246B] dark:text-white">
+                      {t('career.chatEmptyTitle')}
+                    </p>
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-relaxed">
+                      {t('career.chatEmptyBody')}
+                    </p>
+                  </div>
+                  {availablePeers.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => {
-                        onClose();
-                        onReply(m.senderUid, m.senderName);
-                      }}
-                      className="px-3 py-1 rounded-lg bg-[#08246B] text-white text-[11px] font-semibold flex items-center gap-1 hover:bg-[#061847]"
+                      onClick={() => setShowNewChatPicker(true)}
+                      className="px-3.5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                     >
-                      <Send size={11} /> Reply
+                      <Plus size={13} />
+                      {t('career.chatStartNew')}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(m.id)}
-                    className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors"
-                    title="Delete Message"
-                  >
-                    <Trash2 size={13} />
-                  </button>
                 </div>
+              ) : (
+                filteredThreads.map((thread) => {
+                  const isActive = resolvedPeer?.uid === thread.peerUid;
+                  const lastIsOutgoing = thread.lastMessage.senderUid === myUid;
+                  return (
+                    <button
+                      key={thread.peerUid}
+                      type="button"
+                      onClick={() =>
+                        setSelectedPeer({
+                          uid: thread.peerUid,
+                          name: thread.peerName,
+                          photoURL: thread.peerPhotoURL,
+                          title: thread.peerTitle,
+                        })
+                      }
+                      className={`w-full p-3 text-left flex items-start gap-2.5 transition-colors ${
+                        isActive
+                          ? 'bg-[#FFF0E6]/70 dark:bg-[#FF6A00]/15'
+                          : thread.unreadCount > 0
+                            ? 'bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] hover:bg-[#FFF0E6]/40 dark:hover:bg-[#FF6A00]/10'
+                            : 'hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-canvas)]'
+                      }`}
+                    >
+                      <CareerAvatar
+                        photoURL={thread.peerPhotoURL}
+                        name={thread.peerName}
+                        className="w-10 h-10 rounded-xl"
+                      />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                            {thread.peerName}
+                          </span>
+                          <span className="text-[10px] font-mono tabular-nums text-[#8A93A0] shrink-0">
+                            {formatChatTimestamp(thread.lastMessage.createdAtMs)}
+                          </span>
+                        </div>
+
+                        {thread.peerTitle && (
+                          <div className="text-[10px] font-medium text-[#FF6A00] truncate">
+                            {thread.peerTitle}
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <p
+                            className={`text-[11px] truncate ${
+                              thread.unreadCount > 0
+                                ? 'font-semibold text-[#08246B] dark:text-white'
+                                : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                            }`}
+                          >
+                            {lastIsOutgoing ? `${t('career.chatYou')}: ` : ''}
+                            {thread.lastMessage.text}
+                          </p>
+                          {thread.unreadCount > 0 ? (
+                            <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF6A00] text-[10px] font-mono tabular-nums font-bold text-white flex items-center justify-center shrink-0">
+                              {thread.unreadCount}
+                            </span>
+                          ) : lastIsOutgoing ? (
+                            thread.lastMessage.read ? (
+                              <CheckCheck size={13} className="text-blue-500 shrink-0" />
+                            ) : (
+                              <Check size={13} className="text-[#8A93A0] shrink-0" />
+                            )
+                          ) : null}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Right Pane: Active Chat Thread */}
+          <div
+            className={`${
+              resolvedPeer ? 'flex' : 'hidden md:flex'
+            } flex-1 flex-col min-w-0 min-h-0 bg-[#F8FAFC] dark:bg-[var(--dark-canvas)]`}
+          >
+            {!resolvedPeer ? (
+              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-2.5">
+                <div className="w-12 h-12 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#FF6A00] flex items-center justify-center shadow-sm">
+                  <MessageCircle size={22} />
+                </div>
+                <p className="text-xs font-semibold text-[#08246B] dark:text-white max-w-xs">
+                  {t('career.chatSelectThread')}
+                </p>
               </div>
-            ))
-          )}
+            ) : (
+              <>
+                {/* Thread Header */}
+                <div className="px-3.5 py-2.5 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] flex items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPeer(null)}
+                      aria-label="Back to conversations"
+                      className="md:hidden w-8 h-8 rounded-xl flex items-center justify-center text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] shrink-0"
+                    >
+                      <ArrowLeft size={16} />
+                    </button>
+                    <CareerAvatar
+                      photoURL={resolvedPeer.photoURL}
+                      name={resolvedPeer.name}
+                      className="w-9 h-9 rounded-xl"
+                    />
+                    <div className="min-w-0">
+                      <h3 className="text-xs sm:text-sm font-bold text-[#08246B] dark:text-white truncate">
+                        {resolvedPeer.name}
+                      </h3>
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                        {resolvedPeer.title || 'Career Directory Member'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {profilesByUid.has(resolvedPeer.uid) && (
+                    <button
+                      type="button"
+                      onClick={() => onViewProfile(resolvedPeer.uid)}
+                      className="px-2.5 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] whitespace-nowrap shrink-0"
+                    >
+                      {t('career.viewProfile')}
+                    </button>
+                  )}
+                </div>
+
+                {/* Chat Messages Stream */}
+                <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-2.5">
+                  {!activeThread || activeThread.messages.length === 0 ? (
+                    <div className="h-full flex flex-col items-center justify-center text-center py-10 space-y-2">
+                      <CareerAvatar
+                        photoURL={resolvedPeer.photoURL}
+                        name={resolvedPeer.name}
+                        className="w-12 h-12 rounded-2xl"
+                        textClassName="text-lg"
+                      />
+                      <p className="text-xs font-bold text-[#08246B] dark:text-white">
+                        {resolvedPeer.name}
+                      </p>
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] max-w-xs">
+                        {t('career.chatSayHello')}
+                      </p>
+                    </div>
+                  ) : (
+                    activeThread.messages.map((m) => {
+                      const isOutgoing = m.senderUid === myUid;
+                      const showSubject =
+                        Boolean(m.subject) &&
+                        m.subject.trim().toLowerCase() !== DEFAULT_CHAT_SUBJECT.toLowerCase();
+                      return (
+                        <div
+                          key={m.id}
+                          className={`group flex items-end gap-1.5 ${
+                            isOutgoing ? 'justify-end' : 'justify-start'
+                          }`}
+                        >
+                          {isOutgoing && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMsg(m.id)}
+                              aria-label="Delete message"
+                              title="Delete"
+                              className="opacity-60 sm:opacity-0 sm:group-hover:opacity-100 p-1 rounded-lg text-[#8A93A0] hover:text-red-500 transition-opacity shrink-0"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          )}
+
+                          <div
+                            className={`max-w-[82%] sm:max-w-[75%] px-3.5 py-2.5 rounded-2xl shadow-xs space-y-1 ${
+                              isOutgoing
+                                ? 'bg-[#FF6A00] text-white rounded-br-md'
+                                : 'bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white border border-[#DDE4EA] dark:border-[var(--dark-border)] rounded-bl-md'
+                            }`}
+                          >
+                            {showSubject && (
+                              <div
+                                className={`text-[10px] font-bold ${
+                                  isOutgoing ? 'text-white/85' : 'text-[#FF6A00]'
+                                }`}
+                              >
+                                {m.subject}
+                              </div>
+                            )}
+                            <p className="text-xs whitespace-pre-wrap break-words leading-relaxed">
+                              {m.text}
+                            </p>
+                            <div
+                              className={`flex items-center justify-end gap-1 text-[10px] font-mono tabular-nums ${
+                                isOutgoing ? 'text-white/80' : 'text-[#8A93A0]'
+                              }`}
+                            >
+                              <span>{formatChatTimestamp(m.createdAtMs)}</span>
+                              {isOutgoing &&
+                                (m.read ? (
+                                  <CheckCheck size={12} className="text-white" />
+                                ) : (
+                                  <Check size={12} className="text-white/75" />
+                                ))}
+                            </div>
+                          </div>
+
+                          {!isOutgoing && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMsg(m.id)}
+                              aria-label="Delete message"
+                              title="Delete"
+                              className="opacity-60 sm:opacity-0 sm:group-hover:opacity-100 p-1 rounded-lg text-[#8A93A0] hover:text-red-500 transition-opacity shrink-0"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                  <div ref={messagesEndRef} />
+                </div>
+
+                {/* Chat Composer Bar */}
+                <form
+                  onSubmit={handleSend}
+                  className="px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] flex items-end gap-2 shrink-0"
+                >
+                  <textarea
+                    ref={composerRef}
+                    value={draftText}
+                    onChange={(e) => setDraftText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSend();
+                      }
+                    }}
+                    placeholder={t('career.chatPlaceholder')}
+                    rows={1}
+                    maxLength={800}
+                    className="flex-1 min-h-[40px] max-h-28 px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00] resize-none leading-snug"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sending || !draftText.trim()}
+                    aria-label={t('career.chatSend')}
+                    className="min-h-[40px] px-4 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm disabled:opacity-45 transition-colors shrink-0"
+                  >
+                    <Send size={14} />
+                    <span className="hidden sm:inline">{t('career.chatSend')}</span>
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>
