@@ -8,6 +8,18 @@ export type CallDirection =
 
 export type SimSlot = 'SIM 1' | 'SIM 2' | null;
 
+export type SimSlotCarrier = 'ETC' | 'SFC' | 'other';
+
+export type SimCarriers = {
+  sim1: SimSlotCarrier;
+  sim2: SimSlotCarrier;
+};
+
+export type SimSyncPrefs = {
+  sim1Enabled: boolean;
+  sim2Enabled: boolean;
+};
+
 export type CallRecord = {
   id: string;
   number: string;
@@ -91,6 +103,7 @@ export type CalendarPrefs = {
 export type DateHeaderStyle = 'calls-strip' | 'sub-bar' | 'header' | 'hidden';
 export type QuickActionsStyle = 'sheet' | 'morph' | 'top-strip' | 'speed-dial';
 export type SavedContactsLayout = 'compact' | 'labeled';
+export type BottomNavStyle = 'classic' | 'floating' | 'auto-hide' | 'compact-scroll';
 
 export type BroadcastKind = 'update' | 'announcement' | 'tip' | 'urgent';
 export type BroadcastDisplayMode = 'banner' | 'ticker' | 'ribbon' | 'popup';
@@ -232,23 +245,33 @@ export type PointsHistoryEntry = {
 export type ContactBadgeItem = {
   id: string;
   days: number;
+  minutes: number;
+  shortLabel: string;
   title: string;
   description: string;
   points: number;
   earned: boolean;
   unlockedEatDate: string | null;
+  isSpecialRecognition?: boolean;
+  kind?: 'talk_time' | 'days';
 };
 
 export type ContactMilestoneRun = {
   days: number;
+  minutes?: number;
   streakStartDate: string;
   reachedDate: string;
+  kind?: 'talk_time' | 'days';
 };
 
 export type ContactMilestoneRecord = {
   id: string;
   contactKey: string;
   days: number;
+  minutes?: number;
+  shortLabel?: string;
+  isSpecialRecognition?: boolean;
+  milestoneKind?: 'talk_time' | 'days';
   streakStartDate: string;
   reachedDate: string;
   badgeId: string;
@@ -267,6 +290,8 @@ export type ContactStreakStatus = {
   longestStreak: number;
   totalConnectedDays: number;
   totalConnectedCalls: number;
+  totalTalkSeconds: number;
+  longestCallSeconds: number;
   quickCallbacksCount: number;
   taggedOrNotedCallsCount: number;
   lastConnectedDate: string | null;
@@ -276,16 +301,34 @@ export type ContactStreakStatus = {
   unlockedMilestones: number[];
   nextMilestoneDays: number | null;
   daysToNextMilestone: number;
+  nextMilestoneMinutes: number | null;
+  nextMilestoneLabel: string | null;
+  secondsToNextMilestone: number;
+  currentTierLabel: string | null;
+  hasSpecialRecognition: boolean;
   statusHeadline: string;
   statusSubtext: string;
   badges: ContactBadgeItem[];
   earnedBadgesCount: number;
+  dayBadges: ContactBadgeItem[];
+  earnedDayBadgesCount: number;
+  dayMilestoneRuns: ContactMilestoneRun[];
+  nextDayMilestoneDays: number | null;
+  nextDayMilestoneLabel: string | null;
+  daysUntilNextDayMilestone: number;
+  currentDayTierLabel: string | null;
+  hasDaySpecialRecognition: boolean;
+  calledToday: boolean;
+  streakAtRiskToday: boolean;
+  streakEncouragementText: string | null;
 };
 
 export type CallsTabState = {
   lastOpenedAt: number;
   unseenCallIds: string[];
 };
+
+export type UnansweredOutgoingDelayMinutes = 5 | 10 | 15 | 30;
 
 export type AlertTypePrefs = {
   missedCalls: boolean;
@@ -297,6 +340,9 @@ export type AlertTypePrefs = {
   longGapDays?: number;
   morningSummary?: boolean;
   morningSummaryHour?: number;
+  unansweredOutgoingReminderEnabled?: boolean;
+  unansweredOutgoingReminderDelayMinutes?: UnansweredOutgoingDelayMinutes;
+  streakEncouragementEnabled?: boolean;
 };
 
 export type WishChannel = 'sms' | 'whatsapp' | 'telegram' | 'instagram' | 'copy';
@@ -398,6 +444,12 @@ export type AppReleaseInput = {
   mandatory: boolean;
 };
 
+export type PopToastStyle =
+  | 'classic'
+  | 'compact-inline'
+  | 'dynamic-pill'
+  | 'slim-expandable';
+
 export type InAppNotificationPop = {
   id: string;
   kind:
@@ -420,6 +472,7 @@ export type InAppNotificationPop = {
   broadcastId?: string;
   broadcastKind?: BroadcastKind;
   holidayKey?: string;
+  toastStyle?: PopToastStyle;
   createdAtMs: number;
 };
 

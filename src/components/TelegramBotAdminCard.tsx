@@ -33,7 +33,7 @@ type TelegramStatusResponse = {
 };
 
 const CLOUD_RUN_CMD =
-  'gcloud run deploy call-analyzer-eth --source . --region europe-west1 --allow-unauthenticated --set-env-vars "APP_URL=https://YOUR_SERVICE_URL,TELEGRAM_ADMIN_CHAT_ID=YOUR_CHAT_ID" --set-secrets "TELEGRAM_BOT_TOKEN=TELEGRAM_BOT_TOKEN:latest"';
+  'gcloud run deploy call-analyzer-eth --project call-analyzer---eth --source . --region europe-west1 --allow-unauthenticated --set-env-vars "TELEGRAM_BOT_MODE=webhook,TELEGRAM_ADMIN_CHAT_ID=YOUR_CHAT_ID" --set-secrets "TELEGRAM_BOT_TOKEN=TELEGRAM_BOT_TOKEN:latest"';
 
 export function TelegramBotAdminCard({
   onNotice,

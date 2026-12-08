@@ -71,14 +71,52 @@ object CallLogReader {
         val slot: String,
         val carrierName: String,
         val displayName: String,
-        val subscriptionId: Int
+        val subscriptionId: Int,
+        val mcc: String = "",
+        val mnc: String = "",
+        val detectedCarrier: String = "other"
     ) {
         fun toJson(): JSONObject = JSONObject().apply {
             put("slot", slot)
             put("carrierName", carrierName)
             put("displayName", displayName)
             put("subscriptionId", subscriptionId)
+            put("mcc", mcc)
+            put("mnc", mnc)
+            put("detectedCarrier", detectedCarrier)
         }
+    }
+
+    private fun detectEthiopianCarrier(
+        mcc: String,
+        mnc: String,
+        carrierName: String,
+        displayName: String
+    ): String {
+        val cleanMcc = mcc.trim()
+        val cleanMnc = mnc.trim()
+        if (cleanMcc == "636") {
+            if (cleanMnc == "01" || cleanMnc == "1") return "ETC"
+            if (cleanMnc == "02" || cleanMnc == "2") return "SFC"
+        }
+        val combined = "$carrierName $displayName".lowercase()
+        if (
+            combined.contains("safaricom") ||
+            combined.contains("63602") ||
+            combined.contains("636-02") ||
+            Regex("\\bsfc\\b").containsMatchIn(combined)
+        ) {
+            return "SFC"
+        }
+        if (
+            combined.contains("ethio") ||
+            combined.contains("63601") ||
+            combined.contains("636-01") ||
+            Regex("\\betc\\b").containsMatchIn(combined)
+        ) {
+            return "ETC"
+        }
+        return "other"
     }
 
     private val OEM_SIM_COLUMN_CANDIDATES = listOf(
@@ -137,11 +175,28 @@ object CallLogReader {
                 } ?: return@mapNotNull null
                 val carrier = info.carrierName?.toString()?.trim().orEmpty()
                 val display = info.displayName?.toString()?.trim().orEmpty()
+                val rawMcc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    info.mccString?.trim().orEmpty()
+                } else {
+                    @Suppress("DEPRECATION")
+                    info.mcc.takeIf { it > 0 }?.toString().orEmpty()
+                }
+                val rawMnc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    info.mncString?.trim().orEmpty()
+                } else {
+                    @Suppress("DEPRECATION")
+                    info.mnc.takeIf { it > 0 }?.toString()?.padStart(2, '0').orEmpty()
+                }
+                val normalizedMnc = if (rawMnc.length == 1) "0$rawMnc" else rawMnc
+                val detectedCarrier = detectEthiopianCarrier(rawMcc, normalizedMnc, carrier, display)
                 ActiveSimInfo(
                     slot = slotLabel,
                     carrierName = carrier.ifEmpty { display },
                     displayName = display.ifEmpty { carrier },
-                    subscriptionId = info.subscriptionId
+                    subscriptionId = info.subscriptionId,
+                    mcc = rawMcc,
+                    mnc = normalizedMnc,
+                    detectedCarrier = detectedCarrier
                 )
             }
         } catch (_: Exception) {
@@ -251,7 +306,9 @@ object CallLogReader {
         afterId: Long,
         limit: Int? = null,
         beforeId: Long? = null,
-        includeHiddenNumbers: Boolean = false
+        includeHiddenNumbers: Boolean = false,
+        sim1Enabled: Boolean? = null,
+        sim2Enabled: Boolean? = null
     ): CallLogPageResult {
         if (!hasReadCallLogPermission(context)) {
             return CallLogPageResult(emptyList(), 0L, 0L, false)
@@ -259,6 +316,8 @@ object CallLogReader {
 
         val simLookup = getSimLookupCached(context)
         val syncStore = CallLogSyncStore(context)
+        val effectiveSim1Enabled = sim1Enabled ?: syncStore.isSim1Enabled()
+        val effectiveSim2Enabled = sim2Enabled ?: syncStore.isSim2Enabled()
         val oemSimColumns = getAvailableOemSimColumns(context)
         val fullProjection = (
             listOf(
@@ -398,6 +457,9 @@ object CallLogReader {
                     lookup = simLookup,
                     store = syncStore
                 )
+                if ((sim == "SIM 1" && !effectiveSim1Enabled) || (sim == "SIM 2" && !effectiveSim2Enabled)) {
+                    continue
+                }
 
                 results.add(
                     NativeCallEntry(
@@ -540,6 +602,9 @@ object CallLogReader {
                     lookup = simLookup,
                     store = syncStore
                 )
+                if (!syncStore.isSimEnabled(sim)) {
+                    continue
+                }
 
                 results.add(
                     NativeCallEntry(

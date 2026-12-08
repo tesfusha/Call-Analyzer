@@ -20,6 +20,11 @@ import {
   renderExplainerFrame,
   type PromoExplainerSceneId,
 } from '@/src/lib/promoExplainerRenderer';
+import {
+  isPromoHiggsfieldSceneId,
+  renderHiggsfieldFrame,
+  type PromoHiggsfieldSceneId,
+} from '@/src/lib/promoHiggsfieldRenderer';
 import { renderStorySceneContent } from '@/src/lib/promoStoryRenderer';
 
 export type PromoPaletteKey = 'navy' | 'obsidian' | 'bright';
@@ -45,7 +50,8 @@ export type PromoSceneId =
   | PromoFeatureId
   | PromoStorySceneId
   | PromoShotCraftSceneId
-  | PromoExplainerSceneId;
+  | PromoExplainerSceneId
+  | PromoHiggsfieldSceneId;
 
 export type PromoActiveScene = {
   id: PromoSceneId;
@@ -537,6 +543,15 @@ function getScenePromoCopy(id: PromoSceneId, headline: string): ScenePromoCopy {
       bullet2: '100% private on-device call analytics',
     };
   }
+  if (isPromoHiggsfieldSceneId(id)) {
+    return {
+      kicker: 'Higgsfield Creative Studio',
+      title: headline.trim() || 'Where Did Every Birr Go?',
+      subtitle: 'Editorial collage, paper diorama, channel-motion & studio cover promos.',
+      bullet1: 'Dual-SIM ETC & Safaricom ETB intelligence',
+      bullet2: '100% private on-device call analytics',
+    };
+  }
   switch (id) {
     case 'hook':
       return {
@@ -708,6 +723,31 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
 
   if (isPromoExplainerSceneId(scene.id)) {
     renderExplainerFrame({
+      ctx,
+      width: W,
+      height: H,
+      tSec,
+      totalDurationSec,
+      sceneId: scene.id,
+      sceneIndex,
+      sceneCount: activeScenes.length,
+      localT,
+      isBrightPalette: paletteKey === 'bright',
+      headline,
+      ctaText,
+      socialHandle,
+      logoImage,
+      captionMode,
+      captionText: captionLinesByScene?.[scene.id] ?? '',
+      showEndCardQr,
+      qrMatrix,
+      qrLabel,
+    });
+    return;
+  }
+
+  if (isPromoHiggsfieldSceneId(scene.id)) {
+    renderHiggsfieldFrame({
       ctx,
       width: W,
       height: H,

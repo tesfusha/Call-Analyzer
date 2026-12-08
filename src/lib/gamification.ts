@@ -3,7 +3,8 @@ import { isHiddenCallerNumber, normaliseEthPhone } from '@/src/lib/ethiopia';
 import {
   BADGE_DEFINITIONS,
   CONTACT_BADGE_DEFINITIONS,
-  CONTACT_MILESTONE_DAYS,
+  CONTACT_DAY_BADGE_DEFINITIONS,
+  CONTACT_MILESTONE_MINUTES,
   CONTACT_POINTS_CONFIG,
   CONTACT_STREAK_DAY_RULE,
   EAT_UTC_OFFSET_MS,
@@ -11,6 +12,8 @@ import {
   POINTS_CONFIG,
   QUICK_CALLBACK_BADGE_TARGET,
   STREAK_BONUS_DAYS,
+  formatContactDayStreakLabel,
+  formatContactMilestoneLabel,
 } from '@/src/lib/gamificationConstants';
 import type {
   BadgeRecord,
@@ -368,20 +371,49 @@ export function reconcileBadges(
   };
 }
 
+function formatCompactTalkTime(totalSeconds: number): string {
+  const safe = Math.max(0, Math.round(totalSeconds));
+  if (safe < 60) return `${safe}s`;
+  const totalMinutes = Math.floor(safe / 60);
+  if (totalMinutes < 60) return `${totalMinutes}m`;
+  const hrs = Math.floor(totalMinutes / 60);
+  const remMins = totalMinutes % 60;
+  return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
+}
+
 export function buildEmptyContactStatus(
   contactKey: string,
   number: string,
   displayName: string,
   tag = '',
 ): ContactStreakStatus {
+  const firstDef = CONTACT_BADGE_DEFINITIONS[0];
+  const firstDayDef = CONTACT_DAY_BADGE_DEFINITIONS[0];
   const badges: ContactBadgeItem[] = CONTACT_BADGE_DEFINITIONS.map((def) => ({
     id: def.id,
-    days: def.days,
+    days: def.minutes,
+    minutes: def.minutes,
+    shortLabel: def.shortLabel,
     title: def.title,
     description: def.description,
     points: def.points,
     earned: false,
     unlockedEatDate: null,
+    isSpecialRecognition: def.isSpecialRecognition,
+    kind: 'talk_time',
+  }));
+  const dayBadges: ContactBadgeItem[] = CONTACT_DAY_BADGE_DEFINITIONS.map((def) => ({
+    id: def.id,
+    days: def.days,
+    minutes: def.days,
+    shortLabel: def.shortLabel,
+    title: def.title,
+    description: def.description,
+    points: def.points,
+    earned: false,
+    unlockedEatDate: null,
+    isSpecialRecognition: def.isSpecialRecognition,
+    kind: 'days',
   }));
   return {
     contactKey,
@@ -392,6 +424,8 @@ export function buildEmptyContactStatus(
     longestStreak: 0,
     totalConnectedDays: 0,
     totalConnectedCalls: 0,
+    totalTalkSeconds: 0,
+    longestCallSeconds: 0,
     quickCallbacksCount: 0,
     taggedOrNotedCallsCount: 0,
     lastConnectedDate: null,
@@ -399,12 +433,28 @@ export function buildEmptyContactStatus(
     milestoneRuns: [],
     contactScore: 0,
     unlockedMilestones: [],
-    nextMilestoneDays: CONTACT_MILESTONE_DAYS[0],
-    daysToNextMilestone: CONTACT_MILESTONE_DAYS[0],
-    statusHeadline: 'No streak yet',
-    statusSubtext: 'Call or answer (incoming or outgoing) to start',
+    nextMilestoneDays: firstDef.minutes,
+    daysToNextMilestone: firstDef.minutes,
+    nextMilestoneMinutes: firstDef.minutes,
+    nextMilestoneLabel: firstDef.shortLabel,
+    secondsToNextMilestone: firstDef.minSeconds,
+    currentTierLabel: null,
+    hasSpecialRecognition: false,
+    statusHeadline: 'No calls yet',
+    statusSubtext: 'Call 3 days in a row or talk 15 min to unlock your first milestone',
     badges,
     earnedBadgesCount: 0,
+    dayBadges,
+    earnedDayBadgesCount: 0,
+    dayMilestoneRuns: [],
+    nextDayMilestoneDays: firstDayDef.days,
+    nextDayMilestoneLabel: firstDayDef.shortLabel,
+    daysUntilNextDayMilestone: firstDayDef.days,
+    currentDayTierLabel: null,
+    hasDaySpecialRecognition: false,
+    calledToday: false,
+    streakAtRiskToday: false,
+    streakEncouragementText: null,
   };
 }
 
@@ -423,7 +473,10 @@ export function computeContactStatuses(
     latestCallName: string;
     latestCallTimestamp: number;
     dayDirections: Map<string, { incoming: boolean; outgoing: boolean }>;
+    connectedCalls: Array<{ timestamp: number; duration: number; eatDate: string }>;
     totalConnectedCalls: number;
+    totalTalkSeconds: number;
+    longestCallSeconds: number;
     taggedOrNotedCallsCount: number;
     missedCalls: CallRecord[];
     outgoingCalls: CallRecord[];
@@ -440,7 +493,10 @@ export function computeContactStatuses(
         latestCallName: '',
         latestCallTimestamp: -1,
         dayDirections: new Map(),
+        connectedCalls: [],
         totalConnectedCalls: 0,
+        totalTalkSeconds: 0,
+        longestCallSeconds: 0,
         taggedOrNotedCallsCount: 0,
         missedCalls: [],
         outgoingCalls: [],
@@ -491,8 +547,18 @@ export function computeContactStatuses(
       (call.direction === 'incoming' || call.direction === 'outgoing') &&
       call.duration > 0
     ) {
+      const safeDuration = Math.max(0, Math.round(call.duration));
       bucket.totalConnectedCalls += 1;
+      bucket.totalTalkSeconds += safeDuration;
+      if (safeDuration > bucket.longestCallSeconds) {
+        bucket.longestCallSeconds = safeDuration;
+      }
       const eatDate = toEatDateString(call.timestamp);
+      bucket.connectedCalls.push({
+        timestamp: call.timestamp,
+        duration: safeDuration,
+        eatDate,
+      });
       const flags = bucket.dayDirections.get(eatDate) ?? { incoming: false, outgoing: false };
       if (call.direction === 'incoming') flags.incoming = true;
       if (call.direction === 'outgoing') flags.outgoing = true;
@@ -522,9 +588,8 @@ export function computeContactStatuses(
     let run = 0;
     let runStartDate: string | null = null;
     let prevDate: string | null = null;
-    const milestoneDates = new Map<number, string>();
-    const milestoneRuns: ContactMilestoneRun[] = [];
-    const seenRunMilestones = new Set<string>();
+    const dayMilestoneDates = new Map<number, string>();
+    const dayMilestoneRuns: ContactMilestoneRun[] = [];
 
     qualifyingDates.forEach((date) => {
       if (prevDate && eatDateDiffDays(prevDate, date) === 1) {
@@ -536,22 +601,15 @@ export function computeContactStatuses(
       if (run > longestStreak) {
         longestStreak = run;
       }
-      if (runStartDate) {
-        for (const m of CONTACT_MILESTONE_DAYS) {
-          if (run >= m) {
-            if (!milestoneDates.has(m)) {
-              milestoneDates.set(m, date);
-            }
-            const runKey = `${m}:${runStartDate}`;
-            if (!seenRunMilestones.has(runKey)) {
-              seenRunMilestones.add(runKey);
-              milestoneRuns.push({
-                days: m,
-                streakStartDate: runStartDate,
-                reachedDate: date,
-              });
-            }
-          }
+      for (const dayDef of CONTACT_DAY_BADGE_DEFINITIONS) {
+        if (run >= dayDef.days && !dayMilestoneDates.has(dayDef.days)) {
+          dayMilestoneDates.set(dayDef.days, date);
+          dayMilestoneRuns.push({
+            days: dayDef.days,
+            streakStartDate: runStartDate ?? date,
+            reachedDate: date,
+            kind: 'days',
+          });
         }
       }
       prevDate = date;
@@ -567,6 +625,29 @@ export function computeContactStatuses(
         currentStreakStartDate = runStartDate;
       }
     }
+
+    // Track exact EAT date each time-based talk milestone was reached chronologically
+    const sortedConnected = [...bucket.connectedCalls].sort((a, b) => a.timestamp - b.timestamp);
+    const firstConnectedDate = sortedConnected[0]?.eatDate ?? lastConnectedDate;
+    const milestoneDates = new Map<number, string>();
+    const milestoneRuns: ContactMilestoneRun[] = [];
+    let runningSeconds = 0;
+
+    sortedConnected.forEach((entry) => {
+      runningSeconds += entry.duration;
+      for (const def of CONTACT_BADGE_DEFINITIONS) {
+        if (runningSeconds >= def.minSeconds && !milestoneDates.has(def.minutes)) {
+          milestoneDates.set(def.minutes, entry.eatDate);
+          milestoneRuns.push({
+            days: def.minutes,
+            minutes: def.minutes,
+            streakStartDate: firstConnectedDate ?? entry.eatDate,
+            reachedDate: entry.eatDate,
+            kind: 'talk_time',
+          });
+        }
+      }
+    });
 
     // Count quick missed callbacks returned to this contact within reminder window
     let quickCallbacksCount = 0;
@@ -587,58 +668,132 @@ export function computeContactStatuses(
       });
     }
 
+    const totalTalkSeconds = bucket.totalTalkSeconds;
     const badges: ContactBadgeItem[] = CONTACT_BADGE_DEFINITIONS.map((def) => {
-      const earned = longestStreak >= def.days;
+      const earned = totalTalkSeconds >= def.minSeconds;
       return {
         id: def.id,
-        days: def.days,
+        days: def.minutes,
+        minutes: def.minutes,
+        shortLabel: def.shortLabel,
         title: def.title,
         description: def.description,
         points: def.points,
         earned,
-        unlockedEatDate: earned ? milestoneDates.get(def.days) ?? lastConnectedDate : null,
+        unlockedEatDate: earned ? milestoneDates.get(def.minutes) ?? lastConnectedDate : null,
+        isSpecialRecognition: def.isSpecialRecognition,
+        kind: 'talk_time',
       };
     });
 
-    const unlockedMilestones = badges.filter((b) => b.earned).map((b) => b.days);
+    const dayBadges: ContactBadgeItem[] = CONTACT_DAY_BADGE_DEFINITIONS.map((def) => {
+      const earned = longestStreak >= def.days;
+      return {
+        id: def.id,
+        days: def.days,
+        minutes: def.days,
+        shortLabel: def.shortLabel,
+        title: def.title,
+        description: def.description,
+        points: def.points,
+        earned,
+        unlockedEatDate: earned ? dayMilestoneDates.get(def.days) ?? lastConnectedDate : null,
+        isSpecialRecognition: def.isSpecialRecognition,
+        kind: 'days',
+      };
+    });
+
+    const unlockedMilestones = badges.filter((b) => b.earned).map((b) => b.minutes);
+    const earnedDayBadgesCount = dayBadges.filter((b) => b.earned).length;
     const milestonePoints = badges.reduce((sum, b) => sum + (b.earned ? b.points : 0), 0);
+    const dayMilestonePoints = dayBadges.reduce((sum, b) => sum + (b.earned ? b.points : 0), 0);
     const totalConnectedDays = qualifyingDates.length;
 
     const contactScore =
       totalConnectedDays * CONTACT_POINTS_CONFIG.CONNECTED_DAY +
       quickCallbacksCount * CONTACT_POINTS_CONFIG.QUICK_CALLBACK +
       bucket.taggedOrNotedCallsCount * CONTACT_POINTS_CONFIG.CALL_TAG_OR_NOTE +
-      milestonePoints;
+      milestonePoints +
+      dayMilestonePoints;
 
-    const nextMilestoneDays =
-      CONTACT_MILESTONE_DAYS.find((m) => m > currentStreak) ?? null;
-    const daysToNextMilestone =
-      nextMilestoneDays !== null ? Math.max(0, nextMilestoneDays - currentStreak) : 0;
+    const nextBadgeDef =
+      CONTACT_BADGE_DEFINITIONS.find((def) => totalTalkSeconds < def.minSeconds) ?? null;
+    const nextMilestoneMinutes = nextBadgeDef?.minutes ?? null;
+    const nextMilestoneLabel = nextBadgeDef?.shortLabel ?? null;
+    const secondsToNextMilestone = nextBadgeDef
+      ? Math.max(0, nextBadgeDef.minSeconds - totalTalkSeconds)
+      : 0;
+    const daysToNextMilestone = nextBadgeDef
+      ? Math.max(1, Math.ceil(secondsToNextMilestone / 60))
+      : 0;
+
+    const nextDayBadgeDef =
+      CONTACT_DAY_BADGE_DEFINITIONS.find((def) => currentStreak < def.days) ?? null;
+    const nextDayMilestoneDays = nextDayBadgeDef?.days ?? null;
+    const nextDayMilestoneLabel = nextDayBadgeDef?.shortLabel ?? null;
+    const daysUntilNextDayMilestone = nextDayBadgeDef
+      ? Math.max(0, nextDayBadgeDef.days - currentStreak)
+      : 0;
 
     const highestEarnedBadge = [...badges].reverse().find((b) => b.earned) ?? null;
-    const highestCurrentBadge =
-      [...badges].reverse().find((b) => currentStreak >= b.days) ?? null;
+    const highestEarnedDayBadge = [...dayBadges].reverse().find((b) => b.earned) ?? null;
+    const hasSpecialRecognition = Boolean(
+      badges.find((b) => b.isSpecialRecognition)?.earned,
+    );
+    const hasDaySpecialRecognition = Boolean(
+      dayBadges.find((b) => b.isSpecialRecognition)?.earned,
+    );
+    const currentTierLabel = highestEarnedBadge?.shortLabel ?? null;
+    const currentDayTierLabel = highestEarnedDayBadge?.shortLabel ?? null;
+    const compactTalk = formatCompactTalkTime(totalTalkSeconds);
+    const calledToday = lastConnectedDate === todayEat;
+    const streakAtRiskToday = currentStreak >= 3 && !calledToday;
 
-    let statusHeadline = 'No streak yet';
-    let statusSubtext = 'Call or answer (incoming or outgoing) to start';
-
-    if (currentStreak >= 3) {
-      statusHeadline = `You made ${currentStreak} days!`;
-      statusSubtext = highestCurrentBadge
-        ? `Active ${currentStreak}-day streak · ${highestCurrentBadge.title}`
-        : `Active ${currentStreak}-day streak`;
+    let streakEncouragementText: string | null = null;
+    if (currentStreak >= 31) {
+      streakEncouragementText = calledToday
+        ? `${currentStreak} days strong! Special 1+ month streak — keep it going.`
+        : `${currentStreak}-day special streak! Call today to keep it alive.`;
+    } else if (currentStreak >= 3) {
+      if (!calledToday) {
+        streakEncouragementText = `${currentStreak}-day streak — call today to keep your streak going!`;
+      } else if (nextDayBadgeDef) {
+        streakEncouragementText = `${currentStreak}-day streak active! ${daysUntilNextDayMilestone} more day${daysUntilNextDayMilestone === 1 ? '' : 's'} to ${nextDayBadgeDef.shortLabel}${nextDayBadgeDef.isSpecialRecognition ? ' Special' : ''}.`;
+      }
     } else if (currentStreak > 0) {
       const needed = 3 - currentStreak;
-      statusHeadline = `${currentStreak} day${currentStreak === 1 ? '' : 's'} active`;
-      statusSubtext = `${needed} more day${needed === 1 ? '' : 's'} to unlock 3 Days Connected`;
-    } else if (longestStreak >= 3) {
-      statusHeadline = `Best: ${longestStreak} days`;
-      statusSubtext = highestEarnedBadge
-        ? `${highestEarnedBadge.title} earned · Call today to restart`
-        : 'Streak paused · Call today to restart';
-    } else if (totalConnectedDays > 0) {
-      statusHeadline = `${totalConnectedDays} connected day${totalConnectedDays === 1 ? '' : 's'}`;
-      statusSubtext = 'Call consecutive days to unlock 3 Days Connected';
+      streakEncouragementText = `${needed} more day${needed === 1 ? '' : 's'} in a row to start a 3-day streak.`;
+    }
+
+    let statusHeadline = 'No calls yet';
+    let statusSubtext = 'Call 3 days in a row or talk 15 min to unlock your first milestone';
+
+    if (currentStreak >= 31 && hasSpecialRecognition) {
+      statusHeadline = `${currentStreak}d Special · 3+ hrs`;
+      statusSubtext = `${compactTalk} talk time · Both Special tiers unlocked — keep it going!`;
+    } else if (currentStreak >= 31) {
+      statusHeadline = `${currentStreak}d Special Streak · ${compactTalk}`;
+      statusSubtext = calledToday
+        ? 'Over 1 month in a row! Keep this special streak alive.'
+        : 'Call today to protect your 1+ month special streak.';
+    } else if (currentStreak >= 3) {
+      statusHeadline = `${currentStreak}d streak · ${compactTalk}`;
+      statusSubtext = !calledToday
+        ? `Call today to keep your ${currentStreak}-day streak alive`
+        : nextDayBadgeDef
+          ? `${daysUntilNextDayMilestone}d to ${nextDayBadgeDef.shortLabel}${nextDayBadgeDef.isSpecialRecognition ? ' Special' : ''}`
+          : `${compactTalk} total talk time`;
+    } else if (hasSpecialRecognition) {
+      statusHeadline = `3+ hrs · Special Recognition`;
+      statusSubtext = `${compactTalk} total talk time · Top talk tier unlocked`;
+    } else if (highestEarnedBadge) {
+      statusHeadline = `${highestEarnedBadge.shortLabel} milestone · ${compactTalk}`;
+      statusSubtext = nextBadgeDef
+        ? `${formatCompactTalkTime(secondsToNextMilestone)} to ${nextBadgeDef.shortLabel}${nextBadgeDef.isSpecialRecognition ? ' Special Recognition' : ''}`
+        : `${highestEarnedBadge.title} unlocked`;
+    } else if (totalTalkSeconds > 0) {
+      statusHeadline = currentStreak > 0 ? `${currentStreak}d · ${compactTalk}` : `${compactTalk} talked`;
+      statusSubtext = `${formatCompactTalkTime(secondsToNextMilestone)} to ${CONTACT_MILESTONE_MINUTES[0]} min · ${Math.max(1, 3 - currentStreak)}d to 3-day streak`;
     }
 
     result[key] = {
@@ -650,6 +805,8 @@ export function computeContactStatuses(
       longestStreak,
       totalConnectedDays,
       totalConnectedCalls: bucket.totalConnectedCalls,
+      totalTalkSeconds,
+      longestCallSeconds: bucket.longestCallSeconds,
       quickCallbacksCount,
       taggedOrNotedCallsCount: bucket.taggedOrNotedCallsCount,
       lastConnectedDate,
@@ -657,12 +814,28 @@ export function computeContactStatuses(
       milestoneRuns,
       contactScore,
       unlockedMilestones,
-      nextMilestoneDays,
+      nextMilestoneDays: nextMilestoneMinutes,
       daysToNextMilestone,
+      nextMilestoneMinutes,
+      nextMilestoneLabel,
+      secondsToNextMilestone,
+      currentTierLabel,
+      hasSpecialRecognition,
       statusHeadline,
       statusSubtext,
       badges,
       earnedBadgesCount: unlockedMilestones.length,
+      dayBadges,
+      earnedDayBadgesCount,
+      dayMilestoneRuns,
+      nextDayMilestoneDays,
+      nextDayMilestoneLabel,
+      daysUntilNextDayMilestone,
+      currentDayTierLabel,
+      hasDaySpecialRecognition,
+      calledToday,
+      streakAtRiskToday,
+      streakEncouragementText,
     };
   });
 
@@ -689,36 +862,37 @@ export function reconcileContactMilestones(
   const existingPointIds = new Set(existingHistory.map((item) => item.id));
   const newPointEntries: PointsHistoryEntry[] = [];
   const newlyUnlocked: ContactMilestoneRecord[] = [];
-  const badgeDefByDays = new Map(CONTACT_BADGE_DEFINITIONS.map((d) => [d.days, d]));
+  const badgeDefByMinutes = new Map(CONTACT_BADGE_DEFINITIONS.map((d) => [d.minutes, d]));
+  const dayDefByDays = new Map(CONTACT_DAY_BADGE_DEFINITIONS.map((d) => [d.days, d]));
 
   Object.values(contactStatuses).forEach((status) => {
-    if (!status.milestoneRuns || status.milestoneRuns.length === 0) return;
+    const hasTimeRuns = Boolean(status.milestoneRuns && status.milestoneRuns.length > 0);
+    const hasDayRuns = Boolean(status.dayMilestoneRuns && status.dayMilestoneRuns.length > 0);
+    if (!hasTimeRuns && !hasDayRuns) return;
 
     const pendingForContact: ContactMilestoneRecord[] = [];
 
-    status.milestoneRuns.forEach((run) => {
-      const def = badgeDefByDays.get(run.days);
+    (status.milestoneRuns ?? []).forEach((run) => {
+      const minutes = run.minutes ?? run.days;
+      const def = badgeDefByMinutes.get(minutes);
       if (!def) return;
 
-      const milestoneId = `${status.contactKey}:${run.days}:${run.streakStartDate}`;
-      const legacyPointId = `contact_milestone:${status.contactKey}:${run.days}`;
-      const runPointId = `contact_milestone:${status.contactKey}:${run.days}:${run.streakStartDate}`;
+      const milestoneId = `${status.contactKey}:time:${def.minutes}`;
+      const runPointId = `contact_time_milestone:${status.contactKey}:${def.minutes}`;
 
-      const hasLegacyPoint = existingPointIds.has(legacyPointId);
       const hasRunPoint = existingPointIds.has(runPointId);
 
       const parsedUtc = parseEatDateToUtcMidnight(run.reachedDate);
       const reachedTs =
         parsedUtc !== null ? parsedUtc + 12 * 3_600_000 - EAT_UTC_OFFSET_MS : nowMs;
 
-      // Never award points twice for the same streak run (and honor Step 5 legacy IDs)
-      if (!hasLegacyPoint && !hasRunPoint && !byId.has(milestoneId)) {
+      if (!hasRunPoint && !byId.has(milestoneId)) {
         existingPointIds.add(runPointId);
         newPointEntries.push({
           id: runPointId,
           reason: 'contact_milestone',
           points: def.points,
-          label: `${def.days}-day streak (${status.displayName})`,
+          label: `${def.shortLabel} talk milestone (${status.displayName})`,
           timestamp: reachedTs,
           eatDate: run.reachedDate,
           meta: status.contactKey,
@@ -729,30 +903,77 @@ export function reconcileContactMilestones(
 
       const diffFromToday = eatDateDiffDays(run.reachedDate, todayEat);
       const isRecentOrActive =
-        status.currentStreak > 0 &&
-        status.currentStreakStartDate === run.streakStartDate &&
-        Number.isFinite(diffFromToday) &&
-        diffFromToday <= 1;
-
-      const legacyEntry = hasLegacyPoint
-        ? existingHistory.find((item) => item.id === legacyPointId)
-        : undefined;
+        Number.isFinite(diffFromToday) && diffFromToday >= 0 && diffFromToday <= 1;
 
       const record: ContactMilestoneRecord = {
         id: milestoneId,
         contactKey: status.contactKey,
-        days: run.days,
+        days: def.minutes,
+        minutes: def.minutes,
+        shortLabel: def.shortLabel || formatContactMilestoneLabel(def.minutes, def.isSpecialRecognition),
+        isSpecialRecognition: def.isSpecialRecognition,
+        milestoneKind: 'talk_time',
         streakStartDate: run.streakStartDate,
         reachedDate: run.reachedDate,
         badgeId: def.id,
         badgeTitle: def.title,
         points: def.points,
-        awardedAt: legacyEntry?.timestamp ?? reachedTs,
-        celebratedAt: hasLegacyPoint
-          ? (legacyEntry?.timestamp ?? reachedTs)
-          : isRecentOrActive
-            ? null
-            : nowMs,
+        awardedAt: reachedTs,
+        celebratedAt: isRecentOrActive ? null : nowMs,
+      };
+
+      byId.set(milestoneId, record);
+      newlyUnlocked.push(record);
+      if (record.celebratedAt === null) {
+        pendingForContact.push(record);
+      }
+    });
+
+    (status.dayMilestoneRuns ?? []).forEach((run) => {
+      const def = dayDefByDays.get(run.days);
+      if (!def) return;
+
+      const milestoneId = `${status.contactKey}:day:${def.days}`;
+      const runPointId = `contact_day_milestone:${status.contactKey}:${def.days}`;
+      const hasRunPoint = existingPointIds.has(runPointId);
+
+      const parsedUtc = parseEatDateToUtcMidnight(run.reachedDate);
+      const reachedTs =
+        parsedUtc !== null ? parsedUtc + 12 * 3_600_000 - EAT_UTC_OFFSET_MS : nowMs;
+
+      if (!hasRunPoint && !byId.has(milestoneId)) {
+        existingPointIds.add(runPointId);
+        newPointEntries.push({
+          id: runPointId,
+          reason: 'contact_milestone',
+          points: def.points,
+          label: `${def.shortLabel} call streak (${status.displayName})`,
+          timestamp: reachedTs,
+          eatDate: run.reachedDate,
+          meta: status.contactKey,
+        });
+      }
+
+      if (byId.has(milestoneId)) return;
+
+      const diffFromToday = eatDateDiffDays(run.reachedDate, todayEat);
+      const isRecentOrActive =
+        Number.isFinite(diffFromToday) && diffFromToday >= 0 && diffFromToday <= 1;
+
+      const record: ContactMilestoneRecord = {
+        id: milestoneId,
+        contactKey: status.contactKey,
+        days: def.days,
+        shortLabel: def.shortLabel || formatContactDayStreakLabel(def.days, def.isSpecialRecognition),
+        isSpecialRecognition: def.isSpecialRecognition,
+        milestoneKind: 'days',
+        streakStartDate: run.streakStartDate,
+        reachedDate: run.reachedDate,
+        badgeId: def.id,
+        badgeTitle: def.title,
+        points: def.points,
+        awardedAt: reachedTs,
+        celebratedAt: isRecentOrActive ? null : nowMs,
       };
 
       byId.set(milestoneId, record);
@@ -763,9 +984,14 @@ export function reconcileContactMilestones(
     });
 
     // If a single import/sync unlocked multiple active milestones for the same contact,
-    // only celebrate the highest one and mark lower ones in the same batch as celebrated.
+    // only celebrate the highest one (prioritizing Special Recognition) and mark lower ones as celebrated.
     if (pendingForContact.length > 1) {
-      pendingForContact.sort((a, b) => b.days - a.days);
+      pendingForContact.sort(
+        (a, b) =>
+          Number(Boolean(b.isSpecialRecognition)) - Number(Boolean(a.isSpecialRecognition)) ||
+          b.points - a.points ||
+          (b.minutes ?? b.days) - (a.minutes ?? a.days),
+      );
       for (let i = 1; i < pendingForContact.length; i += 1) {
         const lower = pendingForContact[i];
         const updated: ContactMilestoneRecord = {

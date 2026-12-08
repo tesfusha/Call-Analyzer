@@ -6,6 +6,7 @@ export type ApiServerHealthResult = {
   ok: boolean;
   origin: string;
   error?: string;
+  telegramConfigured?: boolean;
   ttsConfigured?: {
     gemini: boolean;
     elevenlabs: boolean;
@@ -128,6 +129,7 @@ export async function testApiServerHealth(rawUrl: string): Promise<ApiServerHeal
     }
     const data = (await res.json()) as {
       ok?: boolean;
+      telegramConfigured?: boolean;
       ttsConfigured?: {
         gemini?: boolean;
         elevenlabs?: boolean;
@@ -145,6 +147,7 @@ export async function testApiServerHealth(rawUrl: string): Promise<ApiServerHeal
     return {
       ok: true,
       origin,
+      telegramConfigured: Boolean(data.telegramConfigured),
       ttsConfigured: {
         gemini: Boolean(data.ttsConfigured?.gemini),
         elevenlabs: Boolean(data.ttsConfigured?.elevenlabs),

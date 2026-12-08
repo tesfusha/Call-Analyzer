@@ -28,7 +28,10 @@ import type {
   ScheduledCall,
   SentWishRecord,
   SettingsSectionId,
+  SimCarriers,
   SimLabels,
+  SimSlotCarrier,
+  SimSyncPrefs,
   StreakRecord,
   VoiceBundleSlot,
   VoiceBundles,
@@ -103,6 +106,25 @@ export function sanitizeSimLabels(s: Partial<SimLabels> | undefined): SimLabels 
   };
 }
 
+function sanitizeSingleSimCarrier(value: unknown): SimSlotCarrier {
+  if (value === 'ETC' || value === 'SFC' || value === 'other') return value;
+  return 'other';
+}
+
+export function sanitizeSimCarriers(c: Partial<SimCarriers> | undefined): SimCarriers {
+  return {
+    sim1: sanitizeSingleSimCarrier(c?.sim1),
+    sim2: sanitizeSingleSimCarrier(c?.sim2),
+  };
+}
+
+export function sanitizeSimSyncPrefs(p: Partial<SimSyncPrefs> | undefined): SimSyncPrefs {
+  return {
+    sim1Enabled: p?.sim1Enabled !== false,
+    sim2Enabled: p?.sim2Enabled !== false,
+  };
+}
+
 export function sanitizeCalendarPrefs(c: Partial<CalendarPrefs> | undefined): CalendarPrefs {
   return {
     defaultLang: c?.defaultLang === 'amharic' ? 'amharic' : 'english',
@@ -155,6 +177,15 @@ export function sanitizeAlertTypePrefs(a: Partial<AlertTypePrefs> | undefined): 
   const morningSummaryHour = Number.isFinite(rawMorningHour)
     ? Math.max(5, Math.min(12, Math.round(rawMorningHour)))
     : DEFAULT_ALERT_TYPE_PREFS.morningSummaryHour ?? 8;
+  const rawOutgoingDelay = Number(a?.unansweredOutgoingReminderDelayMinutes);
+  const unansweredOutgoingReminderDelayMinutes: 5 | 10 | 15 | 30 =
+    rawOutgoingDelay === 5
+      ? 5
+      : rawOutgoingDelay === 15
+        ? 15
+        : rawOutgoingDelay === 30
+          ? 30
+          : 10;
   return {
     missedCalls:
       typeof a?.missedCalls === 'boolean' ? a.missedCalls : DEFAULT_ALERT_TYPE_PREFS.missedCalls,
@@ -180,6 +211,15 @@ export function sanitizeAlertTypePrefs(a: Partial<AlertTypePrefs> | undefined): 
         ? a.morningSummary
         : DEFAULT_ALERT_TYPE_PREFS.morningSummary ?? true,
     morningSummaryHour,
+    unansweredOutgoingReminderEnabled:
+      typeof a?.unansweredOutgoingReminderEnabled === 'boolean'
+        ? a.unansweredOutgoingReminderEnabled
+        : DEFAULT_ALERT_TYPE_PREFS.unansweredOutgoingReminderEnabled ?? true,
+    unansweredOutgoingReminderDelayMinutes,
+    streakEncouragementEnabled:
+      typeof a?.streakEncouragementEnabled === 'boolean'
+        ? a.streakEncouragementEnabled
+        : DEFAULT_ALERT_TYPE_PREFS.streakEncouragementEnabled ?? true,
   };
 }
 

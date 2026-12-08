@@ -11,6 +11,9 @@ android
 .claude
 graphify-out
 public/assets/aistudio
+tests
+qa
+docs
 *.log
 *.apk
 *.aab

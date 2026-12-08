@@ -148,6 +148,9 @@ export type NativeActiveSimInfo = {
   carrierName: string;
   displayName: string;
   subscriptionId: number;
+  mcc: string;
+  mnc: string;
+  detectedCarrier: 'ETC' | 'SFC' | 'other';
 };
 
 type NativeCallLogSyncPlugin = {
@@ -165,6 +168,8 @@ type NativeCallLogSyncPlugin = {
     limit?: number;
     fullResync?: boolean;
     includeHiddenNumbers?: boolean;
+    sim1Enabled?: boolean;
+    sim2Enabled?: boolean;
   }) => Promise<{
     calls?: NativeCallLogEntry[];
     returnedCallIds?: string[];
@@ -185,6 +190,8 @@ type NativeCallLogSyncPlugin = {
     quietEndHour: number;
     onlySavedContacts?: boolean;
     savedNumberKeys?: string[];
+    sim1Enabled?: boolean;
+    sim2Enabled?: boolean;
   }) => Promise<{ saved?: boolean }>;
   markMissedCallReturned?: (opts: { number: string }) => Promise<{ marked?: boolean }>;
   startListening?: () => Promise<void>;
@@ -753,12 +760,20 @@ export async function getNativeActiveSims(): Promise<NativeActiveSimInfo[]> {
       .filter((item): item is Partial<NativeActiveSimInfo> & { slot: 'SIM 1' | 'SIM 2' } =>
         item?.slot === 'SIM 1' || item?.slot === 'SIM 2',
       )
-      .map((item) => ({
-        slot: item.slot,
-        carrierName: String(item.carrierName || '').trim(),
-        displayName: String(item.displayName || '').trim(),
-        subscriptionId: Number(item.subscriptionId) || 0,
-      }));
+      .map((item) => {
+        const rawDetected = String(item.detectedCarrier || '').trim().toUpperCase();
+        const detectedCarrier: 'ETC' | 'SFC' | 'other' =
+          rawDetected === 'ETC' ? 'ETC' : rawDetected === 'SFC' ? 'SFC' : 'other';
+        return {
+          slot: item.slot,
+          carrierName: String(item.carrierName || '').trim(),
+          displayName: String(item.displayName || '').trim(),
+          subscriptionId: Number(item.subscriptionId) || 0,
+          mcc: String(item.mcc || '').trim(),
+          mnc: String(item.mnc || '').trim(),
+          detectedCarrier,
+        };
+      });
   } catch {
     return [];
   }
@@ -768,6 +783,8 @@ export async function syncNativeCallLogIncremental(opts?: {
   sinceId?: number;
   fullResync?: boolean;
   includeHiddenNumbers?: boolean;
+  sim1Enabled?: boolean;
+  sim2Enabled?: boolean;
   pageSize?: number;
   maxPages?: number;
   onProgress?: (loadedCount: number, page: number) => void;
@@ -811,6 +828,8 @@ export async function syncNativeCallLogIncremental(opts?: {
           ...(typeof opts?.includeHiddenNumbers === 'boolean'
             ? { includeHiddenNumbers: opts.includeHiddenNumbers }
             : {}),
+          ...(typeof opts?.sim1Enabled === 'boolean' ? { sim1Enabled: opts.sim1Enabled } : {}),
+          ...(typeof opts?.sim2Enabled === 'boolean' ? { sim2Enabled: opts.sim2Enabled } : {}),
           ...(typeof cursorBeforeId === 'number' ? { beforeId: cursorBeforeId } : {}),
           limit: pageSize,
         });
@@ -1037,11 +1056,15 @@ export async function getInstalledMessagingApps(): Promise<InstalledMessagingApp
 export async function updateNativeMissedCallSettings(opts: {
   enabled: boolean;
   delayMinutes: 5 | 7 | 10;
+  outgoingReminderEnabled?: boolean;
+  outgoingReminderDelayMinutes?: 5 | 10 | 15 | 30;
   quietHoursEnabled: boolean;
   quietStartHour: number;
   quietEndHour: number;
   onlySavedContacts?: boolean;
   savedNumberKeys?: string[];
+  sim1Enabled?: boolean;
+  sim2Enabled?: boolean;
 }): Promise<void> {
   const plugin = getCapacitor()?.Plugins?.CallLogSync;
   if (!plugin || typeof plugin.updateMissedCallSettings !== 'function') return;

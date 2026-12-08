@@ -36,6 +36,8 @@ export const ProfileEditModal = memo(function ProfileEditModal({
   const {
     authUser,
     authProvider,
+    isTelegramSession,
+    telegramAccount,
     profileName,
     userPhone,
     userBio,
@@ -52,7 +54,11 @@ export const ProfileEditModal = memo(function ProfileEditModal({
   const prevOpenRef = useRef(false);
 
   const resolvedCurrentName =
-    profileName?.trim() || authUser?.displayName?.trim() || authUser?.email?.split('@')[0] || '';
+    profileName?.trim() ||
+    authUser?.displayName?.trim() ||
+    authUser?.email?.split('@')[0] ||
+    telegramAccount?.displayName ||
+    '';
   const resolvedCurrentPhoto = userPhotoUrl ?? null;
   const resolvedCurrentBio = userBio?.trim() || '';
 
@@ -448,7 +454,21 @@ export const ProfileEditModal = memo(function ProfileEditModal({
 
                 {activeTab === 'password' && (
                   <div className="space-y-4">
-                    {authProvider === 'google' ? (
+                    {isTelegramSession ? (
+                      <div className="rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex items-start gap-3">
+                        <Lock size={18} className="text-[#0088CC] shrink-0 mt-0.5" />
+                        <div className="space-y-1 text-xs">
+                          <p className="font-semibold text-[#08246B] dark:text-white">
+                            Signed in with Telegram
+                          </p>
+                          <p className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-relaxed">
+                            Your workspace is unlocked via Telegram{' '}
+                            {telegramAccount?.username ? `(@${telegramAccount.username})` : 'on this device'}.
+                            No password is required. Connect a Google account in Settings anytime for Cloud Sync.
+                          </p>
+                        </div>
+                      </div>
+                    ) : authProvider === 'google' ? (
                       <div className="rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex items-start gap-3">
                         <Lock size={18} className="text-[#FF6A00] shrink-0 mt-0.5" />
                         <div className="space-y-1 text-xs">

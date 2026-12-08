@@ -1,8 +1,8 @@
-import { computeBundleStatus } from '@/src/lib/ethiopia';
+import { computeBundleStatus, DEFAULT_SIM_SYNC_PREFS } from '@/src/lib/ethiopia';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import { translateUi, uiLangToCalendarLang, type UiLang } from '@/src/lib/i18n';
 import { triageUnreturnedMissedCalls } from '@/src/lib/reminders';
-import type { CallRecord, VoiceBundles } from '@/src/types/call';
+import type { CallRecord, SimSyncPrefs, VoiceBundles } from '@/src/types/call';
 
 export type WidgetBundleStatusLevel = 'ok' | 'low' | 'expired' | 'none';
 
@@ -28,6 +28,7 @@ export function buildHomeWidgetSnapshot(params: {
   dismissedMissedIds: Set<string>;
   favorites?: Set<string>;
   voiceBundles: VoiceBundles;
+  simSyncPrefs?: SimSyncPrefs;
   billingMode?: 'per-second' | 'per-minute';
   uiLang: UiLang;
   isDark: boolean;
@@ -35,6 +36,7 @@ export function buildHomeWidgetSnapshot(params: {
 }): HomeWidgetSnapshot {
   const now = params.now ?? new Date();
   const billingMode = params.billingMode ?? 'per-second';
+  const simSyncPrefs = params.simSyncPrefs ?? DEFAULT_SIM_SYNC_PREFS;
   const calLang = uiLangToCalendarLang(params.uiLang);
   const rawEc = formatEthiopianShort(now, calLang);
   const ecDateLabel = params.uiLang === 'am' ? `${rawEc} ዓ.ም` : `${rawEc} EC`;
@@ -49,11 +51,11 @@ export function buildHomeWidgetSnapshot(params: {
 
   const enabledBundleStatuses = (
     [
-      { slot: 'SIM 1' as const, bundle: params.voiceBundles.sim1 },
-      { slot: 'SIM 2' as const, bundle: params.voiceBundles.sim2 },
+      { slot: 'SIM 1' as const, bundle: params.voiceBundles.sim1, simEnabled: simSyncPrefs.sim1Enabled },
+      { slot: 'SIM 2' as const, bundle: params.voiceBundles.sim2, simEnabled: simSyncPrefs.sim2Enabled },
     ] as const
   )
-    .filter((entry) => entry.bundle.enabled)
+    .filter((entry) => entry.simEnabled && entry.bundle.enabled)
     .map((entry) =>
       computeBundleStatus(entry.slot, entry.bundle, params.calls, billingMode, now.getTime()),
     );

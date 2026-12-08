@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import { PromoAudioPanel } from '@/src/components/PromoAudioPanel';
-import { APP_NAME, APP_TELEGRAM_URL, APP_VERSION } from '@/src/lib/appInfo';
+import { APP_NAME, APP_TELEGRAM_URL, APP_VERSION, APP_VERSION_CODE } from '@/src/lib/appInfo';
 import { isNativeCapacitor } from '@/src/lib/capacitor';
 import { saveAndShareBytes } from '@/src/lib/export';
 import { triggerHaptic } from '@/src/lib/haptics';
@@ -72,6 +72,12 @@ import {
   type PromoExplainerPackId,
 } from '@/src/lib/promoExplainerRenderer';
 import {
+  PROMO_HIGGSFIELD_PACKS,
+  buildHiggsfieldCliPack,
+  getPromoHiggsfieldPackById,
+  type PromoHiggsfieldPackId,
+} from '@/src/lib/promoHiggsfieldRenderer';
+import {
   PROMO_STORIES,
   getPromoStoryById,
   type PromoStoryId,
@@ -80,7 +86,7 @@ import { useCalls } from '@/src/store/CallsContext';
 
 type AspectKey = '19.5:9' | '9:16' | '1:1' | '16:9';
 type ExportQualityKey = '720p' | '1080p';
-type PromoContentType = 'story' | 'features' | 'shotcraft' | 'explainer';
+type PromoContentType = 'story' | 'features' | 'shotcraft' | 'explainer' | 'higgsfield';
 type StudioTabKey = 'story' | 'visuals' | 'audio' | 'export';
 
 type FeatureSceneTemplate = {
@@ -119,8 +125,8 @@ const PROMO_PRESETS: Array<{
   { id: 'all', label: `All (${FEATURE_CATALOG.length})`, features: ALL_FEATURE_IDS },
   {
     id: 'v109',
-    label: `v${APP_VERSION} New (19s)`,
-    features: ['hook', 'profileSetup', 'savedContacts', 'trends', 'privacy'],
+    label: `v${APP_VERSION} B${APP_VERSION_CODE} New (19s)`,
+    features: ['hook', 'tariffs', 'ussd', 'birthdayWish', 'privacy'],
   },
   {
     id: 'quick',
@@ -395,6 +401,12 @@ export function PromoVideoStudio() {
     useState<PromoShotCraftPackId>('launchHero');
   const [selectedExplainerPackId, setSelectedExplainerPackId] =
     useState<PromoExplainerPackId>('highEnergy');
+  const [selectedHiggsfieldPackId, setSelectedHiggsfieldPackId] =
+    useState<PromoHiggsfieldPackId>('editorialCollage');
+  const [higgsfieldCliOpen, setHiggsfieldCliOpen] = useState<boolean>(false);
+  const [copiedHiggsfieldKey, setCopiedHiggsfieldKey] = useState<
+    'thumbnail' | 'photoshoot' | 'script' | null
+  >(null);
   const [aspect, setAspect] = useState<AspectKey>('9:16');
   const [exportQuality, setExportQuality] = useState<ExportQualityKey>(() =>
     isNativeCapacitor() || (typeof window !== 'undefined' && window.innerWidth < 768) ? '720p' : '1080p',
@@ -473,6 +485,21 @@ export function PromoVideoStudio() {
     () => getPromoExplainerPackById(selectedExplainerPackId),
     [selectedExplainerPackId],
   );
+  const activeHiggsfieldPack = useMemo(
+    () => getPromoHiggsfieldPackById(selectedHiggsfieldPackId),
+    [selectedHiggsfieldPackId],
+  );
+  const higgsfieldCliPack = useMemo(
+    () =>
+      buildHiggsfieldCliPack({
+        packId: selectedHiggsfieldPackId,
+        aspectRatio: aspect === '19.5:9' ? '9:16' : aspect,
+        headline,
+        ctaText,
+        socialHandle,
+      }),
+    [aspect, ctaText, headline, selectedHiggsfieldPackId, socialHandle],
+  );
 
   const exportFileStem = useMemo(() => {
     const aspectSlug = aspect.replace(':', 'x').replace('.', '-');
@@ -485,8 +512,11 @@ export function PromoVideoStudio() {
     if (contentType === 'explainer') {
       return `call-analyzer-explainer-${activeExplainerPack.id}-${aspectSlug}`;
     }
+    if (contentType === 'higgsfield') {
+      return `call-analyzer-higgsfield-${activeHiggsfieldPack.id}-${aspectSlug}`;
+    }
     return `call-analyzer-promo-${aspectSlug}`;
-  }, [activeExplainerPack.id, activeShotCraftPack.id, activeStory.id, aspect, contentType]);
+  }, [activeExplainerPack.id, activeHiggsfieldPack.id, activeShotCraftPack.id, activeStory.id, aspect, contentType]);
 
   const safeQrUrl = useMemo(() => sanitizePromoQrUrl(ctaUrl), [ctaUrl]);
   const qrMatrix = useMemo(
@@ -513,12 +543,23 @@ export function PromoVideoStudio() {
         storyId: selectedStoryId,
         shotCraftPackId: selectedShotCraftPackId,
         explainerPackId: selectedExplainerPackId,
+        higgsfieldPackId: selectedHiggsfieldPackId,
         ctaText,
         downloadUrl: ctaUrl,
         socialHandle,
         lang: socialCaptionLang,
       }),
-    [contentType, ctaText, ctaUrl, selectedExplainerPackId, selectedShotCraftPackId, selectedStoryId, socialCaptionLang, socialHandle],
+    [
+      contentType,
+      ctaText,
+      ctaUrl,
+      selectedExplainerPackId,
+      selectedHiggsfieldPackId,
+      selectedShotCraftPackId,
+      selectedStoryId,
+      socialCaptionLang,
+      socialHandle,
+    ],
   );
 
   const hasActiveAudio =
@@ -539,6 +580,12 @@ export function PromoVideoStudio() {
       }));
     } else if (contentType === 'explainer') {
       list = activeExplainerPack.scenes.map((s) => ({
+        id: s.id,
+        shortTitle: s.shortTitle,
+        durationSec: s.durationSec,
+      }));
+    } else if (contentType === 'higgsfield') {
+      list = activeHiggsfieldPack.scenes.map((s) => ({
         id: s.id,
         shortTitle: s.shortTitle,
         durationSec: s.durationSec,
@@ -603,6 +650,7 @@ export function PromoVideoStudio() {
     return { activeScenes: built, totalDurationSec: cursor, isSceneSyncedVoice: hasMatchedSceneClips };
   }, [
     activeExplainerPack.scenes,
+    activeHiggsfieldPack.scenes,
     activeShotCraftPack.scenes,
     activeStory.scenes,
     contentType,
@@ -627,7 +675,9 @@ export function PromoVideoStudio() {
             ? activeShotCraftPack.defaultHeadline
             : nextType === 'explainer'
               ? activeExplainerPack.defaultHeadline
-              : DEFAULT_FEATURE_HEADLINE,
+              : nextType === 'higgsfield'
+                ? activeHiggsfieldPack.defaultHeadline
+                : DEFAULT_FEATURE_HEADLINE,
       );
       setNarrationBuffer(null);
       setNarrationLabel(null);
@@ -635,7 +685,13 @@ export function PromoVideoStudio() {
       timeRef.current = 0;
       setCurrentTimeSec(0);
     },
-    [activeExplainerPack.defaultHeadline, activeShotCraftPack.defaultHeadline, activeStory.defaultHeadline, contentType],
+    [
+      activeExplainerPack.defaultHeadline,
+      activeHiggsfieldPack.defaultHeadline,
+      activeShotCraftPack.defaultHeadline,
+      activeStory.defaultHeadline,
+      contentType,
+    ],
   );
 
   const handleSelectStory = useCallback((nextStoryId: PromoStoryId) => {
@@ -676,6 +732,53 @@ export function PromoVideoStudio() {
     timeRef.current = 0;
     setCurrentTimeSec(0);
   }, []);
+
+  const handleSelectHiggsfieldPack = useCallback((nextPackId: PromoHiggsfieldPackId) => {
+    triggerHaptic('tap');
+    setPlaying(false);
+    const pack = getPromoHiggsfieldPackById(nextPackId);
+    setSelectedHiggsfieldPackId(nextPackId);
+    setHeadline(pack.defaultHeadline);
+    setNarrationBuffer(null);
+    setNarrationLabel(null);
+    setSceneNarrationClips(null);
+    timeRef.current = 0;
+    setCurrentTimeSec(0);
+  }, []);
+
+  const handleCopyHiggsfieldCli = useCallback(
+    async (kind: 'thumbnail' | 'photoshoot' | 'script', text: string) => {
+      triggerHaptic('tap');
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        setCopiedHiggsfieldKey(kind);
+        showNotice(
+          kind === 'thumbnail'
+            ? 'Copied Higgsfield Thumbnail CLI prompt.'
+            : kind === 'photoshoot'
+              ? 'Copied Higgsfield Product Photoshoot CLI command.'
+              : 'Copied Higgsfield Faceless Video script.json.',
+        );
+        window.setTimeout(() => {
+          setCopiedHiggsfieldKey((prev) => (prev === kind ? null : prev));
+        }, 1800);
+      } catch {
+        showNotice('Could not copy to clipboard.');
+      }
+    },
+    [showNotice],
+  );
 
   const scheduledNarrationClips = useMemo<ScheduledNarrationClip[] | null>(() => {
     if (!isSceneSyncedVoice || !sceneNarrationClips) return null;
@@ -1999,13 +2102,14 @@ export function PromoVideoStudio() {
                 <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
                   Video Mode
                 </span>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                   {(
                     [
                       { id: 'story', label: 'Stories (5)' },
                       { id: 'features', label: `Tour (${FEATURE_CATALOG.length})` },
                       { id: 'shotcraft', label: `ShotCraft (${PROMO_SHOTCRAFT_PACKS.length})` },
                       { id: 'explainer', label: `Explainers (${PROMO_EXPLAINER_PACKS.length})` },
+                      { id: 'higgsfield', label: `Higgsfield (${PROMO_HIGGSFIELD_PACKS.length})` },
                     ] as const
                   ).map((tab) => (
                     <button
@@ -2014,6 +2118,8 @@ export function PromoVideoStudio() {
                       disabled={exporting}
                       onClick={() => handleSelectContentType(tab.id)}
                       className={`min-h-[36px] px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                        tab.id === 'higgsfield' ? 'col-span-2 sm:col-span-1' : ''
+                      } ${
                         contentType === tab.id
                           ? 'bg-[#08246B] text-white'
                           : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
@@ -2190,6 +2296,170 @@ export function PromoVideoStudio() {
                         </button>
                       );
                     })}
+                  </div>
+                </div>
+              ) : contentType === 'higgsfield' ? (
+                <div className="space-y-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                      Higgsfield Creative Studio
+                    </span>
+                    <span className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      {activeHiggsfieldPack.scenes.length} Shots · {totalDurationSec.toFixed(1)}s
+                    </span>
+                  </div>
+                  <CustomSelect
+                    fullWidth
+                    variant="inset"
+                    icon={Film}
+                    disabled={exporting}
+                    ariaLabel="Choose Higgsfield creative promo style"
+                    value={selectedHiggsfieldPackId}
+                    onChange={(val) => handleSelectHiggsfieldPack(val as PromoHiggsfieldPackId)}
+                    options={PROMO_HIGGSFIELD_PACKS.map((pack) => ({
+                      value: pack.id,
+                      label: pack.title,
+                      sublabel: pack.tagline,
+                    }))}
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-relaxed flex-1">
+                      {activeHiggsfieldPack.tagline} — tap any shot below to jump &amp; preview:
+                    </p>
+                    <button
+                      type="button"
+                      disabled={exporting}
+                      onClick={() => void handleDownloadPoster('hero')}
+                      className="shrink-0 inline-flex items-center gap-1.5 min-h-[32px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
+                    >
+                      <Camera className="w-3.5 h-3.5 text-[#FF6A00]" />
+                      Cover PNG
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5">
+                    {activeHiggsfieldPack.scenes.map((shot, idx) => {
+                      const sceneTiming = activeScenes[idx];
+                      const isCurrent =
+                        sceneTiming &&
+                        currentTimeSec >= sceneTiming.startSec &&
+                        currentTimeSec < sceneTiming.endSec;
+                      return (
+                        <button
+                          key={shot.id}
+                          type="button"
+                          disabled={exporting}
+                          onClick={() => {
+                            if (!sceneTiming) return;
+                            triggerHaptic('tap');
+                            const jumpTo = sceneTiming.startSec + 0.05;
+                            timeRef.current = jumpTo;
+                            setCurrentTimeSec(jumpTo);
+                            renderFrame(jumpTo);
+                          }}
+                          className={`w-full text-left px-2.5 py-2 rounded-lg border transition-colors ${
+                            isCurrent
+                              ? 'border-[#FF6A00] bg-[#FF6A00]/10 dark:bg-[#FF6A00]/15'
+                              : 'border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#08246B]/40'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                              {String(idx + 1).padStart(2, '0')}. {shot.shortTitle}
+                            </span>
+                            <span className="text-[10px] font-mono text-[#FF6A00]">
+                              {shot.styleTag}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                            {shot.summary}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Collapsible Higgsfield CLI Prompt & Script Pack */}
+                  <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] overflow-hidden">
+                    <button
+                      type="button"
+                      aria-expanded={higgsfieldCliOpen}
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        setHiggsfieldCliOpen((v) => !v);
+                      }}
+                      className="w-full min-h-[38px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#F5F7FA] dark:hover:bg-[var(--dark-elevated)] transition-colors"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
+                          Higgsfield CLI Prompt &amp; Script Pack
+                        </span>
+                        {!higgsfieldCliOpen && (
+                          <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                            Copy ready-to-run Thumbnail, Photoshoot &amp; script.json commands
+                          </span>
+                        )}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 shrink-0 text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform duration-150 ${
+                          higgsfieldCliOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    {higgsfieldCliOpen && (
+                      <div className="px-3 pb-3 pt-1 space-y-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                        <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-relaxed">
+                          Pre-filled with your current headline, CTA &amp; aspect ratio for running{' '}
+                          <code className="font-mono text-[#08246B] dark:text-white">higgsfield</code> CLI locally on your PC:
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopyHiggsfieldCli('thumbnail', higgsfieldCliPack.thumbnailPrompt)
+                            }
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
+                          >
+                            {copiedHiggsfieldKey === 'thumbnail' ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-500" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5 text-[#FF6A00]" />
+                            )}
+                            Cover Prompt
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopyHiggsfieldCli('photoshoot', higgsfieldCliPack.photoshootCmd)
+                            }
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
+                          >
+                            {copiedHiggsfieldKey === 'photoshoot' ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-500" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5 text-[#FF6A00]" />
+                            )}
+                            Photoshoot CLI
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopyHiggsfieldCli('script', higgsfieldCliPack.facelessScriptJson)
+                            }
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
+                          >
+                            {copiedHiggsfieldKey === 'script' ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-500" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5 text-[#FF6A00]" />
+                            )}
+                            script.json
+                          </button>
+                        </div>
+                        <pre className="max-h-36 overflow-auto rounded-lg bg-[#0B1220] text-[#E2E8F0] p-2.5 text-[10px] font-mono leading-relaxed whitespace-pre-wrap break-words">
+                          {higgsfieldCliPack.photoshootCmd}
+                        </pre>
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -2662,7 +2932,9 @@ export function PromoVideoStudio() {
                       ? activeShotCraftPack.title
                       : contentType === 'explainer'
                         ? activeExplainerPack.title
-                        : `Feature Tour (${activeScenes.length})`}
+                        : contentType === 'higgsfield'
+                          ? activeHiggsfieldPack.title
+                          : `Feature Tour (${activeScenes.length})`}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">

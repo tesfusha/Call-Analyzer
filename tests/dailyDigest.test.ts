@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_HOLIDAY_NOTIFICATION_HOUR,
   buildHolidayUserGreeting,
   buildYesterdayCallSummary,
   clampMorningSummaryHour,
@@ -153,6 +154,16 @@ test('morning and holiday trigger timestamps schedule accurately', () => {
   assert.equal(nextDayTrigger.getDate(), 21);
   assert.equal(nextDayTrigger.getHours(), 8);
 
+  assert.equal(DEFAULT_HOLIDAY_NOTIFICATION_HOUR, 7);
+  const defaultHolidayTrigger = new Date(
+    computeHolidayMorningTriggerMs({ year: 2026, month: 9, day: 11 }),
+  );
+  assert.equal(defaultHolidayTrigger.getFullYear(), 2026);
+  assert.equal(defaultHolidayTrigger.getMonth(), 8); // September (0-indexed)
+  assert.equal(defaultHolidayTrigger.getDate(), 11);
+  assert.equal(defaultHolidayTrigger.getHours(), 7);
+  assert.equal(defaultHolidayTrigger.getMinutes(), 0);
+
   const holidayTrigger = new Date(computeHolidayMorningTriggerMs({ year: 2026, month: 9, day: 11 }, 8));
   assert.equal(holidayTrigger.getFullYear(), 2026);
   assert.equal(holidayTrigger.getMonth(), 8); // September (0-indexed)
@@ -162,6 +173,7 @@ test('morning and holiday trigger timestamps schedule accurately', () => {
   assert.equal(clampMorningSummaryHour(2), 5);
   assert.equal(clampMorningSummaryHour(22), 12);
   assert.equal(clampMorningSummaryHour(undefined), 8);
+  assert.equal(formatMorningHourLabel(7), '7:00 AM');
   assert.equal(formatMorningHourLabel(8), '8:00 AM');
   assert.equal(formatMorningHourLabel(12), '12:00 PM');
 });

@@ -1,7 +1,7 @@
 {
-  "versionCode": 23,
+  "versionCode": 24,
   "versionName": "1.0.10",
   "apkUrl": "https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.10.apk",
-  "notes": "Call Analyzer - ETH v1.0.10 (Build 23): Ethiopian Talent Hub with 2-per-row mobile cards, 4-step profile wizard, photo crop/resize, category-aware skill autocomplete, live incoming/outgoing Career Chat, ratings, full Amharic/English localization, plus Dual-SIM & Smart Contact tools.",
+  "notes": "Call Analyzer - ETH v1.0.10 (Build 24): Unanswered outgoing call check-in reminders (5/10/15/30 min), dual per-contact Day Streaks (3d–1+ mo Special) & Talk Time milestones (15m–3+ hrs Special) with keep-going nudges, 7:00 AM Ethiopian holiday alerts, 1-tap Ride (8294) & Yango (8610) short calls, redesigned Usage Packages, faster Wishes & Alerts Bell, and Ethiopian Talent Hub.",
   "mandatory": false
 }

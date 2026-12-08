@@ -49,3 +49,47 @@ Installed at `.agents/skills/mobile-agent-testers/SKILL.md` (with bundled `refer
 
 - Supports parallel headless AI testers on GitHub Actions for Android emulators and iOS Simulators across 20 device/locale/accessibility personas (including Capacitor apps like `com.callanalyzer.eth`) with encrypted reports and screenshots.
 - When setting up automated mobile QA, multi-persona Android/Capacitor emulator testing, or triaging agent test runs, read `.agents/skills/mobile-agent-testers/SKILL.md` first.
+
+## Spec Kit (`github/spec-kit`)
+
+Installed under `.agents/skills/spec-kit/SKILL.md` and `.agents/skills/speckit-*/SKILL.md` (mirrored under `.claude/skills/`) with project templates, scripts, and constitution scaffolding in `.specify/`:
+
+- Workflow skills: `speckit-constitution`, `speckit-specify`, `speckit-clarify`, `speckit-plan`, `speckit-tasks`, `speckit-checklist`, `speckit-analyze`, `speckit-implement`, and `speckit-converge` (plus umbrella `spec-kit`).
+- When running Spec-Driven Development (`/speckit-*`), writing formal feature specs under `specs/`, or checking `.specify/memory/constitution.md`, read `.agents/skills/spec-kit/SKILL.md` or the matching `.agents/skills/speckit-<phase>/SKILL.md` first.
+
+## Firebase Agent Skills (`firebase/agent-skills`)
+
+All 15 official Firebase skills are installed under `.agents/skills/<skill-name>/SKILL.md`: `firebase-basics`, `firebase-auth-basics`, `firebase-firestore`, `firestore-rules-creation`, `firebase-security-rules-auditor`, `firebase-hosting-basics`, `firebase-app-hosting-basics`, `firebase-analytics`, `firebase-crashlytics`, `firebase-remote-config-basics`, `firebase-data-connect`, `firebase-ai-logic-basics`, `firebase-ssr`, `extension-to-functions-codebase`, and `xcode-project-setup`.
+
+- Read the matching `.agents/skills/firebase-*/SKILL.md` when authoring or auditing `firestore.rules`, Auth flows, Firestore queries, Analytics, or Firebase Hosting.
+
+## Vercel Agent Skills (`vercel-labs/agent-skills`)
+
+All 9 Vercel engineering skills are installed under `.agents/skills/<skill-name>/SKILL.md`: `vercel-react-best-practices`, `vercel-composition-patterns`, `vercel-react-native-skills`, `vercel-react-view-transitions`, `vercel-optimize`, `web-design-guidelines`, `writing-guidelines`, `deploy-to-vercel`, and `vercel-cli-with-tokens`.
+
+- Read `.agents/skills/vercel-react-best-practices/SKILL.md` and `vercel-composition-patterns/SKILL.md` when optimizing React rendering, bundle size, and component architecture.
+
+## Google Cloud & Identity Skills (`google/skills`)
+
+13 stack-relevant Google skills are installed under `.agents/skills/<skill-name>/SKILL.md`: `cloud-run-basics`, `cloud-run-alert-configuration`, `cloud-build-basics`, `gcloud`, `sign-in-with-google-web`, `dpop-adoption`, `gemini-api`, `gemini-interactions-api`, `gemini-live-api`, `google-analytics-admin-api-basics`, `google-analytics-data-api-basics`, `finding-google-skills`, and `retrieving-developer-knowledge`.
+
+- Read the matching skill when deploying `server.ts` to Cloud Run, troubleshooting Google Sign-In/OAuth, or looking up official Google developer docs.
+
+## Remotion Skills (`remotion-dev/skills`)
+
+All 14 Remotion skills are installed under `.agents/skills/remotion-*/SKILL.md`: `remotion-best-practices`, `remotion-captions`, `remotion-create`, `remotion-docs`, `remotion-elements`, `remotion-interactivity`, `remotion-license`, `remotion-maps`, `remotion-markup`, `remotion-multimedia`, `remotion-render`, `remotion-saas`, `remotion-studio`, and `remotion-upgrade`.
+
+## Obra Superpowers (`obra/superpowers`)
+
+All 15 Superpowers workflow skills are installed under `.agents/skills/<skill-name>/SKILL.md`: `brainstorming`, `writing-plans`, `executing-plans`, `subagent-driven-development`, `dispatching-parallel-agents`, `systematic-debugging`, `test-driven-development`, `requesting-code-review`, `receiving-code-review`, `verification-before-completion`, `finishing-a-development-branch`, `using-git-worktrees`, `using-superpowers`, `diagnosing-superpowers`, and `writing-skills`.
+
+## Playwright Browser Skill (`lackeyjb/playwright-skill`)
+
+Installed at `.agents/skills/playwright-skill/SKILL.md` for end-to-end Playwright browser automation, login/sync flow checks, and responsive UI verification.
+
+## Higgsfield AI Promo & Creative Skills (`higgsfield-ai/skills`)
+
+All 9 Higgsfield skills are installed under `.agents/skills/higgsfield-*/SKILL.md`: `higgsfield-brandkit`, `higgsfield-faceless-video`, `higgsfield-generate`, `higgsfield-marketplace-cards`, `higgsfield-product-photoshoot`, `higgsfield-soul-id`, `higgsfield-video-explainer`, `higgsfield-websites`, and `higgsfield-youtube-thumbnail`.
+
+- Use alongside `video-shotcraft` and `remotion-*` when creating promo reels, thumbnails, brand kits, or social/product creatives for **Admin → Promo**.
+

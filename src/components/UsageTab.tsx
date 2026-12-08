@@ -1,21 +1,24 @@
-import { useMemo, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   Briefcase,
+  Car,
   ChevronDown,
   ChevronRight,
-  GitMerge,
   Hash,
   Package,
   RotateCcw,
+  Search,
   ShieldAlert,
   SlidersHorizontal,
   Smartphone,
   Tag,
   TrendingDown,
+  X,
 } from 'lucide-react';
 import { CarrierUssdModal, type UssdCategory } from '@/src/components/CarrierUssdModal';
+import { RideDeliveryModal } from '@/src/components/RideDeliveryModal';
 import { CategoryPanel, CategoryTabs, type CategoryItem } from '@/src/components/CategoryTabs';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import { HorizontalUsageBar } from '@/src/components/Charts';
@@ -32,6 +35,7 @@ import {
   formatEtb,
   formatSimDisplay,
   getActiveBundleAlerts,
+  resolveSimSlotCarrier,
 } from '@/src/lib/ethiopia';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import { formatDateTime, formatDuration } from '@/src/lib/format';
@@ -46,6 +50,7 @@ import {
   type WorkModeConfig,
 } from '@/src/lib/workMode';
 import { useBackHandler } from '@/src/lib/backNavigation';
+import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
 import { useCalls } from '@/src/store/CallsContext';
 import type { CallDirection, CallRecord, DateRangeFilter, TimeRange } from '@/src/types/call';
 
@@ -64,45 +69,101 @@ const USAGE_META: Record<
     descriptionAm: 'SIM 1 እና SIM 2 የንግግር ጊዜ እና ወጪ',
   },
   bundles: {
-    title: 'Voice Bundles & Expiry Tracker',
-    titleAm: 'የድምጽ ጥቅሎች እና ማብቂያ መከታተያ',
-    description: 'Track voice minutes & expiry',
-    descriptionAm: 'የድምጽ ደቂቃዎችን እና የማብቂያ ቀንን ይከታተሉ',
+    title: 'Voice Packages & SIM Budgets',
+    titleAm: 'የድምጽ ፓኬጆች እና የSIM በጀት',
+    description: 'Track SIM voice packages & budgets',
+    descriptionAm: 'የSIM የድምጽ ፓኬጆችን እና በጀቶችን ይከታተሉ',
   },
   contacts: {
     title: 'Saved Contacts',
     titleAm: 'የተቀመጡ እውቂያዎች',
-    description: 'Birthdays, tags & quick wishes',
-    descriptionAm: 'ልደቶች፣ መለያዎች እና ፈጣን ምኞቶች',
+    description: 'Birthdays, tags & duplicate cleanup',
+    descriptionAm: 'ልደቶች፣ መለያዎች እና እውቂያ ማዋሃድ',
   },
   tools: {
-    title: 'Carrier USSD & Contact Merge',
-    titleAm: 'የኦፕሬተር USSD እና እውቂያ ማዋሃድ',
-    description: 'Carrier codes & duplicate cleanup',
-    descriptionAm: 'የኦፕሬተር ኮዶች እና የተደጋገሙ እውቂያዎች ማጽዳት',
+    title: 'Carrier & Quick Services',
+    titleAm: 'ኦፕሬተር እና ፈጣን አገልግሎቶች',
+    description: 'Emergency, USSD & Ride Delivery',
+    descriptionAm: 'የአደጋ፣ USSD እና የትራንስፖርት/ዴሊቨሪ ኮዶች',
   },
 };
 
-export function UsageTab({
-  onSelectCall,
-  onSelectContact,
-}: {
+type UsageTabProps = {
+  isActive?: boolean;
   onSelectCall: (call: CallRecord) => void;
   onSelectContact: (number: string) => void;
-}) {
+};
+
+type UsageContextSlice = Pick<
+  ReturnType<typeof useCalls>,
+  | 'calls'
+  | 'contacts'
+  | 'tariffs'
+  | 'simLabels'
+  | 'simCarriers'
+  | 'simSyncPrefs'
+  | 'voiceBundles'
+  | 'setVoiceBundles'
+  | 'uiLang'
+  | 't'
+  | 'showNotice'
+>;
+
+export const UsageTab = memo(function UsageTab({
+  isActive = true,
+  onSelectCall,
+  onSelectContact,
+}: UsageTabProps) {
   const {
     calls,
-    contacts: contactProfiles,
+    contacts,
     tariffs,
     simLabels,
+    simCarriers,
+    simSyncPrefs,
     voiceBundles,
     setVoiceBundles,
-    mergeContacts,
     uiLang,
     t,
     showNotice,
   } = useCalls();
 
+  return (
+    <UsageTabContent
+      isActive={isActive}
+      onSelectCall={onSelectCall}
+      onSelectContact={onSelectContact}
+      calls={calls}
+      contacts={contacts}
+      tariffs={tariffs}
+      simLabels={simLabels}
+      simCarriers={simCarriers}
+      simSyncPrefs={simSyncPrefs}
+      voiceBundles={voiceBundles}
+      setVoiceBundles={setVoiceBundles}
+      uiLang={uiLang}
+      t={t}
+      showNotice={showNotice}
+    />
+  );
+});
+
+const UsageTabContent = memo(function UsageTabContent({
+  isActive,
+  onSelectCall,
+  onSelectContact,
+  calls,
+  contacts: contactProfiles,
+  tariffs,
+  simLabels,
+  simCarriers,
+  simSyncPrefs,
+  voiceBundles,
+  setVoiceBundles,
+  uiLang,
+  t,
+  showNotice,
+}: UsageTabProps & { isActive: boolean } & UsageContextSlice) {
   const prefersReducedMotion = useReducedMotion();
   const [activeCategory, setActiveCategory] = useState<UsageCategory>('sim');
   const [range, setRange] = useState<TimeRange>('all');
@@ -110,12 +171,12 @@ export function UsageTab({
   const [simFilter, setSimFilter] = useState<SimFilter>('all');
   const [dirFilter, setDirFilter] = useState<DirectionFilter>('all');
   const [metric, setMetric] = useState<'duration' | 'count'>('duration');
+  const [usageContactSearch, setUsageContactSearch] = useState('');
   const [expandedNumber, setExpandedNumber] = useState<string | null>(null);
-  const [mergeSource, setMergeSource] = useState('');
-  const [mergeTarget, setMergeTarget] = useState('');
-  const [mergeName, setMergeName] = useState('');
+  const [expandedTimelineFull, setExpandedTimelineFull] = useState<Record<string, boolean>>({});
   const [ussdOpen, setUssdOpen] = useState(false);
   const [ussdInitialCategory, setUssdInitialCategory] = useState<UssdCategory>('all');
+  const [rideDeliveryOpen, setRideDeliveryOpen] = useState(false);
   const [editingBundleSlot, setEditingBundleSlot] = useState<'sim1' | 'sim2' | null>(null);
   const [bundleDraft, setBundleDraft] = useState<{
     name: string;
@@ -124,9 +185,10 @@ export function UsageTab({
   } | null>(null);
   const [bundlePresetsOpenSlot, setBundlePresetsOpenSlot] = useState<'sim1' | 'sim2' | null>(null);
   const [presetCarrierFilter, setPresetCarrierFilter] = useState<'all' | 'ETC' | 'SFC'>('all');
+  const [bundleInsightsOpen, setBundleInsightsOpen] = useState(false);
+  const bundleInsightsId = useId();
   const [workModeOpen, setWorkModeOpen] = useState(false);
   const [workConfig, setWorkConfig] = useState<WorkModeConfig>(() => loadWorkModeConfig());
-  const [mergeOpen, setMergeOpen] = useState(false);
   const [visibleUsageContacts, setVisibleUsageContacts] = useState(6);
 
   const updateWorkRole = (slot: 'sim1Role' | 'sim2Role', role: SimRole) => {
@@ -138,28 +200,45 @@ export function UsageTab({
 
   const openBundleEditor = (slotKey: 'sim1' | 'sim2') => {
     const slot = voiceBundles[slotKey];
+    const slotCarrier = resolveSimSlotCarrier(
+      slotKey === 'sim1' ? 'SIM 1' : 'SIM 2',
+      simLabels,
+      simCarriers,
+    );
     setBundleDraft({
       name: slot.name,
       totalMinutes: String(slot.totalMinutes),
       priceEtb: String(slot.priceEtb),
     });
+    setPresetCarrierFilter(slotCarrier === 'ETC' || slotCarrier === 'SFC' ? slotCarrier : 'all');
+    setBundlePresetsOpenSlot((prev) => (prev && prev !== slotKey ? null : prev));
     setEditingBundleSlot(slotKey);
   };
+
+  useEffect(() => {
+    if (
+      (simFilter === 'SIM 1' && !simSyncPrefs.sim1Enabled) ||
+      (simFilter === 'SIM 2' && !simSyncPrefs.sim2Enabled)
+    ) {
+      setSimFilter('all');
+    }
+  }, [simFilter, simSyncPrefs.sim1Enabled, simSyncPrefs.sim2Enabled]);
 
   const closeBundleEditor = () => {
     setEditingBundleSlot(null);
     setBundleDraft(null);
+    setBundlePresetsOpenSlot(null);
   };
 
   useBackHandler({
     id: 'usage-bundle-editor',
-    active: Boolean(editingBundleSlot),
+    active: isActive && Boolean(editingBundleSlot),
     priority: 25,
     onBack: closeBundleEditor,
   });
   useBackHandler({
     id: 'usage-subtab',
-    active: activeCategory !== 'sim',
+    active: isActive && activeCategory !== 'sim',
     priority: 15,
     onBack: () => setActiveCategory('sim'),
   });
@@ -171,13 +250,13 @@ export function UsageTab({
 
   const savedContactsCount = Object.keys(contactProfiles).length;
   const activeBundlesCount =
-    (voiceBundles.sim1.enabled ? 1 : 0) + (voiceBundles.sim2.enabled ? 1 : 0);
+    (simSyncPrefs.sim1Enabled && voiceBundles.sim1.enabled ? 1 : 0) +
+    (simSyncPrefs.sim2Enabled && voiceBundles.sim2.enabled ? 1 : 0);
 
   const ranged = useMemo(
     () => filterByRange(calls, range, new Date(), customRange),
     [calls, range, customRange],
   );
-  const sims = useMemo(() => simStats(ranged), [ranged]);
 
   const filtered = useMemo(
     () =>
@@ -189,6 +268,14 @@ export function UsageTab({
     [ranged, simFilter, dirFilter],
   );
 
+  const sims = useMemo(
+    () =>
+      simStats(filtered).filter(
+        (s) => simFilter === 'all' || s.sim === simFilter,
+      ),
+    [filtered, simFilter],
+  );
+
   const contacts = useMemo(() => {
     const list = contactStats(filtered, contactProfiles);
     return list.sort((a, b) =>
@@ -196,23 +283,31 @@ export function UsageTab({
     );
   }, [filtered, contactProfiles, metric]);
 
-  const allCallContacts = useMemo(
-    () => contactStats(calls).sort((a, b) => b.count - a.count),
-    [calls],
-  );
+  const searchedContacts = useMemo(() => {
+    const q = usageContactSearch.trim().toLowerCase();
+    if (!q) return contacts;
+    return contacts.filter((c) => {
+      if (c.name.toLowerCase().includes(q) || c.number.toLowerCase().includes(q)) return true;
+      return (c.numbers ?? []).some((n) => n.toLowerCase().includes(q));
+    });
+  }, [contacts, usageContactSearch]);
+
+  useEffect(() => {
+    setVisibleUsageContacts(6);
+  }, [usageContactSearch, simFilter, dirFilter, range, customRange]);
 
   const visibleUsageList = useMemo(
-    () => contacts.slice(0, visibleUsageContacts),
-    [contacts, visibleUsageContacts],
+    () => searchedContacts.slice(0, visibleUsageContacts),
+    [searchedContacts, visibleUsageContacts],
   );
 
   const maxContactVal = useMemo(() => {
-    if (contacts.length === 0) return 1;
+    if (searchedContacts.length === 0) return 1;
     return Math.max(
       1,
-      ...contacts.map((c) => (metric === 'duration' ? c.duration : c.count)),
+      ...searchedContacts.map((c) => (metric === 'duration' ? c.duration : c.count)),
     );
-  }, [contacts, metric]);
+  }, [searchedContacts, metric]);
 
   const maxSimCount = useMemo(
     () => Math.max(1, ...sims.map((s) => (metric === 'duration' ? s.duration : s.count))),
@@ -220,8 +315,8 @@ export function UsageTab({
   );
 
   const bundleAlerts = useMemo(
-    () => getActiveBundleAlerts(voiceBundles, calls, tariffs, simLabels),
-    [voiceBundles, calls, tariffs, simLabels],
+    () => getActiveBundleAlerts(voiceBundles, calls, tariffs, simLabels, Date.now(), simSyncPrefs),
+    [voiceBundles, calls, tariffs, simLabels, simSyncPrefs],
   );
 
   const callsLast30d = useMemo(() => filterByRange(calls, '30d'), [calls]);
@@ -232,8 +327,16 @@ export function UsageTab({
   );
 
   const bundleSavingsAdvice = useMemo(
-    () => computeBundleSavingsAdvice(callsLast30d, tariffs, voiceBundles, simLabels),
-    [callsLast30d, tariffs, voiceBundles, simLabels],
+    () =>
+      computeBundleSavingsAdvice(
+        callsLast30d,
+        tariffs,
+        voiceBundles,
+        simLabels,
+        simCarriers,
+        simSyncPrefs,
+      ),
+    [callsLast30d, tariffs, voiceBundles, simLabels, simCarriers, simSyncPrefs],
   );
 
   const workSummary = useMemo(
@@ -283,11 +386,6 @@ export function UsageTab({
         activeKey={activeCategory}
         label={uiLang === 'am' ? activeMeta.titleAm : activeMeta.title}
       >
-        <div className="flex items-center justify-between gap-2 px-1">
-          <h2 className="text-sm font-bold text-[#08246B] dark:text-white">
-            {uiLang === 'am' ? activeMeta.titleAm : activeMeta.title}
-          </h2>
-        </div>
         {activeCategory === 'sim' &&
           (calls.length === 0 ? (
             <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-8 text-center space-y-4">
@@ -315,7 +413,7 @@ export function UsageTab({
                   onClick={() => setActiveCategory('bundles')}
                   className="min-h-[44px] px-4 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap shrink-0"
                 >
-                  Open Voice Bundles
+                  Open Voice Packages
                 </button>
               </div>
             </div>
@@ -327,8 +425,12 @@ export function UsageTab({
                     value={simFilter}
                     options={[
                       { value: 'all', label: uiLang === 'am' ? 'ሁሉም SIM' : 'All SIMs' },
-                      { value: 'SIM 1', label: 'SIM 1' },
-                      { value: 'SIM 2', label: 'SIM 2' },
+                      ...(simSyncPrefs.sim1Enabled
+                        ? [{ value: 'SIM 1', label: formatSimDisplay('SIM 1', simLabels) }]
+                        : []),
+                      ...(simSyncPrefs.sim2Enabled
+                        ? [{ value: 'SIM 2', label: formatSimDisplay('SIM 2', simLabels) }]
+                        : []),
                     ]}
                     onChange={(v) => {
                       triggerHaptic('tap');
@@ -398,10 +500,10 @@ export function UsageTab({
                 <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
                   {uiLang === 'am' ? 'የባለሁለት SIM ክፍፍል' : 'Dual-SIM breakdown'}
                 </h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className={`grid grid-cols-1 ${sims.length > 1 ? 'md:grid-cols-2' : ''} gap-4`}>
                   {sims.map((sim, idx) => {
                     const val = metric === 'duration' ? sim.duration : sim.count;
-                    const simCalls = ranged.filter((c) => (c.sim ?? 'Unknown') === sim.sim);
+                    const simCalls = filtered.filter((c) => (c.sim ?? 'Unknown') === sim.sim);
                     const spend = totalSpendEtb(simCalls, tariffs);
                     const simTitle =
                       sim.sim === 'SIM 1' || sim.sim === 'SIM 2'
@@ -418,7 +520,7 @@ export function UsageTab({
                         }
                         subLabel={`${sim.count} calls · ${sim.incoming} in / ${sim.outgoing} out / ${sim.missed} missed`}
                         percent={(val / maxSimCount) * 100}
-                        color={idx === 0 ? '#FF6A00' : '#4FA3F7'}
+                        color={sim.sim === 'SIM 2' || idx === 1 ? '#4FA3F7' : '#FF6A00'}
                       />
                     );
                   })}
@@ -462,8 +564,12 @@ export function UsageTab({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {(
                         [
-                          { key: 'sim1Role' as const, sim: 'SIM 1' as const },
-                          { key: 'sim2Role' as const, sim: 'SIM 2' as const },
+                          ...(simSyncPrefs.sim1Enabled
+                            ? [{ key: 'sim1Role' as const, sim: 'SIM 1' as const }]
+                            : []),
+                          ...(simSyncPrefs.sim2Enabled
+                            ? [{ key: 'sim2Role' as const, sim: 'SIM 2' as const }]
+                            : []),
                         ]
                       ).map(({ key, sim }) => (
                         <div
@@ -500,15 +606,48 @@ export function UsageTab({
               </div>
 
               <div className="rounded-3xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 space-y-4">
-                <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                  {uiLang === 'am'
-                    ? 'በእውቂያ አጠቃቀም (ዝርዝር ለማየት ይንኩ)'
-                    : 'Per-contact usage (tap to expand timeline)'}
-                </h2>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
+                    {uiLang === 'am'
+                      ? 'በእውቂያ አጠቃቀም (ዝርዝር ለማየት ይንኩ)'
+                      : 'Per-contact usage (tap to expand)'}
+                  </h2>
 
-                {contacts.length === 0 ? (
+                  {contacts.length > 0 && (
+                    <div className="relative w-full sm:w-64">
+                      <Search
+                        size={14}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A93A0] pointer-events-none"
+                      />
+                      <input
+                        type="search"
+                        value={usageContactSearch}
+                        onChange={(e) => setUsageContactSearch(e.target.value)}
+                        placeholder={uiLang === 'am' ? 'ስም ወይም ቁጥር ፈልግ...' : 'Search caller or number...'}
+                        className="w-full min-h-[38px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] pl-8 pr-8 py-1.5 text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0] focus:outline-none focus:border-[#FF6A00]"
+                      />
+                      {usageContactSearch && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('tap');
+                            setUsageContactSearch('');
+                          }}
+                          aria-label="Clear caller search"
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[28px] min-w-[28px] flex items-center justify-center text-[#8A93A0] hover:text-[#08246B] dark:hover:text-white"
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {searchedContacts.length === 0 ? (
                   <p className="text-sm text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
-                    No calls match the selected SIM / direction filters.
+                    {usageContactSearch.trim()
+                      ? `No callers matching "${usageContactSearch.trim()}".`
+                      : 'No calls match the selected SIM / direction filters.'}
                   </p>
                 ) : (
                   <div className="space-y-3">
@@ -675,7 +814,10 @@ export function UsageTab({
                                   )}
 
                                   <div className="space-y-1.5">
-                                    {contact.calls.map((call) => (
+                                    {(expandedTimelineFull[rowKey]
+                                      ? contact.calls
+                                      : contact.calls.slice(0, 10)
+                                    ).map((call) => (
                                       <button
                                         key={call.id}
                                         type="button"
@@ -692,6 +834,23 @@ export function UsageTab({
                                         </span>
                                       </button>
                                     ))}
+                                    {contact.calls.length > 10 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          triggerHaptic('tap');
+                                          setExpandedTimelineFull((prev) => ({
+                                            ...prev,
+                                            [rowKey]: !prev[rowKey],
+                                          }));
+                                        }}
+                                        className="min-h-[32px] px-2 text-[11px] font-semibold text-[#FF6A00] hover:underline tabular-nums"
+                                      >
+                                        {expandedTimelineFull[rowKey]
+                                          ? 'Show fewer calls'
+                                          : `Show all ${contact.calls.length} calls`}
+                                      </button>
+                                    )}
                                   </div>
                                 </div>
                               );
@@ -700,7 +859,7 @@ export function UsageTab({
                         );
                       })}
                     </div>
-                    {(contacts.length > visibleUsageContacts || visibleUsageContacts > 6) && (
+                    {(searchedContacts.length > visibleUsageContacts || visibleUsageContacts > 6) && (
                       <motion.div
                         initial={prefersReducedMotion ? false : { opacity: 0.5, y: 10 }}
                         whileInView={{ opacity: 1, y: 0 }}
@@ -708,7 +867,7 @@ export function UsageTab({
                         transition={{ type: 'spring', stiffness: 360, damping: 24 }}
                         className="flex flex-wrap items-center justify-center gap-2 pt-1"
                       >
-                        {contacts.length > visibleUsageContacts && (
+                        {searchedContacts.length > visibleUsageContacts && (
                           <button
                             type="button"
                             onClick={() => {
@@ -717,7 +876,7 @@ export function UsageTab({
                             }}
                             className="min-h-[38px] px-4 py-1.5 rounded-2xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] tabular-nums transition-colors"
                           >
-                            Show more ({contacts.length - visibleUsageContacts} remaining)
+                            Show more ({searchedContacts.length - visibleUsageContacts} remaining)
                           </button>
                         )}
                         {visibleUsageContacts > 6 && (
@@ -749,10 +908,14 @@ export function UsageTab({
                 </div>
                 <div className="min-w-0">
                   <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                    Voice Package &amp; Bundle Tracker
+                    {uiLang === 'am'
+                      ? 'የድምጽ ፓኬጆች እና የSIM በጀት'
+                      : 'Voice Packages & SIM Budgets'}
                   </h2>
                   <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Auto-tracks outgoing minutes per SIM
+                    {uiLang === 'am'
+                      ? 'የእያንዳንዱን SIM ወጪ ደቂቃ እና በጀት በቀላሉ ይከታተሉ'
+                      : 'Auto-tracks outgoing minutes & budget per SIM'}
                   </p>
                 </div>
               </div>
@@ -801,112 +964,21 @@ export function UsageTab({
               </div>
             )}
 
-            {/* Prefix-Aware 09x ETC vs 07x SFC Outgoing Split (Last 30 Days) */}
-            {prefixCarrierSplit.some((item) => item.outgoingCalls > 0) && (
-              <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] p-3.5 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                    {t('usage.prefixSplitTitle')}
-                  </p>
-                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Helps choose the right voice package
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {prefixCarrierSplit.map((item) => (
-                    <div
-                      key={item.carrier}
-                      className="rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 space-y-0.5"
-                    >
-                      <div className="flex items-center justify-between gap-1 text-[11px]">
-                        <span className="font-semibold text-[#08246B] dark:text-white">
-                          {item.label} ({item.prefixHint})
-                        </span>
-                        <span className="font-mono font-bold text-[#FF6A00] tabular-nums">
-                          {item.sharePercent}%
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                        {item.outgoingMinutes} min · {formatEtb(item.estimatedSpendEtb)}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Smart Airtime & Bundle Savings Advisor */}
-            {bundleSavingsAdvice.length > 0 && (
-              <div className="rounded-xl border border-[#10B981]/35 bg-[#ECFDF5]/60 dark:bg-[#10B981]/10 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <TrendingDown size={15} className="text-[#059669] dark:text-[#34D399] shrink-0" />
-                    <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                      {uiLang === 'am'
-                        ? 'የጥቅል ቁጠባ ምክር (ያለፉት 30 ቀናት)'
-                        : 'Airtime Savings Advisor (Last 30 Days)'}
-                    </p>
-                  </div>
-                  <span className="text-[11px] font-medium text-[#059669] dark:text-[#34D399] tabular-nums shrink-0">
-                    Based on outgoing minutes
-                  </span>
-                </div>
-
-                <div className="divide-y divide-[#10B981]/20">
-                  {bundleSavingsAdvice.map((rec) => (
-                    <div
-                      key={`${rec.carrier}-${rec.preset.id}`}
-                      className="py-2.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="text-xs font-semibold text-[#08246B] dark:text-white tabular-nums">
-                          {rec.preset.name} · Save ~{formatEtb(rec.estimatedSavingsEtb)}/mo
-                        </p>
-                        <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                          {rec.carrierLabel}: {rec.monthlyMinutes} min/mo · Pay-as-you-go ~{formatEtb(rec.payAsYouGoEtb)} vs bundle ~{formatEtb(rec.projectedBundleEtb)}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic('tap');
-                          const now = Date.now();
-                          setVoiceBundles({
-                            ...voiceBundles,
-                            [rec.targetSlotKey]: {
-                              enabled: true,
-                              name: rec.preset.name,
-                              totalMinutes: rec.preset.totalMinutes,
-                              priceEtb: rec.preset.priceEtb,
-                              startedAt: now,
-                              expiresAt: now + rec.preset.days * 86_400_000,
-                            },
-                          });
-                          showNotice(
-                            `Tracking ${rec.preset.name} on ${rec.targetSlotKey === 'sim1' ? 'SIM 1' : 'SIM 2'}.`,
-                            'success',
-                          );
-                        }}
-                        className="min-h-[36px] px-3 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
-                      >
-                        Track {rec.preset.priceEtb} ETB bundle
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
               {(
                 [
-                  { key: 'sim1' as const, sim: 'SIM 1' as const, accent: '#FF6A00' },
-                  { key: 'sim2' as const, sim: 'SIM 2' as const, accent: '#4FA3F7' },
+                  ...(simSyncPrefs.sim1Enabled
+                    ? [{ key: 'sim1' as const, sim: 'SIM 1' as const, accent: '#FF6A00' }]
+                    : []),
+                  ...(simSyncPrefs.sim2Enabled
+                    ? [{ key: 'sim2' as const, sim: 'SIM 2' as const, accent: '#4FA3F7' }]
+                    : []),
                 ]
               ).map(({ key, sim, accent }) => {
                 const bundle = voiceBundles[key];
                 const status = computeBundleStatus(sim, bundle, calls, tariffs.billingMode);
                 const isEditing = editingBundleSlot === key;
+                const editorPanelId = `sim-package-editor-${key}`;
                 const currentDays =
                   bundle.startedAt > 0 && bundle.expiresAt > bundle.startedAt
                     ? Math.max(1, Math.round((bundle.expiresAt - bundle.startedAt) / 86_400_000))
@@ -923,7 +995,7 @@ export function UsageTab({
                   const draftPatch =
                     isEditing && bundleDraft
                       ? {
-                          name: bundleDraft.name,
+                          name: bundleDraft.name.trim() || bundle.name,
                           totalMinutes: Math.max(1, Number(bundleDraft.totalMinutes) || 1),
                           priceEtb: Math.max(0, Number(bundleDraft.priceEtb) || 0),
                         }
@@ -939,7 +1011,7 @@ export function UsageTab({
                     startedAt: now,
                     expiresAt: now + days * 86_400_000,
                   });
-                  showNotice(`${formatSimDisplay(sim, simLabels)} bundle timer reset to today.`);
+                  showNotice(`${formatSimDisplay(sim, simLabels)} package timer reset to today.`);
                 };
 
                 const barColor =
@@ -948,62 +1020,79 @@ export function UsageTab({
                 return (
                   <div
                     key={key}
-                    className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] p-4 space-y-3"
+                    className={`rounded-xl border transition-colors bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] overflow-hidden ${
+                      isEditing
+                        ? 'border-[#FF6A00]/60 dark:border-[#FF6A00]/50'
+                        : 'border-[#DDE4EA] dark:border-[var(--dark-border)]'
+                    }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
-                          {formatSimDisplay(sim, simLabels)}
-                        </p>
-                        <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
-                          {bundle.enabled ? bundle.name : 'No active voice bundle tracked'}
-                        </p>
-                      </div>
+                    <div className="px-4 py-3 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        aria-expanded={isEditing}
+                        aria-controls={editorPanelId}
+                        onClick={() => {
+                          triggerHaptic('tap');
+                          if (isEditing) {
+                            closeBundleEditor();
+                          } else {
+                            openBundleEditor(key);
+                          }
+                        }}
+                        className="flex-1 min-w-0 min-h-[44px] flex items-center justify-between gap-2 text-left rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6A00]"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
+                            {formatSimDisplay(sim, simLabels)}
+                          </p>
+                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug truncate tabular-nums">
+                            {bundle.enabled
+                              ? `${bundle.name} · ${formatEtb(bundle.priceEtb)}`
+                              : uiLang === 'am'
+                                ? 'ፓኬጅ አልተመረጠም — ለማስተካከል ይንኩ'
+                                : 'No package set — tap to configure'}
+                          </p>
+                        </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (isEditing) {
-                              commitDraftPatch();
-                              closeBundleEditor();
-                            } else {
-                              openBundleEditor(key);
-                            }
-                          }}
-                          aria-label={`Configure ${sim} bundle`}
-                          className="min-h-[34px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1 whitespace-nowrap"
-                        >
-                          <SlidersHorizontal size={12} />
-                          {isEditing ? 'Done' : 'Setup'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!bundle.enabled && bundle.startedAt === 0) {
-                              const now = Date.now();
-                              commitDraftPatch({
-                                enabled: true,
-                                startedAt: now,
-                                expiresAt: now + currentDays * 86_400_000,
-                              });
-                            } else {
-                              commitDraftPatch({ enabled: !bundle.enabled });
-                            }
-                          }}
-                          className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                            bundle.enabled
-                              ? 'bg-[#FF6A00] text-white'
-                              : 'border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                          }`}
-                        >
-                          {bundle.enabled ? 'Active' : 'Enable'}
-                        </button>
-                      </div>
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-semibold text-[#08246B] dark:text-white whitespace-nowrap shrink-0">
+                          <SlidersHorizontal size={11} className={isEditing ? 'text-[#FF6A00]' : ''} />
+                          <span>{isEditing ? 'Close' : 'Edit'}</span>
+                          <ChevronDown
+                            size={13}
+                            className={`transition-transform duration-150 ${
+                              isEditing ? 'rotate-180 text-[#FF6A00]' : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                            }`}
+                          />
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap');
+                          if (!bundle.enabled && bundle.startedAt === 0) {
+                            const now = Date.now();
+                            commitDraftPatch({
+                              enabled: true,
+                              startedAt: now,
+                              expiresAt: now + currentDays * 86_400_000,
+                            });
+                          } else {
+                            commitDraftPatch({ enabled: !bundle.enabled });
+                          }
+                        }}
+                        className={`min-h-[36px] px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors active:scale-[0.97] ${
+                          bundle.enabled
+                            ? 'bg-[#FF6A00] text-white'
+                            : 'border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                        }`}
+                      >
+                        {bundle.enabled ? 'Active' : 'Enable'}
+                      </button>
                     </div>
 
                     {bundle.enabled && (
-                      <div className="space-y-2">
+                      <div className="px-4 pb-3.5 pt-0.5 space-y-2">
                         <div className="flex items-baseline justify-between gap-2 text-xs tabular-nums">
                           <span className="font-bold text-[#08246B] dark:text-white">
                             {status.remainingMinutes} / {bundle.totalMinutes} min left
@@ -1053,8 +1142,11 @@ export function UsageTab({
                       </div>
                     )}
 
-                    {(isEditing || !bundle.enabled) && (
-                      <div className="pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2.5">
+                    {isEditing && (
+                      <div
+                        id={editorPanelId}
+                        className="px-4 pb-4 pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3"
+                      >
                         <div className="rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] overflow-hidden">
                           <button
                             type="button"
@@ -1063,7 +1155,7 @@ export function UsageTab({
                               triggerHaptic('tap');
                               setBundlePresetsOpenSlot((prev) => (prev === key ? null : key));
                             }}
-                            className="w-full min-h-[34px] px-2.5 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
+                            className="w-full min-h-[38px] px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                           >
                             <span className="text-[11px] font-semibold text-[#08246B] dark:text-white">
                               Quick Carrier Presets
@@ -1072,13 +1164,13 @@ export function UsageTab({
                               <span>{bundlePresetsOpenSlot === key ? 'Hide' : 'Pick'}</span>
                               <ChevronDown
                                 size={13}
-                                className={`transition-transform ${bundlePresetsOpenSlot === key ? 'rotate-180' : ''}`}
+                                className={`transition-transform duration-150 ${bundlePresetsOpenSlot === key ? 'rotate-180' : ''}`}
                               />
                             </span>
                           </button>
 
                           {bundlePresetsOpenSlot === key && (
-                            <div className="p-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2">
+                            <div className="p-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2">
                               <div className="grid grid-cols-3 gap-1">
                                 {(
                                   [
@@ -1094,7 +1186,7 @@ export function UsageTab({
                                       triggerHaptic('tap');
                                       setPresetCarrierFilter(opt.id);
                                     }}
-                                    className={`min-h-[30px] rounded-md text-[11px] font-semibold transition-colors ${
+                                    className={`min-h-[32px] rounded-md text-[11px] font-semibold transition-colors ${
                                       presetCarrierFilter === opt.id
                                         ? 'bg-[#08246B] dark:bg-[#FF6A00] text-white'
                                         : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
@@ -1124,10 +1216,9 @@ export function UsageTab({
                                         expiresAt: now + preset.days * 86_400_000,
                                       });
                                       closeBundleEditor();
-                                      setBundlePresetsOpenSlot(null);
                                       showNotice(`${preset.name} activated on ${sim}.`);
                                     }}
-                                    className="min-h-[38px] px-2 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] text-[11px] font-medium text-[#08246B] dark:text-white hover:border-[#FF6A00] leading-snug break-words text-left transition-colors"
+                                    className="min-h-[40px] px-2.5 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] text-[11px] font-medium text-[#08246B] dark:text-white hover:border-[#FF6A00] leading-snug break-words text-left transition-colors"
                                   >
                                     {preset.name} ({preset.priceEtb} ETB)
                                   </button>
@@ -1137,98 +1228,263 @@ export function UsageTab({
                           )}
                         </div>
 
-                        {isEditing && (
-                          <div className="space-y-2">
-                            <div className="grid grid-cols-2 gap-2">
-                              <label className="col-span-2 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] space-y-1">
-                                <span>Bundle name</span>
-                                <input
-                                  type="text"
-                                  maxLength={60}
-                                  value={bundleDraft?.name ?? bundle.name}
-                                  onChange={(e) =>
-                                    setBundleDraft((prev) => ({
-                                      name: e.target.value,
-                                      totalMinutes: prev?.totalMinutes ?? String(bundle.totalMinutes),
-                                      priceEtb: prev?.priceEtb ?? String(bundle.priceEtb),
-                                    }))
-                                  }
-                                  className="w-full rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-1.5 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                                />
-                              </label>
-                              <label className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] space-y-1">
-                                <span>Minutes</span>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={100000}
-                                  value={bundleDraft?.totalMinutes ?? String(bundle.totalMinutes)}
-                                  onChange={(e) =>
-                                    setBundleDraft((prev) => ({
-                                      name: prev?.name ?? bundle.name,
-                                      totalMinutes: e.target.value,
-                                      priceEtb: prev?.priceEtb ?? String(bundle.priceEtb),
-                                    }))
-                                  }
-                                  className="w-full rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-1.5 text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                                />
-                              </label>
-                              <label className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] space-y-1">
-                                <span>Price (ETB)</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={1000000}
-                                  step="0.5"
-                                  value={bundleDraft?.priceEtb ?? String(bundle.priceEtb)}
-                                  onChange={(e) =>
-                                    setBundleDraft((prev) => ({
-                                      name: prev?.name ?? bundle.name,
-                                      totalMinutes: prev?.totalMinutes ?? String(bundle.totalMinutes),
-                                      priceEtb: e.target.value,
-                                    }))
-                                  }
-                                  className="w-full rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-1.5 text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                                />
-                              </label>
-                            </div>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <label className="col-span-2 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] space-y-1">
+                            <span>Package name</span>
+                            <input
+                              type="text"
+                              maxLength={60}
+                              value={bundleDraft?.name ?? bundle.name}
+                              onChange={(e) =>
+                                setBundleDraft((prev) => ({
+                                  name: e.target.value,
+                                  totalMinutes: prev?.totalMinutes ?? String(bundle.totalMinutes),
+                                  priceEtb: prev?.priceEtb ?? String(bundle.priceEtb),
+                                }))
+                              }
+                              className="w-full min-h-[38px] rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-1.5 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                            />
+                          </label>
+                          <label className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] space-y-1">
+                            <span>Minutes</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={100000}
+                              value={bundleDraft?.totalMinutes ?? String(bundle.totalMinutes)}
+                              onChange={(e) =>
+                                setBundleDraft((prev) => ({
+                                  name: prev?.name ?? bundle.name,
+                                  totalMinutes: e.target.value,
+                                  priceEtb: prev?.priceEtb ?? String(bundle.priceEtb),
+                                }))
+                              }
+                              className="w-full min-h-[38px] rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-1.5 text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                            />
+                          </label>
+                          <label className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] space-y-1">
+                            <span>Budget / Price (ETB)</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={1000000}
+                              step="0.5"
+                              value={bundleDraft?.priceEtb ?? String(bundle.priceEtb)}
+                              onChange={(e) =>
+                                setBundleDraft((prev) => ({
+                                  name: prev?.name ?? bundle.name,
+                                  totalMinutes: prev?.totalMinutes ?? String(bundle.totalMinutes),
+                                  priceEtb: e.target.value,
+                                }))
+                              }
+                              className="w-full min-h-[38px] rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-1.5 text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                            />
+                          </label>
+                        </div>
 
-                            <div className="grid grid-cols-[1fr_auto] items-center gap-2 pt-1">
-                              <div className="grid grid-cols-3 gap-1">
-                                {[1, 7, 30].map((days) => (
-                                  <button
-                                    key={days}
-                                    type="button"
-                                    onClick={() => resetStartToToday(days)}
-                                    className={`min-h-[32px] px-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold border whitespace-nowrap ${
-                                      currentDays === days
-                                        ? 'border-[#FF6A00] bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00]'
-                                        : 'border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                                    }`}
-                                  >
-                                    {days}d reset
-                                  </button>
-                                ))}
-                              </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <div className="grid grid-cols-3 gap-1 flex-1 min-w-[165px]">
+                            {[1, 7, 30].map((days) => (
                               <button
+                                key={days}
                                 type="button"
-                                onClick={() => {
-                                  commitDraftPatch();
-                                  closeBundleEditor();
-                                }}
-                                className="min-h-[32px] px-3 rounded-lg bg-[#FF6A00] text-white text-[11px] font-semibold whitespace-nowrap"
+                                onClick={() => resetStartToToday(days)}
+                                className={`min-h-[36px] px-1.5 rounded-lg text-[10.5px] sm:text-[11px] font-semibold border whitespace-nowrap ${
+                                  currentDays === days
+                                    ? 'border-[#FF6A00] bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00]'
+                                    : 'border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                                }`}
                               >
-                                Save
+                                {days}d reset
                               </button>
-                            </div>
+                            ))}
                           </div>
-                        )}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('tap');
+                                closeBundleEditor();
+                              }}
+                              className="min-h-[36px] px-3 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] whitespace-nowrap"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('tap');
+                                const now = Date.now();
+                                const extra =
+                                  !bundle.enabled && bundle.startedAt === 0
+                                    ? {
+                                        enabled: true,
+                                        startedAt: now,
+                                        expiresAt: now + currentDays * 86_400_000,
+                                      }
+                                    : !bundle.enabled
+                                      ? { enabled: true }
+                                      : undefined;
+                                commitDraftPatch(extra);
+                                closeBundleEditor();
+                                showNotice(
+                                  `${formatSimDisplay(sim, simLabels)} package & budget saved.`,
+                                  'success',
+                                );
+                              }}
+                              className="min-h-[36px] px-3.5 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] active:scale-[0.97] text-white text-[11px] font-semibold whitespace-nowrap transition-colors"
+                            >
+                              Save
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     )}
                   </div>
                 );
               })}
             </div>
+
+            {(prefixCarrierSplit.some((item) => item.outgoingCalls > 0) ||
+              bundleSavingsAdvice.length > 0) && (
+              <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={bundleInsightsOpen}
+                  aria-controls={bundleInsightsId}
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    setBundleInsightsOpen((prev) => !prev);
+                  }}
+                  className="w-full min-h-[50px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-[#EEF2F6]/60 dark:hover:bg-[var(--dark-elevated)]/40 transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-7 h-7 rounded-lg bg-[#ECFDF5] dark:bg-[#10B981]/15 text-[#059669] dark:text-[#34D399] flex items-center justify-center shrink-0">
+                      <TrendingDown size={14} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                        {uiLang === 'am'
+                          ? 'የ30 ቀን የጥሪ ክፍፍል እና የጥቅል ምክር'
+                          : '30-Day Carrier Split & Savings Tips'}
+                      </p>
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate tabular-nums">
+                        {bundleSavingsAdvice[0]
+                          ? `Save ~${formatEtb(bundleSavingsAdvice[0].estimatedSavingsEtb)}/mo with ${bundleSavingsAdvice[0].preset.name}`
+                          : prefixCarrierSplit
+                              .filter((item) => item.outgoingCalls > 0)
+                              .map((item) => `${item.label} ${item.sharePercent}%`)
+                              .join(' · ')}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    size={16}
+                    className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-150 ${
+                      bundleInsightsOpen ? 'rotate-180 text-[#FF6A00]' : ''
+                    }`}
+                  />
+                </button>
+
+                {bundleInsightsOpen && (
+                  <div
+                    id={bundleInsightsId}
+                    className="p-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3"
+                  >
+                    {prefixCarrierSplit.some((item) => item.outgoingCalls > 0) && (
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                            {t('usage.prefixSplitTitle')}
+                          </p>
+                          <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                            Helps choose the right voice package
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          {prefixCarrierSplit.map((item) => (
+                            <div
+                              key={item.carrier}
+                              className="rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 space-y-0.5"
+                            >
+                              <div className="flex items-center justify-between gap-1 text-[11px]">
+                                <span className="font-semibold text-[#08246B] dark:text-white">
+                                  {item.label} ({item.prefixHint})
+                                </span>
+                                <span className="font-mono font-bold text-[#FF6A00] tabular-nums">
+                                  {item.sharePercent}%
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                                {item.outgoingMinutes} min · {formatEtb(item.estimatedSpendEtb)}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {bundleSavingsAdvice.length > 0 && (
+                      <div className="rounded-xl border border-[#10B981]/35 bg-[#ECFDF5]/60 dark:bg-[#10B981]/10 p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <TrendingDown size={14} className="text-[#059669] dark:text-[#34D399] shrink-0" />
+                            <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                              {uiLang === 'am'
+                                ? 'የጥቅል ቁጠባ ምክር (ያለፉት 30 ቀናት)'
+                                : 'Airtime Savings Advisor (Last 30 Days)'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="divide-y divide-[#10B981]/20">
+                          {bundleSavingsAdvice.map((rec) => (
+                            <div
+                              key={`${rec.carrier}-${rec.preset.id}`}
+                              className="py-2 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <p className="text-xs font-semibold text-[#08246B] dark:text-white tabular-nums">
+                                  {rec.preset.name} · Save ~{formatEtb(rec.estimatedSavingsEtb)}/mo
+                                </p>
+                                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                                  {rec.carrierLabel}: {rec.monthlyMinutes} min/mo · Pay-as-you-go ~{formatEtb(rec.payAsYouGoEtb)} vs bundle ~{formatEtb(rec.projectedBundleEtb)}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic('tap');
+                                  const now = Date.now();
+                                  setVoiceBundles({
+                                    ...voiceBundles,
+                                    [rec.targetSlotKey]: {
+                                      enabled: true,
+                                      name: rec.preset.name,
+                                      totalMinutes: rec.preset.totalMinutes,
+                                      priceEtb: rec.preset.priceEtb,
+                                      startedAt: now,
+                                      expiresAt: now + rec.preset.days * 86_400_000,
+                                    },
+                                  });
+                                  showNotice(
+                                    `Tracking ${rec.preset.name} on ${formatSimDisplay(rec.targetSlotKey === 'sim1' ? 'SIM 1' : 'SIM 2', simLabels)}.`,
+                                    'success',
+                                  );
+                                }}
+                                className="min-h-[36px] px-3 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+                              >
+                                Track {rec.preset.priceEtb} ETB package
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -1237,146 +1493,77 @@ export function UsageTab({
         )}
 
         {activeCategory === 'tools' && (
-          <div className="space-y-4">
-            <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                  <Hash size={18} />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex flex-col justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#FEF2F2] dark:bg-[#EF4444]/15 text-[#DC2626] dark:text-[#F87171] flex items-center justify-center shrink-0">
+                  <ShieldAlert size={18} />
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 space-y-0.5">
                   <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                    Ethiopian Carrier USSD &amp; Emergency Hotlines
+                    Emergency Hotlines
                   </h2>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Balance, packages &amp; 991/939/907 hotlines
+                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                    991 Police · 939 Fire · 907 Red Cross
                   </p>
                 </div>
               </div>
-              <div className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => openUssd('emergency')}
-                  className="min-h-[42px] px-3 py-2 rounded-xl bg-[#EF4444] hover:bg-[#DC2626] text-xs font-semibold text-white flex items-center justify-center gap-1.5 whitespace-nowrap"
-                >
-                  <ShieldAlert size={14} />
-                  Emergency
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openUssd('all')}
-                  className="min-h-[42px] px-3 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center justify-center gap-1.5 whitespace-nowrap"
-                >
-                  <Hash size={14} />
-                  USSD Codes
-                </button>
-              </div>
-            </div>
-
-            <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
               <button
                 type="button"
-                aria-expanded={mergeOpen}
-                onClick={() => {
-                  triggerHaptic('tap');
-                  setMergeOpen((v) => !v);
-                }}
-                className="w-full min-h-[60px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-elevated-60)] transition-colors"
+                onClick={() => openUssd('emergency')}
+                className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#EF4444] hover:bg-[#DC2626] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors"
               >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                    <GitMerge size={17} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug break-words">
-                      Merge Two Numbers Into One Contact
-                    </h2>
-                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
-                      Combine two numbers under one name
-                    </p>
-                  </div>
-                </div>
-                <ChevronDown
-                  size={17}
-                  className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-200 ${
-                    mergeOpen ? 'rotate-180 text-[#FF6A00]' : ''
-                  }`}
-                />
+                <ShieldAlert size={14} />
+                Emergency
               </button>
+            </div>
 
-              {mergeOpen && (
-                <div className="px-5 pb-5 pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-4">
-                  {allCallContacts.length < 2 ? (
-                    <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
-                      Need at least 2 callers in your history to merge.
-                    </p>
-                  ) : (
-                    <>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        <CustomSelect
-                          ariaLabel="Source number to merge from"
-                          value={mergeSource || allCallContacts[0]?.number || ''}
-                          variant="inset"
-                          fullWidth
-                          searchable
-                          searchPlaceholder="Search caller..."
-                          options={allCallContacts.map((c) => ({
-                            value: c.number,
-                            label: `From: ${formatDisplayNameOrPhone(c.name, c.number)}`,
-                            sublabel: c.number,
-                          }))}
-                          onChange={setMergeSource}
-                        />
-                        <CustomSelect
-                          ariaLabel="Target number to keep"
-                          value={mergeTarget || allCallContacts[1]?.number || ''}
-                          variant="inset"
-                          fullWidth
-                          searchable
-                          searchPlaceholder="Search target..."
-                          options={allCallContacts.map((c) => ({
-                            value: c.number,
-                            label: `Into: ${formatDisplayNameOrPhone(c.name, c.number)}`,
-                            sublabel: c.number,
-                          }))}
-                          onChange={(val) => {
-                            setMergeTarget(val);
-                            const found = allCallContacts.find((c) => c.number === val);
-                            if (found && found.name !== found.number) setMergeName(found.name);
-                          }}
-                        />
-                        <input
-                          type="text"
-                          value={mergeName}
-                          onChange={(e) => setMergeName(e.target.value)}
-                          placeholder="Unified contact name"
-                          className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2.5 text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0]"
-                        />
-                      </div>
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          disabled={
-                            (mergeSource || allCallContacts[0]?.number) ===
-                            (mergeTarget || allCallContacts[1]?.number)
-                          }
-                          onClick={() => {
-                            const src = mergeSource || allCallContacts[0]?.number || '';
-                            const tgt = mergeTarget || allCallContacts[1]?.number || '';
-                            if (!src || !tgt || src === tgt) return;
-                            mergeContacts(src, tgt, mergeName);
-                            setMergeSource('');
-                            setMergeTarget('');
-                            setMergeName('');
-                          }}
-                          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-40 text-xs font-semibold text-white whitespace-nowrap"
-                        >
-                          Merge contact history
-                        </button>
-                      </div>
-                    </>
-                  )}
+            <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex flex-col justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                  <Hash size={18} />
                 </div>
-              )}
+                <div className="min-w-0 space-y-0.5">
+                  <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
+                    Carrier USSD Codes
+                  </h2>
+                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                    *804# ETC · *704# SFC · Balance &amp; packages
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => openUssd('all')}
+                className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Hash size={14} />
+                USSD Codes
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex flex-col justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2F6] dark:bg-[#2563EB]/15 text-[#08246B] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
+                  <Car size={18} />
+                </div>
+                <div className="min-w-0 space-y-0.5">
+                  <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
+                    Ride &amp; Delivery
+                  </h2>
+                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                    Ride 8294 · Yango 8610 · Food &amp; Package
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRideDeliveryOpen(true)}
+                className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#08246B] hover:bg-[#0D308C] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Car size={14} />
+                Ride &amp; Delivery
+              </button>
             </div>
           </div>
         )}
@@ -1387,6 +1574,10 @@ export function UsageTab({
         onClose={() => setUssdOpen(false)}
         initialCategory={ussdInitialCategory}
       />
+      <RideDeliveryModal
+        open={rideDeliveryOpen}
+        onClose={() => setRideDeliveryOpen(false)}
+      />
     </div>
   );
-}
+}, areActiveTabPropsEqual);

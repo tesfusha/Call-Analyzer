@@ -390,9 +390,17 @@ object NotificationHelper {
         ensureChannels(context)
         if (!canPostNotifications(context)) return false
 
+        val isOutgoing = alarm.isOutgoingUnanswered()
         val label = alarm.displayName?.takeIf { it.isNotBlank() } ?: alarm.number
         val elapsedMinutes = max(1L, (System.currentTimeMillis() - alarm.callTimestampMs) / 60_000L)
-        val bodyText = if (alarm.missedCount > 1) {
+        val contentTitle = if (isOutgoing) "Check on $label" else label
+        val bodyText = if (isOutgoing) {
+            if (alarm.missedCount > 1) {
+                "No answer (${alarm.missedCount} tries), last ${elapsedMinutes}m ago. Tap to check on them."
+            } else {
+                "Didn't answer $elapsedMinutes minute${if (elapsedMinutes == 1L) "" else "s"} ago. Tap to check on them."
+            }
+        } else if (alarm.missedCount > 1) {
             "${alarm.missedCount} missed calls, last ${elapsedMinutes}m ago. Tap to view or call back."
         } else {
             "Missed call, $elapsedMinutes minute${if (elapsedMinutes == 1L) "" else "s"} ago. Tap to call back."
@@ -402,8 +410,8 @@ object NotificationHelper {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(AppNotificationDisplay.EXTRA_ACTION_ID, "view")
             putExtra(AppNotificationDisplay.EXTRA_NOTIFICATION_ID, alarm.notificationId)
-            putExtra(AppNotificationDisplay.EXTRA_ID_KEY, "missed_${alarm.callId}")
-            putExtra(AppNotificationDisplay.EXTRA_TITLE, label)
+            putExtra(AppNotificationDisplay.EXTRA_ID_KEY, if (isOutgoing) "outgoing_${alarm.callId}" else "missed_${alarm.callId}")
+            putExtra(AppNotificationDisplay.EXTRA_TITLE, contentTitle)
             putExtra(AppNotificationDisplay.EXTRA_BODY, bodyText)
             putExtra(AppNotificationDisplay.EXTRA_CATEGORY, "missed")
             putExtra(AppNotificationDisplay.EXTRA_NUMBER, alarm.number)
@@ -453,12 +461,16 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val largeIcon = createCategoryIconBitmap(context, "missed", 0xFFE11D48.toInt())
+        val largeIcon = if (isOutgoing) {
+            createCategoryIconBitmap(context, "reconnect", 0xFFFF6A00.toInt())
+        } else {
+            createCategoryIconBitmap(context, "missed", 0xFFE11D48.toInt())
+        }
 
         val builder = NotificationCompat.Builder(context, CHANNEL_MISSED_CALL_REMINDERS)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setLargeIcon(largeIcon)
-            .setContentTitle(label)
+            .setContentTitle(contentTitle)
             .setContentText(bodyText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
             .setWhen(alarm.callTimestampMs)
@@ -469,7 +481,7 @@ object NotificationHelper {
             .setAutoCancel(true)
             .setContentIntent(viewPendingIntent)
             .setDeleteIntent(deletePendingIntent)
-            .addAction(0, "Call back", callbackPendingIntent)
+            .addAction(0, if (isOutgoing) "Call again" else "Call back", callbackPendingIntent)
             .addAction(0, "Dismiss", dismissPendingIntent)
 
         return try {
@@ -488,19 +500,26 @@ object NotificationHelper {
             return
         }
 
-        val totalMissed = shownAlarms.sumOf { it.missedCount.coerceAtLeast(1) }
-        val summaryTitle = "$totalMissed missed calls"
+        val totalCount = shownAlarms.sumOf { it.missedCount.coerceAtLeast(1) }
+        val hasOutgoing = shownAlarms.any { it.isOutgoingUnanswered() }
+        val hasMissed = shownAlarms.any { !it.isOutgoingUnanswered() }
+        val summaryTitle = when {
+            hasOutgoing && !hasMissed -> "$totalCount unanswered calls to check on"
+            hasOutgoing && hasMissed -> "$totalCount call follow-ups"
+            else -> "$totalCount missed calls"
+        }
         val inboxStyle = NotificationCompat.InboxStyle().setBigContentTitle(summaryTitle)
         shownAlarms.takeLast(5).forEach { item ->
             val who = item.displayName?.takeIf { it.isNotBlank() } ?: item.number
+            val prefix = if (item.isOutgoingUnanswered()) "Check on " else ""
             val suffix = if (item.missedCount > 1) " (${item.missedCount})" else ""
-            inboxStyle.addLine("$who$suffix")
+            inboxStyle.addLine("$prefix$who$suffix")
         }
 
         val summaryBuilder = NotificationCompat.Builder(context, CHANNEL_MISSED_CALL_REMINDERS)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(summaryTitle)
-            .setContentText("${shownAlarms.size} contacts waiting for a callback")
+            .setContentText("${shownAlarms.size} contacts waiting for follow-up")
             .setStyle(inboxStyle)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)

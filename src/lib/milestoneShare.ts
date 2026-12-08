@@ -13,6 +13,9 @@ import type {
 
 export type MilestoneCardRenderOptions = {
   milestoneDays: number;
+  milestoneLabel?: string;
+  milestoneKind?: 'talk_time' | 'days';
+  isSpecialRecognition?: boolean;
   milestoneTitle: string;
   reachedDate: string;
   pointsAwarded: number;
@@ -30,16 +33,38 @@ export function buildContactMilestoneShareRecord(
   existingMilestones: ContactMilestoneRecord[],
   specificBadge?: ContactBadgeItem,
 ): ContactMilestoneRecord | null {
-  const badge =
-    specificBadge && specificBadge.earned
-      ? specificBadge
-      : [...status.badges].reverse().find((b) => b.earned);
+  let badge: ContactBadgeItem | undefined;
+  if (specificBadge && specificBadge.earned) {
+    badge = specificBadge;
+  } else {
+    const earnedDay = [...(status.dayBadges ?? [])].reverse().find((b) => b.earned);
+    const earnedTime = [...status.badges].reverse().find((b) => b.earned);
+    if (earnedDay && earnedTime) {
+      if (earnedDay.isSpecialRecognition && !earnedTime.isSpecialRecognition) {
+        badge = earnedDay;
+      } else if (earnedTime.isSpecialRecognition && !earnedDay.isSpecialRecognition) {
+        badge = earnedTime;
+      } else {
+        badge = earnedDay.points >= earnedTime.points ? earnedDay : earnedTime;
+      }
+    } else {
+      badge = earnedDay ?? earnedTime;
+    }
+  }
 
   if (badge) {
+    const isDays = badge.kind === 'days' || badge.id.startsWith('contact_day_');
     const existing = existingMilestones.find(
-      (m) => m.contactKey === status.contactKey && m.days === badge.days,
+      (m) =>
+        m.contactKey === status.contactKey &&
+        (m.badgeId === badge.id ||
+          (isDays
+            ? m.milestoneKind === 'days' && m.days === badge.days
+            : m.milestoneKind !== 'days' && (m.minutes ?? m.days) === badge.minutes)),
     );
-    const matchingRun = status.milestoneRuns?.find((r) => r.days === badge.days);
+    const matchingRun = isDays
+      ? status.dayMilestoneRuns?.find((r) => r.days === badge.days)
+      : status.milestoneRuns?.find((r) => (r.minutes ?? r.days) === badge.minutes);
     const reachedDate =
       existing?.reachedDate ??
       matchingRun?.reachedDate ??
@@ -53,9 +78,15 @@ export function buildContactMilestoneShareRecord(
       reachedDate;
     return (
       existing ?? {
-        id: `${status.contactKey}:${badge.days}:${streakStartDate}`,
+        id: isDays
+          ? `${status.contactKey}:day:${badge.days}`
+          : `${status.contactKey}:time:${badge.minutes}`,
         contactKey: status.contactKey,
-        days: badge.days,
+        days: isDays ? badge.days : badge.minutes,
+        minutes: isDays ? undefined : badge.minutes,
+        shortLabel: badge.shortLabel,
+        isSpecialRecognition: badge.isSpecialRecognition,
+        milestoneKind: isDays ? 'days' : 'talk_time',
         streakStartDate,
         reachedDate,
         badgeId: badge.id,
@@ -67,18 +98,37 @@ export function buildContactMilestoneShareRecord(
     );
   }
 
-  const days = status.currentStreak > 0 ? status.currentStreak : status.longestStreak;
-  if (days <= 0) return null;
+  if (status.totalTalkSeconds <= 0 && status.currentStreak <= 0) return null;
   const reachedDate = status.lastConnectedDate ?? '';
   const streakStartDate = status.currentStreakStartDate ?? reachedDate;
+  if (status.currentStreak > 0) {
+    return {
+      id: `${status.contactKey}:day-active:${status.currentStreak}:${streakStartDate}`,
+      contactKey: status.contactKey,
+      days: status.currentStreak,
+      shortLabel: `${status.currentStreak}d`,
+      milestoneKind: 'days',
+      streakStartDate,
+      reachedDate,
+      badgeId: `streak-${status.currentStreak}`,
+      badgeTitle: `${status.currentStreak}-Day Call Streak`,
+      points: status.contactScore,
+      awardedAt: Date.now(),
+      celebratedAt: Date.now(),
+    };
+  }
+  const totalMins = Math.max(1, Math.round(status.totalTalkSeconds / 60));
   return {
-    id: `${status.contactKey}:streak:${days}:${streakStartDate}`,
+    id: `${status.contactKey}:talk:${totalMins}:${streakStartDate}`,
     contactKey: status.contactKey,
-    days,
+    days: totalMins,
+    minutes: totalMins,
+    shortLabel: `${totalMins} min`,
+    milestoneKind: 'talk_time',
     streakStartDate,
     reachedDate,
-    badgeId: `streak-${days}`,
-    badgeTitle: days === 1 ? '1-Day Streak' : `${days}-Day Streak`,
+    badgeId: `streak-${totalMins}`,
+    badgeTitle: `${formatDuration(status.totalTalkSeconds)} Talk Time`,
     points: status.contactScore,
     awardedAt: Date.now(),
     celebratedAt: Date.now(),
@@ -282,41 +332,60 @@ export function drawMilestoneCardCanvas(
   // Central Milestone Medallion
   const cx = SIZE / 2;
   const cy = 415;
+  const isSpecial = Boolean(options.isSpecialRecognition);
+  const isDaysKind = options.milestoneKind === 'days';
+  const accentPrimary = isSpecial ? '#F59E0B' : '#FF8A33';
+  const accentDeep = isSpecial ? '#D97706' : '#FF6A00';
+  const medallionMain = (
+    options.milestoneLabel?.trim() ||
+    (isDaysKind ? `${options.milestoneDays}d` : `${options.milestoneDays} min`)
+  ).trim();
+
   ctx.save();
   const ringGrad = ctx.createLinearGradient(cx - 180, cy - 180, cx + 180, cy + 180);
-  ringGrad.addColorStop(0, '#FF8A33');
-  ringGrad.addColorStop(1, '#FF6A00');
+  ringGrad.addColorStop(0, isSpecial ? '#FCD34D' : '#FF8A33');
+  ringGrad.addColorStop(1, accentDeep);
   ctx.strokeStyle = ringGrad;
-  ctx.lineWidth = 14;
+  ctx.lineWidth = isSpecial ? 16 : 14;
   ctx.beginPath();
   ctx.arc(cx, cy, 178, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.fillStyle = 'rgba(17, 18, 20, 0.72)';
+  ctx.fillStyle = 'rgba(17, 18, 20, 0.78)';
   ctx.beginPath();
   ctx.arc(cx, cy, 162, 0, Math.PI * 2);
   ctx.fill();
 
-  // Giant Day Count
+  // Giant Milestone Label
   ctx.fillStyle = '#FFFFFF';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const dayStr = String(options.milestoneDays);
-  ctx.font = `800 ${dayStr.length >= 3 ? 128 : 154}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-  ctx.fillText(dayStr, cx, cy - 12);
+  const fontSize = medallionMain.length >= 7 ? 66 : medallionMain.length >= 5 ? 78 : medallionMain.length >= 4 ? 92 : 112;
+  ctx.font = `800 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  ctx.fillText(medallionMain, cx, cy - 12);
 
-  ctx.fillStyle = '#FF8A33';
-  ctx.font = '700 28px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText(options.milestoneDays === 1 ? 'DAY STREAK' : 'DAYS STREAK', cx, cy + 84);
+  ctx.fillStyle = accentPrimary;
+  ctx.font = '700 24px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText(
+    isSpecial
+      ? 'SPECIAL RECOGNITION'
+      : isDaysKind
+        ? 'DAY STREAK'
+        : options.isStreakOnly
+          ? 'TALK TIME'
+          : 'CALL MILESTONE',
+    cx,
+    cy + 78,
+  );
   ctx.restore();
 
   // Milestone Title
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '800 54px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText(options.milestoneTitle, cx, 668);
+  ctx.fillStyle = isSpecial ? '#FDE68A' : '#FFFFFF';
+  ctx.font = '800 50px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText(options.milestoneTitle, cx, 668, SIZE - 140);
 
   const { primaryLabel, tagLabel } = resolveCardConnectionLabel({
     includeName: options.includeName,
@@ -340,7 +409,7 @@ export function drawMilestoneCardCanvas(
   drawRoundedRectPath(ctx, 88, 856, SIZE - 176, 128, 28);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.strokeStyle = isSpecial ? 'rgba(245, 158, 11, 0.35)' : 'rgba(255, 255, 255, 0.14)';
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
@@ -352,10 +421,14 @@ export function drawMilestoneCardCanvas(
       accent: true,
     },
     {
-      value: options.isStreakOnly
-        ? `${options.milestoneDays}d Streak`
-        : `${options.milestoneDays}d Badge`,
-      label: options.isStreakOnly ? 'Call Streak' : 'Contact Badge',
+      value: medallionMain,
+      label: isSpecial
+        ? 'Special Tier'
+        : isDaysKind
+          ? 'Day Streak'
+          : options.isStreakOnly
+            ? 'Talk Time'
+            : 'Time Badge',
     },
     {
       value: formatDuration(options.totalDurationSeconds ?? 0),
@@ -374,7 +447,7 @@ export function drawMilestoneCardCanvas(
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = stat.accent ? '#FF8A33' : '#FFFFFF';
+    ctx.fillStyle = stat.accent ? accentPrimary : '#FFFFFF';
     ctx.font = '700 30px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillText(stat.value, sx, 902, colWidth - 24);
 

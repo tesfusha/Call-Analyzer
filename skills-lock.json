@@ -1,0 +1,537 @@
+{
+  "skills": {
+    "brainstorming": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "a7424777b7f81e3eb9b4556d29fe233553736d8255780d3e1feea190fef61fef",
+      "skillPath": "skills/brainstorming/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "cloud-build-basics": {
+      "commit": "7507b18716900c8487958108079091f1fd7d86c2",
+      "computedHash": "552dfb17d44fbdbefbb9be0001e29731d5ef127fa610396c9a992d63f9d1a088",
+      "skillPath": "skills/cloud/cloud-build-basics/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "cloud-run-alert-configuration": {
+      "commit": "7507b18716900c8487958108079091f1fd7d86c2",
+      "computedHash": "1631a31351d552ac2b1e85b9d0c11c7161be64f98c8bff9587bef376b94e3329",
+      "skillPath": "skills/cloud/cloud-run-alert-configuration/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "cloud-run-basics": {
+      "commit": "7507b18716900c8487958108079091f1fd7d86c2",
+      "computedHash": "a49c8a315d54a0380b113506b37939155f177bc6bc81c7e76647531bfe453afe",
+      "skillPath": "skills/cloud/cloud-run-basics/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "deploy-to-vercel": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "66b99dfa063b1c405155e9bffd99c04ca3e312e81b168d540b757bb194b7400a",
+      "skillPath": "skills/deploy-to-vercel/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "diagnosing-superpowers": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "44d0295c3d59d6418f80c96e40d8e7b7ece99513ab6e63e5d04b1cf87cc5bbab",
+      "skillPath": "skills/diagnosing-superpowers/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "dispatching-parallel-agents": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "d799e464fdfb0edc80b3b7ad7cce03e64ee07fc5db231c988688a81438503659",
+      "skillPath": "skills/dispatching-parallel-agents/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "dpop-adoption": {
+      "commit": "7507b18716900c8487958108079091f1fd7d86c2",
+      "computedHash": "abb84af75cdfddb6e6dcae3fde44f91667d958ccfe1a329a2053805c0d642b72",
+      "skillPath": "skills/identity/dpop-adoption/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "executing-plans": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "58b364f6e3f64602c7cfd0b34ceaad9de95d41fe7e4b46b274843ba19fc01ccc",
+      "skillPath": "skills/executing-plans/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "extension-to-functions-codebase": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "2e2128180563c2d89c6d93be047d9887df1bd1c00035c1a58ab41f6459073017",
+      "skillPath": "skills/extension-to-functions-codebase/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "finding-google-skills": {
+      "commit": "7507b18716900c8487958108079091f1fd7d86c2",
+      "computedHash": "b085602a6b72847b124d74620fafc58f5fe8fcc0c8c4aa16e998f17717753ee5",
+      "skillPath": "skills/developers/finding-google-skills/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "finishing-a-development-branch": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "7e24d821d45b8f10773edd9f1a4be2fac90eedae4f8fc8e70e34e27e44d3f3c0",
+      "skillPath": "skills/finishing-a-development-branch/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "firebase-ai-logic-basics": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "8f2d7f90f94a8dc429b41c021d11e06f881e8ee92d26f760c384c374b1796e88",
+      "skillPath": "skills/firebase-ai-logic-basics/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "firebase-analytics": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "a46717cfe2f9bdcc5ac65e99d83a370da87e3e86bcb153873926fb92ca4c8a12",
+      "skillPath": "skills/firebase-analytics/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "firebase-app-hosting-basics": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "14053c07ac69e259b394ab69f5350e44e0e19f2a297b92f49fa28c8d017a6b38",
+      "skillPath": "skills/firebase-app-hosting-basics/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "firebase-auth-basics": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "0ec2e13f1492b5552c5db962c67f1b0d9b2c8f1c424d71ffa726ee26c751b683",
+      "skillPath": "skills/firebase-auth-basics/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "firebase-basics": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "07600b6684ce11f609ce62eb9fef9b2ef031fdeee991674569429cf6bae117f6",
+      "skillPath": "skills/firebase-basics/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "firebase-crashlytics": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "3dd035a7d715c8b0afbd906fe9bfb079ed19c4b36fef3c5952996a578e8a046b",
+      "skillPath": "skills/firebase-crashlytics/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "firebase-data-connect": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "9334951588ef98d478e0a426f06e2450a23de6699f46e9210848e8ac86005110",
+      "skillPath": "skills/firebase-data-connect-basics/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "firebase-firestore": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "930ab200c65154e594cd276aa6b76bc03b0d59473f9b2e96790fa8d1dedad998",
+      "skillPath": "skills/firebase-firestore/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "firebase-hosting-basics": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "ad477199043bb48865759704cde24024a6dbb3f2b3848fe812da618dd36e67a2",
+      "skillPath": "skills/firebase-hosting-basics/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "firebase-remote-config-basics": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "f38718322294e1d395a5002998ff5cb4cd61a465cf5277162f859419e10683d5",
+      "skillPath": "skills/firebase-remote-config-basics/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "firebase-security-rules-auditor": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "07b3a397775d2c2779b649d137d5a3c03373b141b4d2f3cbc9e4be75249915e1",
+      "skillPath": "skills/firebase-security-rules-auditor/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "firebase-ssr": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "98e9c9d1e9328a5cd1d39eb28bc07f41a548ac9a82943975a217272a7f07c1ac",
+      "skillPath": "skills/firebase-ssr/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "firestore-rules-creation": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "5b6d63d084b12516e84059620db56e1ccc0757c942e088927cc230fbe462d35c",
+      "skillPath": "skills/firestore-rules-creation/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "gcloud": {
+      "commit": "7507b18716900c8487958108079091f1fd7d86c2",
+      "computedHash": "cc1b0f8fa627260076efbb31a830df8796bab3921cb24734d8960782aa3e7ead",
+      "skillPath": "skills/cloud/gcloud/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "gemini-api": {
+      "commit": "7507b18716900c8487958108079091f1fd7d86c2",
+      "computedHash": "7253b79732ee1a3fc5f4ab3105598d6b183b4840c7e3f12ed570cbbc3245faca",
+      "skillPath": "skills/cloud/gemini-api/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "gemini-interactions-api": {
+      "commit": "7507b18716900c8487958108079091f1fd7d86c2",
+      "computedHash": "f8b4ca47a26d604e5085fb43ca17a33ae0c87cea311ccb5dc8e15dd8cf59209a",
+      "skillPath": "skills/cloud/gemini-interactions-api/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "gemini-live-api": {
+      "commit": "7507b18716900c8487958108079091f1fd7d86c2",
+      "computedHash": "0fbf9b8aac78034b79a96b6647bed7d1cb403edde86864e61e3865d18ddaef2e",
+      "skillPath": "skills/cloud/gemini-live-api/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "google-analytics-admin-api-basics": {
+      "commit": "7507b18716900c8487958108079091f1fd7d86c2",
+      "computedHash": "68248d98a8d487b6b5b1814a8c265d2e92ae764d79099629b26ff91bf2f3cb21",
+      "skillPath": "skills/analytics/google-analytics-admin-api-basics/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "google-analytics-data-api-basics": {
+      "commit": "7507b18716900c8487958108079091f1fd7d86c2",
+      "computedHash": "b26b6fb7e0e19f2d69802c6fd6287646cce8f9987e8d1600d7357ddf0ced6166",
+      "skillPath": "skills/analytics/google-analytics-data-api-basics/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "higgsfield-brandkit": {
+      "commit": "27000402070db19d958789d05b3b52b6f4718d7c",
+      "computedHash": "e7647cd6f6e20426eeafc11b737c0ff4bbcc33776efc29131b2e728500845c33",
+      "skillPath": "higgsfield-brandkit/SKILL.md",
+      "source": "higgsfield-ai/skills",
+      "sourceType": "github"
+    },
+    "higgsfield-faceless-video": {
+      "commit": "27000402070db19d958789d05b3b52b6f4718d7c",
+      "computedHash": "95c4288e64c35e561f8bf6afea57ff52289b8da4c71a519144d9de8a4e2fa125",
+      "skillPath": "higgsfield-faceless-video/SKILL.md",
+      "source": "higgsfield-ai/skills",
+      "sourceType": "github"
+    },
+    "higgsfield-generate": {
+      "commit": "27000402070db19d958789d05b3b52b6f4718d7c",
+      "computedHash": "20fb9cdafbea6900609e4a7f5e0091ed439ba65131dd59b915ff8202a008ca57",
+      "skillPath": "higgsfield-generate/SKILL.md",
+      "source": "higgsfield-ai/skills",
+      "sourceType": "github"
+    },
+    "higgsfield-marketplace-cards": {
+      "commit": "27000402070db19d958789d05b3b52b6f4718d7c",
+      "computedHash": "dc920d81d0842e0f5dfb0c22ab3b96b16fb75ae62d33b1b8a3a9529d48d2af6f",
+      "skillPath": "higgsfield-marketplace-cards/SKILL.md",
+      "source": "higgsfield-ai/skills",
+      "sourceType": "github"
+    },
+    "higgsfield-product-photoshoot": {
+      "commit": "27000402070db19d958789d05b3b52b6f4718d7c",
+      "computedHash": "cd9bf8f795be535a96852b6d5c5207ddf7238fe4ada06bb226086cac721f741a",
+      "skillPath": "higgsfield-product-photoshoot/SKILL.md",
+      "source": "higgsfield-ai/skills",
+      "sourceType": "github"
+    },
+    "higgsfield-soul-id": {
+      "commit": "27000402070db19d958789d05b3b52b6f4718d7c",
+      "computedHash": "be1abb8875552d0e8a2aa2fb4ac9fd6a3edf55aab55ab4ceb65b611ef037ddf4",
+      "skillPath": "higgsfield-soul-id/SKILL.md",
+      "source": "higgsfield-ai/skills",
+      "sourceType": "github"
+    },
+    "higgsfield-video-explainer": {
+      "commit": "27000402070db19d958789d05b3b52b6f4718d7c",
+      "computedHash": "22e3132222b7120768530d385d1513bf678be59677f9363a5177adbbe323a518",
+      "skillPath": "higgsfield-video-explainer/SKILL.md",
+      "source": "higgsfield-ai/skills",
+      "sourceType": "github"
+    },
+    "higgsfield-websites": {
+      "commit": "27000402070db19d958789d05b3b52b6f4718d7c",
+      "computedHash": "03f247a262133675f6a573fb6c66f1be8950f4addde18c5fa3499c39dd32ea64",
+      "skillPath": "higgsfield-websites/SKILL.md",
+      "source": "higgsfield-ai/skills",
+      "sourceType": "github"
+    },
+    "higgsfield-youtube-thumbnail": {
+      "commit": "27000402070db19d958789d05b3b52b6f4718d7c",
+      "computedHash": "e95fdabc5eb58b61ef75cc844ccde91e0162082a907d5164d260ba201cab2b71",
+      "skillPath": "higgsfield-youtube-thumbnail/SKILL.md",
+      "source": "higgsfield-ai/skills",
+      "sourceType": "github"
+    },
+    "playwright-skill": {
+      "commit": "dd47a6a023e249eb1b36e9e943eab89d0900865d",
+      "computedHash": "11a5e9fbfdb24afdd7f7a682711f68a9caa6be91b70d8531e578fdce438e0fad",
+      "skillPath": "skills/playwright-skill/SKILL.md",
+      "source": "lackeyjb/playwright-skill",
+      "sourceType": "github"
+    },
+    "receiving-code-review": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "528d336858d6f7d22cfcb887a249409ce682cb7d37a939cb15a82f2576a35876",
+      "skillPath": "skills/receiving-code-review/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "remotion-best-practices": {
+      "commit": "10b5cd071dbddba63e0cf14f651a0dea529eae53",
+      "computedHash": "a3fa3a2e4dec900c3d77face87276c75888da901cf65f4c3ce5581ce7880f521",
+      "skillPath": "skills/remotion-best-practices/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-captions": {
+      "commit": "10b5cd071dbddba63e0cf14f651a0dea529eae53",
+      "computedHash": "b0270878c592f069a7aa1b1a14f7479307a736840475de99ed03648c9800efca",
+      "skillPath": "skills/remotion-captions/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-create": {
+      "commit": "10b5cd071dbddba63e0cf14f651a0dea529eae53",
+      "computedHash": "56c2b59c524e14be3bb0ab188dc23563907064cd1e51bdec6f014764abfe2e6f",
+      "skillPath": "skills/remotion-create/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-docs": {
+      "commit": "10b5cd071dbddba63e0cf14f651a0dea529eae53",
+      "computedHash": "63810291ce38e4caef87069419752affca4b71c94624e9075a0c1c438a53f580",
+      "skillPath": "skills/remotion-docs/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-elements": {
+      "commit": "10b5cd071dbddba63e0cf14f651a0dea529eae53",
+      "computedHash": "d128d27c75edb55d4977cf0873a578a3bb216a8b45d1e9c76322b931a1e864c6",
+      "skillPath": "skills/remotion-elements/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-interactivity": {
+      "commit": "10b5cd071dbddba63e0cf14f651a0dea529eae53",
+      "computedHash": "b939d11f80513eefa3a1a89b2edc1beb63393191cc532af580fe9220f0b6f762",
+      "skillPath": "skills/remotion-interactivity/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-license": {
+      "commit": "10b5cd071dbddba63e0cf14f651a0dea529eae53",
+      "computedHash": "5d3a19b97bd660a9385e73449a8c299da29b04d7e586fffcc79d674cc2739b68",
+      "skillPath": "skills/remotion-license/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-maps": {
+      "commit": "10b5cd071dbddba63e0cf14f651a0dea529eae53",
+      "computedHash": "bcb653aec4ce88a78be94718d5234aeec95abfde4b1a652a4b88b1bc55ce2915",
+      "skillPath": "skills/remotion-maps/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-markup": {
+      "commit": "10b5cd071dbddba63e0cf14f651a0dea529eae53",
+      "computedHash": "d5dd87088812ca411ca3f081358bb3462ea999a7fc356ebefacfa2620b2e450e",
+      "skillPath": "skills/remotion-markup/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-multimedia": {
+      "commit": "10b5cd071dbddba63e0cf14f651a0dea529eae53",
+      "computedHash": "ec31ec0e8abc753ad4970e7cb02a0902c97604d63654ad1aec198cf38145e78c",
+      "skillPath": "skills/remotion-multimedia/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-render": {
+      "commit": "10b5cd071dbddba63e0cf14f651a0dea529eae53",
+      "computedHash": "de172a6218f6361927f19ad200fc5a58c3a9a60429b4bcf891d7f608dd8d5247",
+      "skillPath": "skills/remotion-render/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-saas": {
+      "commit": "10b5cd071dbddba63e0cf14f651a0dea529eae53",
+      "computedHash": "ce21a1372a75a85aa5283e163b6b080c204a091522dd9e284675d40656960692",
+      "skillPath": "skills/remotion-saas/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-studio": {
+      "commit": "10b5cd071dbddba63e0cf14f651a0dea529eae53",
+      "computedHash": "10de2ae3b62ebe39c78f9afed012b1829baeba2982522f359f705c2e0de14b5b",
+      "skillPath": "skills/remotion-studio/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-upgrade": {
+      "commit": "10b5cd071dbddba63e0cf14f651a0dea529eae53",
+      "computedHash": "66fa41fe8d56f3ebf5bd0edc5933e87f73df19d09d12d063bd35193bc4336fa7",
+      "skillPath": "skills/remotion-upgrade/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "requesting-code-review": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "32bcc25e8c3315d0150f646ee0067c9d4bfbc7719c34012db9c202e17cce8a14",
+      "skillPath": "skills/requesting-code-review/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "retrieving-developer-knowledge": {
+      "commit": "7507b18716900c8487958108079091f1fd7d86c2",
+      "computedHash": "130d137cbead1ad770672289ad36e033ddf71889f8284aa6a1497033fcf0bb16",
+      "skillPath": "skills/developers/retrieving-developer-knowledge/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "sign-in-with-google-web": {
+      "commit": "7507b18716900c8487958108079091f1fd7d86c2",
+      "computedHash": "1b0b8405aa793d62ce71ecd1ee6e21aaeae2e0ffc2290e576fb6290df7ec5517",
+      "skillPath": "skills/identity/sign-in-with-google-web/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "subagent-driven-development": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "da0ad5e635b6ff70c2b6dbf25e51ae6ca1cad6beebfc61a791195675468c492e",
+      "skillPath": "skills/subagent-driven-development/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "systematic-debugging": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "79ff0583175346e39431b0dc713b223edd1bd7a7ea2b6c8b78b2fb9a3fed6782",
+      "skillPath": "skills/systematic-debugging/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "test-driven-development": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "2782702b2cf69ace085ed30d067b6f8bfd2d777ad51770fc5bdae9cb5c1b5c04",
+      "skillPath": "skills/test-driven-development/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "using-git-worktrees": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "b69324cb5e5ba5b846fc2ae2811616008dc6f19858245100e472713190d4c9e4",
+      "skillPath": "skills/using-git-worktrees/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "using-superpowers": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "6a9104fac7e16c3cec2bc118943aefd331cac35b4cfabd427cea4dc16337c6a5",
+      "skillPath": "skills/using-superpowers/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "vercel-cli-with-tokens": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "a294080c5464284c5ed06bde9e5bf0fb16981958600f4ae829eaab5d7f17d29a",
+      "skillPath": "skills/vercel-cli-with-tokens/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-composition-patterns": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "f711ed8b16162eaa712abbcdbbae6c926f86c57e60127735fecc3ad0dd85b3fa",
+      "skillPath": "skills/composition-patterns/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-optimize": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "f69b2d70e9928eb4ae0b0acdaabb2ba2f42ba694aa33df52b4ee41e8fb9ced60",
+      "skillPath": "skills/vercel-optimize/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-react-best-practices": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-react-native-skills": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "4c160f1f4e623b989cadb71f42a0813be574d172acf5e32a6411c87f3e28c05a",
+      "skillPath": "skills/react-native-skills/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-react-view-transitions": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "d5bdffc1f132ae0d6d9260c260ae206d48cd83cb148e3e3b75fc1a3b94b249fa",
+      "skillPath": "skills/react-view-transitions/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "verification-before-completion": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "09b0e3a4689c1c38a3b8fc6ef57a1d4165aa33c0013d546dbde9dd348941a319",
+      "skillPath": "skills/verification-before-completion/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "writing-guidelines": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "fe1390adbe2f7ba68d5fb85d3b14a1d55e71ce04cff5c175245c550d1c3a6f7e",
+      "skillPath": "skills/writing-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "writing-plans": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "ef082ddb5354d736059397133b3682e8a0c85c57906affe47c9da354cbb7c91e",
+      "skillPath": "skills/writing-plans/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "writing-skills": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "50d87a4c2c6a9d60156ccfdbe844e0a11678968157e494a8a8c02377c273483a",
+      "skillPath": "skills/writing-skills/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "xcode-project-setup": {
+      "commit": "2651897b88c2dd3313f4f1b348d46f42ec0b420f",
+      "computedHash": "04566bda2e5e37197a4fedc98b04d6c037d6e280e9fab1d66801efb5bdd309f8",
+      "skillPath": "skills/xcode-project-setup/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

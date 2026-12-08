@@ -255,6 +255,7 @@ export function QuickReplyModal({
                 rel="noopener noreferrer"
                 onClick={() => {
                   triggerHaptic('tap');
+                  if (cleanMessage) void navigator.clipboard?.writeText(cleanMessage).catch(() => {});
                   onClose();
                 }}
                 className="min-h-[44px] px-2.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
@@ -272,6 +273,7 @@ export function QuickReplyModal({
                 rel="noopener noreferrer"
                 onClick={() => {
                   triggerHaptic('tap');
+                  if (cleanMessage) void navigator.clipboard?.writeText(cleanMessage).catch(() => {});
                   onClose();
                 }}
                 className="min-h-[44px] px-2.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"

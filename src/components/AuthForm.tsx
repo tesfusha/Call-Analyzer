@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
+  Check,
+  Copy,
+  ExternalLink,
   Eye,
   EyeOff,
   HelpCircle,
@@ -8,6 +11,8 @@ import {
   LogIn,
   Mail,
   Phone,
+  RefreshCw,
+  Send,
   ShieldCheck,
   UserPlus,
   Users,
@@ -34,6 +39,9 @@ export function AuthForm({
 }) {
   const {
     signInWithGoogle,
+    startTelegramLogin,
+    pollTelegramLogin,
+    completeTelegramSignIn,
     signInWithEmail,
     createAccountWithEmail,
     sendPasswordReset,
@@ -54,6 +62,17 @@ export function AuthForm({
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const [tgStarting, setTgStarting] = useState(false);
+  const [tgChallenge, setTgChallenge] = useState<{
+    nonce: string;
+    pollToken: string;
+    botUsername?: string;
+    deepLinkUrl: string;
+    nativeAppUrl?: string;
+    expiresAt?: number;
+  } | null>(null);
+  const [tgCopied, setTgCopied] = useState(false);
+  const [tgChecking, setTgChecking] = useState(false);
   const [emailBusy, setEmailBusy] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
@@ -65,6 +84,9 @@ export function AuthForm({
     setFormError(null);
     setFormInfo(null);
     setGoogleBusy(false);
+    setTgStarting(false);
+    setTgChecking(false);
+    setTgChallenge(null);
   }, [initialMode]);
 
   // Recover automatically if an OAuth popup fails to resolve after returning to the app
@@ -90,9 +112,174 @@ export function AuthForm({
     };
   }, [googleBusy]);
 
+  // Poll Telegram confirmation status while waiting for the user to tap Confirm inside Telegram
+  useEffect(() => {
+    if (!tgChallenge) return;
+    let cancelled = false;
+    let busyPoll = false;
+    let consecutiveErrors = 0;
+
+    const runPoll = async () => {
+      if (cancelled || busyPoll) return;
+      busyPoll = true;
+      try {
+        const res = await pollTelegramLogin(tgChallenge.nonce, tgChallenge.pollToken);
+        if (cancelled) return;
+        if (res.status === 'approved' && res.user) {
+          consecutiveErrors = 0;
+          setTgChallenge(null);
+          const done = await completeTelegramSignIn(res.user, res.sessionToken);
+          if (!done.ok && done.error) {
+            setFormError(done.error);
+          }
+          return;
+        }
+        if (res.status === 'cancelled') {
+          setTgChallenge(null);
+          setFormError(
+            isAm
+              ? 'በTelegram መግቢያ ተሰርዟል።'
+              : 'Telegram sign-in was cancelled.',
+          );
+          return;
+        }
+        if (res.status === 'expired') {
+          setTgChallenge(null);
+          setFormError(
+            isAm
+              ? 'የTelegram ማረጋገጫ ጊዜው አልፏል። እባክዎ እንደገና ይሞክሩ።'
+              : 'Telegram confirmation expired. Please tap Continue with Telegram again.',
+          );
+          return;
+        }
+        if (res.status === 'error') {
+          consecutiveErrors += 1;
+          if (consecutiveErrors >= 3) {
+            setFormError(
+              res.error ||
+                (isAm
+                  ? 'የTelegram ሁኔታ ማረጋገጥ አልተቻለም። እባክዎ እንደገና ይሞክሩ።'
+                  : 'Could not reach the server to verify Telegram login. Please try again.'),
+            );
+          }
+          return;
+        }
+        if (consecutiveErrors > 0) {
+          consecutiveErrors = 0;
+          setFormError(null);
+        }
+      } finally {
+        busyPoll = false;
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void runPoll();
+      }
+    }, 1500);
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void runPoll();
+      }
+    };
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('pageshow', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onVisible);
+      window.removeEventListener('pageshow', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [tgChallenge, pollTelegramLogin, completeTelegramSignIn, isAm]);
+
+  const handleCheckTelegramNow = async () => {
+    if (!tgChallenge || tgChecking) return;
+    setTgChecking(true);
+    setFormError(null);
+    try {
+      const res = await pollTelegramLogin(tgChallenge.nonce, tgChallenge.pollToken);
+      if (res.status === 'approved' && res.user) {
+        setTgChallenge(null);
+        const done = await completeTelegramSignIn(res.user, res.sessionToken);
+        if (!done.ok && done.error) {
+          setFormError(done.error);
+        }
+        return;
+      }
+      if (res.status === 'cancelled') {
+        setTgChallenge(null);
+        setFormError(isAm ? 'በTelegram መግቢያ ተሰርዟል።' : 'Telegram sign-in was cancelled.');
+        return;
+      }
+      if (res.status === 'expired') {
+        setTgChallenge(null);
+        setFormError(
+          isAm
+            ? 'የTelegram ማረጋገጫ ጊዜው አልፏል። እባክዎ እንደገና ይሞክሩ።'
+            : 'Telegram confirmation expired. Please tap Continue with Telegram again.',
+        );
+        return;
+      }
+      if (res.status === 'error') {
+        setFormError(res.error || 'Could not verify Telegram status.');
+      }
+    } finally {
+      setTgChecking(false);
+    }
+  };
+
+  const handleTelegram = async () => {
+    setFormError(null);
+    setFormInfo(null);
+    setTgStarting(true);
+    setTgCopied(false);
+    try {
+      const res = await startTelegramLogin('login');
+      if (!res.ok || !res.nonce || !res.pollToken || !res.deepLinkUrl) {
+        setFormError(
+          res.error ||
+            (isAm ? 'የTelegram መግቢያ አልተጀመረም።' : 'Could not start Telegram login.'),
+        );
+        return;
+      }
+      setTgChallenge({
+        nonce: res.nonce,
+        pollToken: res.pollToken,
+        botUsername: res.botUsername,
+        deepLinkUrl: res.deepLinkUrl,
+        nativeAppUrl: res.nativeAppUrl,
+        expiresAt: res.expiresAt,
+      });
+      const anchor = document.createElement('a');
+      anchor.href = isNative && res.nativeAppUrl ? res.nativeAppUrl : res.deepLinkUrl;
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      anchor.click();
+    } finally {
+      setTgStarting(false);
+    }
+  };
+
+  const handleCopyTgLink = async () => {
+    if (!tgChallenge?.deepLinkUrl) return;
+    try {
+      await navigator.clipboard.writeText(tgChallenge.deepLinkUrl);
+      setTgCopied(true);
+      window.setTimeout(() => setTgCopied(false), 2000);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
   const handleGoogle = async () => {
     setFormError(null);
     setFormInfo(null);
+    setTgChallenge(null);
     setGoogleBusy(true);
     try {
       const res = await signInWithGoogle();
@@ -258,12 +445,88 @@ export function AuthForm({
         </button>
       </div>
 
-      {/* Quick Google Sign-In (compact secondary styling so primary submit remains the single orange CTA) */}
-      {showGoogleButton && (
-        <>
+      {/* Quick Telegram & Google Sign-In */}
+      <div className="space-y-2">
+        {tgChallenge ? (
+          <div className="rounded-xl bg-[#0088CC]/8 dark:bg-[#0088CC]/14 border border-[#0088CC]/35 p-3 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-xs font-bold text-[#08246B] dark:text-white flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#0088CC] animate-pulse shrink-0" />
+                  {isAm
+                    ? 'በTelegram ማረጋገጫ በመጠባበቅ ላይ...'
+                    : 'Waiting for Telegram confirmation...'}
+                </p>
+                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                  {isAm
+                    ? `የእኛን ቦት${tgChallenge.botUsername ? ` (@${tgChallenge.botUsername})` : ''} ከፍተው "✅ Confirm Sign-In" ይንኩ።`
+                    : `Open our bot${tgChallenge.botUsername ? ` (@${tgChallenge.botUsername})` : ''} in Telegram and tap "✅ Confirm Sign-In".`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTgChallenge(null)}
+                aria-label={isAm ? 'ሰርዝ' : 'Cancel Telegram login'}
+                className="min-h-[30px] min-w-[30px] rounded-lg text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center shrink-0"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <a
+                href={tgChallenge.deepLinkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#0088CC] hover:bg-[#0077B5] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <ExternalLink size={13} />
+                <span>{isAm ? 'Telegram ክፈት' : 'Open Telegram'}</span>
+              </a>
+              <button
+                type="button"
+                disabled={tgChecking}
+                onClick={() => void handleCheckTelegramNow()}
+                aria-label={isAm ? 'ማረጋገጫውን ፈትሽ' : 'Check confirmation now'}
+                className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#0088CC] disabled:opacity-50 flex items-center gap-1 shrink-0 transition-colors"
+              >
+                <RefreshCw size={12} className={tgChecking ? 'animate-spin' : ''} />
+                <span>{tgChecking ? (isAm ? 'በመፈተሽ ላይ...' : 'Checking...') : isAm ? 'ፈትሽ' : 'Check'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyTgLink()}
+                aria-label={isAm ? 'ሊንክ ቅዳ' : 'Copy bot link'}
+                className="min-h-[38px] px-2.5 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#0088CC] flex items-center gap-1 shrink-0 transition-colors"
+              >
+                {tgCopied ? <Check size={13} className="text-[#10B981]" /> : <Copy size={13} />}
+              </button>
+            </div>
+          </div>
+        ) : (
           <button
             type="button"
-            disabled={googleBusy || emailBusy}
+            disabled={tgStarting || googleBusy || emailBusy}
+            onClick={() => void handleTelegram()}
+            className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#0088CC]/10 hover:bg-[#0088CC]/15 dark:bg-[#0088CC]/18 dark:hover:bg-[#0088CC]/25 border border-[#0088CC]/35 disabled:opacity-50 text-[13px] font-semibold text-[#08246B] dark:text-white flex items-center justify-center gap-2 transition-colors"
+          >
+            <Send size={15} className="text-[#0088CC] shrink-0" />
+            <span>
+              {tgStarting
+                ? isAm
+                  ? 'Telegram በመክፈት ላይ...'
+                  : 'Preparing Telegram...'
+                : isAm
+                  ? 'በTelegram ይቀጥሉ'
+                  : 'Continue with Telegram'}
+            </span>
+          </button>
+        )}
+
+        {showGoogleButton && (
+          <button
+            type="button"
+            disabled={googleBusy || emailBusy || tgStarting}
             onClick={() => void handleGoogle()}
             className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] disabled:opacity-50 text-[13px] font-semibold text-[#08246B] dark:text-white flex items-center justify-center gap-2 transition-colors"
           >
@@ -299,14 +562,14 @@ export function AuthForm({
                   : 'Continue with Google'}
             </span>
           </button>
+        )}
 
-          <div className="flex items-center gap-2.5 text-[10.5px] font-medium text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
-            <span className="h-px flex-1 bg-[#DDE4EA] dark:bg-[var(--dark-border)]" />
-            <span>{isAm ? 'ወይም በኢሜይል ይግቡ' : 'or use email'}</span>
-            <span className="h-px flex-1 bg-[#DDE4EA] dark:bg-[var(--dark-border)]" />
-          </div>
-        </>
-      )}
+        <div className="flex items-center gap-2.5 text-[10.5px] font-medium text-[#8A93A0] dark:text-[var(--dark-text-muted)] pt-0.5">
+          <span className="h-px flex-1 bg-[#DDE4EA] dark:bg-[var(--dark-border)]" />
+          <span>{isAm ? 'ወይም በኢሜይል ይግቡ' : 'or use email'}</span>
+          <span className="h-px flex-1 bg-[#DDE4EA] dark:bg-[var(--dark-border)]" />
+        </div>
+      </div>
 
       <motion.div
         key={mode}

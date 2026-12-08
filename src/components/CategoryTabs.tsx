@@ -16,6 +16,7 @@ const GRID_CLASS: Record<number, string> = {
   3: 'grid grid-cols-3',
   4: 'flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:grid-cols-4',
   5: 'grid grid-cols-6 sm:grid-cols-5',
+  6: 'grid grid-cols-3',
 };
 
 export function CategoryTabs<T extends string>({
@@ -37,6 +38,7 @@ export function CategoryTabs<T extends string>({
 }) {
   const isFourTabs = items.length === 4;
   const isFiveTabs = items.length === 5;
+  const isSixTabs = items.length === 6;
   const isOverflowTabs = items.length > 5;
   const layoutClass = GRID_CLASS[items.length] ?? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4';
   const containerBg =
@@ -76,9 +78,11 @@ export function CategoryTabs<T extends string>({
             className={`relative min-h-[42px] ${fiveTabSpanClass} ${
               isFourTabs
                 ? 'flex-1 shrink-0 min-w-max px-2.5 sm:min-w-0 sm:px-3'
-                : isOverflowTabs
-                  ? 'min-w-0 px-2.5'
-                  : 'min-w-0 px-2.5 sm:px-3'
+                : isSixTabs
+                  ? 'min-w-0 px-1.5 sm:px-2.5'
+                  : isOverflowTabs
+                    ? 'min-w-0 px-2.5'
+                    : 'min-w-0 px-2.5 sm:px-3'
             } py-2 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors duration-100 ${
               active
                 ? 'bg-[#FF6A00] text-white shadow-sm'
@@ -97,7 +101,7 @@ export function CategoryTabs<T extends string>({
                   className={`shrink-0 ${isFiveTabs || isOverflowTabs ? 'inline-block' : 'hidden sm:inline-block'}`}
                 />
               ) : null)}
-            <span>{item.label}</span>
+            <span className={isSixTabs ? 'truncate' : undefined}>{item.label}</span>
             {typeof item.count === 'number' && (
               <span
                 className={`font-mono tabular-nums text-[10px] sm:text-[11px] shrink-0 ${

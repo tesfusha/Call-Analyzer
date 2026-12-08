@@ -34,3 +34,35 @@ All 328 ECC skills are installed under `.agents/skills/<skill-name>/SKILL.md`. K
 ## Mobile Agent Testers (`pierridotite/mobile-agent-testers`)
 
 Installed at `.agents/skills/mobile-agent-testers/SKILL.md` (with `references/AGENT_BRIEF.md`, `references/personas.json`, `references/briefs/`, and `references/docs/`). Use it when setting up parallel multi-persona Android/Capacitor (`com.callanalyzer.eth`) or iOS emulator AI testing on GitHub Actions or triaging encrypted test reports.
+
+## Spec Kit (`github/spec-kit`)
+
+Installed at `.agents/skills/spec-kit/SKILL.md` and `.agents/skills/speckit-*/SKILL.md` (mirrored in `.claude/skills/`) with shared `.specify/` templates, bash scripts, workflow config, and `.specify/memory/constitution.md`. Use `speckit-constitution`, `speckit-specify`, `speckit-clarify`, `speckit-plan`, `speckit-tasks`, `speckit-checklist`, `speckit-analyze`, `speckit-implement`, and `speckit-converge` for Spec-Driven Development.
+
+## Firebase Agent Skills (`firebase/agent-skills`)
+
+All 15 official Firebase skills (`firebase-basics`, `firebase-auth-basics`, `firebase-firestore`, `firestore-rules-creation`, `firebase-security-rules-auditor`, `firebase-hosting-basics`, `firebase-analytics`, `firebase-crashlytics`, `firebase-remote-config-basics`, etc.) are installed under `.agents/skills/<skill-name>/SKILL.md`.
+
+## Vercel Agent Skills (`vercel-labs/agent-skills`)
+
+All 9 Vercel skills (`vercel-react-best-practices`, `vercel-composition-patterns`, `vercel-react-native-skills`, `vercel-optimize`, `web-design-guidelines`, etc.) are installed under `.agents/skills/<skill-name>/SKILL.md`.
+
+## Google Cloud & Identity Skills (`google/skills`)
+
+13 relevant Google Cloud, Identity, Gemini & Analytics skills (`cloud-run-basics`, `cloud-run-alert-configuration`, `cloud-build-basics`, `gcloud`, `sign-in-with-google-web`, `dpop-adoption`, `gemini-api`, `gemini-interactions-api`, `gemini-live-api`, `google-analytics-admin-api-basics`, `google-analytics-data-api-basics`, `finding-google-skills`, `retrieving-developer-knowledge`) are installed under `.agents/skills/<skill-name>/SKILL.md`.
+
+## Remotion Skills (`remotion-dev/skills`)
+
+All 14 Remotion skills (`remotion-best-practices`, `remotion-captions`, `remotion-elements`, `remotion-render`, `remotion-studio`, etc.) are installed under `.agents/skills/remotion-*/SKILL.md`.
+
+## Obra Superpowers (`obra/superpowers`)
+
+All 15 Superpowers skills (`brainstorming`, `writing-plans`, `executing-plans`, `systematic-debugging`, `test-driven-development`, `verification-before-completion`, etc.) are installed under `.agents/skills/<skill-name>/SKILL.md`.
+
+## Playwright Browser Skill (`lackeyjb/playwright-skill`)
+
+Installed at `.agents/skills/playwright-skill/SKILL.md` for Playwright E2E browser testing and UI verification.
+
+## Higgsfield AI Promo & Creative Skills (`higgsfield-ai/skills`)
+
+All 9 Higgsfield skills (`higgsfield-brandkit`, `higgsfield-faceless-video`, `higgsfield-generate`, `higgsfield-marketplace-cards`, `higgsfield-product-photoshoot`, `higgsfield-soul-id`, `higgsfield-video-explainer`, `higgsfield-websites`, and `higgsfield-youtube-thumbnail`) are installed under `.agents/skills/higgsfield-*/SKILL.md` for Promo assets, thumbnails, reels, and brand creatives.

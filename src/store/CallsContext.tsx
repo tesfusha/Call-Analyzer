@@ -44,6 +44,7 @@ import {
 } from 'firebase/firestore';
 import {
   type DeviceCallLogStats,
+  type NativeActiveSimInfo,
   type NativeAlarmReliabilityStatus,
   type NativeBiometricStatus,
   type NotificationActionEvent,
@@ -109,6 +110,7 @@ import {
   mergeTagOptions,
 } from '@/src/lib/contacts';
 import {
+  DEFAULT_HOLIDAY_NOTIFICATION_HOUR,
   buildHolidayUserGreeting,
   buildYesterdayCallSummary,
   clampMorningSummaryHour,
@@ -122,9 +124,12 @@ import {
   getHolidaysInGregorianYearOrUpcoming,
 } from '@/src/lib/ethiopianCalendar';
 import {
+  applyDetectedSimsToConfig,
+  filterCallsByEnabledSims,
   formatCarrierShort,
   isHiddenCallerNumber,
   normaliseEthPhone,
+  swapSimSlotsConfig,
   type TariffConfig,
 } from '@/src/lib/ethiopia';
 import {
@@ -159,6 +164,7 @@ import {
 import { POINTS_CONFIG } from '@/src/lib/gamificationConstants';
 import {
   findLongGapReturnCalls,
+  findUnansweredOutgoingCalls,
   getEatWeekKey,
   isWithinQuietHours,
   quietContacts,
@@ -187,10 +193,13 @@ import {
   type CloudCallSyncProgress,
 } from '@/src/lib/callLogCloudSync';
 import { fetchFirestoreReleaseConfig, isSafeHttpsUrl } from '@/src/lib/updateChecker';
+import { resolveApiUrl } from '@/src/lib/apiBase';
+import firebaseConfig from '@/firebase-applet-config.json';
 import {
   clearLegacyUserLocalStorage,
   idbClearUser,
   idbDeleteScoped,
+  idbGetAllScopedForUser,
   idbGetScoped,
   idbSetScoped,
   idbSetScopedBatch,
@@ -205,7 +214,9 @@ import {
   DEFAULT_RECONNECT_PROGRESS,
   DEFAULT_REMINDER_PREFS,
   DEFAULT_SETTINGS_SECTIONS,
+  DEFAULT_SIM_CARRIERS,
   DEFAULT_SIM_LABELS,
+  DEFAULT_SIM_SYNC_PREFS,
   DEFAULT_STREAKS,
   DEFAULT_TARIFFS,
   DEFAULT_VOICE_BUNDLES,
@@ -224,7 +235,9 @@ import {
   sanitizeReconnectProgress,
   sanitizeReminderPrefs,
   sanitizeSentWishes,
+  sanitizeSimCarriers,
   sanitizeSimLabels,
+  sanitizeSimSyncPrefs,
   sanitizeSnoozedQuietUntil,
   sanitizeStreaks,
   sanitizeTariffs,
@@ -242,6 +255,7 @@ import type {
   BroadcastInput,
   BroadcastKind,
   BroadcastMessage,
+  BottomNavStyle,
   CalendarPrefs,
   CallPatch,
   CallRecord,
@@ -261,7 +275,9 @@ import type {
   ScheduledCall,
   SentWishRecord,
   SettingsSectionId,
+  SimCarriers,
   SimLabels,
+  SimSyncPrefs,
   StreakRecord,
   TabKey,
   TimeRange,
@@ -281,6 +297,8 @@ const FONT_FAMILY_KEY = 'callanalyzer.fontFamily.v1';
 const DATE_HEADER_STYLE_KEY = 'callanalyzer.dateHeaderStyle.v1';
 const QUICK_ACTIONS_STYLE_KEY = 'callanalyzer.quickActionsStyle.v1';
 const SAVED_CONTACTS_LAYOUT_KEY = 'callanalyzer.savedContactsLayout.v1';
+const BOTTOM_NAV_STYLE_KEY = 'callanalyzer.bottomNavStyle.v1';
+const BOTTOM_NAV_LABELS_KEY = 'callanalyzer.bottomNavLabels.v1';
 const DEFAULTS_MIGRATION_V109_KEY = 'callanalyzer.defaults_migration.v109';
 const PHOTO_CLEARED_SENTINEL = '__none__';
 const DISMISSED_BROADCASTS_PREFIX = 'callanalyzer.dismissedBroadcasts.v1.';
@@ -329,6 +347,8 @@ const SCOPED_SUFFIXES = [
   'mutedAlerts',
   'tariffs',
   'simLabels',
+  'simCarriers',
+  'simSyncPrefs',
   'calendarPrefs',
   'reminderPrefs',
   'voiceBundles',
@@ -353,6 +373,7 @@ const SCOPED_SUFFIXES = [
   'snoozedQuietUntil',
   'reconnectProgress',
   'expandedSettingsSections',
+  'linkedTelegram',
 ] as const;
 
 function userStorageKey(uid: string, suffix: (typeof SCOPED_SUFFIXES)[number]): string {
@@ -397,17 +418,149 @@ function detectAuthProvider(user: User): AuthProviderType {
   return user.providerData.some((p) => p.providerId === 'google.com') ? 'google' : 'password';
 }
 
+export type CachedSessionProvider = AuthProviderType | 'telegram';
+
+export type TelegramAuthUser = {
+  telegramId: number;
+  uid: string;
+  displayName: string;
+  firstName: string;
+  lastName: string | null;
+  username: string | null;
+  verifiedAt: number;
+};
+
+export type TelegramLoginStartResult = {
+  ok: boolean;
+  nonce?: string;
+  pollToken?: string;
+  botUsername?: string;
+  botFirstName?: string | null;
+  deepLinkUrl?: string;
+  nativeAppUrl?: string;
+  expiresAt?: number;
+  error?: string;
+};
+
+export type TelegramLoginPollResult = {
+  status: 'pending' | 'approved' | 'cancelled' | 'expired' | 'error';
+  user?: TelegramAuthUser;
+  sessionToken?: string;
+  error?: string;
+};
+
+export type LinkedTelegramMeta = {
+  telegramId: number;
+  username: string | null;
+  displayName: string;
+  linkedAt: number;
+};
+
 export type CachedSessionMeta = {
   uid: string;
   displayName: string | null;
   email: string | null;
   photoURL: string | null;
   emailVerified: boolean;
-  providerId: AuthProviderType | null;
+  providerId: CachedSessionProvider | null;
+  projectId?: string | null;
+  telegramId?: number | null;
+  telegramUsername?: string | null;
+  telegramSessionToken?: string | null;
+};
+
+type ProjectUidMigrationRecord = {
+  oldUid: string;
+  fromProjectId: string;
+  capturedAt: number;
 };
 
 const CACHED_SESSION_KEY = 'callanalyzer.cachedSession.v1';
 const SESSION_HINT_KEY = 'callanalyzer.sessionHint.v1';
+const PROJECT_UID_MIGRATION_KEY = 'callanalyzer.projectUidMigration.v1';
+
+function readProjectUidMigrationMap(): Record<string, ProjectUidMigrationRecord> {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(PROJECT_UID_MIGRATION_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, Partial<ProjectUidMigrationRecord>>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, ProjectUidMigrationRecord> = {};
+    for (const [emailKey, rec] of Object.entries(parsed)) {
+      if (
+        emailKey &&
+        rec &&
+        typeof rec.oldUid === 'string' &&
+        rec.oldUid.trim() &&
+        !rec.oldUid.startsWith('tg:')
+      ) {
+        out[emailKey.toLowerCase()] = {
+          oldUid: rec.oldUid.trim(),
+          fromProjectId: typeof rec.fromProjectId === 'string' ? rec.fromProjectId : 'legacy',
+          capturedAt: typeof rec.capturedAt === 'number' ? rec.capturedAt : Date.now(),
+        };
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeProjectUidMigrationMap(map: Record<string, ProjectUidMigrationRecord>): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const entries = Object.entries(map)
+      .sort((a, b) => b[1].capturedAt - a[1].capturedAt)
+      .slice(0, 10);
+    if (entries.length === 0) {
+      localStorage.removeItem(PROJECT_UID_MIGRATION_KEY);
+      return;
+    }
+    localStorage.setItem(PROJECT_UID_MIGRATION_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function captureLegacyUidForEmail(
+  email: string | null | undefined,
+  oldUid: string,
+  fromProjectId: string | null | undefined,
+): void {
+  const cleanEmail = (email ?? '').trim().toLowerCase();
+  const cleanUid = oldUid.trim();
+  if (!cleanEmail || !cleanUid || cleanUid.startsWith('tg:')) return;
+  const map = readProjectUidMigrationMap();
+  map[cleanEmail] = {
+    oldUid: cleanUid,
+    fromProjectId: (fromProjectId ?? '').trim() || 'legacy',
+    capturedAt: Date.now(),
+  };
+  writeProjectUidMigrationMap(map);
+}
+
+function peekLegacyUidForEmail(
+  email: string | null | undefined,
+  newUid: string,
+): ProjectUidMigrationRecord | null {
+  const cleanEmail = (email ?? '').trim().toLowerCase();
+  if (!cleanEmail) return null;
+  const map = readProjectUidMigrationMap();
+  const rec = map[cleanEmail];
+  if (!rec || !rec.oldUid || rec.oldUid === newUid) return null;
+  return rec;
+}
+
+function clearLegacyUidForEmail(email: string | null | undefined): void {
+  const cleanEmail = (email ?? '').trim().toLowerCase();
+  if (!cleanEmail) return;
+  const map = readProjectUidMigrationMap();
+  if (!map[cleanEmail]) return;
+  delete map[cleanEmail];
+  writeProjectUidMigrationMap(map);
+}
 
 function readCachedSessionMeta(): CachedSessionMeta | null {
   try {
@@ -423,16 +576,43 @@ function readCachedSessionMeta(): CachedSessionMeta | null {
     ) {
       return null;
     }
+    const providerId: CachedSessionProvider | null =
+      parsed.providerId === 'google' ||
+      parsed.providerId === 'password' ||
+      parsed.providerId === 'telegram'
+        ? parsed.providerId
+        : null;
+    const storedProjectId =
+      typeof parsed.projectId === 'string' && parsed.projectId.trim()
+        ? parsed.projectId.trim()
+        : null;
+    const currentProjectId = (firebaseConfig.projectId ?? '').trim();
+
+    // If this cached Firebase session came from a previous Firebase project,
+    // preserve its { email -> oldUid } pointer so local IndexedDB data auto-migrates
+    // the moment the user signs into the new Firebase project with the same email.
+    if (providerId !== 'telegram' && currentProjectId && storedProjectId !== currentProjectId) {
+      captureLegacyUidForEmail(parsed.email, parsed.uid.trim(), storedProjectId);
+      localStorage.removeItem(CACHED_SESSION_KEY);
+      return null;
+    }
+
     return {
       uid: parsed.uid.trim(),
       displayName: typeof parsed.displayName === 'string' ? parsed.displayName : null,
       email: typeof parsed.email === 'string' ? parsed.email : null,
       photoURL: typeof parsed.photoURL === 'string' ? parsed.photoURL : null,
       emailVerified: true,
-      providerId:
-        parsed.providerId === 'google' || parsed.providerId === 'password'
-          ? parsed.providerId
+      providerId,
+      projectId: storedProjectId,
+      telegramId:
+        typeof parsed.telegramId === 'number' && Number.isFinite(parsed.telegramId)
+          ? parsed.telegramId
           : null,
+      telegramUsername:
+        typeof parsed.telegramUsername === 'string' ? parsed.telegramUsername : null,
+      telegramSessionToken:
+        typeof parsed.telegramSessionToken === 'string' ? parsed.telegramSessionToken : null,
     };
   } catch {
     return null;
@@ -560,6 +740,9 @@ type CallsContextValue = {
   mutedAlertSet: Set<string>;
   tariffs: TariffConfig;
   simLabels: SimLabels;
+  simCarriers: SimCarriers;
+  simSyncPrefs: SimSyncPrefs;
+  detectedNativeSims: NativeActiveSimInfo[];
   calendarPrefs: CalendarPrefs;
   uiLang: UiLang;
   setUiLang: (lang: UiLang) => void;
@@ -593,6 +776,10 @@ type CallsContextValue = {
   setQuickActionsStyle: (style: QuickActionsStyle) => void;
   savedContactsLayout: SavedContactsLayout;
   setSavedContactsLayout: (layout: SavedContactsLayout) => void;
+  bottomNavStyle: BottomNavStyle;
+  setBottomNavStyle: (style: BottomNavStyle) => void;
+  bottomNavShowLabels: boolean;
+  setBottomNavShowLabels: (show: boolean) => void;
   activeBroadcasts: BroadcastMessage[];
   refreshActiveBroadcasts: () => Promise<BroadcastMessage[]>;
   dismissedBroadcastIds: string[];
@@ -650,6 +837,14 @@ type CallsContextValue = {
   unlockWithBiometric: () => Promise<boolean>;
   authUser: User | null;
   cachedSession: CachedSessionMeta | null;
+  isTelegramSession: boolean;
+  telegramAccount: {
+    telegramId: number;
+    username: string | null;
+    displayName: string;
+    uid: string;
+  } | null;
+  linkedTelegram: LinkedTelegramMeta | null;
   authLoading: boolean;
   skipOfflineBootWait: () => void;
   isGuest: boolean;
@@ -671,6 +866,13 @@ type CallsContextValue = {
   notice: string | null;
   showNotice: (msg: string, haptic?: HapticKind | false) => void;
   signInWithGoogle: () => Promise<AuthActionResult>;
+  startTelegramLogin: (mode?: 'login' | 'link') => Promise<TelegramLoginStartResult>;
+  pollTelegramLogin: (nonce: string, pollToken: string) => Promise<TelegramLoginPollResult>;
+  completeTelegramSignIn: (
+    user: TelegramAuthUser,
+    sessionToken?: string | null,
+  ) => Promise<AuthActionResult>;
+  connectGoogleFromTelegram: () => Promise<AuthActionResult>;
   signInWithEmail: (email: string, password: string) => Promise<AuthActionResult>;
   createAccountWithEmail: (input: CreateAccountInput) => Promise<AuthActionResult>;
   resendVerificationEmail: () => Promise<AuthActionResult>;
@@ -789,6 +991,10 @@ type CallsContextValue = {
   changeUserPassword: (input: ChangePasswordInput) => Promise<AuthActionResult>;
   setTariffs: (next: TariffConfig) => void;
   setSimLabels: (next: SimLabels) => void;
+  setSimCarriers: (next: SimCarriers) => void;
+  setSimSyncPrefs: (next: SimSyncPrefs) => Promise<void>;
+  redetectActiveSims: (options?: { silent?: boolean }) => Promise<NativeActiveSimInfo[]>;
+  swapSimSlots: () => void;
   setCalendarPrefs: (next: CalendarPrefs) => void;
   setReminderPrefs: (next: ReminderPrefs) => void;
   setVoiceBundles: (next: VoiceBundles) => void;
@@ -874,6 +1080,8 @@ type ScopedUserSnapshot = {
   mutedAlertKeys: string[];
   tariffs: TariffConfig;
   simLabels: SimLabels;
+  simCarriers: SimCarriers;
+  simSyncPrefs: SimSyncPrefs;
   calendarPrefs: CalendarPrefs;
   reminderPrefs: ReminderPrefs;
   alertTypePrefs: AlertTypePrefs;
@@ -902,6 +1110,7 @@ type ScopedUserSnapshot = {
   snoozedQuietUntil: Record<string, number>;
   reconnectProgress: ReconnectProgressRecord;
   expandedSettingsSections: SettingsSectionId[];
+  linkedTelegram: LinkedTelegramMeta | null;
 };
 
 type HydratedScopedUserData = {
@@ -919,6 +1128,8 @@ function createEmptySnapshot(): ScopedUserSnapshot {
     mutedAlertKeys: [],
     tariffs: { ...DEFAULT_TARIFFS },
     simLabels: { ...DEFAULT_SIM_LABELS },
+    simCarriers: { ...DEFAULT_SIM_CARRIERS },
+    simSyncPrefs: { ...DEFAULT_SIM_SYNC_PREFS },
     calendarPrefs: { ...DEFAULT_CALENDAR_PREFS },
     reminderPrefs: { ...DEFAULT_REMINDER_PREFS },
     alertTypePrefs: { ...DEFAULT_ALERT_TYPE_PREFS },
@@ -947,6 +1158,7 @@ function createEmptySnapshot(): ScopedUserSnapshot {
     snoozedQuietUntil: {},
     reconnectProgress: { ...DEFAULT_RECONNECT_PROGRESS, weekKey: getEatWeekKey() },
     expandedSettingsSections: [...DEFAULT_SETTINGS_SECTIONS],
+    linkedTelegram: null,
   };
 }
 
@@ -1004,6 +1216,30 @@ async function readScopedUserStateAsync(uid: string): Promise<HydratedScopedUser
     'expandedSettingsSections',
     DEFAULT_SETTINGS_SECTIONS,
   );
+  const rawLinkedTelegram = pick<LinkedTelegramMeta | null>('linkedTelegram', null);
+  const linkedTelegram: LinkedTelegramMeta | null =
+    rawLinkedTelegram &&
+    typeof rawLinkedTelegram === 'object' &&
+    typeof rawLinkedTelegram.telegramId === 'number' &&
+    Number.isFinite(rawLinkedTelegram.telegramId) &&
+    rawLinkedTelegram.telegramId > 0
+      ? {
+          telegramId: Math.round(rawLinkedTelegram.telegramId),
+          username:
+            typeof rawLinkedTelegram.username === 'string' && rawLinkedTelegram.username.trim()
+              ? rawLinkedTelegram.username.trim()
+              : null,
+          displayName:
+            typeof rawLinkedTelegram.displayName === 'string' && rawLinkedTelegram.displayName.trim()
+              ? rawLinkedTelegram.displayName.trim()
+              : 'Telegram User',
+          linkedAt:
+            typeof rawLinkedTelegram.linkedAt === 'number' &&
+            Number.isFinite(rawLinkedTelegram.linkedAt)
+              ? Math.round(rawLinkedTelegram.linkedAt)
+              : Date.now(),
+        }
+      : null;
   const rawPendingReg = pick<PendingRegistration | null>('pendingRegistration', null);
   const pendingReg =
     rawPendingReg && typeof rawPendingReg === 'object' && typeof rawPendingReg.phone === 'string'
@@ -1069,6 +1305,14 @@ async function readScopedUserStateAsync(uid: string): Promise<HydratedScopedUser
         ...DEFAULT_SIM_LABELS,
         ...(pick<Partial<SimLabels>>('simLabels', {}) || {}),
       }),
+      simCarriers: sanitizeSimCarriers({
+        ...DEFAULT_SIM_CARRIERS,
+        ...(pick<Partial<SimCarriers>>('simCarriers', {}) || {}),
+      }),
+      simSyncPrefs: sanitizeSimSyncPrefs({
+        ...DEFAULT_SIM_SYNC_PREFS,
+        ...(pick<Partial<SimSyncPrefs>>('simSyncPrefs', {}) || {}),
+      }),
       calendarPrefs: sanitizeCalendarPrefs({
         ...DEFAULT_CALENDAR_PREFS,
         ...(pick<Partial<CalendarPrefs>>('calendarPrefs', {}) || {}),
@@ -1125,9 +1369,147 @@ async function readScopedUserStateAsync(uid: string): Promise<HydratedScopedUser
       snoozedQuietUntil: sanitizeSnoozedQuietUntil(rawSnoozedQuietUntil),
       reconnectProgress: sanitizeReconnectProgress(rawReconnectProgress),
       expandedSettingsSections: sanitizeExpandedSettingsSections(rawExpandedSections),
+      linkedTelegram,
     },
     pendingReg,
   };
+}
+
+async function mergeTelegramWorkspaceIntoGoogleUid(
+  fromUid: string,
+  toUid: string,
+  telegramMeta?: LinkedTelegramMeta | null,
+): Promise<{ callsAdded: number; contactsMerged: number }> {
+  if (!fromUid || !toUid || fromUid === toUid) {
+    return { callsAdded: 0, contactsMerged: 0 };
+  }
+  const [sourceData, targetData, rawTargetMap] = await Promise.all([
+    readScopedUserStateAsync(fromUid),
+    readScopedUserStateAsync(toUid),
+    idbGetAllScopedForUser(toUid),
+  ]);
+  const src = sourceData.snapshot;
+  const tgt = targetData.snapshot;
+
+  const mergedCalls = [...tgt.calls];
+  const byId = new Map<string, number>();
+  const byDedup = new Map<string, number>();
+  mergedCalls.forEach((c, idx) => {
+    byId.set(c.id, idx);
+    byDedup.set(buildCallDedupKey(c), idx);
+  });
+  let callsAdded = 0;
+  src.calls.forEach((rawSrc) => {
+    const rec = healCallRecord(rawSrc);
+    const dedup = buildCallDedupKey(rec);
+    const matchIdx = byId.get(rec.id) ?? byDedup.get(dedup);
+    if (matchIdx !== undefined) {
+      const { merged, changed } = mergeCallWithoutOverwrite(mergedCalls[matchIdx], rec);
+      if (changed) mergedCalls[matchIdx] = merged;
+    } else {
+      const nextIdx = mergedCalls.length;
+      mergedCalls.push(rec);
+      byId.set(rec.id, nextIdx);
+      byDedup.set(dedup, nextIdx);
+      callsAdded += 1;
+    }
+  });
+  mergedCalls.sort((a, b) => b.timestamp - a.timestamp);
+
+  const mergedContacts: Record<string, ContactProfile> = { ...src.contacts };
+  let contactsMerged = 0;
+  Object.entries(tgt.contacts).forEach(([k, tProf]) => {
+    const sProf = mergedContacts[k];
+    if (!sProf) {
+      mergedContacts[k] = tProf;
+      return;
+    }
+    mergedContacts[k] = {
+      ...sProf,
+      ...tProf,
+      name:
+        tProf.name && !isPhoneLikeName(tProf.name)
+          ? tProf.name
+          : sProf.name || tProf.name,
+      tag: tProf.tag || sProf.tag,
+      notes: tProf.notes || sProf.notes,
+      events: tProf.events?.length ? tProf.events : sProf.events,
+      birthday: tProf.birthday || sProf.birthday,
+      telegramUsername: tProf.telegramUsername || sProf.telegramUsername,
+      instagramUsername: tProf.instagramUsername || sProf.instagramUsername,
+      updatedAt: Math.max(sProf.updatedAt ?? 0, tProf.updatedAt ?? 0),
+    };
+  });
+  contactsMerged = Math.max(0, Object.keys(mergedContacts).length - Object.keys(tgt.contacts).length);
+
+  const schedMap = new Map<string, ScheduledCall>();
+  src.scheduledCalls.forEach((s) => schedMap.set(s.id, s));
+  tgt.scheduledCalls.forEach((s) => schedMap.set(s.id, s));
+
+  const resolvedLinkedTelegram = telegramMeta ?? tgt.linkedTelegram ?? src.linkedTelegram ?? null;
+
+  const entries: Array<{ key: string; value: unknown }> = [
+    ...(resolvedLinkedTelegram ? [{ key: 'linkedTelegram', value: resolvedLinkedTelegram }] : []),
+    { key: 'calls', value: mergedCalls },
+    { key: 'contacts', value: mergedContacts },
+    { key: 'scheduledCalls', value: Array.from(schedMap.values()) },
+    { key: 'favorites', value: Array.from(new Set([...tgt.favoritesArray, ...src.favoritesArray])) },
+    {
+      key: 'dismissedMissed',
+      value: Array.from(new Set([...tgt.dismissedMissedArray, ...src.dismissedMissedArray])),
+    },
+    {
+      key: 'mutedAlerts',
+      value: Array.from(new Set([...tgt.mutedAlertKeys, ...src.mutedAlertKeys])),
+    },
+    {
+      key: 'readAlertKeys',
+      value: Array.from(new Set([...tgt.readAlertKeys, ...src.readAlertKeys])).slice(0, 600),
+    },
+  ];
+
+  const hasTargetKey = (k: string) =>
+    Object.prototype.hasOwnProperty.call(rawTargetMap, k) && rawTargetMap[k] !== undefined;
+
+  if (!tgt.profileName.trim() && src.profileName.trim()) {
+    entries.push({ key: 'profile', value: src.profileName });
+  }
+  if (!tgt.userPhone && src.userPhone) {
+    entries.push({ key: 'userPhone', value: src.userPhone });
+  }
+  if (!tgt.userPhotoUrl && src.userPhotoUrl) {
+    entries.push({ key: 'photoUrl', value: src.userPhotoUrl });
+  }
+  if (!tgt.userBio.trim() && src.userBio.trim()) {
+    entries.push({ key: 'userBio', value: src.userBio });
+  }
+  if (!hasTargetKey('tariffs')) entries.push({ key: 'tariffs', value: src.tariffs });
+  if (!hasTargetKey('simLabels')) entries.push({ key: 'simLabels', value: src.simLabels });
+  if (!hasTargetKey('simCarriers')) entries.push({ key: 'simCarriers', value: src.simCarriers });
+  if (!hasTargetKey('simSyncPrefs')) entries.push({ key: 'simSyncPrefs', value: src.simSyncPrefs });
+  if (!hasTargetKey('calendarPrefs')) entries.push({ key: 'calendarPrefs', value: src.calendarPrefs });
+  if (!hasTargetKey('reminderPrefs')) entries.push({ key: 'reminderPrefs', value: src.reminderPrefs });
+  if (!hasTargetKey('alertTypePrefs')) entries.push({ key: 'alertTypePrefs', value: src.alertTypePrefs });
+  if (!hasTargetKey('voiceBundles')) entries.push({ key: 'voiceBundles', value: src.voiceBundles });
+  if (!hasTargetKey('pinHash') && src.pinHash) {
+    entries.push({ key: 'pinHash', value: src.pinHash });
+    entries.push({ key: 'autoLockMinutes', value: src.autoLockMinutes });
+  }
+  if (src.pointsHistory.length > 0) {
+    entries.push({
+      key: 'pointsHistory',
+      value: mergePointsHistory(tgt.pointsHistory, src.pointsHistory),
+    });
+  }
+  if (Object.keys(src.wishTemplates).length > 0) {
+    entries.push({
+      key: 'wishTemplates',
+      value: { ...src.wishTemplates, ...tgt.wishTemplates },
+    });
+  }
+
+  await idbSetScopedBatch(toUid, entries);
+  return { callsAdded, contactsMerged };
 }
 
 export function CallsProvider({ children }: { children: ReactNode }) {
@@ -1139,6 +1521,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const [mutedAlertKeys, setMutedAlertKeys] = useState<string[]>([]);
   const [tariffs, setTariffsState] = useState<TariffConfig>({ ...DEFAULT_TARIFFS });
   const [simLabels, setSimLabelsState] = useState<SimLabels>({ ...DEFAULT_SIM_LABELS });
+  const [simCarriers, setSimCarriersState] = useState<SimCarriers>({ ...DEFAULT_SIM_CARRIERS });
+  const [simSyncPrefs, setSimSyncPrefsState] = useState<SimSyncPrefs>({ ...DEFAULT_SIM_SYNC_PREFS });
+  const [detectedNativeSims, setDetectedNativeSims] = useState<NativeActiveSimInfo[]>([]);
   const [calendarPrefs, setCalendarPrefsState] = useState<CalendarPrefs>({
     ...DEFAULT_CALENDAR_PREFS,
   });
@@ -1173,6 +1558,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const [expandedSettingsSections, setExpandedSettingsSectionsState] = useState<SettingsSectionId[]>(
     () => [...DEFAULT_SETTINGS_SECTIONS],
   );
+  const [linkedTelegram, setLinkedTelegramState] = useState<LinkedTelegramMeta | null>(null);
+  const pendingTelegramMergeRef = useRef<{
+    fromUid: string;
+    telegram: LinkedTelegramMeta;
+  } | null>(null);
   const [wishComposerRequest, setWishComposerRequest] = useState<WishComposerContext | null>(null);
   const notifiedLongGapIdsRef = useRef<Set<string>>(new Set());
   const [sessionNewCallIdsList, setSessionNewCallIdsList] = useState<string[]>([]);
@@ -1362,6 +1752,54 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     setSavedContactsLayoutState(layout);
     try {
       localStorage.setItem(SAVED_CONTACTS_LAYOUT_KEY, layout);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const [bottomNavStyle, setBottomNavStyleState] = useState<BottomNavStyle>(() => {
+    try {
+      const saved = localStorage.getItem(BOTTOM_NAV_STYLE_KEY);
+      if (
+        saved === 'classic' ||
+        saved === 'floating' ||
+        saved === 'auto-hide' ||
+        saved === 'compact-scroll'
+      ) {
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return 'auto-hide';
+  });
+
+  const setBottomNavStyle = useCallback((style: BottomNavStyle) => {
+    triggerHaptic('tap');
+    setBottomNavStyleState(style);
+    try {
+      localStorage.setItem(BOTTOM_NAV_STYLE_KEY, style);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const [bottomNavShowLabels, setBottomNavShowLabelsState] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(BOTTOM_NAV_LABELS_KEY);
+      if (saved === '0') return false;
+      if (saved === '1') return true;
+    } catch {
+      // ignore
+    }
+    return true;
+  });
+
+  const setBottomNavShowLabels = useCallback((show: boolean) => {
+    triggerHaptic('tap');
+    setBottomNavShowLabelsState(show);
+    try {
+      localStorage.setItem(BOTTOM_NAV_LABELS_KEY, show ? '1' : '0');
     } catch {
       // ignore
     }
@@ -1600,6 +2038,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     mutedAlertKeys,
     tariffs,
     simLabels,
+    simCarriers,
+    simSyncPrefs,
     calendarPrefs,
     reminderPrefs,
     alertTypePrefs,
@@ -1635,6 +2075,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       mutedAlertKeys,
       tariffs,
       simLabels,
+      simCarriers,
+      simSyncPrefs,
       calendarPrefs,
       reminderPrefs,
       alertTypePrefs,
@@ -1668,6 +2110,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     mutedAlertKeys,
     tariffs,
     simLabels,
+    simCarriers,
+    simSyncPrefs,
     calendarPrefs,
     reminderPrefs,
     alertTypePrefs,
@@ -1751,6 +2195,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     setMutedAlertKeys(snap.mutedAlertKeys);
     setTariffsState(snap.tariffs);
     setSimLabelsState(snap.simLabels);
+    setSimCarriersState(snap.simCarriers);
+    setSimSyncPrefsState(snap.simSyncPrefs);
     setCalendarPrefsState(snap.calendarPrefs);
     setReminderPrefsState(snap.reminderPrefs);
     setAlertTypePrefsState(snap.alertTypePrefs);
@@ -1776,6 +2222,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     setSnoozedQuietUntilState(snap.snoozedQuietUntil);
     setReconnectProgressState(snap.reconnectProgress);
     setExpandedSettingsSectionsState(snap.expandedSettingsSections);
+    setLinkedTelegramState(snap.linkedTelegram);
     prevCallsTabOpenedAtRef.current = snap.callsTabState.lastOpenedAt;
     setSessionNewCallIdsList(snap.callsTabState.unseenCallIds);
     stateRef.current = {
@@ -1787,6 +2234,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       mutedAlertKeys: snap.mutedAlertKeys,
       tariffs: snap.tariffs,
       simLabels: snap.simLabels,
+      simCarriers: snap.simCarriers,
+      simSyncPrefs: snap.simSyncPrefs,
       calendarPrefs: snap.calendarPrefs,
       reminderPrefs: snap.reminderPrefs,
       alertTypePrefs: snap.alertTypePrefs,
@@ -1871,6 +2320,16 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       void idbSetScoped(hydratedUid, 'simLabels', simLabels);
     }
   }, [simLabels, hydratedUid]);
+  useEffect(() => {
+    if (canPersistScoped(hydratedUid)) {
+      void idbSetScoped(hydratedUid, 'simCarriers', simCarriers);
+    }
+  }, [simCarriers, hydratedUid]);
+  useEffect(() => {
+    if (canPersistScoped(hydratedUid)) {
+      void idbSetScoped(hydratedUid, 'simSyncPrefs', simSyncPrefs);
+    }
+  }, [simSyncPrefs, hydratedUid]);
   useEffect(() => {
     if (canPersistScoped(hydratedUid)) {
       void idbSetScoped(hydratedUid, 'calendarPrefs', calendarPrefs);
@@ -1989,6 +2448,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       void idbSetScoped(hydratedUid, 'expandedSettingsSections', expandedSettingsSections);
     }
   }, [expandedSettingsSections, hydratedUid]);
+  useEffect(() => {
+    if (canPersistScoped(hydratedUid) && linkedTelegram) {
+      void idbSetScoped(hydratedUid, 'linkedTelegram', linkedTelegram);
+    }
+  }, [linkedTelegram, hydratedUid]);
 
   // Keep EAT today date fresh so "Snooze for today" automatically resets at EAT midnight
   useEffect(() => {
@@ -3028,6 +3492,15 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     (actionReason?: string): User | null => {
       const user = auth.currentUser;
       if (!user || !user.emailVerified) {
+        if (cachedSessionRef.current?.providerId === 'telegram') {
+          showNotice(
+            uiLang === 'am'
+              ? 'ይህን የCloud ተግባር ለመጠቀም በSettings ውስጥ Google መለያ ያገናኙ።'
+              : 'Connect a Google account in Settings to use Cloud Sync & Career features.',
+            'warning',
+          );
+          return null;
+        }
         if (cachedSessionRef.current?.emailVerified) {
           showNotice('Reconnect to the internet to complete this cloud action.', 'warning');
           return null;
@@ -3044,7 +3517,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       }
       return user;
     },
-    [openAuthPrompt, showNotice],
+    [openAuthPrompt, showNotice, uiLang],
   );
 
   const requireLocalAccountUid = useCallback(
@@ -3200,6 +3673,51 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       cleanupListeners();
 
       if (!user) {
+        const currentCached = cachedSessionRef.current;
+        if (
+          currentCached?.providerId === 'telegram' &&
+          currentCached.emailVerified &&
+          currentCached.uid
+        ) {
+          if (hydratedUidRef.current !== currentCached.uid) {
+            const bioPromise = hasNativeBiometricPlugin()
+              ? Promise.race([
+                  getNativeBiometricStatus(currentCached.uid),
+                  new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 600)),
+                ])
+              : Promise.resolve(null);
+            const [{ snapshot: scoped, pendingReg: loadedPendingReg }, bioStatus] =
+              await Promise.all([readScopedUserStateAsync(currentCached.uid), bioPromise]);
+            if (
+              cancelled ||
+              myRun !== activeRun ||
+              cachedSessionRef.current?.uid !== currentCached.uid
+            ) {
+              return;
+            }
+            applyHydratedScope(
+              currentCached.uid,
+              {
+                ...scoped,
+                profileName: scoped.profileName || currentCached.displayName || '',
+              },
+              loadedPendingReg,
+              bioStatus,
+              null,
+              false,
+            );
+          }
+          setIsGuest(false);
+          setAuthPromptMode('closed');
+          setAuthPromptReason(null);
+          isAdminRef.current = false;
+          setIsAdmin(false);
+          setAuthUser(null);
+          setSyncStatus('offline');
+          setAuthLoading(false);
+          return;
+        }
+
         writeSessionHintStorage(false);
         setCachedSession(null);
         preHydratedRef.current = null;
@@ -3261,6 +3779,43 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       }
 
       const uid = user.uid;
+      const pendingTgMerge = pendingTelegramMergeRef.current;
+      pendingTelegramMergeRef.current = null;
+      let mergedTgSummary: { callsAdded: number; contactsMerged: number } | null = null;
+      if (pendingTgMerge && pendingTgMerge.fromUid && pendingTgMerge.fromUid !== uid) {
+        try {
+          mergedTgSummary = await mergeTelegramWorkspaceIntoGoogleUid(
+            pendingTgMerge.fromUid,
+            uid,
+            pendingTgMerge.telegram,
+          );
+          skipInitialLockOnFreshSignInRef.current = true;
+          preHydratedRef.current = null;
+          hydratedUidRef.current = null;
+        } catch {
+          // Best-effort merge; continue signing into Google cleanly
+        }
+      }
+
+      // Automatic zero-loss IndexedDB migration for returning users whose previous
+      // Firebase project UID was captured for this same verified email address.
+      let migratedLegacySummary: { callsAdded: number; contactsMerged: number } | null = null;
+      const legacyUidRec = peekLegacyUidForEmail(user.email, uid);
+      if (legacyUidRec && legacyUidRec.oldUid !== uid) {
+        try {
+          migratedLegacySummary = await mergeTelegramWorkspaceIntoGoogleUid(
+            legacyUidRec.oldUid,
+            uid,
+            null,
+          );
+          clearLegacyUidForEmail(user.email);
+          preHydratedRef.current = null;
+          hydratedUidRef.current = null;
+        } catch {
+          // Best-effort migration; keep record so next sign-in can retry
+        }
+      }
+
       setCachedSession({
         uid,
         displayName: user.displayName ?? null,
@@ -3268,6 +3823,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         photoURL: user.photoURL ?? null,
         emailVerified: true,
         providerId: detectAuthProvider(user),
+        projectId: (firebaseConfig.projectId ?? '').trim() || null,
       });
 
       const cachedPreHydration =
@@ -3314,6 +3870,25 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         initialHydratedPhoto = accountMetaRef.current.photoURL;
         initialHydratedName = scoped.profileName || user.displayName || '';
         initialHydratedBio = scoped.userBio?.trim() || null;
+      }
+
+      if (mergedTgSummary) {
+        showNotice(
+          uiLang === 'am'
+            ? 'Google ተገናኝቷል! የTelegram ጥሪዎችዎ እና እውቂያዎችዎ ተዋህደዋል።'
+            : 'Google connected! Your Telegram calls & contacts are preserved.',
+          'success',
+        );
+      } else if (
+        migratedLegacySummary &&
+        (migratedLegacySummary.callsAdded > 0 || migratedLegacySummary.contactsMerged > 0)
+      ) {
+        showNotice(
+          uiLang === 'am'
+            ? `የቀድሞ መረጃዎ ተመልሷል (${migratedLegacySummary.callsAdded} ጥሪዎች፣ ${migratedLegacySummary.contactsMerged} እውቂያዎች)።`
+            : `Restored your saved local data (${migratedLegacySummary.callsAdded} calls, ${migratedLegacySummary.contactsMerged} contacts).`,
+          'success',
+        );
       }
 
       setAuthUser(user);
@@ -4519,6 +5094,236 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     }
   }, [runWithResumeLockSuppressed, showNotice]);
 
+  const startTelegramLogin = useCallback(
+    async (mode: 'login' | 'link' = 'login'): Promise<TelegramLoginStartResult> => {
+      try {
+        const res = await fetch(resolveApiUrl('/api/auth/telegram/start'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lang: uiLang, mode }),
+        });
+        const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+        if (!contentType.includes('application/json')) {
+          return {
+            ok: false,
+            error:
+              uiLang === 'am'
+                ? 'የTelegram መግቢያ አገልግሎት አልተገኘም። ኢንተርኔት ወይም API Server URL ያረጋግጡ።'
+                : 'Telegram login server is unreachable. Check your internet connection or API Server URL.',
+          };
+        }
+        const data = (await res.json()) as {
+          ok?: boolean;
+          nonce?: string;
+          pollToken?: string;
+          botUsername?: string;
+          botFirstName?: string | null;
+          deepLinkUrl?: string;
+          nativeAppUrl?: string;
+          expiresAt?: number;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.nonce || !data.pollToken || !data.deepLinkUrl) {
+          return {
+            ok: false,
+            error:
+              data.error ||
+              (uiLang === 'am'
+                ? 'የTelegram መግቢያ አልተጀመረም።'
+                : 'Could not start Telegram sign-in.'),
+          };
+        }
+        return {
+          ok: true,
+          nonce: data.nonce,
+          pollToken: data.pollToken,
+          botUsername: data.botUsername,
+          botFirstName: data.botFirstName ?? null,
+          deepLinkUrl: data.deepLinkUrl,
+          nativeAppUrl: data.nativeAppUrl,
+          expiresAt: data.expiresAt,
+        };
+      } catch {
+        return {
+          ok: false,
+          error:
+            uiLang === 'am'
+              ? 'ኢንተርኔት አልተገኘም። ከTelegram ጋር ለመግባት ግንኙነትዎን ያረጋግጡ።'
+              : 'Network error starting Telegram login. Check your internet connection and try again.',
+        };
+      }
+    },
+    [uiLang],
+  );
+
+  const pollTelegramLogin = useCallback(
+    async (nonce: string, pollToken: string): Promise<TelegramLoginPollResult> => {
+      try {
+        const res = await fetch(
+          resolveApiUrl(
+            `/api/auth/telegram/status?nonce=${encodeURIComponent(nonce)}&pollToken=${encodeURIComponent(pollToken)}`,
+          ),
+          { method: 'GET', cache: 'no-store' },
+        );
+        const data = (await res.json().catch(() => ({}))) as TelegramLoginPollResult;
+        if (res.status === 410) {
+          return { status: 'expired', error: data.error || 'Challenge expired.' };
+        }
+        if (!res.ok) {
+          return { status: 'error', error: data.error || 'Could not verify Telegram status.' };
+        }
+        return {
+          status: data.status ?? 'pending',
+          user: data.user,
+          sessionToken: data.sessionToken,
+          error: data.error,
+        };
+      } catch {
+        return { status: 'error', error: 'Network error polling Telegram login.' };
+      }
+    },
+    [],
+  );
+
+  const completeTelegramSignIn = useCallback(
+    async (
+      tgUser: TelegramAuthUser,
+      sessionToken?: string | null,
+    ): Promise<AuthActionResult> => {
+      if (!tgUser || typeof tgUser.telegramId !== 'number' || !tgUser.uid) {
+        return { ok: false, error: 'Invalid Telegram account payload.' };
+      }
+
+      // If already signed into Firebase, simply link Telegram metadata to that workspace.
+      const liveFirebaseUser = auth.currentUser;
+      if (liveFirebaseUser && liveFirebaseUser.emailVerified) {
+        const linkedMeta: LinkedTelegramMeta = {
+          telegramId: tgUser.telegramId,
+          username: tgUser.username ?? null,
+          displayName: tgUser.displayName,
+          linkedAt: tgUser.verifiedAt || Date.now(),
+        };
+        setLinkedTelegramState(linkedMeta);
+        await idbSetScoped(liveFirebaseUser.uid, 'linkedTelegram', linkedMeta);
+        setAuthPromptMode('closed');
+        setAuthPromptReason(null);
+        showNotice(
+          uiLang === 'am'
+            ? `Telegram ተገናኝቷል (${tgUser.username ? '@' + tgUser.username : tgUser.displayName})።`
+            : `Telegram linked (${tgUser.username ? '@' + tgUser.username : tgUser.displayName}).`,
+          'success',
+        );
+        return { ok: true };
+      }
+
+      const tgUid = tgUser.uid;
+      skipInitialLockOnFreshSignInRef.current = true;
+      setIsGuest(false);
+      setAuthPromptMode('closed');
+      setAuthPromptReason(null);
+      clearLegacyUnscopedKeys();
+      writeSessionHintStorage(true);
+
+      const sessionMeta: CachedSessionMeta = {
+        uid: tgUid,
+        displayName: tgUser.displayName || 'Telegram User',
+        email: null,
+        photoURL: null,
+        emailVerified: true,
+        providerId: 'telegram',
+        telegramId: tgUser.telegramId,
+        telegramUsername: tgUser.username ?? null,
+        telegramSessionToken: sessionToken ?? null,
+      };
+      setCachedSession(sessionMeta);
+      preHydratedRef.current = null;
+      hydratedUidRef.current = null;
+      setHydratedUid(null);
+      isAdminRef.current = false;
+      setIsAdmin(false);
+
+      const bioPromise = hasNativeBiometricPlugin()
+        ? Promise.race([
+            getNativeBiometricStatus(tgUid),
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 600)),
+          ])
+        : Promise.resolve(null);
+      const [{ snapshot: scoped }, bioStatus] = await Promise.all([
+        readScopedUserStateAsync(tgUid),
+        bioPromise,
+      ]);
+
+      const seededProfileName = scoped.profileName.trim() || tgUser.displayName || 'Telegram User';
+      if (!scoped.profileName.trim()) {
+        void idbSetScoped(tgUid, 'profile', seededProfileName);
+      }
+
+      applySnapshotToState({
+        ...scoped,
+        profileName: seededProfileName,
+      });
+      if (bioStatus) {
+        biometricStatusRef.current = bioStatus;
+        setBiometricStatus(bioStatus);
+      }
+      skipInitialLockOnFreshSignInRef.current = false;
+      lastActivityAtRef.current = Date.now();
+      backgroundedAtRef.current = null;
+      setIsLocked(false);
+
+      const storedLockout = readPinLockoutState(userStorageKey(tgUid, 'pinLockout'));
+      setPinLockoutUntil(storedLockout.lockUntil > Date.now() ? storedLockout.lockUntil : 0);
+      localProfileUpdatedAtRef.current = scoped.profileUpdatedAt;
+      accountMetaRef.current = {
+        phone: scoped.userPhoneExplicitlySet ? scoped.userPhone : null,
+        bio: scoped.userBio?.trim() || null,
+        photoURL: scoped.userPhotoUrl ?? null,
+        photoExplicitlySet: scoped.userPhotoExplicitlySet,
+        termsAccepted: null,
+        termsAcceptedAt: null,
+      };
+      setUserPhone(scoped.userPhoneExplicitlySet ? scoped.userPhone : null);
+      setUserPhotoUrlState(scoped.userPhotoUrl ?? null);
+      setUserBioState(scoped.userBio || '');
+
+      hydratedUidRef.current = tgUid;
+      setHydratedUid(tgUid);
+      setAuthUser(null);
+      setAuthLoading(false);
+      setSyncStatus('offline');
+
+      const handle = tgUser.username ? `@${tgUser.username}` : tgUser.displayName;
+      showNotice(
+        uiLang === 'am'
+          ? `በTelegram ተገብቷል (${handle})። ለCloud Sync በSettings ውስጥ Google ያገናኙ።`
+          : `Signed in with Telegram (${handle}). Connect Google anytime for Cloud Sync.`,
+        'success',
+      );
+      return { ok: true };
+    },
+    [applySnapshotToState, setCachedSession, showNotice, uiLang],
+  );
+
+  const connectGoogleFromTelegram = useCallback(async (): Promise<AuthActionResult> => {
+    const cached = cachedSessionRef.current;
+    if (!auth.currentUser && cached?.providerId === 'telegram' && cached.uid) {
+      pendingTelegramMergeRef.current = {
+        fromUid: cached.uid,
+        telegram: {
+          telegramId: cached.telegramId ?? 0,
+          username: cached.telegramUsername ?? null,
+          displayName: cached.displayName || stateRef.current.profileName || 'Telegram User',
+          linkedAt: Date.now(),
+        },
+      };
+    }
+    const res = await signInWithGoogle();
+    if (!res.ok) {
+      pendingTelegramMergeRef.current = null;
+    }
+    return res;
+  }, [signInWithGoogle]);
+
   const signInWithEmail = useCallback(
     async (email: string, password: string): Promise<AuthActionResult> => {
       const cleanEmail = email.trim();
@@ -4930,6 +5735,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         createdAtMs: Date.now(),
       };
       setPopNotifications((prev) => {
+        if (entry.id.startsWith('admin-toast-lab-')) {
+          const withoutPriorLab = prev.filter((p) => !p.id.startsWith('admin-toast-lab-'));
+          return [entry, ...withoutPriorLab.slice(-4)];
+        }
         const filtered = prev.filter((p) => p.id !== entry.id);
         return [...filtered.slice(-4), entry];
       });
@@ -4982,7 +5791,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       const nowMs = now.getTime();
       const mutedSet = new Set(mutedAlertKeys);
       const userName = profileName || authUser?.displayName || '';
-      const morningHour = clampMorningSummaryHour(alertTypePrefs.morningSummaryHour);
+      const holidayHour = DEFAULT_HOLIDAY_NOTIFICATION_HOUR;
 
       if (notificationsEnabled && alertTypePrefs.holidays) {
         const upcomingHolidays = getHolidaysInGregorianYearOrUpcoming(
@@ -4993,7 +5802,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         for (const holiday of upcomingHolidays) {
           const muteKey = `holiday:${holiday.key}`;
           if (mutedSet.has(muteKey)) continue;
-          const triggerAtMs = computeHolidayMorningTriggerMs(holiday.gregorian, morningHour);
+          const triggerAtMs = computeHolidayMorningTriggerMs(holiday.gregorian, holidayHour);
           if (triggerAtMs <= nowMs + 5_000) continue;
 
           const dateYmd = toLocalYmd(
@@ -5048,14 +5857,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     hydratedUid,
     notificationsEnabled,
     alertTypePrefs.holidays,
-    alertTypePrefs.morningSummaryHour,
     calendarPrefs.defaultLang,
     mutedAlertKeys,
     profileName,
     authUser?.displayName,
   ]);
 
-  // Personalized Ethiopian Holiday pop greeting + Morning 8:00 AM yesterday call summary (Web & Android in-app)
+  // Personalized Ethiopian Holiday 7:00 AM notification + Morning yesterday call summary (Web & Android in-app)
   useEffect(() => {
     const scopeUid =
       authUser?.emailVerified && hydratedUid === authUser.uid
@@ -5067,6 +5875,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     if (!notificationsEnabled || isWithinQuietHours(reminderPrefs) || isAlertsSnoozedToday) return;
 
     let effectCancelled = false;
+    let holidayTimerId: number | null = null;
     let morningTimerId: number | null = null;
     const now = new Date();
     const todayDateEat = toEatDateString(now.getTime());
@@ -5112,10 +5921,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         ...Array.from(nativeDailyDeliveredRef.current),
       ]);
       const mutedSet = new Set(mutedAlertKeys);
-      const newlySent: string[] = [];
       const userName = profileName || authUser?.displayName || '';
 
-      // 1. Personalized Ethiopian Holiday Wish Pop Greeting today
+      // 1. Ethiopian Holiday 7:00 AM System Notification (same delivery model as Yesterday's Call Summary)
       if (alertTypePrefs.holidays) {
         const todaysHoliday = getHolidaysInGregorianYearOrUpcoming(
           now,
@@ -5127,47 +5935,87 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           const eatIdKey = `daily-holiday-${todaysHoliday.key}-${todayDateEat}`;
           const localIdKey = `daily-holiday-${todaysHoliday.key}-${todayLocal}`;
           if (!mutedSet.has(muteKey) && !alreadySent.has(eatIdKey) && !alreadySent.has(localIdKey)) {
-            const greeting = buildHolidayUserGreeting(
-              todaysHoliday,
-              userName,
-              calendarPrefs.defaultLang,
-            );
-            newlySent.push(eatIdKey, localIdKey);
-            alreadySent.add(eatIdKey);
-            alreadySent.add(localIdKey);
+            const holidayTargetMs = new Date(
+              now.getFullYear(),
+              now.getMonth(),
+              now.getDate(),
+              DEFAULT_HOLIDAY_NOTIFICATION_HOUR,
+              0,
+              0,
+              0,
+            ).getTime();
 
-            pushPopNotification({
-              id: eatIdKey,
-              kind: 'holiday',
-              title: greeting.title,
-              body: greeting.body,
-              badgeLabel: greeting.badgeLabel,
-              actionLabel: greeting.actionLabel,
-              holidayKey: todaysHoliday.key,
-            });
+            const triggerHolidayGreeting = async () => {
+              if (effectCancelled || hydratedUidRef.current !== scopeUid) return;
+              if (
+                alreadySent.has(eatIdKey) ||
+                alreadySent.has(localIdKey) ||
+                nativeDailyDeliveredRef.current.has(eatIdKey) ||
+                nativeDailyDeliveredRef.current.has(localIdKey)
+              ) {
+                return;
+              }
+              if (isWithinQuietHours(stateRef.current.reminderPrefs)) return;
 
-            void deliverSystemNotification(eatIdKey, greeting.title, greeting.body, {
-              category: 'holiday',
-              eventId: todaysHoliday.key,
-              muteKey,
-              wishText: buildHolidayWish(
-                todaysHoliday.name,
-                'friend',
-                undefined,
+              const greeting = buildHolidayUserGreeting(
+                todaysHoliday,
+                userName,
                 calendarPrefs.defaultLang,
-              ),
-              occasionType: 'holiday',
-              occasionKey: todaysHoliday.key,
-            });
+              );
+              alreadySent.add(eatIdKey);
+              alreadySent.add(localIdKey);
+              nativeDailyDeliveredRef.current.add(eatIdKey);
+              nativeDailyDeliveredRef.current.add(localIdKey);
+
+              // Deliver Holiday Greeting as a real system notification (same pattern as Morning Summary)
+              const deliveredSystem = await deliverSystemNotification(
+                localIdKey,
+                greeting.title,
+                greeting.body,
+                {
+                  category: 'holiday',
+                  eventId: todaysHoliday.key,
+                  muteKey,
+                  wishText: buildHolidayWish(
+                    todaysHoliday.name,
+                    'friend',
+                    undefined,
+                    calendarPrefs.defaultLang,
+                  ),
+                  occasionType: 'holiday',
+                  occasionKey: todaysHoliday.key,
+                },
+              );
+
+              // Only show the in-app pop card as a fallback when system notifications are unavailable or denied
+              if (!deliveredSystem) {
+                pushPopNotification({
+                  id: localIdKey,
+                  kind: 'holiday',
+                  title: greeting.title,
+                  body: greeting.body,
+                  badgeLabel: greeting.badgeLabel,
+                  actionLabel: greeting.actionLabel,
+                  holidayKey: todaysHoliday.key,
+                });
+              }
+
+              await markIdsDelivered(alreadySent, [eatIdKey, localIdKey]);
+            };
+
+            const remainingHolidayMs = holidayTargetMs - Date.now();
+            if (remainingHolidayMs <= 0) {
+              await triggerHolidayGreeting();
+            } else {
+              holidayTimerId = window.setTimeout(() => {
+                void triggerHolidayGreeting();
+              }, remainingHolidayMs);
+            }
           }
         }
       }
 
-      if (newlySent.length > 0) {
-        await markIdsDelivered(alreadySent, newlySent);
-      }
-
-      // 2. Morning Yesterday Call Summary Pop Notification (default 8:00 AM, skips 0-call days)
+      // 2. Morning Yesterday Call Summary System Notification (default 8:00 AM, skips 0-call days)
       if (alertTypePrefs.morningSummary !== false) {
         const summaryIdKey = `morning-summary-${todayLocal}`;
         if (!alreadySent.has(summaryIdKey)) {
@@ -5240,6 +6088,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     void runHolidayAndMorningDigest();
     return () => {
       effectCancelled = true;
+      if (holidayTimerId !== null) {
+        window.clearTimeout(holidayTimerId);
+      }
       if (morningTimerId !== null) {
         window.clearTimeout(morningTimerId);
       }
@@ -6179,6 +7030,12 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     async (password?: string): Promise<AuthActionResult> => {
       const user = auth.currentUser;
       if (!user || !user.email) {
+        const cached = cachedSessionRef.current;
+        if (cached?.providerId === 'telegram' && cached.uid) {
+          clearPinLockoutState(userStorageKey(cached.uid, 'pinLockout'));
+          setPinLockoutUntil(0);
+          return { ok: true };
+        }
         return { ok: false, error: 'Sign in required to verify your account.' };
       }
       const provider = detectAuthProvider(user);
@@ -6232,6 +7089,61 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const deleteUserAccount = useCallback(
     async (password?: string): Promise<AuthActionResult> => {
       const user = auth.currentUser;
+      const cached = cachedSessionRef.current;
+      if ((!user || !user.email) && cached?.providerId === 'telegram' && cached.uid) {
+        const tgUid = cached.uid;
+        try {
+          if (hasNativeBiometricPlugin()) {
+            try {
+              await setNativeBiometricUnlockEnabled(tgUid, false);
+            } catch {
+              // ignore native biometric cleanup failure
+            }
+            if (biometricStatusRef.current?.savedUid === tgUid) {
+              await clearNativeBiometricLogin();
+            }
+          }
+          await clearUserScopedStorage(tgUid);
+          clearLegacyUnscopedKeys();
+
+          lastPasswordCredRef.current = null;
+          preHydratedRef.current = null;
+          writeSessionHintStorage(false);
+          setCachedSession(null);
+          hydratedUidRef.current = null;
+          setHydratedUid(null);
+          workspaceReadyRef.current = null;
+          isAdminRef.current = false;
+          setIsAdmin(false);
+          setIsLocked(false);
+          setPinLockoutUntil(0);
+          backgroundedAtRef.current = null;
+          dailyAlertCacheRef.current = null;
+          accountMetaRef.current = {
+            phone: null,
+            bio: null,
+            photoURL: null,
+            photoExplicitlySet: false,
+            termsAccepted: null,
+            termsAcceptedAt: null,
+          };
+          setUserPhone(null);
+          setUserPhotoUrlState(null);
+          setUserBioState('');
+          setIsGuest(false);
+          setAuthPromptMode('closed');
+          setAuthPromptReason(null);
+          applySnapshotToState(createEmptySnapshot());
+          setLastSyncedAt(null);
+          setSyncStatus('signed-out');
+          await refreshBiometricStatus();
+          showNotice('Your Telegram workspace and all device data have been permanently deleted.', 'warning');
+          return { ok: true };
+        } catch {
+          return { ok: false, error: 'Could not delete local Telegram workspace.' };
+        }
+      }
+
       if (!user || !user.email) {
         return { ok: false, error: 'Sign in with a verified account first.' };
       }
@@ -6473,15 +7385,98 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     return stats;
   }, []);
 
+  const redetectActiveSims = useCallback(
+    async (options?: { silent?: boolean }): Promise<NativeActiveSimInfo[]> => {
+      if (!isNativeCapacitor() || !hasNativeCallLogSyncPlugin()) {
+        if (!options?.silent) {
+          showNotice('Automatic SIM carrier detection is available inside the Android app.', 'warning');
+        }
+        return [];
+      }
+      const activeSims = await getNativeActiveSims();
+      setDetectedNativeSims(activeSims);
+      if (!activeSims.length) {
+        if (!options?.silent) {
+          showNotice('No active SIM info found. Check Phone State permission in Android settings.', 'warning');
+        }
+        return [];
+      }
+
+      const applied = applyDetectedSimsToConfig({
+        activeSims,
+        simLabels: stateRef.current.simLabels,
+        simCarriers: stateRef.current.simCarriers,
+        tariffs: stateRef.current.tariffs,
+        voiceBundles: stateRef.current.voiceBundles,
+      });
+
+      if (applied.changed) {
+        const cleanLabels = sanitizeSimLabels(applied.simLabels);
+        const cleanCarriers = sanitizeSimCarriers(applied.simCarriers);
+        const cleanTariffs = sanitizeTariffs(applied.tariffs);
+        const cleanBundles = sanitizeVoiceBundles(applied.voiceBundles);
+
+        stateRef.current = {
+          ...stateRef.current,
+          simLabels: cleanLabels,
+          simCarriers: cleanCarriers,
+          tariffs: cleanTariffs,
+          voiceBundles: cleanBundles,
+        };
+        setSimLabelsState(cleanLabels);
+        setSimCarriersState(cleanCarriers);
+        setTariffsState(cleanTariffs);
+        setVoiceBundlesState(cleanBundles);
+
+        const uid = getActiveVerifiedUid();
+        const liveUser = auth.currentUser;
+        if (uid && liveUser && liveUser.emailVerified && liveUser.uid === uid) {
+          void ensureWorkspaceReady(uid)
+            .then(() =>
+              persistWorkspaceToCloud(
+                liveUser,
+                {
+                  simLabels: cleanLabels,
+                  tariffs: cleanTariffs,
+                  voiceBundles: cleanBundles,
+                },
+                { silentOnPermissionDenied: true },
+              ),
+            )
+            .catch(() => {});
+        }
+      }
+
+      if (!options?.silent) {
+        const summary = activeSims
+          .map((s) => {
+            const c = s.detectedCarrier !== 'other' ? s.detectedCarrier : formatCarrierShort(s.carrierName || s.displayName || 'Unknown');
+            return `${s.slot}: ${c || 'Unknown'}`;
+          })
+          .join(' · ');
+        showNotice(`Detected ${summary}`, 'success');
+      }
+      return activeSims;
+    },
+    [ensureWorkspaceReady, getActiveVerifiedUid, persistWorkspaceToCloud, showNotice],
+  );
+
+  useEffect(() => {
+    if (!hydratedUid || !isNativeCapacitor() || !hasNativeCallLogSyncPlugin()) return;
+    void redetectActiveSims({ silent: true });
+  }, [hydratedUid, redetectActiveSims]);
+
   const runPhoneCallSync = useCallback(
     async ({
       fullResync = false,
       manual = false,
       includeHiddenOverride,
+      simSyncPrefsOverride,
     }: {
       fullResync?: boolean;
       manual?: boolean;
       includeHiddenOverride?: boolean;
+      simSyncPrefsOverride?: SimSyncPrefs;
     } = {}) => {
       const uid = requireLocalAccountUid(
         'Login and verify your email to sync real call logs from your phone.',
@@ -6494,6 +7489,16 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (nativeSyncingRef.current) return;
+      const effectiveSimSync = simSyncPrefsOverride ?? stateRef.current.simSyncPrefs;
+      if (!effectiveSimSync.sim1Enabled && !effectiveSimSync.sim2Enabled) {
+        if (manual) {
+          showNotice(
+            'Both SIM 1 and SIM 2 are paused. Enable at least one SIM in Settings → SIM & Tariffs to sync.',
+            'warning',
+          );
+        }
+        return;
+      }
       nativeSyncingRef.current = true;
       const syncSuffix = 'nativeLastCallSync';
 
@@ -6523,6 +7528,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           const result = await syncNativeCallLogIncremental({
             fullResync: effectiveFullResync,
             includeHiddenNumbers,
+            sim1Enabled: effectiveSimSync.sim1Enabled,
+            sim2Enabled: effectiveSimSync.sim2Enabled,
             onProgress: (loadedCount, pageNum) => {
               if (manual && pageNum >= 2 && loadedCount - lastProgressNoticeAt >= 2_000) {
                 lastProgressNoticeAt = loadedCount;
@@ -6545,32 +7552,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           }
           void refreshDeviceCallLogStats();
 
-          // Auto-detect active SIM 1 / SIM 2 carrier labels on Android without overwriting user-edited labels.
-          void getNativeActiveSims()
-            .then((activeSims) => {
-              if (!activeSims.length) return;
-              const current = stateRef.current.simLabels;
-              const isStillDefault =
-                current.sim1Label === DEFAULT_SIM_LABELS.sim1Label &&
-                current.sim2Label === DEFAULT_SIM_LABELS.sim2Label;
-              if (!isStillDefault) return;
-              let nextSim1 = current.sim1Label;
-              let nextSim2 = current.sim2Label;
-              for (const sim of activeSims) {
-                const rawName = sim.carrierName || sim.displayName;
-                if (!rawName) continue;
-                const shortName = formatCarrierShort(rawName);
-                if (!shortName) continue;
-                if (sim.slot === 'SIM 1') nextSim1 = shortName;
-                if (sim.slot === 'SIM 2') nextSim2 = shortName;
-              }
-              if (nextSim1 !== current.sim1Label || nextSim2 !== current.sim2Label) {
-                const clean = sanitizeSimLabels({ sim1Label: nextSim1, sim2Label: nextSim2 });
-                stateRef.current = { ...stateRef.current, simLabels: clean };
-                setSimLabelsState(clean);
-              }
-            })
-            .catch(() => {});
+          // Auto-detect active SIM 1 / SIM 2 carriers via MCC/MNC & operator name without overwriting custom labels.
+          void redetectActiveSims({ silent: true });
 
           if (result.returnedCallIds.length > 0) {
             const currentDismissed = stateRef.current.dismissedMissedArray;
@@ -6631,7 +7614,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         const lastSince = fullResync
           ? 0
           : await getScopedWithLegacyMigration<number>(uid, syncSuffix, 0);
-        const fetched = await fetchNativeRecentCalls(lastSince);
+        const rawFetched = await fetchNativeRecentCalls(lastSince);
+        const fetched = filterCallsByEnabledSims(rawFetched, effectiveSimSync);
         if (fetched.length === 0) {
           if (manual) {
             showNotice(
@@ -6722,6 +7706,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       addCall,
       deliverSystemNotification,
       notificationsEnabled,
+      redetectActiveSims,
       reminderPrefs,
       refreshDeviceCallLogStats,
       requireLocalAccountUid,
@@ -6885,7 +7870,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [authUser?.uid, authUser?.emailVerified, hydratedUid, callLogSyncEnabled, calls, syncCallLogsWithCloud]);
 
-  // Sync missed-call reminder preferences (toggle, 5/7/10 min delay, saved-contacts filter, quiet hours) to native Android CallLogSync
+  // Sync missed-call & unanswered-outgoing reminder preferences + per-SIM sync flags to native Android CallLogSync
   useEffect(() => {
     if (!isNativeCapacitor() || !hasNativeCallLogSyncPlugin()) return;
     void updateNativeMissedCallSettings({
@@ -6895,11 +7880,19 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         alertTypePrefs.missedCalls &&
         !isAlertsSnoozedToday,
       delayMinutes: reminderPrefs.missedCallReminderDelayMinutes,
+      outgoingReminderEnabled:
+        notificationsEnabled &&
+        alertTypePrefs.unansweredOutgoingReminderEnabled !== false &&
+        !isAlertsSnoozedToday,
+      outgoingReminderDelayMinutes:
+        alertTypePrefs.unansweredOutgoingReminderDelayMinutes ?? 10,
       quietHoursEnabled: reminderPrefs.quietHoursEnabled,
       quietStartHour: reminderPrefs.quietStartHour,
       quietEndHour: reminderPrefs.quietEndHour,
       onlySavedContacts: Boolean(reminderPrefs.onlySavedContactsReminder),
       savedNumberKeys: Array.from(new Set(Object.keys(contacts))).slice(0, 5000),
+      sim1Enabled: simSyncPrefs.sim1Enabled,
+      sim2Enabled: simSyncPrefs.sim2Enabled,
     });
   }, [
     notificationsEnabled,
@@ -6910,8 +7903,76 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     reminderPrefs.quietStartHour,
     reminderPrefs.quietEndHour,
     alertTypePrefs.missedCalls,
+    alertTypePrefs.unansweredOutgoingReminderEnabled,
+    alertTypePrefs.unansweredOutgoingReminderDelayMinutes,
     isAlertsSnoozedToday,
     contacts,
+    simSyncPrefs.sim1Enabled,
+    simSyncPrefs.sim2Enabled,
+  ]);
+
+  // Web/foreground check-in notifier for unanswered outgoing calls (native Android uses CallLogSyncEngine exact alarms)
+  const notifiedOutgoingCheckInIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (isNativeCapacitor() || isGuest || !notificationsEnabled) return;
+    if (alertTypePrefs.unansweredOutgoingReminderEnabled === false) return;
+    if (isAlertsSnoozedToday) return;
+
+    const delayMinutes = alertTypePrefs.unansweredOutgoingReminderDelayMinutes ?? 10;
+    const checkDue = () => {
+      const s = stateRef.current;
+      if (
+        !s.notificationsEnabled ||
+        s.alertTypePrefs.unansweredOutgoingReminderEnabled === false ||
+        s.alertSnoozedDate === toEatDateString() ||
+        isWithinQuietHours(s.reminderPrefs)
+      ) {
+        return;
+      }
+      const dueItems = findUnansweredOutgoingCalls(s.calls, {
+        dismissedIds: new Set(s.dismissedMissedArray),
+        contacts: s.contacts,
+        delayMinutes,
+        maxAgeHours: 12,
+        onlySavedContacts: Boolean(s.reminderPrefs.onlySavedContactsReminder),
+        onlyDue: true,
+      });
+      for (const item of dueItems) {
+        if (notifiedOutgoingCheckInIdsRef.current.has(item.latest.id)) continue;
+        const muteKey = `outgoing:${item.contactKey}`;
+        if (s.mutedAlertKeys.includes(muteKey)) continue;
+        notifiedOutgoingCheckInIdsRef.current.add(item.latest.id);
+        const label =
+          s.contacts[item.contactKey]?.name?.trim() ||
+          item.latest.name?.trim() ||
+          item.latest.number;
+        void deliverSystemNotification(
+          `outgoing_${item.latest.id}`,
+          `Check on ${label}`,
+          item.attemptCount > 1
+            ? `No answer (${item.attemptCount} tries), last ${item.elapsedMinutes}m ago. Tap to call again.`
+            : `Didn't answer ${item.elapsedMinutes}m ago. Tap to check on them.`,
+          {
+            category: 'missed',
+            number: item.latest.number,
+            contactKey: item.contactKey,
+            eventId: item.latest.id,
+            muteKey,
+          },
+        );
+      }
+    };
+
+    checkDue();
+    const timer = window.setInterval(checkDue, 60_000);
+    return () => window.clearInterval(timer);
+  }, [
+    isGuest,
+    notificationsEnabled,
+    alertTypePrefs.unansweredOutgoingReminderEnabled,
+    alertTypePrefs.unansweredOutgoingReminderDelayMinutes,
+    isAlertsSnoozedToday,
+    deliverSystemNotification,
   ]);
 
   const lastSilentContactSyncRef = useRef<number>(0);
@@ -8387,25 +9448,41 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   const updateUserProfile = useCallback(
     async (input: UpdateUserProfileInput): Promise<AuthActionResult> => {
-      const user = requireSignedInUser('Sign in to update your profile.');
-      if (!user) return { ok: false, error: 'Sign in required.' };
+      const liveFirebaseUser = auth.currentUser?.emailVerified ? auth.currentUser : null;
+      const telegramCached =
+        !liveFirebaseUser && cachedSessionRef.current?.providerId === 'telegram'
+          ? cachedSessionRef.current
+          : null;
+      const targetUid = liveFirebaseUser?.uid ?? telegramCached?.uid ?? null;
+      if (!targetUid) {
+        requireSignedInUser('Sign in to update your profile.');
+        return { ok: false, error: 'Sign in required.' };
+      }
 
       const cleanName = clampStr(input.displayName.trim(), 120);
       if (!cleanName) {
         return { ok: false, error: 'Username cannot be empty.' };
       }
-      const cleanPhone = input.phone !== undefined
-        ? (input.phone?.trim() ? clampStr(input.phone.trim(), 40) : null)
-        : accountMetaRef.current.phone;
-      const cleanBio = input.bio !== undefined
-        ? (input.bio?.trim() ? clampStr(input.bio.trim(), 160) : null)
-        : accountMetaRef.current.bio;
+      const cleanPhone =
+        input.phone !== undefined
+          ? input.phone?.trim()
+            ? clampStr(input.phone.trim(), 40)
+            : null
+          : accountMetaRef.current.phone;
+      const cleanBio =
+        input.bio !== undefined
+          ? input.bio?.trim()
+            ? clampStr(input.bio.trim(), 160)
+            : null
+          : accountMetaRef.current.bio;
       const cleanPhoto =
         input.photoURL !== undefined
-          ? (input.photoURL?.trim() ? clampStr(input.photoURL.trim(), 500) : null)
+          ? input.photoURL?.trim()
+            ? clampStr(input.photoURL.trim(), 500)
+            : null
           : accountMetaRef.current.photoExplicitlySet
             ? accountMetaRef.current.photoURL
-            : accountMetaRef.current.photoURL ?? user.photoURL ?? null;
+            : (accountMetaRef.current.photoURL ?? liveFirebaseUser?.photoURL ?? null);
 
       const savedAt = Date.now();
       lastLocalProfileChangeAtRef.current = savedAt;
@@ -8428,8 +9505,15 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setUserBioState(cleanBio ?? '');
       setUserPhotoUrlState(cleanPhoto);
 
+      if (telegramCached) {
+        setCachedSession({
+          ...telegramCached,
+          displayName: cleanName,
+        });
+      }
+
       // 1) Persist immediately to per-UID IndexedDB (~5ms) so reloads & offline restarts never revert profile edits.
-      await idbSetScopedBatch(user.uid, [
+      await idbSetScopedBatch(targetUid, [
         { key: 'profile', value: cleanName },
         { key: 'userPhone', value: cleanPhone ?? PHOTO_CLEARED_SENTINEL },
         { key: 'photoUrl', value: cleanPhoto ?? PHOTO_CLEARED_SENTINEL },
@@ -8439,74 +9523,76 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       showNotice('Profile updated.', 'success');
 
-      // 2) Sync Firebase Auth, userRegistry, and users/{uid} in parallel in the background
-      //    so Save Profile closes/advances immediately without blocking on network round-trips.
-      void (async () => {
-        const syncWorkspace = async (): Promise<boolean> => {
-          try {
-            await ensureWorkspaceReady(user.uid);
-            const userDocRef = doc(db, 'users', user.uid);
-            if (userDocDiagRef.current.exists && !userDocDiagRef.current.hasLegacyKeys) {
-              try {
-                await updateDoc(userDocRef, {
-                  displayName: cleanName,
-                  phone: cleanPhone,
-                  bio: cleanBio,
-                  photoURL: cleanPhoto,
-                  syncedAt: serverTimestamp(),
-                });
-                return true;
-              } catch {
+      // 2) Sync Firebase Auth, userRegistry, and users/{uid} in parallel in the background when signed into Firebase
+      if (liveFirebaseUser) {
+        const user = liveFirebaseUser;
+        void (async () => {
+          const syncWorkspace = async (): Promise<boolean> => {
+            try {
+              await ensureWorkspaceReady(user.uid);
+              const userDocRef = doc(db, 'users', user.uid);
+              if (userDocDiagRef.current.exists && !userDocDiagRef.current.hasLegacyKeys) {
                 try {
                   await updateDoc(userDocRef, {
                     displayName: cleanName,
                     phone: cleanPhone,
+                    bio: cleanBio,
                     photoURL: cleanPhoto,
                     syncedAt: serverTimestamp(),
                   });
                   return true;
                 } catch {
-                  return false;
+                  try {
+                    await updateDoc(userDocRef, {
+                      displayName: cleanName,
+                      phone: cleanPhone,
+                      photoURL: cleanPhoto,
+                      syncedAt: serverTimestamp(),
+                    });
+                    return true;
+                  } catch {
+                    return false;
+                  }
                 }
               }
+              return await persistWorkspaceToCloud(
+                user,
+                {
+                  profileName: cleanName,
+                  phone: cleanPhone,
+                  bio: cleanBio,
+                  photoURL: cleanPhoto,
+                },
+                { silentOnPermissionDenied: true },
+              ).catch(() => false);
+            } catch {
+              return false;
             }
-            return await persistWorkspaceToCloud(
-              user,
-              {
-                profileName: cleanName,
-                phone: cleanPhone,
-                bio: cleanBio,
-                photoURL: cleanPhoto,
-              },
-              { silentOnPermissionDenied: true },
-            ).catch(() => false);
-          } catch {
-            return false;
+          };
+
+          const [, , workspaceRes] = await Promise.allSettled([
+            updateProfile(user, {
+              displayName: cleanName,
+              photoURL: cleanPhoto ?? '',
+            }),
+            syncUserRegistry(user, cleanName, cleanPhone, cleanPhoto, cleanBio),
+            syncWorkspace(),
+          ]);
+
+          if (
+            workspaceRes.status === 'fulfilled' &&
+            workspaceRes.value &&
+            localProfileUpdatedAtRef.current === savedAt
+          ) {
+            setSyncStatus('synced');
+            setLastSyncedAt(Date.now());
           }
-        };
-
-        const [, , workspaceRes] = await Promise.allSettled([
-          updateProfile(user, {
-            displayName: cleanName,
-            photoURL: cleanPhoto ?? '',
-          }),
-          syncUserRegistry(user, cleanName, cleanPhone, cleanPhoto, cleanBio),
-          syncWorkspace(),
-        ]);
-
-        if (
-          workspaceRes.status === 'fulfilled' &&
-          workspaceRes.value &&
-          localProfileUpdatedAtRef.current === savedAt
-        ) {
-          setSyncStatus('synced');
-          setLastSyncedAt(Date.now());
-        }
-      })();
+        })();
+      }
 
       return { ok: true };
     },
-    [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser, showNotice, syncUserRegistry],
+    [ensureWorkspaceReady, persistWorkspaceToCloud, requireSignedInUser, setCachedSession, showNotice, syncUserRegistry],
   );
 
   const changeUserPassword = useCallback(
@@ -8845,6 +9931,122 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     },
     [ensureWorkspaceReady, persistWorkspaceToCloud, requireLocalAccountUid, showNotice],
   );
+
+  const setSimCarriers = useCallback(
+    (next: SimCarriers) => {
+      const uid = requireLocalAccountUid();
+      if (!uid) return;
+      const clean = sanitizeSimCarriers(next);
+      stateRef.current = { ...stateRef.current, simCarriers: clean };
+      setSimCarriersState(clean);
+      void idbSetScoped(uid, 'simCarriers', clean);
+    },
+    [requireLocalAccountUid],
+  );
+
+  const setSimSyncPrefs = useCallback(
+    async (next: SimSyncPrefs) => {
+      const uid = requireLocalAccountUid('Sign in to change SIM tracking preferences.');
+      if (!uid) return;
+      const prev = stateRef.current.simSyncPrefs;
+      const clean = sanitizeSimSyncPrefs(next);
+      stateRef.current = { ...stateRef.current, simSyncPrefs: clean };
+      setSimSyncPrefsState(clean);
+      await idbSetScoped(uid, 'simSyncPrefs', clean);
+
+      if (isNativeCapacitor() && hasNativeCallLogSyncPlugin()) {
+        const s = stateRef.current;
+        void updateNativeMissedCallSettings({
+          enabled:
+            s.notificationsEnabled &&
+            s.reminderPrefs.missedCallReminderEnabled &&
+            s.alertTypePrefs.missedCalls &&
+            s.alertSnoozedDate !== toEatDateString(),
+          delayMinutes: s.reminderPrefs.missedCallReminderDelayMinutes,
+          outgoingReminderEnabled:
+            s.notificationsEnabled &&
+            s.alertTypePrefs.unansweredOutgoingReminderEnabled !== false &&
+            s.alertSnoozedDate !== toEatDateString(),
+          outgoingReminderDelayMinutes:
+            s.alertTypePrefs.unansweredOutgoingReminderDelayMinutes ?? 10,
+          quietHoursEnabled: s.reminderPrefs.quietHoursEnabled,
+          quietStartHour: s.reminderPrefs.quietStartHour,
+          quietEndHour: s.reminderPrefs.quietEndHour,
+          onlySavedContacts: Boolean(s.reminderPrefs.onlySavedContactsReminder),
+          sim1Enabled: clean.sim1Enabled,
+          sim2Enabled: clean.sim2Enabled,
+        });
+      }
+
+      const sim1ReEnabled = !prev.sim1Enabled && clean.sim1Enabled;
+      const sim2ReEnabled = !prev.sim2Enabled && clean.sim2Enabled;
+      const sim1Paused = prev.sim1Enabled && !clean.sim1Enabled;
+      const sim2Paused = prev.sim2Enabled && !clean.sim2Enabled;
+
+      if (sim1ReEnabled || sim2ReEnabled) {
+        const resumedLabel = sim1ReEnabled && sim2ReEnabled ? 'SIM 1 & SIM 2' : sim1ReEnabled ? 'SIM 1' : 'SIM 2';
+        showNotice(`${resumedLabel} resumed — calls restored and syncing.`, 'success');
+        if (isNativeCapacitor() && hasNativeCallLogSyncPlugin()) {
+          await runPhoneCallSync({
+            fullResync: true,
+            manual: false,
+            simSyncPrefsOverride: clean,
+          });
+        }
+      } else if (sim1Paused || sim2Paused) {
+        const pausedLabel = sim1Paused && sim2Paused ? 'SIM 1 & SIM 2' : sim1Paused ? 'SIM 1' : 'SIM 2';
+        showNotice(`${pausedLabel} paused — hidden in app & skipped during phone sync.`, 'tap');
+      }
+    },
+    [requireLocalAccountUid, runPhoneCallSync, showNotice],
+  );
+
+  const swapSimSlots = useCallback(() => {
+    const uid = requireLocalAccountUid();
+    if (!uid) return;
+    const swapped = swapSimSlotsConfig({
+      simLabels: stateRef.current.simLabels,
+      simCarriers: stateRef.current.simCarriers,
+      tariffs: stateRef.current.tariffs,
+      voiceBundles: stateRef.current.voiceBundles,
+      simSyncPrefs: stateRef.current.simSyncPrefs,
+    });
+    const cleanLabels = sanitizeSimLabels(swapped.simLabels);
+    const cleanCarriers = sanitizeSimCarriers(swapped.simCarriers);
+    const cleanTariffs = sanitizeTariffs(swapped.tariffs);
+    const cleanBundles = sanitizeVoiceBundles(swapped.voiceBundles);
+    const cleanSyncPrefs = sanitizeSimSyncPrefs(swapped.simSyncPrefs);
+
+    stateRef.current = {
+      ...stateRef.current,
+      simLabels: cleanLabels,
+      simCarriers: cleanCarriers,
+      tariffs: cleanTariffs,
+      voiceBundles: cleanBundles,
+      simSyncPrefs: cleanSyncPrefs,
+    };
+    setSimLabelsState(cleanLabels);
+    setSimCarriersState(cleanCarriers);
+    setTariffsState(cleanTariffs);
+    setVoiceBundlesState(cleanBundles);
+    setSimSyncPrefsState(cleanSyncPrefs);
+    void idbSetScoped(uid, 'simCarriers', cleanCarriers);
+    void idbSetScoped(uid, 'simSyncPrefs', cleanSyncPrefs);
+
+    const liveUser = auth.currentUser;
+    if (liveUser && liveUser.emailVerified && liveUser.uid === uid) {
+      void ensureWorkspaceReady(uid)
+        .then(() =>
+          persistWorkspaceToCloud(liveUser, {
+            simLabels: cleanLabels,
+            tariffs: cleanTariffs,
+            voiceBundles: cleanBundles,
+          }),
+        )
+        .catch(() => {});
+    }
+    showNotice('Swapped SIM 1 and SIM 2 carriers, rates & packages.', 'success');
+  }, [ensureWorkspaceReady, persistWorkspaceToCloud, requireLocalAccountUid, showNotice]);
 
   const setCalendarPrefs = useCallback(
     (next: CalendarPrefs) => {
@@ -9261,14 +10463,20 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     [dismissedMissedArray],
   );
 
+  const visibleCalls = useMemo(
+    () => filterCallsByEnabledSims(calls, simSyncPrefs),
+    [calls, simSyncPrefs],
+  );
+
   useEffect(() => {
     if (typeof window === 'undefined' || !isNativeCapacitor()) return;
     const timer = window.setTimeout(() => {
       const snapshot = buildHomeWidgetSnapshot({
-        calls,
+        calls: visibleCalls,
         dismissedMissedIds,
         favorites,
         voiceBundles,
+        simSyncPrefs,
         billingMode: tariffs.billingMode,
         uiLang,
         isDark: theme === 'dark-gray',
@@ -9276,7 +10484,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       void syncNativeHomeWidget(snapshot);
     }, 380);
     return () => window.clearTimeout(timer);
-  }, [calls, dismissedMissedIds, favorites, voiceBundles, tariffs.billingMode, uiLang, theme, todayEat]);
+  }, [visibleCalls, dismissedMissedIds, favorites, voiceBundles, simSyncPrefs, tariffs.billingMode, uiLang, theme, todayEat]);
   const mutedAlertSet = useMemo(() => new Set(mutedAlertKeys), [mutedAlertKeys]);
   const readAlertSet = useMemo(() => new Set(readAlertKeys), [readAlertKeys]);
   const pinEnabled = Boolean(pinHash);
@@ -9446,21 +10654,21 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const contactStatuses = useMemo(
     () =>
       computeContactStatuses(
-        calls,
+        visibleCalls,
         contacts,
         reminderPrefs.missedCallReminderDelayMinutes,
       ),
-    [calls, contacts, reminderPrefs.missedCallReminderDelayMinutes],
+    [visibleCalls, contacts, reminderPrefs.missedCallReminderDelayMinutes],
   );
 
   const topContactStatuses = useMemo(
     () =>
       Object.values(contactStatuses)
-        .filter((s) => s.totalConnectedDays > 0 || s.contactScore > 0)
+        .filter((s) => s.totalTalkSeconds > 0 || s.totalConnectedDays > 0 || s.contactScore > 0)
         .sort(
           (a, b) =>
-            b.currentStreak - a.currentStreak ||
-            b.longestStreak - a.longestStreak ||
+            b.totalTalkSeconds - a.totalTalkSeconds ||
+            b.earnedBadgesCount - a.earnedBadgesCount ||
             b.contactScore - a.contactScore,
         ),
     [contactStatuses],
@@ -9534,7 +10742,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     const uncelebrated = contactMilestones.filter((m) => m.celebratedAt === null);
     if (uncelebrated.length === 0) return null;
     return [...uncelebrated].sort(
-      (a, b) => b.days - a.days || b.awardedAt - a.awardedAt,
+      (a, b) => (b.minutes ?? b.days) - (a.minutes ?? a.days) || b.awardedAt - a.awardedAt,
     )[0] ?? null;
   }, [authUser, cachedSession, contactMilestones, getActiveVerifiedUid, isGuest, isLocked]);
 
@@ -9674,10 +10882,30 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     () => (authUser ? detectAuthProvider(authUser) : null),
     [authUser],
   );
+  const isTelegramSession = Boolean(!authUser && cachedSession?.providerId === 'telegram');
+  const telegramAccount = useMemo(() => {
+    if (isTelegramSession && cachedSession?.telegramId) {
+      return {
+        telegramId: cachedSession.telegramId,
+        username: cachedSession.telegramUsername ?? null,
+        displayName: cachedSession.displayName || profileName || 'Telegram User',
+        uid: cachedSession.uid,
+      };
+    }
+    if (linkedTelegram) {
+      return {
+        telegramId: linkedTelegram.telegramId,
+        username: linkedTelegram.username,
+        displayName: linkedTelegram.displayName,
+        uid: `tg:${linkedTelegram.telegramId}`,
+      };
+    }
+    return null;
+  }, [cachedSession, isTelegramSession, linkedTelegram, profileName]);
 
   const value = useMemo<CallsContextValue>(
     () => ({
-      calls,
+      calls: visibleCalls,
       contacts,
       scheduledCalls,
       favorites,
@@ -9686,6 +10914,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       mutedAlertSet,
       tariffs,
       simLabels,
+      simCarriers,
+      simSyncPrefs,
+      detectedNativeSims,
       calendarPrefs,
       reminderPrefs,
       alertTypePrefs,
@@ -9716,6 +10947,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setQuickActionsStyle,
       savedContactsLayout,
       setSavedContactsLayout,
+      bottomNavStyle,
+      setBottomNavStyle,
+      bottomNavShowLabels,
+      setBottomNavShowLabels,
       activeBroadcasts,
       refreshActiveBroadcasts,
       dismissedBroadcastIds,
@@ -9767,6 +11002,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       unlockWithBiometric,
       authUser,
       cachedSession,
+      isTelegramSession,
+      telegramAccount,
+      linkedTelegram,
       authLoading,
       skipOfflineBootWait,
       isGuest,
@@ -9788,6 +11026,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       notice,
       showNotice,
       signInWithGoogle,
+      startTelegramLogin,
+      pollTelegramLogin,
+      completeTelegramSignIn,
+      connectGoogleFromTelegram,
       signInWithEmail,
       createAccountWithEmail,
       resendVerificationEmail,
@@ -9871,6 +11113,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       changeUserPassword,
       setTariffs,
       setSimLabels,
+      setSimCarriers,
+      setSimSyncPrefs,
+      redetectActiveSims,
+      swapSimSlots,
       setCalendarPrefs,
       uiLang,
       setUiLang,
@@ -9896,7 +11142,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       recordQuietReconnect,
     }),
     [
-      calls,
+      visibleCalls,
       contacts,
       scheduledCalls,
       favorites,
@@ -9905,6 +11151,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       mutedAlertSet,
       tariffs,
       simLabels,
+      simCarriers,
+      simSyncPrefs,
+      detectedNativeSims,
       calendarPrefs,
       reminderPrefs,
       alertTypePrefs,
@@ -9935,6 +11184,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setQuickActionsStyle,
       savedContactsLayout,
       setSavedContactsLayout,
+      bottomNavStyle,
+      setBottomNavStyle,
+      bottomNavShowLabels,
+      setBottomNavShowLabels,
       activeBroadcasts,
       refreshActiveBroadcasts,
       dismissedBroadcastIds,
@@ -9976,6 +11229,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       unlockWithBiometric,
       authUser,
       cachedSession,
+      isTelegramSession,
+      telegramAccount,
+      linkedTelegram,
       authLoading,
       skipOfflineBootWait,
       isGuest,
@@ -9997,6 +11253,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       notice,
       showNotice,
       signInWithGoogle,
+      startTelegramLogin,
+      pollTelegramLogin,
+      completeTelegramSignIn,
+      connectGoogleFromTelegram,
       signInWithEmail,
       createAccountWithEmail,
       resendVerificationEmail,
@@ -10080,6 +11340,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       changeUserPassword,
       setTariffs,
       setSimLabels,
+      setSimCarriers,
+      setSimSyncPrefs,
+      redetectActiveSims,
+      swapSimSlots,
       setCalendarPrefs,
       uiLang,
       setUiLang,

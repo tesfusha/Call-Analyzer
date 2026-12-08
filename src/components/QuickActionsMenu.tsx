@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/react';
 import {
+  Car,
   ChevronRight,
   Clock,
   Hash,
@@ -21,6 +22,7 @@ export interface QuickActionsHandlers {
   onOpenReminders: () => void;
   onOpenEmergency: () => void;
   onOpenUssd: () => void;
+  onOpenRides?: () => void;
 }
 
 interface PrimaryActionItem {
@@ -112,6 +114,24 @@ export function QuickActionsTopStrip({ handlers }: { handlers: QuickActionsHandl
           </span>
         </button>
       ))}
+
+      {handlers.onOpenRides && (
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic('tap');
+            handlers.onOpenRides?.();
+          }}
+          className="min-h-[44px] px-3 py-2 rounded-xl border border-[#FF6A00]/35 bg-[#FFF0E6]/80 dark:bg-[#FF6A00]/15 hover:border-[#FF6A00]/75 active:scale-[0.98] flex items-center gap-2 shrink-0 whitespace-nowrap transition-[border-color,transform]"
+        >
+          <span className="w-7 h-7 rounded-lg bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+            <Car size={14} />
+          </span>
+          <span className="text-xs font-semibold text-[#C2410C] dark:text-[#FDBA74] tabular-nums">
+            Ride &amp; Delivery
+          </span>
+        </button>
+      )}
 
       <button
         type="button"
@@ -312,6 +332,30 @@ export const QuickActionsMenu = memo(function QuickActionsMenu({
                 ))}
               </div>
 
+              {/* Dedicated Ride Short Calls Strip */}
+              {handlers.onOpenRides && (
+                <button
+                  type="button"
+                  onClick={() => runAction(handlers.onOpenRides!)}
+                  className="w-full min-h-[54px] px-3.5 py-2.5 rounded-2xl border border-[#FF6A00]/35 bg-[#FFF0E6]/70 dark:bg-[#FF6A00]/14 hover:border-[#FF6A00]/75 active:scale-[0.99] flex items-center justify-between gap-3 text-left transition-[border-color,transform]"
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-[#FF6A00] text-white flex items-center justify-center shrink-0">
+                      <Car size={17} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-xs font-bold text-[#08246B] dark:text-white leading-snug">
+                        Ride &amp; Delivery Short Calls
+                      </span>
+                      <span className="block text-[11px] font-mono tabular-nums text-[#9A3412] dark:text-[#FDBA74] leading-snug break-words">
+                        8294 RIDE · 8610 Yango · 9533 beU · 664 Klik
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronRight size={16} className="text-[#FF6A00] shrink-0" />
+                </button>
+              )}
+
               {/* Dedicated Emergency Hotlines Strip */}
               <button
                 type="button"
@@ -406,6 +450,30 @@ export const QuickActionsMenu = memo(function QuickActionsMenu({
                   ))}
                 </div>
 
+                {handlers.onOpenRides && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => runAction(handlers.onOpenRides!)}
+                    className="w-full min-h-[44px] px-2.5 py-2 rounded-xl border border-[#FF6A00]/35 bg-[#FFF0E6]/70 dark:bg-[#FF6A00]/14 hover:border-[#FF6A00]/75 active:scale-[0.98] flex items-center justify-between gap-2 text-left transition-[border-color,transform]"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="w-7 h-7 rounded-lg bg-[#FF6A00] text-white flex items-center justify-center shrink-0">
+                        <Car size={14} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[11.5px] font-bold text-[#08246B] dark:text-white leading-snug">
+                          Ride &amp; Delivery
+                        </span>
+                        <span className="block text-[10px] font-mono tabular-nums text-[#9A3412] dark:text-[#FDBA74] leading-snug">
+                          8294 · 8610 · 9533 · 664
+                        </span>
+                      </span>
+                    </span>
+                    <ChevronRight size={14} className="text-[#FF6A00] shrink-0" />
+                  </button>
+                )}
+
                 <button
                   type="button"
                   role="menuitem"
@@ -451,6 +519,19 @@ export const QuickActionsMenu = memo(function QuickActionsMenu({
                     renderIcon: () => <ShieldAlert size={16} />,
                     onClick: handlers.onOpenEmergency,
                   },
+                  ...(handlers.onOpenRides
+                    ? [
+                        {
+                          id: 'rides',
+                          label: 'Ride & Delivery',
+                          iconBg: 'bg-[#FF6A00]',
+                          iconColor: 'text-white',
+                          labelClass: 'text-[#C2410C] dark:text-[#FDBA74] border-[#FF6A00]/40',
+                          renderIcon: () => <Car size={16} />,
+                          onClick: handlers.onOpenRides,
+                        },
+                      ]
+                    : []),
                   ...primaryItems.map((item) => ({
                     id: item.id,
                     label: item.label,

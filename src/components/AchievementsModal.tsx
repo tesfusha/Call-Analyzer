@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Clock,
   Crown,
   Flame,
   Lock,
@@ -26,9 +27,11 @@ const ContactMilestoneModal = lazy(() =>
   })),
 );
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
+import { formatDuration } from '@/src/lib/format';
 import {
   BADGE_DEFINITIONS,
   CONTACT_BADGE_DEFINITIONS,
+  CONTACT_DAY_BADGE_DEFINITIONS,
   CONTACT_POINTS_CONFIG,
   POINTS_CONFIG,
   STREAK_BONUS_DAYS,
@@ -89,6 +92,7 @@ export function AchievementsModal({
     rebuildScore,
     calendarPrefs,
     reminderPrefs,
+    alertTypePrefs,
     showNotice,
   } = useCalls();
 
@@ -96,6 +100,7 @@ const INITIAL_LIST_LIMIT = 8;
 const LIST_PAGE_STEP = 12;
 
   const [tab, setTab] = useState<'general' | 'contacts'>(initialTab);
+  const [contactTrack, setContactTrack] = useState<'days' | 'talk_time'>('days');
   const [pointsLimit, setPointsLimit] = useState(INITIAL_LIST_LIMIT);
   const [contactsLimit, setContactsLimit] = useState(INITIAL_LIST_LIMIT);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
@@ -105,6 +110,7 @@ const LIST_PAGE_STEP = 12;
   useEffect(() => {
     if (open) {
       setTab(initialTab);
+      setContactTrack('days');
       setPointsLimit(INITIAL_LIST_LIMIT);
       setContactsLimit(INITIAL_LIST_LIMIT);
       setHowItWorksOpen(false);
@@ -136,19 +142,19 @@ const LIST_PAGE_STEP = 12;
 
   const contactSummary = useMemo(() => {
     if (!open) {
-      return { activeStreaks: 0, reached3Plus: 0, totalContactBadges: 0 };
+      return { activeDayStreaks: 0, specialRecognitionCount: 0, totalContactBadges: 0 };
     }
-    let activeStreaks = 0;
-    let reached3Plus = 0;
+    let activeDayStreaks = 0;
+    let specialRecognitionCount = 0;
     let totalContactBadges = 0;
     topContactStatuses.forEach((s) => {
-      if (s.currentStreak > 0) activeStreaks += 1;
-      if (s.longestStreak >= 3) reached3Plus += 1;
-      totalContactBadges += s.earnedBadgesCount;
+      if (s.currentStreak >= 3) activeDayStreaks += 1;
+      if (s.hasDaySpecialRecognition || s.hasSpecialRecognition) specialRecognitionCount += 1;
+      totalContactBadges += s.earnedDayBadgesCount + s.earnedBadgesCount;
     });
     return {
-      activeStreaks,
-      reached3Plus,
+      activeDayStreaks,
+      specialRecognitionCount,
       totalContactBadges,
     };
   }, [open, topContactStatuses]);
@@ -512,22 +518,22 @@ const LIST_PAGE_STEP = 12;
                 </>
               ) : (
                 <>
-                  {/* Contact Streaks Summary */}
+                  {/* Contact Streaks & Talk Milestones Summary */}
                   <div className="grid grid-cols-3 gap-2.5">
                     <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 text-center">
                       <p className="text-lg font-mono font-bold tabular-nums text-[#FF6A00]">
-                        {contactSummary.activeStreaks}
+                        {contactSummary.activeDayStreaks}
                       </p>
                       <p className="text-[11px] font-semibold text-[#08246B] dark:text-white">
-                        Active Streaks
+                        3d+ Streaks
                       </p>
                     </div>
-                    <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 text-center">
-                      <p className="text-lg font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
-                        {contactSummary.reached3Plus}
+                    <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-amber-500/35 p-3 text-center">
+                      <p className="text-lg font-mono font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                        {contactSummary.specialRecognitionCount}
                       </p>
-                      <p className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                        3+ Day Contacts
+                      <p className="text-[11px] font-semibold text-[#08246B] dark:text-white">
+                        Special
                       </p>
                     </div>
                     <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 text-center">
@@ -535,7 +541,7 @@ const LIST_PAGE_STEP = 12;
                         {contactSummary.totalContactBadges}
                       </p>
                       <p className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                        Contact Badges
+                        Total Badges
                       </p>
                     </div>
                   </div>
@@ -553,11 +559,11 @@ const LIST_PAGE_STEP = 12;
                     >
                       <div className="min-w-0">
                         <h3 className="text-xs font-bold text-[#08246B] dark:text-white">
-                          How Per-Contact Streaks &amp; Badges Work
+                          How Day Streaks &amp; Talk Milestones Work
                         </h3>
                         {!howItWorksOpen && (
                           <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
-                            Daily EAT calls · Milestones: {CONTACT_BADGE_DEFINITIONS.map((b) => `${b.days}d`).join(' · ')}
+                            Days: {CONTACT_DAY_BADGE_DEFINITIONS.map((b) => b.shortLabel).join(' · ')} · Talk: {CONTACT_BADGE_DEFINITIONS.map((b) => b.shortLabel).join(' · ')}
                           </p>
                         )}
                       </div>
@@ -577,13 +583,22 @@ const LIST_PAGE_STEP = 12;
                           transition={{ duration: prefersReducedMotion ? 0.1 : 0.18 }}
                           className="overflow-hidden"
                         >
-                          <div className="px-4 pb-3.5 pt-1 border-t border-[#DDE4EA]/70 dark:border-[var(--dark-border)]">
+                          <div className="px-4 pb-3.5 pt-1 border-t border-[#DDE4EA]/70 dark:border-[var(--dark-border)] space-y-1.5">
                             <p className="text-[11px] leading-relaxed text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                              A day counts with a contact when you have at least one incoming or outgoing call (East Africa Time UTC+3). Milestones unlock at{' '}
+                              <span className="font-semibold text-[#08246B] dark:text-white">Day Streaks:</span>{' '}
+                              Connect on consecutive days (EAT UTC+3) to unlock{' '}
                               <span className="font-mono font-semibold text-[#08246B] dark:text-white">
-                                {CONTACT_BADGE_DEFINITIONS.map((b) => `${b.days}d`).join(' · ')}
+                                {CONTACT_DAY_BADGE_DEFINITIONS.map((b) => b.shortLabel).join(' · ')}
                               </span>
-                              .
+                              . Crossing <span className="font-semibold text-amber-600 dark:text-amber-400">1+ month</span> unlocks Special Recognition and daily encouragement to keep it alive.
+                            </p>
+                            <p className="text-[11px] leading-relaxed text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                              <span className="font-semibold text-[#08246B] dark:text-white">Talk Time:</span>{' '}
+                              Total connected call duration unlocks{' '}
+                              <span className="font-mono font-semibold text-[#08246B] dark:text-white">
+                                {CONTACT_BADGE_DEFINITIONS.map((b) => b.shortLabel).join(' · ')}
+                              </span>
+                              , with <span className="font-semibold text-amber-600 dark:text-amber-400">3+ hrs</span> earning Special Recognition.
                             </p>
                           </div>
                         </motion.div>
@@ -594,7 +609,7 @@ const LIST_PAGE_STEP = 12;
                   {/* Contact Status List */}
                   {topContactStatuses.length === 0 ? (
                     <div className="rounded-xl bg-[#EEF2F6]/70 dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 text-center text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      No contact streaks yet. Incoming or outgoing calls will start building streaks, scores, and badges for each contact.
+                      No contact streaks yet. Connected calls build 3d–1+ mo day streaks and 15m–3+ hrs talk time milestones.
                     </div>
                   ) : (() => {
                     const visibleStatuses = topContactStatuses.slice(0, contactsLimit);
@@ -634,9 +649,17 @@ const LIST_PAGE_STEP = 12;
                             status.number,
                           );
                           const shownNumber = status.number;
-                          const earnedBadges = status.badges.filter((b) => b.earned);
+                          const totalEarned = status.earnedDayBadgesCount + status.earnedBadgesCount;
+                          const totalPossible = status.dayBadges.length + status.badges.length;
+                          const hasAnySpecial =
+                            status.hasDaySpecialRecognition || status.hasSpecialRecognition;
+                          const activeTrackBadges =
+                            contactTrack === 'days' ? status.dayBadges : status.badges;
                           const canOpen = Boolean(onSelectContact);
                           const isExpanded = Boolean(expandedContacts[status.contactKey]);
+                          const showEncouragement =
+                            alertTypePrefs.streakEncouragementEnabled !== false &&
+                            Boolean(status.streakEncouragementText);
                           return (
                             <div key={status.contactKey} className="bg-white dark:bg-[var(--dark-canvas)]">
                               <button
@@ -664,11 +687,17 @@ const LIST_PAGE_STEP = 12;
                                         </span>
                                       )}
                                     </div>
-                                    <p className="text-[11px] font-medium text-[#FF6A00] leading-snug break-words">
+                                    <p
+                                      className={`text-[11px] font-medium leading-snug break-words ${
+                                        hasAnySpecial
+                                          ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                                          : 'text-[#FF6A00]'
+                                      }`}
+                                    >
                                       {status.statusHeadline}
                                     </p>
                                     <p className="text-[10px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
-                                      {earnedBadges.length}/{status.badges.length} badges · {status.totalConnectedDays} connected day{status.totalConnectedDays === 1 ? '' : 's'}
+                                      {totalEarned}/{totalPossible} tiers · Best {status.longestStreak}d · {formatDuration(status.totalTalkSeconds)}
                                     </p>
                                   </div>
                                 </div>
@@ -676,15 +705,25 @@ const LIST_PAGE_STEP = 12;
                                 <div className="flex items-center gap-2 shrink-0">
                                   <div className="text-right">
                                     <p className="text-xs font-mono font-bold tabular-nums text-[#08246B] dark:text-white flex items-center justify-end gap-1">
-                                      <Flame
-                                        size={12}
-                                        className={
-                                          status.currentStreak >= 3
-                                            ? 'text-[#FF6A00]'
-                                            : 'text-[#8A93A0]'
-                                        }
-                                      />
-                                      <span>{status.currentStreak}d</span>
+                                      {hasAnySpecial ? (
+                                        <Crown size={12} className="text-amber-500 shrink-0" />
+                                      ) : status.currentStreak > 0 ? (
+                                        <Flame size={12} className="text-[#FF6A00] shrink-0" />
+                                      ) : (
+                                        <Clock
+                                          size={12}
+                                          className={
+                                            status.earnedBadgesCount > 0
+                                              ? 'text-[#FF6A00]'
+                                              : 'text-[#8A93A0]'
+                                          }
+                                        />
+                                      )}
+                                      <span>
+                                        {status.currentStreak > 0
+                                          ? `${status.currentStreak}d`
+                                          : formatDuration(status.totalTalkSeconds)}
+                                      </span>
                                     </p>
                                     <p className="text-[11px] font-mono font-semibold tabular-nums text-[#FF6A00]">
                                       {status.contactScore} pts
@@ -718,59 +757,175 @@ const LIST_PAGE_STEP = 12;
                                         </span>
                                       </div>
 
+                                      {showEncouragement && status.streakEncouragementText && (
+                                        <div
+                                          className={`rounded-xl border px-3 py-2 flex items-center gap-2 ${
+                                            status.currentStreak >= 31 || status.streakAtRiskToday
+                                              ? 'bg-amber-500/10 border-amber-500/35 text-amber-800 dark:text-amber-200'
+                                              : 'bg-[#FFF0E6]/75 dark:bg-[#FF6A00]/10 border-[#FF6A00]/30 text-[#08246B] dark:text-white'
+                                          }`}
+                                        >
+                                          {status.currentStreak >= 31 ? (
+                                            <Crown size={13} className="text-amber-500 shrink-0" />
+                                          ) : (
+                                            <Flame size={13} className="text-[#FF6A00] shrink-0" />
+                                          )}
+                                          <p className="text-[11px] font-medium leading-snug break-words">
+                                            {status.streakEncouragementText}
+                                          </p>
+                                        </div>
+                                      )}
+
                                       <div className="grid grid-cols-3 gap-2 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] py-2 text-center">
                                         <div>
-                                          <p className="text-xs font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
+                                          <p className="text-xs font-mono font-bold tabular-nums text-[#FF6A00]">
                                             {status.currentStreak}d
                                           </p>
                                           <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                                            Current Streak
+                                            Day Streak (Best {status.longestStreak}d)
                                           </p>
                                         </div>
                                         <div className="border-x border-[#DDE4EA] dark:border-[var(--dark-border)]">
                                           <p className="text-xs font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
-                                            {status.longestStreak}d
+                                            {formatDuration(status.totalTalkSeconds)}
                                           </p>
                                           <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                                            Best Streak
+                                            Total Talk
                                           </p>
                                         </div>
                                         <div>
                                           <p className="text-xs font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
-                                            {status.totalConnectedDays}d
+                                            {formatDuration(status.longestCallSeconds)}
                                           </p>
                                           <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                                            Connected Days
+                                            Longest Call
                                           </p>
                                         </div>
                                       </div>
 
-                                      {status.nextMilestoneDays !== null && (
-                                        <div className="space-y-1">
-                                          <div className="flex items-center justify-between text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                                            <span>Next goal: {status.nextMilestoneDays}-Day Badge</span>
-                                            <span className="font-mono font-semibold text-[#08246B] dark:text-white">
-                                              {Math.min(status.currentStreak, status.nextMilestoneDays)}/{status.nextMilestoneDays}d
+                                      {/* Clean 2-track switcher: Day Streaks | Talk Time */}
+                                      <div
+                                        role="tablist"
+                                        aria-label="Milestone track"
+                                        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]"
+                                      >
+                                        <button
+                                          type="button"
+                                          role="tab"
+                                          aria-selected={contactTrack === 'days'}
+                                          onClick={() => {
+                                            triggerHaptic('tap');
+                                            setContactTrack('days');
+                                          }}
+                                          className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+                                            contactTrack === 'days'
+                                              ? 'bg-[#FF6A00] text-white'
+                                              : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                                          }`}
+                                        >
+                                          <Flame size={12} />
+                                          <span>Day Streaks ({status.earnedDayBadgesCount}/{status.dayBadges.length})</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="tab"
+                                          aria-selected={contactTrack === 'talk_time'}
+                                          onClick={() => {
+                                            triggerHaptic('tap');
+                                            setContactTrack('talk_time');
+                                          }}
+                                          className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+                                            contactTrack === 'talk_time'
+                                              ? 'bg-[#FF6A00] text-white'
+                                              : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                                          }`}
+                                        >
+                                          <Clock size={12} />
+                                          <span>Talk Time ({status.earnedBadgesCount}/{status.badges.length})</span>
+                                        </button>
+                                      </div>
+
+                                      {contactTrack === 'days' ? (
+                                        status.hasDaySpecialRecognition ? (
+                                          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex items-center justify-between gap-2">
+                                            <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                                              <Crown size={13} className="text-amber-500 shrink-0" />
+                                              <span>1+ month Special Recognition unlocked</span>
+                                            </span>
+                                            <span className="text-[11px] font-mono font-bold tabular-nums text-amber-700 dark:text-amber-300">
+                                              {status.currentStreak > 0 ? `${status.currentStreak}d active` : `Best ${status.longestStreak}d`}
                                             </span>
                                           </div>
-                                          <div className="h-1.5 w-full rounded-full bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA]/60 dark:border-[var(--dark-border)] overflow-hidden">
-                                            <div
-                                              className="h-full rounded-full bg-[#FF6A00] transition-[width] duration-200"
-                                              style={{
-                                                width: `${Math.min(
-                                                  100,
-                                                  Math.round(
-                                                    (status.currentStreak / status.nextMilestoneDays) * 100,
-                                                  ),
-                                                )}%`,
-                                              }}
-                                            />
-                                          </div>
+                                        ) : status.nextDayMilestoneDays !== null &&
+                                          status.nextDayMilestoneLabel &&
+                                          status.daysUntilNextDayMilestone !== null ? (
+                                          (() => {
+                                            const pct = Math.min(
+                                              100,
+                                              Math.round(
+                                                (status.currentStreak / status.nextDayMilestoneDays) * 100,
+                                              ),
+                                            );
+                                            return (
+                                              <div className="space-y-1">
+                                                <div className="flex items-center justify-between text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                                                  <span>Next day streak: {status.nextDayMilestoneLabel}</span>
+                                                  <span className="font-mono font-semibold text-[#08246B] dark:text-white">
+                                                    {status.currentStreak}/{status.nextDayMilestoneDays}d · {status.daysUntilNextDayMilestone}d left
+                                                  </span>
+                                                </div>
+                                                <div className="h-1.5 w-full rounded-full bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA]/60 dark:border-[var(--dark-border)] overflow-hidden">
+                                                  <div
+                                                    className="h-full rounded-full bg-[#FF6A00] transition-[width] duration-200"
+                                                    style={{ width: `${pct}%` }}
+                                                  />
+                                                </div>
+                                              </div>
+                                            );
+                                          })()
+                                        ) : null
+                                      ) : status.hasSpecialRecognition ? (
+                                        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex items-center justify-between gap-2">
+                                          <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                                            <Crown size={13} className="text-amber-500 shrink-0" />
+                                            <span>3+ hrs Special Recognition unlocked</span>
+                                          </span>
+                                          <span className="text-[11px] font-mono font-bold tabular-nums text-amber-700 dark:text-amber-300">
+                                            {formatDuration(status.totalTalkSeconds)}
+                                          </span>
                                         </div>
-                                      )}
+                                      ) : status.nextMilestoneLabel && status.secondsToNextMilestone !== null ? (
+                                        (() => {
+                                          const targetSeconds =
+                                            status.totalTalkSeconds + status.secondsToNextMilestone;
+                                          const pct =
+                                            targetSeconds > 0
+                                              ? Math.min(
+                                                  100,
+                                                  Math.round((status.totalTalkSeconds / targetSeconds) * 100),
+                                                )
+                                              : 0;
+                                          return (
+                                            <div className="space-y-1">
+                                              <div className="flex items-center justify-between text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                                                <span>Next talk milestone: {status.nextMilestoneLabel}</span>
+                                                <span className="font-mono font-semibold text-[#08246B] dark:text-white">
+                                                  {formatDuration(status.totalTalkSeconds)} · {formatDuration(status.secondsToNextMilestone)} left
+                                                </span>
+                                              </div>
+                                              <div className="h-1.5 w-full rounded-full bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA]/60 dark:border-[var(--dark-border)] overflow-hidden">
+                                                <div
+                                                  className="h-full rounded-full bg-[#FF6A00] transition-[width] duration-200"
+                                                  style={{ width: `${pct}%` }}
+                                                />
+                                              </div>
+                                            </div>
+                                          );
+                                        })()
+                                      ) : null}
 
-                                      <div className="grid grid-cols-4 gap-1.5">
-                                        {status.badges.map((badge) => {
+                                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                                        {activeTrackBadges.map((badge) => {
                                           const badgeShareRecord = badge.earned
                                             ? buildContactMilestoneShareRecord(
                                                 status,
@@ -778,6 +933,7 @@ const LIST_PAGE_STEP = 12;
                                                 badge,
                                               )
                                             : null;
+                                          const isSpecial = Boolean(badge.isSpecialRecognition);
                                           return (
                                             <button
                                               key={badge.id}
@@ -790,16 +946,31 @@ const LIST_PAGE_STEP = 12;
                                               }}
                                               className={`rounded-lg border px-2 py-1.5 text-center transition-colors ${
                                                 badge.earned
-                                                  ? 'bg-white dark:bg-[var(--dark-surface)] border-[#FF6A00]/45 hover:border-[#FF6A00]'
+                                                  ? isSpecial
+                                                    ? 'bg-amber-500/12 border-amber-500/60 hover:border-amber-500'
+                                                    : 'bg-white dark:bg-[var(--dark-surface)] border-[#FF6A00]/45 hover:border-[#FF6A00]'
                                                   : 'bg-white/50 dark:bg-[var(--dark-surface)]/40 border-[#DDE4EA] dark:border-[var(--dark-border)] opacity-65 cursor-default'
                                               }`}
                                             >
                                               <div className="flex items-center justify-center gap-1">
-                                                <span className="text-[11px] font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
-                                                  {badge.days}d
+                                                <span
+                                                  className={`text-[11px] font-mono font-bold tabular-nums ${
+                                                    badge.earned && isSpecial
+                                                      ? 'text-amber-700 dark:text-amber-300'
+                                                      : 'text-[#08246B] dark:text-white'
+                                                  }`}
+                                                >
+                                                  {badge.shortLabel ??
+                                                    (badge.kind === 'days'
+                                                      ? `${badge.days}d`
+                                                      : `${badge.minutes ?? badge.days}m`)}
                                                 </span>
                                                 {badge.earned ? (
-                                                  <CheckCircle2 size={10} className="text-[#10B981] shrink-0" />
+                                                  isSpecial ? (
+                                                    <Crown size={10} className="text-amber-500 shrink-0" />
+                                                  ) : (
+                                                    <CheckCircle2 size={10} className="text-[#10B981] shrink-0" />
+                                                  )
                                                 ) : (
                                                   <Lock size={9} className="text-[#8A93A0] shrink-0" />
                                                 )}

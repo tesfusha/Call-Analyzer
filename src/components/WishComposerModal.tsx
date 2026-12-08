@@ -34,12 +34,31 @@ import {
   type OtherWishPresetKey,
 } from '@/src/lib/ethiopianCalendar';
 import { triggerHaptic } from '@/src/lib/haptics';
+import {
+  buildSmsReplyHref,
+  buildTelegramReplyHref,
+  buildWhatsAppReplyHref,
+} from '@/src/lib/quickReply';
 import { measureSmsLength } from '@/src/lib/smsUtils';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
 import { useCalls } from '@/src/store/CallsContext';
 import type { WishChannel, WishOccasionType } from '@/src/types/call';
 
 type ComposerCategory = 'holiday' | 'birthday' | 'other';
+type SelectableWishPlatform = 'telegram' | 'whatsapp' | 'sms' | 'instagram';
+
+const WISH_PLATFORM_STORAGE_KEY = 'callanalyzer.wishPlatform.v1';
+
+function openDeepLinkSync(url: string): void {
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
 
 function getTemplateCategory(tag?: string): string {
   const lower = (tag ?? '').trim().toLowerCase();
@@ -111,6 +130,17 @@ export function WishComposerModal() {
     whatsapp: true,
     telegram: true,
     instagram: true,
+  });
+  const [selectedPlatform, setSelectedPlatform] = useState<SelectableWishPlatform>(() => {
+    try {
+      const saved = localStorage.getItem(WISH_PLATFORM_STORAGE_KEY);
+      if (saved === 'telegram' || saved === 'whatsapp' || saved === 'sms' || saved === 'instagram') {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'telegram';
   });
 
   const currentYear = new Date().getFullYear();
@@ -285,10 +315,32 @@ export function WishComposerModal() {
     setCopiedBanner(null);
     setSavedTemplateFeedback(false);
 
+    const resolveInitialPlatform = (apps: InstalledMessagingApps): SelectableWishPlatform => {
+      if (wishComposerRequest.telegramUsername && apps.telegram) return 'telegram';
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem(WISH_PLATFORM_STORAGE_KEY);
+      } catch {
+        saved = null;
+      }
+      if (saved === 'telegram' && apps.telegram) return 'telegram';
+      if (saved === 'whatsapp' && apps.whatsapp) return 'whatsapp';
+      if (saved === 'instagram' && apps.instagram) return 'instagram';
+      if (saved === 'sms') return 'sms';
+      if (apps.telegram) return 'telegram';
+      if (apps.whatsapp) return 'whatsapp';
+      return 'sms';
+    };
+
     if (isNativeCapacitor()) {
-      void getInstalledMessagingApps().then(setInstalledApps);
+      void getInstalledMessagingApps().then((apps) => {
+        setInstalledApps(apps);
+        setSelectedPlatform(resolveInitialPlatform(apps));
+      });
     } else {
-      setInstalledApps({ whatsapp: true, telegram: true, instagram: true });
+      const webApps = { whatsapp: true, telegram: true, instagram: true };
+      setInstalledApps(webApps);
+      setSelectedPlatform(resolveInitialPlatform(webApps));
     }
     // Only re-initialize when a new composer request arrives
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -499,56 +551,61 @@ export function WishComposerModal() {
     }
   };
 
+  const handleSelectPlatform = (platform: SelectableWishPlatform) => {
+    triggerHaptic('tap');
+    setSelectedPlatform(platform);
+    setCopiedBanner(null);
+    try {
+      localStorage.setItem(WISH_PLATFORM_STORAGE_KEY, platform);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   const handleSmsSend = () => {
     if (!wishComposerRequest || !message.trim()) return;
     finalizeChannelTap('sms');
-    const url = `sms:${wishComposerRequest.contactNumber}?body=${encodeURIComponent(message)}`;
+    const url = buildSmsReplyHref(wishComposerRequest.contactNumber, message);
     window.location.href = url;
     closeWishComposer();
   };
 
   const handleWhatsAppSend = () => {
-    if (!wishComposerRequest || !waDigits || !message.trim()) return;
+    if (!wishComposerRequest || !message.trim()) return;
+    void copyToClipboard(message);
     finalizeChannelTap('whatsapp');
-    const url = `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    const url = buildWhatsAppReplyHref(wishComposerRequest.contactNumber, message);
+    openDeepLinkSync(url);
     closeWishComposer();
   };
 
-  const handleTelegramSend = async () => {
+  const handleTelegramSend = () => {
     if (!wishComposerRequest || !message.trim()) return;
+    const url = buildTelegramReplyHref(
+      wishComposerRequest.contactNumber,
+      message,
+      telegramUsername,
+    );
+    void copyToClipboard(message);
     finalizeChannelTap('telegram');
-    await copyToClipboard(message);
-    if (telegramUsername) {
-      setCopiedBanner('Text copied, paste it in the chat');
-      window.open(`https://t.me/${telegramUsername}`, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    if (isNativeCapacitor()) {
-      try {
-        await Share.share({
-          title: effectiveOccasionName,
-          text: message,
-          dialogTitle: 'Share wish via Telegram',
-        });
-        return;
-      } catch {
-        // Fallback notice below
-      }
-    }
-    setCopiedBanner('Text copied, paste it in the chat');
-    showNotice('Wish text copied — open Telegram and paste it in chat.');
+    openDeepLinkSync(url);
+    setCopiedBanner('Opened Telegram with your message pre-filled.');
+    showNotice('Opening Telegram with message pre-filled.', 'success');
+    closeWishComposer();
   };
 
   const handleInstagramSend = async () => {
     if (!wishComposerRequest || !message.trim()) return;
     finalizeChannelTap('instagram');
-    await copyToClipboard(message);
-    setCopiedBanner('Text copied, paste it in the chat');
     if (instagramUsername) {
-      window.open(`https://ig.me/m/${instagramUsername}`, '_blank', 'noopener,noreferrer');
+      void copyToClipboard(message);
+      openDeepLinkSync(`https://ig.me/m/${instagramUsername}`);
+      setCopiedBanner('Text copied — paste it in the chat');
+      showNotice('Text copied — paste in Instagram DM.');
       return;
     }
+    await copyToClipboard(message);
+    setCopiedBanner('Text copied, paste it in the chat');
     if (isNativeCapacitor()) {
       try {
         await Share.share({
@@ -562,6 +619,24 @@ export function WishComposerModal() {
       }
     }
     showNotice('Text copied, paste it in the chat.');
+  };
+
+  const handleSendSelected = () => {
+    if (!wishComposerRequest || !message.trim()) return;
+    triggerHaptic('tap');
+    if (selectedPlatform === 'telegram') {
+      handleTelegramSend();
+      return;
+    }
+    if (selectedPlatform === 'whatsapp') {
+      handleWhatsAppSend();
+      return;
+    }
+    if (selectedPlatform === 'instagram') {
+      void handleInstagramSend();
+      return;
+    }
+    handleSmsSend();
   };
 
   const handleCopyOnly = async () => {
@@ -817,12 +892,10 @@ export function WishComposerModal() {
                 className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-3 text-sm text-[#08246B] dark:text-white leading-relaxed resize-y focus:outline-none focus:border-[#FF6A00]"
               />
               {smsStats.isMultiSmsUnicode && (
-                <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-                  <AlertTriangle size={15} className="shrink-0 mt-0.5" />
+                <div className="flex items-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-300">
+                  <AlertTriangle size={14} className="shrink-0" />
                   <span>
-                    Unicode / Amharic SMS splits at 67 chars per part. Sending as SMS will use{' '}
-                    <strong>{smsStats.smsSegments} SMS segments</strong> ({smsStats.remainingInSegment}{' '}
-                    chars left in current segment).
+                    Amharic / Unicode SMS uses <strong>{smsStats.smsSegments} parts</strong> ({smsStats.remainingInSegment} chars left in current part).
                   </span>
                 </div>
               )}
@@ -834,16 +907,16 @@ export function WishComposerModal() {
               )}
             </div>
 
-            {/* Channel Buttons */}
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Choose how to send (+5 pts once per occasion/year)
+            {/* Platform Selector + Send CTA */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                  Send via
                 </p>
                 {(telegramUsername || instagramUsername) && (
-                  <p className="text-[10px] font-mono text-[#8A93A0] dark:text-[var(--dark-text-muted)] break-all leading-snug">
+                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
                     {[
-                      telegramUsername ? `TG @${telegramUsername}` : '',
+                      telegramUsername ? `@${telegramUsername}` : '',
                       instagramUsername ? `IG @${instagramUsername}` : '',
                     ]
                       .filter(Boolean)
@@ -851,27 +924,38 @@ export function WishComposerModal() {
                   </p>
                 )}
               </div>
-              <div className="flex items-center gap-1.5 w-full">
+
+              <div
+                role="radiogroup"
+                aria-label="Choose messaging platform"
+                className="grid grid-flow-col auto-cols-fr gap-1.5 w-full"
+              >
                 <button
                   type="button"
-                  onClick={handleSmsSend}
-                  disabled={!message.trim()}
-                  title="Send via SMS"
-                  aria-label="Send via SMS"
-                  className="flex-1 sm:flex-none sm:w-[74px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-[9.5px] sm:text-[10px] font-semibold flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
+                  role="radio"
+                  aria-checked={selectedPlatform === 'sms'}
+                  onClick={() => handleSelectPlatform('sms')}
+                  className={`min-w-0 min-h-[46px] px-1.5 py-2 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-1 transition-colors ${
+                    selectedPlatform === 'sms'
+                      ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/18 border-[#FF6A00] text-[#FF6A00]'
+                      : 'border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:border-[#FF6A00]/60'
+                  }`}
                 >
                   <MessageSquare size={15} className="shrink-0" />
                   <span className="leading-none whitespace-nowrap">SMS</span>
                 </button>
 
-                {installedApps.whatsapp && waDigits && (
+                {installedApps.whatsapp && (
                   <button
                     type="button"
-                    onClick={handleWhatsAppSend}
-                    disabled={!message.trim()}
-                    title="Send via WhatsApp"
-                    aria-label="Send via WhatsApp"
-                    className="flex-1 sm:flex-none sm:w-[74px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 text-[9.5px] sm:text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
+                    role="radio"
+                    aria-checked={selectedPlatform === 'whatsapp'}
+                    onClick={() => handleSelectPlatform('whatsapp')}
+                    className={`min-w-0 min-h-[46px] px-1.5 py-2 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-1 transition-colors ${
+                      selectedPlatform === 'whatsapp'
+                        ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                        : 'border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:border-emerald-500/50'
+                    }`}
                   >
                     <MessageCircle size={15} className="shrink-0" />
                     <span className="leading-none whitespace-nowrap">WhatsApp</span>
@@ -881,11 +965,14 @@ export function WishComposerModal() {
                 {installedApps.telegram && (
                   <button
                     type="button"
-                    onClick={() => void handleTelegramSend()}
-                    disabled={!message.trim()}
-                    title={telegramUsername ? `Telegram (@${telegramUsername})` : 'Send via Telegram'}
-                    aria-label={telegramUsername ? `Telegram (@${telegramUsername})` : 'Send via Telegram'}
-                    className="flex-1 sm:flex-none sm:w-[74px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-[9.5px] sm:text-[10px] font-semibold text-sky-700 dark:text-sky-300 flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
+                    role="radio"
+                    aria-checked={selectedPlatform === 'telegram'}
+                    onClick={() => handleSelectPlatform('telegram')}
+                    className={`min-w-0 min-h-[46px] px-1.5 py-2 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-1 transition-colors ${
+                      selectedPlatform === 'telegram'
+                        ? 'bg-sky-500/15 border-sky-500 text-sky-700 dark:text-sky-300'
+                        : 'border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:border-sky-500/50'
+                    }`}
                   >
                     <Send size={15} className="shrink-0" />
                     <span className="leading-none whitespace-nowrap">Telegram</span>
@@ -895,27 +982,62 @@ export function WishComposerModal() {
                 {installedApps.instagram && (
                   <button
                     type="button"
-                    onClick={() => void handleInstagramSend()}
-                    disabled={!message.trim()}
-                    title={instagramUsername ? `Instagram (@${instagramUsername})` : 'Send via Instagram'}
-                    aria-label={instagramUsername ? `Instagram (@${instagramUsername})` : 'Send via Instagram'}
-                    className="flex-1 sm:flex-none sm:w-[74px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg border border-pink-500/40 bg-pink-500/10 hover:bg-pink-500/20 text-[9.5px] sm:text-[10px] font-semibold text-pink-700 dark:text-pink-300 flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
+                    role="radio"
+                    aria-checked={selectedPlatform === 'instagram'}
+                    onClick={() => handleSelectPlatform('instagram')}
+                    className={`min-w-0 min-h-[46px] px-1.5 py-2 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-1 transition-colors ${
+                      selectedPlatform === 'instagram'
+                        ? 'bg-pink-500/15 border-pink-500 text-pink-700 dark:text-pink-300'
+                        : 'border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:border-pink-500/50'
+                    }`}
                   >
                     <Instagram size={15} className="shrink-0" />
                     <span className="leading-none whitespace-nowrap">Instagram</span>
                   </button>
                 )}
+              </div>
 
+              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                {selectedPlatform === 'instagram'
+                  ? 'Instagram blocks URL text pre-fill — tapping Send copies the text so you can paste in 1 tap.'
+                  : selectedPlatform === 'telegram'
+                    ? 'Opens Telegram with your wish message pre-filled — just tap Send.'
+                    : selectedPlatform === 'whatsapp'
+                      ? waDigits
+                        ? 'Opens WhatsApp chat with your wish message pre-filled.'
+                        : 'Opens WhatsApp share picker with your wish message pre-filled.'
+                      : 'Opens SMS with the recipient and wish message pre-filled.'}
+              </p>
+
+              <div className="flex items-center gap-2 pt-0.5">
                 <button
                   type="button"
                   onClick={() => void handleCopyOnly()}
                   disabled={!message.trim()}
                   title="Copy wish text"
                   aria-label="Copy wish text"
-                  className="flex-1 sm:flex-none sm:w-[74px] min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] text-[9.5px] sm:text-[10px] font-semibold text-[#08246B] dark:text-white flex flex-col items-center justify-center gap-1 disabled:opacity-50 transition-colors"
+                  className="min-h-[46px] px-4 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] text-xs font-semibold text-[#08246B] dark:text-white flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-50 active:scale-[0.97] transition-[background-color,transform] duration-150"
                 >
                   <Copy size={15} className="shrink-0" />
-                  <span className="leading-none whitespace-nowrap">Copy</span>
+                  <span>Copy</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSendSelected}
+                  disabled={!message.trim()}
+                  aria-label={`Send via ${selectedPlatform === 'sms' ? 'SMS' : selectedPlatform === 'whatsapp' ? 'WhatsApp' : selectedPlatform === 'telegram' ? 'Telegram' : 'Instagram'}`}
+                  className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.98] transition-[background-color,transform] duration-150"
+                >
+                  <Send size={15} className="shrink-0" />
+                  <span>
+                    Send{selectedPlatform === 'sms'
+                      ? ' via SMS'
+                      : selectedPlatform === 'whatsapp'
+                        ? ' via WhatsApp'
+                        : selectedPlatform === 'telegram'
+                          ? ' via Telegram'
+                          : ' via Instagram'}
+                  </span>
                 </button>
               </div>
             </div>

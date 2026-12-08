@@ -18,6 +18,21 @@ import {
 } from '@/src/lib/appInfo';
 import { buildCareerShareText } from '@/src/lib/careerChat';
 import {
+  AMHARIC_HIGGSFIELD_SCENE_LINES,
+  ENGLISH_HIGGSFIELD_SCENE_LINES,
+  PROMO_HIGGSFIELD_PACKS,
+  PROMO_HIGGSFIELD_SCENE_CATALOG,
+  buildHiggsfieldCliPack,
+  getPromoHiggsfieldPackById,
+  isPromoHiggsfieldSceneId,
+} from '@/src/lib/promoHiggsfieldRenderer';
+import { AMHARIC_SCENE_LINES, ENGLISH_SCENE_LINES } from '@/src/lib/promoAudio';
+import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
+import {
+  INITIAL_SCROLL_DIRECTION_STATE,
+  computeNextScrollHideState,
+} from '@/src/lib/useScrollDirection';
+import {
   CLOUD_CALL_SYNC_BATCH_SIZE,
   CLOUD_CALL_SYNC_COMMIT_MAX_BYTES,
   CLOUD_CALL_SYNC_COMMIT_MAX_OPS,
@@ -43,15 +58,25 @@ import {
   summarizeLinkedPhoneCalls,
 } from '@/src/lib/contacts';
 import {
+  DEFAULT_SIM_CARRIERS,
+  DEFAULT_SIM_SYNC_PREFS,
+  DEFAULT_TARIFFS,
   DEFAULT_VOICE_BUNDLES,
+  ETHIOPIAN_RIDE_SHORT_CALLS,
   VOICE_BUNDLE_PRESETS,
+  applyDetectedSimsToConfig,
   computeBundleSavingsAdvice,
   computeBundleStatus,
   computePrefixCarrierSplit,
   detectCarrier,
+  detectSimCarrierFromNative,
   estimateCallCostEtb,
+  filterCallsByEnabledSims,
   getActiveBundleAlerts,
   normaliseEthPhone,
+  resolveSimSlotCarrier,
+  swapSimSlotsConfig,
+  toDialableUssdHref,
   type TariffConfig,
 } from '@/src/lib/ethiopia';
 import {
@@ -91,8 +116,13 @@ import {
   computeContactStatuses,
   eatDateDiffDays,
   getEffectiveStreak,
+  reconcileContactMilestones,
   toEatDateString,
 } from '@/src/lib/gamification';
+import {
+  CONTACT_BADGE_DEFINITIONS,
+  CONTACT_DAY_BADGE_DEFINITIONS,
+} from '@/src/lib/gamificationConstants';
 import { matchHelpFaq, searchHelpFaqs } from '@/src/lib/helpBotFaq';
 import {
   buildImportPreview,
@@ -123,11 +153,13 @@ import {
 } from '@/src/lib/promoStories';
 import {
   detectSpamOrFlashCallers,
+  findUnansweredOutgoingCalls,
   isSpamTag,
   quietContactsAnalysis,
   triageUnreturnedMissedCalls,
   typicalIntervalDays,
 } from '@/src/lib/reminders';
+import { sanitizeAlertTypePrefs } from '@/src/store/sanitizers';
 import {
   buildScheduleDeliveryKey,
   formatScheduledCountdown,
@@ -145,6 +177,14 @@ import {
 } from '@/src/lib/security';
 import { computePeriodBreakdown, computeTotals, contactStats } from '@/src/lib/stats';
 import { parseUpdateManifest } from '@/src/lib/updateChecker';
+import {
+  createTelegramLoginChallenge,
+  getTelegramLoginChallengeStatus,
+  resolveTelegramLoginCallback,
+  resolveTelegramLoginStartCommand,
+  verifyTelegramPollToken,
+  verifyTelegramSessionToken,
+} from '@/server/telegramBot';
 import type { CallRecord, ContactProfile, StreakRecord } from '@/src/types/call';
 
 const ROOT = process.cwd();
@@ -415,9 +455,9 @@ test('update manifest validator rejects insecure HTTP URLs and accepts valid HTT
   assert.equal(valid.versionName, '1.0.10');
 });
 
-test('release v1.0.10 Build 23 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
+test('release v1.0.10 Build 24 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
   assert.equal(APP_VERSION_NAME, '1.0.10');
-  assert.equal(APP_VERSION_CODE, 23);
+  assert.equal(APP_VERSION_CODE, 24);
   assert.equal(APP_TELEGRAM_URL, 'https://t.me/callanalyzer_eth');
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
@@ -426,7 +466,7 @@ test('release v1.0.10 Build 23 versions and Telegram URL stay synchronized acros
   assert.equal(pkg.version, '1.0.10');
 
   const gradle = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
-  assert.match(gradle, /\bversionCode\s+23\b/);
+  assert.match(gradle, /\bversionCode\s+24\b/);
   assert.match(gradle, /\bversionName\s+"1\.0\.10"/);
 
   const versionJson = JSON.parse(
@@ -437,15 +477,18 @@ test('release v1.0.10 Build 23 versions and Telegram URL stay synchronized acros
     apkUrl: string;
     notes: string;
   };
-  assert.equal(versionJson.versionCode, 23);
+  assert.equal(versionJson.versionCode, 24);
   assert.equal(versionJson.versionName, '1.0.10');
   assert.match(versionJson.apkUrl, /^https:\/\/.*1\.0\.10\.apk$/);
+  assert.match(versionJson.notes, /Build 24/i);
   assert.equal(/promo/i.test(versionJson.notes), false);
 
   for (const note of LATEST_RELEASE_NOTES) {
     assert.equal(/promo/i.test(`${note.id} ${note.title} ${note.detail}`), false);
   }
+  assert.ok(LATEST_RELEASE_NOTES.some((note) => /8294/.test(note.detail)));
   assert.ok(ADMIN_RELEASE_NOTES.some((note) => /promo/i.test(note.title)));
+  assert.ok(ADMIN_RELEASE_NOTES.some((note) => /Cloud Run/i.test(note.title)));
 });
 
 test('contact avatar initials handle named contacts and suppress +2 / digits for phone-only numbers', () => {
@@ -695,9 +738,15 @@ test('test versions and notification testers live in Admin Test tab and are remo
   assert.match(callsCtxSrc, /sendTestAlertNotification[\s\S]*if \(!isAdminRef\.current\) return false;/);
 
   const adminSrc = fs.readFileSync(path.join(ROOT, 'src/components/AdminTab.tsx'), 'utf8');
-  assert.match(adminSrc, /key:\s*'test'\s*as\s*AdminCategory/);
+  assert.match(adminSrc, /label:\s*'Promo & Lab'/);
+  assert.match(adminSrc, /Telegram Bot & Backend Hosting/);
   assert.match(adminSrc, /UI Test Versions \(Admin Only\)/);
   assert.match(adminSrc, /Notification Icon & Deep-Link Tester/);
+  assert.doesNotMatch(adminSrc, /key:\s*'test'\s*as\s*AdminCategory/);
+  assert.doesNotMatch(adminSrc, /key:\s*'telegram'\s*as\s*AdminCategory/);
+
+  const catTabsSrc = fs.readFileSync(path.join(ROOT, 'src/components/CategoryTabs.tsx'), 'utf8');
+  assert.match(catTabsSrc, /6:\s*'grid grid-cols-3'/);
 });
 
 test('Android NativeThemeBars plugin avoids shadowing Capacitor SystemBars and enforces clean Light/Dark bars without scrims', () => {
@@ -1205,7 +1254,7 @@ test('Phase 1 smarter missed-call triage groups repeat attempts, prioritizes urg
   assert.equal(afterDismiss[0].latest.id, 'miss-vip-1');
 });
 
-test('Phase 1 findUnsavedFrequentCallers surfaces 3+ call unsaved numbers and excludes saved & hidden callers', () => {
+test('Phase 1 findUnsavedFrequentCallers surfaces 3+ call unnamed numbers and excludes saved & named callers', () => {
   const savedContacts: Record<string, ContactProfile> = {
     [getContactKey('+251911111111')]: {
       key: getContactKey('+251911111111'),
@@ -1228,11 +1277,21 @@ test('Phase 1 findUnsavedFrequentCallers surfaces 3+ call unsaved numbers and ex
         timestamp: 10_000 + i * 1_000,
       }),
     ),
+    ...Array.from({ length: 4 }, (_, i) =>
+      makeCall({
+        id: `named-phonebook-${i}`,
+        number: '+251911998877',
+        name: i === 1 ? 'Temu' : '',
+        direction: 'incoming',
+        duration: 45,
+        timestamp: 15_000 + i * 1_000,
+      }),
+    ),
     ...Array.from({ length: 5 }, (_, i) =>
       makeCall({
         id: `unsaved-a-${i}`,
         number: '+251711222333',
-        name: i === 2 ? 'Courier Addis' : '',
+        name: i === 2 ? 'Unknown' : '',
         direction: i === 4 ? 'missed' : 'incoming',
         duration: i === 4 ? 0 : 45,
         timestamp: 20_000 + i * 1_000,
@@ -1261,12 +1320,18 @@ test('Phase 1 findUnsavedFrequentCallers surfaces 3+ call unsaved numbers and ex
   assert.equal(unsaved[0].totalCalls, 5);
   assert.equal(unsaved[0].missed, 1);
   assert.equal(unsaved[0].carrier, 'SFC');
-  assert.equal(unsaved[0].callerNameHint, 'Courier Addis');
+  assert.equal(unsaved[0].callerNameHint, '');
 
   assert.equal(unsaved[1].key, getContactKey('0922333444'));
   assert.equal(unsaved[1].totalCalls, 3);
   assert.equal(unsaved[1].carrier, 'ETC');
   assert.equal(unsaved[1].callerNameHint, '');
+
+  const savedContactsUi = fs.readFileSync(
+    path.join(ROOT, 'src/components/SavedContactsSection.tsx'),
+    'utf8',
+  );
+  assert.doesNotMatch(savedContactsUi, /Pick one contact/);
 });
 
 test('ROADMAP.md preserves all 4 phases and vite.config.ts trims unused Flaticon assets', () => {
@@ -1564,9 +1629,9 @@ test('Phase 3 Work vs Personal SIM Mode separates work spend, business-hours ans
 
 test('Firebase startup testConnection distinguishes real config errors from transient offline/lie-fi delays', () => {
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase-applet-config.json'), 'utf8'));
-  assert.ok(cfg.projectId && cfg.projectId !== 'remixed-project-id');
+  assert.equal(cfg.projectId, 'call-analyzer---eth');
   assert.ok(cfg.apiKey && cfg.apiKey.length > 10);
-  assert.ok(cfg.firestoreDatabaseId && cfg.firestoreDatabaseId.includes('ai-studio-callanalyzereth'));
+  assert.equal(cfg.firestoreDatabaseId, '(default)');
 
   const firebaseSrc = fs.readFileSync(path.join(ROOT, 'src/lib/firebase.ts'), 'utf8');
   assert.match(firebaseSrc, /hasValidFirebaseConfig/);
@@ -2135,6 +2200,973 @@ test('Schedule Reminder delivery keys isolate snoozed timestamps and validate fu
   assert.match(pickerSrc, /onChangeRef\.current\(toDateTimeLocalValue/);
   assert.match(pickerSrc, /already passed/);
 });
+
+test('Ethiopian Ride & Delivery directory provides Ride 8294, Yango 8610, food delivery, and Addis couriers with 1-tap dial wiring', () => {
+  assert.equal(ETHIOPIAN_RIDE_SHORT_CALLS.length, 22);
+  const byId = new Map(ETHIOPIAN_RIDE_SHORT_CALLS.map((r) => [r.id, r]));
+
+  assert.equal(byId.get('ride')?.number, '8294');
+  assert.deepEqual(byId.get('ride')?.directPhones, ['+251911569862']);
+  assert.equal(byId.get('feres')?.number, '6090');
+  assert.equal(byId.get('yango')?.number, '8610');
+  assert.equal(byId.get('zayride')?.number, '6303');
+  assert.equal(byId.get('seregela')?.number, '7878');
+  assert.equal(byId.get('little_ride')?.number, '7933');
+  assert.equal(byId.get('adika_taxi')?.number, '8210');
+  assert.equal(byId.get('nto_airport_taxi')?.number, '+251115512955');
+
+  assert.equal(byId.get('beu_delivery')?.number, '9533');
+  assert.equal(byId.get('beu_delivery')?.category, 'food');
+  assert.equal(byId.get('klik')?.number, '664');
+  assert.equal(byId.get('deliver_addis')?.number, '+251966935941');
+  assert.equal(byId.get('deliver_addis')?.supportsPhoneOrder, false);
+  assert.equal(byId.get('zmall_delivery')?.number, '+251967575757');
+  assert.equal(byId.get('daily_eat')?.number, '+251111250866');
+
+  assert.equal(byId.get('wanza_express')?.number, '9575');
+  assert.deepEqual(byId.get('wanza_express')?.directPhones, ['+251986111114', '+251111690192']);
+  assert.equal(byId.get('ahununu_express')?.number, '8414');
+  assert.equal(byId.get('eshi_express')?.number, '670');
+  assert.equal(byId.get('ethio_post')?.number, '8007');
+  assert.equal(byId.get('go_express')?.number, '+251977919191');
+  assert.equal(byId.get('ethio_delivery')?.number, '+251946888777');
+  assert.equal(byId.get('addis_express')?.number, '+251962627762');
+  assert.equal(byId.get('easy_express')?.number, '+251999313233');
+  assert.equal(byId.get('yes_express')?.number, '+251911240719');
+
+  for (const entry of ETHIOPIAN_RIDE_SHORT_CALLS) {
+    assert.ok(['ride', 'food', 'courier'].includes(entry.category));
+    assert.match(entry.number, /^(?:\d{3,4}|\+251\d{9})$/);
+    assert.ok(entry.amharicLabel.trim().length > 0);
+    assert.ok(entry.hours.trim().length > 0);
+    assert.ok(entry.coverage.trim().length > 0);
+    assert.equal(toDialableUssdHref(entry.number), `tel:${entry.number}`);
+    for (const phone of entry.directPhones) {
+      assert.match(phone, /^\+251\d{9}$/);
+      assert.equal(toDialableUssdHref(phone), `tel:${phone}`);
+    }
+  }
+
+  const rideModalSrc = fs.readFileSync(path.join(ROOT, 'src/components/RideDeliveryModal.tsx'), 'utf8');
+  assert.match(rideModalSrc, /ETHIOPIAN_RIDE_SHORT_CALLS/);
+  assert.match(rideModalSrc, /label:\s*'Ride'/);
+  assert.match(rideModalSrc, /label:\s*'Food'/);
+  assert.match(rideModalSrc, /label:\s*'Package'/);
+  assert.match(rideModalSrc, /expandedId/);
+  assert.match(rideModalSrc, /Details for/);
+
+  const ussdModalSrc = fs.readFileSync(path.join(ROOT, 'src/components/CarrierUssdModal.tsx'), 'utf8');
+  assert.doesNotMatch(ussdModalSrc, /activeCategory === 'rides'/);
+
+  const usageTabSrc = fs.readFileSync(path.join(ROOT, 'src/components/UsageTab.tsx'), 'utf8');
+  assert.match(usageTabSrc, /RideDeliveryModal/);
+  assert.match(usageTabSrc, /setRideDeliveryOpen\(true\)/);
+  assert.match(usageTabSrc, /Ride &amp; Delivery/);
+
+  const callsTabSrc = fs.readFileSync(path.join(ROOT, 'src/components/CallsTab.tsx'), 'utf8');
+  assert.match(callsTabSrc, /RideDeliveryModal/);
+  assert.match(callsTabSrc, /Ethiopian Ride &amp; Delivery Short Calls/);
+  assert.match(callsTabSrc, /setRideDeliveryOpen\(true\)/);
+
+  const quickActionsSrc = fs.readFileSync(path.join(ROOT, 'src/components/QuickActionsMenu.tsx'), 'utf8');
+  assert.match(quickActionsSrc, /Ride &amp; Delivery|Ride & Delivery/);
+  assert.match(quickActionsSrc, /8610 Yango/);
+  assert.match(quickActionsSrc, /onOpenRides/);
+});
+
+test('Usage page Option B improvements: filtered SIM stats, per-contact search & 10-call cap, prioritized Bundles, 3-tile Carrier, and Merge in Contacts', () => {
+  const usageTabSrc = fs.readFileSync(path.join(ROOT, 'src/components/UsageTab.tsx'), 'utf8');
+  assert.match(usageTabSrc, /simStats\(filtered\)/);
+  assert.match(usageTabSrc, /usageContactSearch/);
+  assert.match(usageTabSrc, /contact\.calls\.slice\(0,\s*10\)/);
+  assert.match(usageTabSrc, /bundleInsightsOpen/);
+  assert.match(usageTabSrc, /Emergency Hotlines/);
+  assert.match(usageTabSrc, /Carrier USSD Codes/);
+  assert.doesNotMatch(usageTabSrc, /Merge Two Numbers Into One Contact/);
+
+  // Ensure active SIM bundle cards appear before the collapsible 30-day split & savings card
+  const bundleCardsIdx = usageTabSrc.indexOf('computeBundleStatus(sim, bundle');
+  const collapsibleInsightsIdx = usageTabSrc.indexOf('bundleInsightsOpen');
+  assert.ok(bundleCardsIdx > 0 && collapsibleInsightsIdx > 0);
+  // Second occurrence of bundleInsightsOpen is the rendered JSX card
+  const renderedInsightsIdx = usageTabSrc.indexOf('30-Day Carrier Split & Savings Tips');
+  assert.ok(renderedInsightsIdx > bundleCardsIdx);
+
+  const savedContactsSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/SavedContactsSection.tsx'),
+    'utf8',
+  );
+  assert.match(savedContactsSrc, /Merge Two Numbers Into One Contact/);
+  assert.match(savedContactsSrc, /mergeContacts/);
+  assert.match(savedContactsSrc, /__named__/);
+  assert.match(savedContactsSrc, /__phone_only__/);
+  assert.match(savedContactsSrc, /Named only/);
+});
+
+test('Wishes & Alerts uses Focused 3-tab layout, opens fast with deferred tabs, and WishComposer supports platform selection with pre-filled deep links', () => {
+  const typesSrc = fs.readFileSync(path.join(ROOT, 'src/types/call.ts'), 'utf8');
+  assert.doesNotMatch(typesSrc, /WishesAlertsLayout/);
+
+  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  assert.doesNotMatch(ctxSrc, /WISHES_ALERTS_LAYOUT_KEY/);
+  assert.doesNotMatch(ctxSrc, /setWishesAlertsLayout/);
+
+  const settingsSrc = fs.readFileSync(path.join(ROOT, 'src/components/SettingsTab.tsx'), 'utf8');
+  assert.doesNotMatch(settingsSrc, /wishesAlertsLayoutOptions/);
+  assert.doesNotMatch(settingsSrc, /Wishes &amp; Alerts Style/);
+
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /remindersWarmed/);
+
+  const remindersSrc = fs.readFileSync(path.join(ROOT, 'src/components/RemindersModal.tsx'), 'utf8');
+  assert.doesNotMatch(remindersSrc, /isFocusedLayout/);
+  assert.match(remindersSrc, /secondaryTabsReady/);
+  assert.match(remindersSrc, /startTransition/);
+  assert.match(remindersSrc, /label: 'Follow-ups'/);
+  assert.match(remindersSrc, /label: 'Wishes'/);
+  assert.match(remindersSrc, /label: 'Reconnect'/);
+  assert.doesNotMatch(remindersSrc, /label: 'Reports'/);
+  assert.match(remindersSrc, /MoreHorizontal/);
+  assert.match(remindersSrc, /openActionMenuKey/);
+  assert.match(remindersSrc, /formatMutedAlertLabel/);
+  assert.doesNotMatch(remindersSrc, /max-h-64 overflow-y-auto/);
+  assert.match(remindersSrc, /fullWidth/);
+  assert.match(remindersSrc, /autoScroll=\{false\}/);
+  assert.match(remindersSrc, /showSublabel/);
+
+  const wishSrc = fs.readFileSync(path.join(ROOT, 'src/components/WishComposerModal.tsx'), 'utf8');
+  assert.match(wishSrc, /Send via/);
+  assert.match(wishSrc, /grid-flow-col auto-cols-fr/);
+  assert.match(wishSrc, /selectedPlatform/);
+  assert.match(wishSrc, /buildTelegramReplyHref/);
+  assert.match(wishSrc, /buildWhatsAppReplyHref/);
+  assert.match(wishSrc, /handleSendSelected/);
+  assert.match(wishSrc, /openDeepLinkSync/);
+  assert.equal(fs.existsSync(path.join(ROOT, 'src/components/QuickWishModal.tsx')), false);
+});
+
+test('Usage Packages tab replaces Bundles wording and collapses SIM package/budget editing by default', () => {
+  const i18nSrc = fs.readFileSync(path.join(ROOT, 'src/lib/i18n.ts'), 'utf8');
+  assert.match(i18nSrc, /'usage\.tabBundles':\s*'Packages'/);
+  assert.match(i18nSrc, /'usage\.tabBundles':\s*'ፓኬጆች'/);
+  assert.match(i18nSrc, /'usage\.bundleAlertTitle':\s*'Voice Package Alert'/);
+
+  const usageTabSrc = fs.readFileSync(path.join(ROOT, 'src/components/UsageTab.tsx'), 'utf8');
+  assert.match(usageTabSrc, /Voice Packages & SIM Budgets/);
+  assert.match(usageTabSrc, /Open Voice Packages/);
+  assert.match(usageTabSrc, /Package name/);
+  assert.match(usageTabSrc, /Budget \/ Price \(ETB\)/);
+  assert.match(usageTabSrc, /aria-controls=\{editorPanelId\}/);
+  assert.doesNotMatch(usageTabSrc, /\(isEditing \|\| !bundle\.enabled\)/);
+});
+
+test('Google Cloud Run backend hosting enables trust proxy, health telemetry, auto webhook origin, and live apiBase card', () => {
+  const serverSrc = fs.readFileSync(path.join(ROOT, 'server.ts'), 'utf8');
+  assert.match(serverSrc, /app\.set\('trust proxy',\s*1\)/);
+  assert.match(serverSrc, /telegramConfigured:/);
+
+  const botSrc = fs.readFileSync(path.join(ROOT, 'server/telegramBot.ts'), 'utf8');
+  assert.match(botSrc, /function resolvePublicOriginForRequest/);
+  assert.match(botSrc, /resolvePublicOriginForRequest\(req\)/);
+
+  const backendCardSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/VercelBackendCard.tsx'),
+    'utf8',
+  );
+  assert.match(backendCardSrc, /Google Cloud Run Backend/);
+  assert.match(backendCardSrc, /testApiServerHealth/);
+  assert.match(backendCardSrc, /setConfiguredApiBaseUrl/);
+  assert.doesNotMatch(backendCardSrc, /express-ten-lyart\.vercel\.app/);
+  assert.equal(fs.existsSync(path.join(ROOT, 'docs/CLOUD_RUN_DEPLOY.md')), true);
+});
+
+test('Mobile bottom nav supports Classic dock plus 3 Floating Pill modes with scroll hysteresis and Icons Only option', () => {
+  // 1. Scroll direction hysteresis suppresses micro-jitter and reveals near top or upward flick
+  let state = { ...INITIAL_SCROLL_DIRECTION_STATE };
+  // Near top (<= 36px) stays visible
+  state = computeNextScrollHideState(state, 30);
+  assert.equal(state.hidden, false);
+  // Small downward nudge (+12px) doesn't hide prematurely
+  state = computeNextScrollHideState(state, 42);
+  assert.equal(state.hidden, false);
+  // Cumulative downward scroll past 24px above 52px triggers hide/compact
+  state = computeNextScrollHideState(state, 82);
+  assert.equal(state.hidden, true);
+  // Tiny 6px bounce upward does not flicker bar back open
+  state = computeNextScrollHideState(state, 76);
+  assert.equal(state.hidden, true);
+  // Meaningful upward scroll (>= 12px) reveals bar again
+  state = computeNextScrollHideState(state, 60);
+  assert.equal(state.hidden, false);
+  // Returning near top always keeps bar visible
+  state = computeNextScrollHideState(state, 120);
+  assert.equal(state.hidden, true);
+  state = computeNextScrollHideState(state, 20);
+  assert.equal(state.hidden, false);
+
+  // 2. Verify all 4 modes + Pill Labels toggle are wired across MobileBottomNav & SettingsTab
+  const navSrc = fs.readFileSync(path.join(ROOT, 'src/components/MobileBottomNav.tsx'), 'utf8');
+  assert.match(navSrc, /style === 'classic'/);
+  assert.match(navSrc, /style === 'auto-hide'/);
+  assert.match(navSrc, /style === 'compact-scroll'/);
+  assert.match(navSrc, /data-nav-style=\{style\}/);
+  assert.match(navSrc, /rounded-full/);
+
+  const settingsSrc = fs.readFileSync(path.join(ROOT, 'src/components/SettingsTab.tsx'), 'utf8');
+  assert.match(settingsSrc, /Bottom Nav Bar/);
+  assert.match(settingsSrc, /'classic'/);
+  assert.match(settingsSrc, /'floating'/);
+  assert.match(settingsSrc, /'auto-hide'/);
+  assert.match(settingsSrc, /'compact-scroll'/);
+  assert.match(settingsSrc, /Pill Labels/);
+  assert.match(settingsSrc, /With Labels/);
+  assert.match(settingsSrc, /Icons Only/);
+});
+
+test('Tab switching performance Option B: inactive freeze comparator, idle/pointer prefetch, startTransition, isolated scroll state, and Analytics chart stagger', () => {
+  const sharedArr = [1, 2, 3];
+  // Hidden tab freezes re-renders even when props/context references change
+  assert.equal(
+    areActiveTabPropsEqual(
+      { isActive: false, count: 1, items: sharedArr },
+      { isActive: false, count: 99, items: [4, 5] },
+    ),
+    true,
+  );
+  // Becoming active or inactive always triggers a clean transition render
+  assert.equal(
+    areActiveTabPropsEqual<{ isActive: boolean; count: number; items: number[] }>(
+      { isActive: false, count: 1, items: sharedArr },
+      { isActive: true, count: 1, items: sharedArr },
+    ),
+    false,
+  );
+  assert.equal(
+    areActiveTabPropsEqual<{ isActive: boolean; count: number; items: number[] }>(
+      { isActive: true, count: 1, items: sharedArr },
+      { isActive: false, count: 1, items: sharedArr },
+    ),
+    false,
+  );
+  // Active tab skips only when all props stay identical
+  assert.equal(
+    areActiveTabPropsEqual(
+      { isActive: true, count: 1, items: sharedArr },
+      { isActive: true, count: 1, items: sharedArr },
+    ),
+    true,
+  );
+  assert.equal(
+    areActiveTabPropsEqual(
+      { isActive: true, count: 1, items: sharedArr },
+      { isActive: true, count: 2, items: sharedArr },
+    ),
+    false,
+  );
+
+  // Verify AppShell wires idle + pointer prefetch, non-blocking startTransition, isolated scroll, and isActive on every tab
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /prefetchTabChunk\('analytics'\)/);
+  assert.match(appSrc, /prefetchTabChunk\('settings'\)/);
+  assert.match(appSrc, /startTabTransition/);
+  assert.match(appSrc, /pendingNavTab/);
+  assert.doesNotMatch(appSrc, /useScrollHideOnScroll/);
+  assert.match(appSrc, /<AnalyticsTab[\s\S]*isActive=\{activeTab === 'analytics'\}/);
+  assert.match(appSrc, /<UsageTab[\s\S]*isActive=\{activeTab === 'usage'\}/);
+  assert.match(appSrc, /<EthiopianCalendarView[\s\S]*isActive=\{activeTab === 'calendar'\}/);
+  assert.match(appSrc, /<CareerTab isActive=\{activeTab === 'career'\}/);
+  assert.match(appSrc, /<SettingsTab[\s\S]*isActive=\{activeTab === 'settings'\}/);
+  assert.match(appSrc, /<AdminTab isActive=\{activeTab === 'admin'\}/);
+
+  // MobileBottomNav owns scroll state internally and pre-warms tab chunks on pointerDown
+  const navSrc = fs.readFileSync(path.join(ROOT, 'src/components/MobileBottomNav.tsx'), 'utf8');
+  assert.match(navSrc, /useScrollHideOnScroll/);
+  assert.match(navSrc, /onPointerDown=\{\(\) => onPrefetchTab\?\.\(tab\.key\)\}/);
+
+  // Every main tab uses areActiveTabPropsEqual, and Analytics staggers chart mount by 1 animation frame
+  for (const tabFile of [
+    'src/components/CallsTab.tsx',
+    'src/components/AnalyticsTab.tsx',
+    'src/components/UsageTab.tsx',
+    'src/components/EthiopianCalendarView.tsx',
+    'src/components/CareerTab.tsx',
+    'src/components/SettingsTab.tsx',
+    'src/components/AdminTab.tsx',
+  ]) {
+    const src = fs.readFileSync(path.join(ROOT, tabFile), 'utf8');
+    assert.match(src, /areActiveTabPropsEqual/, `${tabFile} should use areActiveTabPropsEqual`);
+  }
+
+  const analyticsSrc = fs.readFileSync(path.join(ROOT, 'src/components/AnalyticsTab.tsx'), 'utf8');
+  assert.match(analyticsSrc, /chartsReady/);
+  assert.match(analyticsSrc, /requestAnimationFrame/);
+});
+
+test('Carrier-agnostic Dual-SIM auto-detection (MCC/MNC 636-01/02), slot swapping, and per-SIM privacy filtering across web and Android', () => {
+  // 1. Reliable MCC/MNC and fallback carrier detection regardless of slot order
+  assert.equal(detectSimCarrierFromNative({ mcc: '636', mnc: '01' }), 'ETC');
+  assert.equal(detectSimCarrierFromNative({ mcc: '636', mnc: '1' }), 'ETC');
+  assert.equal(detectSimCarrierFromNative({ mcc: '636', mnc: '02' }), 'SFC');
+  assert.equal(detectSimCarrierFromNative({ mcc: '636', mnc: '2' }), 'SFC');
+  assert.equal(
+    detectSimCarrierFromNative({ carrierName: 'Safaricom Ethiopia', displayName: 'SIM 1' }),
+    'SFC',
+  );
+  assert.equal(
+    detectSimCarrierFromNative({ carrierName: 'Ethio Telecom', displayName: 'SIM 2' }),
+    'ETC',
+  );
+  assert.equal(detectSimCarrierFromNative({ mcc: '310', mnc: '410', carrierName: 'AT&T' }), 'other');
+
+  // 2. Auto-detection supports swapped SIMs (SIM 1 = SFC, SIM 2 = ETC), preserves custom user labels, and updates default rates/idle bundles
+  const detectedSwapped = applyDetectedSimsToConfig({
+    activeSims: [
+      { slot: 'SIM 1', mcc: '636', mnc: '02', carrierName: 'Safaricom' },
+      { slot: 'SIM 2', mcc: '636', mnc: '01', carrierName: 'ethio telecom' },
+    ],
+    simLabels: { sim1Label: 'Work', sim2Label: 'SFC' },
+    simCarriers: DEFAULT_SIM_CARRIERS,
+    tariffs: DEFAULT_TARIFFS,
+    voiceBundles: DEFAULT_VOICE_BUNDLES,
+  });
+  assert.equal(detectedSwapped.changed, true);
+  assert.equal(detectedSwapped.simCarriers.sim1, 'SFC');
+  assert.equal(detectedSwapped.simCarriers.sim2, 'ETC');
+  assert.equal(detectedSwapped.simLabels.sim1Label, 'Work'); // custom label preserved!
+  assert.equal(detectedSwapped.simLabels.sim2Label, 'ETC'); // carrier label updated from SFC -> ETC!
+  assert.equal(detectedSwapped.tariffs.sim1RatePerMin, 0.55); // SFC rate on SIM 1
+  assert.equal(detectedSwapped.tariffs.sim2RatePerMin, 0.5); // ETC rate on SIM 2
+  assert.equal(detectedSwapped.voiceBundles.sim1.name, 'SFC Weekly 120 Min');
+  assert.equal(detectedSwapped.voiceBundles.sim2.name, 'ETC Weekly 100 Min');
+
+  // Custom user tariff rates must NOT be overwritten during auto-detection
+  const customTariffApplied = applyDetectedSimsToConfig({
+    activeSims: [{ slot: 'SIM 1', mcc: '636', mnc: '02' }],
+    simLabels: { sim1Label: 'SIM 1', sim2Label: 'SIM 2' },
+    simCarriers: DEFAULT_SIM_CARRIERS,
+    tariffs: { ...DEFAULT_TARIFFS, sim1RatePerMin: 0.42 },
+    voiceBundles: DEFAULT_VOICE_BUNDLES,
+  });
+  assert.equal(customTariffApplied.tariffs.sim1RatePerMin, 0.42);
+  assert.equal(customTariffApplied.simCarriers.sim1, 'SFC');
+
+  // 3. resolveSimSlotCarrier never blindly assumes SIM 1 = ETC or SIM 2 = SFC
+  assert.equal(
+    resolveSimSlotCarrier('SIM 1', { sim1Label: 'Work', sim2Label: 'Personal' }, { sim1: 'SFC', sim2: 'ETC' }),
+    'SFC',
+  );
+  assert.equal(
+    resolveSimSlotCarrier('SIM 2', { sim1Label: 'Work', sim2Label: 'Personal' }, { sim1: 'SFC', sim2: 'ETC' }),
+    'ETC',
+  );
+  assert.equal(
+    resolveSimSlotCarrier('SIM 1', { sim1Label: 'Work', sim2Label: 'Personal' }, DEFAULT_SIM_CARRIERS),
+    'other',
+  );
+
+  // 4. Swap SIM 1 <-> SIM 2 swaps labels, carriers, tariffs, voice bundles, and enabled states atomically
+  const swapped = swapSimSlotsConfig({
+    simLabels: { sim1Label: 'ETC Work', sim2Label: 'SFC Personal' },
+    simCarriers: { sim1: 'ETC', sim2: 'SFC' },
+    tariffs: { sim1RatePerMin: 0.5, sim2RatePerMin: 0.55, billingMode: 'per-second', monthlyBudgetEtb: 600 },
+    voiceBundles: DEFAULT_VOICE_BUNDLES,
+    simSyncPrefs: { sim1Enabled: true, sim2Enabled: false },
+  });
+  assert.deepEqual(swapped.simLabels, { sim1Label: 'SFC Personal', sim2Label: 'ETC Work' });
+  assert.deepEqual(swapped.simCarriers, { sim1: 'SFC', sim2: 'ETC' });
+  assert.equal(swapped.tariffs.sim1RatePerMin, 0.55);
+  assert.equal(swapped.tariffs.sim2RatePerMin, 0.5);
+  assert.equal(swapped.voiceBundles.sim1.name, DEFAULT_VOICE_BUNDLES.sim2.name);
+  assert.equal(swapped.voiceBundles.sim2.name, DEFAULT_VOICE_BUNDLES.sim1.name);
+  assert.deepEqual(swapped.simSyncPrefs, { sim1Enabled: false, sim2Enabled: true });
+
+  // 5. Per-SIM privacy filter hides disabled SIM calls cleanly without touching untagged or enabled SIM calls
+  const now = Date.now();
+  const dualSimCalls = [
+    {
+      id: 'c1',
+      number: '0711223344',
+      name: 'SFC Contact',
+      direction: 'outgoing' as const,
+      sim: 'SIM 1' as const,
+      timestamp: now - 1000,
+      duration: 25200,
+      note: null,
+      tag: null,
+    },
+    {
+      id: 'c2',
+      number: '0911223344',
+      name: 'ETC Contact',
+      direction: 'outgoing' as const,
+      sim: 'SIM 2' as const,
+      timestamp: now - 2000,
+      duration: 25200,
+      note: null,
+      tag: null,
+    },
+    {
+      id: 'c3',
+      number: '0112233445',
+      name: null,
+      direction: 'incoming' as const,
+      sim: null,
+      timestamp: now - 3000,
+      duration: 60,
+      note: null,
+      tag: null,
+    },
+  ];
+  assert.deepEqual(
+    filterCallsByEnabledSims(dualSimCalls, { sim1Enabled: true, sim2Enabled: false }).map((c) => c.id),
+    ['c1', 'c3'],
+  );
+  assert.deepEqual(
+    filterCallsByEnabledSims(dualSimCalls, { sim1Enabled: false, sim2Enabled: true }).map((c) => c.id),
+    ['c2', 'c3'],
+  );
+  assert.deepEqual(
+    filterCallsByEnabledSims(dualSimCalls, DEFAULT_SIM_SYNC_PREFS).map((c) => c.id),
+    ['c1', 'c2', 'c3'],
+  );
+
+  // 6. Bundle savings advice targets the real carrier's SIM slot (even when SIM 1 = SFC and SIM 2 = ETC) and respects paused SIMs
+  const adviceSwapped = computeBundleSavingsAdvice(
+    dualSimCalls,
+    { sim1RatePerMin: 0.55, sim2RatePerMin: 0.5, billingMode: 'per-second', monthlyBudgetEtb: 600 },
+    DEFAULT_VOICE_BUNDLES,
+    { sim1Label: 'Work', sim2Label: 'Personal' },
+    { sim1: 'SFC', sim2: 'ETC' },
+    DEFAULT_SIM_SYNC_PREFS,
+  );
+  const sfcRec = adviceSwapped.find((r) => r.carrier === 'SFC');
+  const etcRec = adviceSwapped.find((r) => r.carrier === 'ETC');
+  assert.equal(sfcRec?.targetSlotKey, 'sim1');
+  assert.equal(etcRec?.targetSlotKey, 'sim2');
+
+  // When SIM 2 (ETC) is paused, its calls and bundle alerts are completely excluded
+  const pausedSim2Bundles = {
+    sim1: { ...DEFAULT_VOICE_BUNDLES.sim1, enabled: false },
+    sim2: {
+      ...DEFAULT_VOICE_BUNDLES.sim2,
+      enabled: true,
+      startedAt: now - 10 * 86_400_000,
+      expiresAt: now - 1000,
+    },
+  };
+  assert.equal(
+    getActiveBundleAlerts(
+      pausedSim2Bundles,
+      dualSimCalls,
+      DEFAULT_TARIFFS,
+      { sim1Label: 'SFC', sim2Label: 'ETC' },
+      now,
+      { sim1Enabled: true, sim2Enabled: false },
+    ).length,
+    0,
+  );
+  const widgetSnapshotSim2Paused = buildHomeWidgetSnapshot({
+    calls: filterCallsByEnabledSims(dualSimCalls, { sim1Enabled: true, sim2Enabled: false }),
+    dismissedMissedIds: new Set(),
+    voiceBundles: pausedSim2Bundles,
+    simSyncPrefs: { sim1Enabled: true, sim2Enabled: false },
+    uiLang: 'en',
+    isDark: false,
+  });
+  assert.equal(widgetSnapshotSim2Paused.bundleStatusLevel, 'none');
+
+  // 7. Verify Android native Kotlin plugin implements MCC/MNC carrier detection & per-SIM filtering
+  const readerKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/calllog/CallLogReader.kt'),
+    'utf8',
+  );
+  assert.match(readerKt, /detectEthiopianCarrier/);
+  assert.match(readerKt, /cleanMcc == "636"/);
+  assert.match(readerKt, /cleanMnc == "01"/);
+  assert.match(readerKt, /cleanMnc == "02"/);
+  assert.match(readerKt, /effectiveSim1Enabled/);
+  assert.match(readerKt, /effectiveSim2Enabled/);
+  assert.match(readerKt, /!syncStore\.isSimEnabled\(sim\)/);
+
+  const storeKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/calllog/CallLogSyncStore.kt'),
+    'utf8',
+  );
+  assert.match(storeKt, /KEY_SIM1_ENABLED/);
+  assert.match(storeKt, /KEY_SIM2_ENABLED/);
+  assert.match(storeKt, /fun isSimEnabled\(simSlot: String\?\)/);
+
+  const engineKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/calllog/CallLogSyncEngine.kt'),
+    'utf8',
+  );
+  assert.match(engineKt, /!store\.isSimEnabled\(call\.sim\)/);
+
+  const pluginKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/calllog/CallLogSyncPlugin.kt'),
+    'utf8',
+  );
+  assert.match(pluginKt, /call\.getBoolean\("sim1Enabled"\)/);
+  assert.match(pluginKt, /call\.getBoolean\("sim2Enabled"\)/);
+});
+
+test('Telegram bot deep-link login challenge, confirmation guard, token signing, and Connect Google merge stay consistent', () => {
+  const secret = 'unit-test-telegram-login-secret';
+  const challenge = createTelegramLoginChallenge({
+    lang: 'am',
+    mode: 'login',
+    signingSecret: secret,
+  });
+
+  // 1. Challenge nonce & start parameter obey Telegram deep-link rules (<= 64 chars, 32-hex nonce)
+  assert.match(challenge.nonce, /^[a-f0-9]{32}$/);
+  assert.equal(challenge.startParam, `login_${challenge.nonce}`);
+  assert.ok(challenge.startParam.length <= 64);
+  assert.equal(verifyTelegramPollToken(challenge.nonce, challenge.pollToken, secret).valid, true);
+  assert.equal(verifyTelegramPollToken(challenge.nonce, 'tampered.token', secret).valid, false);
+
+  // Pending before bot /start & confirm
+  const initialStatus = getTelegramLoginChallengeStatus(challenge.nonce, challenge.pollToken, secret);
+  assert.equal(initialStatus.validToken, true);
+  assert.equal(initialStatus.status, 'pending');
+
+  // 2. Tampered /start nonce is safely ignored with expired message
+  const tamperedStart = resolveTelegramLoginStartCommand(
+    '/start login_00000000000000000000000000000000',
+    { id: 1001, first_name: 'Abebe', username: 'abebe_eth' },
+    'english',
+    secret,
+  );
+  assert.equal(tamperedStart.handled, true);
+  assert.match(tamperedStart.reply?.text ?? '', /expired|አልፎበታል/i);
+
+  // 3. Valid /start login_<nonce> records initiator & returns inline confirm/cancel keyboard
+  const startOutcome = resolveTelegramLoginStartCommand(
+    `/start ${challenge.startParam}`,
+    { id: 777001, first_name: 'Abebe', last_name: 'K', username: 'abebe_eth' },
+    'amharic',
+    secret,
+  );
+  assert.equal(startOutcome.handled, true);
+  assert.match(startOutcome.reply?.text ?? '', /Abebe K/);
+  const confirmBtn = startOutcome.reply?.reply_markup?.inline_keyboard[0]?.[0];
+  const cancelBtn = startOutcome.reply?.reply_markup?.inline_keyboard[0]?.[1];
+  const confirmCb = confirmBtn && 'callback_data' in confirmBtn ? confirmBtn.callback_data : undefined;
+  const cancelCb = cancelBtn && 'callback_data' in cancelBtn ? cancelBtn.callback_data : undefined;
+  assert.equal(confirmCb, `tgauth:confirm:${challenge.nonce}`);
+  assert.equal(cancelCb, `tgauth:cancel:${challenge.nonce}`);
+
+  // 4. Different Telegram account cannot hijack someone else's confirmation button
+  const hijackAttempt = resolveTelegramLoginCallback(
+    confirmCb!,
+    { id: 999888, first_name: 'Intruder', username: 'intruder' },
+    'english',
+    'https://callanalyzer.example',
+  );
+  assert.equal(hijackAttempt.handled, true);
+  assert.match(hijackAttempt.reply?.text ?? '', /different Telegram account/i);
+  assert.equal(
+    getTelegramLoginChallengeStatus(challenge.nonce, challenge.pollToken, secret).status,
+    'pending',
+  );
+
+  // 5. Real initiator confirms -> approved + valid HMAC-signed Telegram session token
+  const approvedOutcome = resolveTelegramLoginCallback(
+    confirmCb!,
+    { id: 777001, first_name: 'Abebe', last_name: 'K', username: 'abebe_eth' },
+    'english',
+    'https://callanalyzer.example',
+  );
+  assert.equal(approvedOutcome.handled, true);
+  assert.match(approvedOutcome.reply?.text ?? '', /Signed in as/);
+
+  const approvedStatus = getTelegramLoginChallengeStatus(challenge.nonce, challenge.pollToken, secret);
+  assert.equal(approvedStatus.validToken, true);
+  assert.equal(approvedStatus.status, 'approved');
+  assert.equal(approvedStatus.user?.uid, 'tg:777001');
+  assert.equal(approvedStatus.user?.username, 'abebe_eth');
+  assert.ok(approvedStatus.sessionToken);
+
+  const verifiedUser = verifyTelegramSessionToken(approvedStatus.sessionToken!, secret);
+  assert.ok(verifiedUser);
+  assert.equal(verifiedUser.uid, 'tg:777001');
+  assert.equal(verifiedUser.telegramId, 777001);
+  assert.equal(verifyTelegramSessionToken(`${approvedStatus.sessionToken!}x`, secret), null);
+
+  // 6. Cancel path marks challenge cancelled cleanly
+  const cancelChallenge = createTelegramLoginChallenge({ lang: 'en', mode: 'login', signingSecret: secret });
+  resolveTelegramLoginStartCommand(
+    `/start ${cancelChallenge.startParam}`,
+    { id: 555002, first_name: 'Sara' },
+    'english',
+    secret,
+  );
+  const cancelledOutcome = resolveTelegramLoginCallback(
+    `tgauth:cancel:${cancelChallenge.nonce}`,
+    { id: 555002, first_name: 'Sara' },
+    'english',
+  );
+  assert.equal(cancelledOutcome.handled, true);
+  assert.match(cancelledOutcome.reply?.text ?? '', /cancelled/i);
+  assert.equal(
+    getTelegramLoginChallengeStatus(cancelChallenge.nonce, cancelChallenge.pollToken, secret).status,
+    'cancelled',
+  );
+
+  // 7. Expired challenge reports expired status cleanly
+  const expiredChallenge = createTelegramLoginChallenge({
+    lang: 'en',
+    nowMs: Date.now() - 20 * 60_000,
+    signingSecret: secret,
+  });
+  const expiredStatus = getTelegramLoginChallengeStatus(
+    expiredChallenge.nonce,
+    expiredChallenge.pollToken,
+    secret,
+  );
+  assert.equal(expiredStatus.validToken, true);
+  assert.equal(expiredStatus.status, 'expired');
+
+  // 8. Client wiring & strict Firebase Rules integrity
+  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  assert.match(ctxSrc, /providerId:\s*'telegram'/);
+  assert.match(ctxSrc, /mergeTelegramWorkspaceIntoGoogleUid/);
+  assert.match(ctxSrc, /connectGoogleFromTelegram/);
+  assert.match(ctxSrc, /PROJECT_UID_MIGRATION_KEY/);
+  assert.match(ctxSrc, /captureLegacyUidForEmail/);
+  assert.match(ctxSrc, /peekLegacyUidForEmail/);
+
+  const profileSetupSrc = fs.readFileSync(path.join(ROOT, 'src/components/ProfileSetupModal.tsx'), 'utf8');
+  assert.match(profileSetupSrc, /isMandatoryGoogleStep/);
+  assert.match(profileSetupSrc, /Connect Google & Finish/);
+
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /profileSetupUid/);
+
+  const authFormSrc = fs.readFileSync(path.join(ROOT, 'src/components/AuthForm.tsx'), 'utf8');
+  assert.match(authFormSrc, /Continue with Telegram/);
+  assert.match(authFormSrc, /completeTelegramSignIn/);
+
+  const settingsSrc = fs.readFileSync(path.join(ROOT, 'src/components/SettingsTab.tsx'), 'utf8');
+  assert.match(settingsSrc, /connectGoogleFromTelegram/);
+
+  const botServerSrc = fs.readFileSync(path.join(ROOT, 'server/telegramBot.ts'), 'utf8');
+  assert.match(botServerSrc, /req\.query\.pollToken/);
+  assert.match(ctxSrc, /\/api\/auth\/telegram\/status\?nonce=.*pollToken=/);
+
+  const rulesSrc = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
+  assert.match(rulesSrc, /isSignedIn\(\) && request\.auth\.token\.email_verified == true/);
+  assert.doesNotMatch(rulesSrc, /tg:/);
+});
+
+test('Higgsfield Video Mode integrates 4 creative packs, bilingual scripts, SFX, social copy, and collapsible CLI prompt generator', () => {
+  assert.equal(PROMO_HIGGSFIELD_PACKS.length, 4);
+  const packIds = PROMO_HIGGSFIELD_PACKS.map((p) => p.id);
+  assert.deepEqual(packIds, ['editorialCollage', 'paperDiorama', 'channelMotion', 'studioCover']);
+
+  // Every Higgsfield scene is registered with Amharic + English narration lines and SFX cues
+  const allSceneIds = Object.keys(PROMO_HIGGSFIELD_SCENE_CATALOG);
+  assert.equal(allSceneIds.length, 16);
+  for (const id of allSceneIds) {
+    assert.equal(isPromoHiggsfieldSceneId(id), true);
+    assert.ok(AMHARIC_HIGGSFIELD_SCENE_LINES[id as keyof typeof AMHARIC_HIGGSFIELD_SCENE_LINES]?.trim().length > 8);
+    assert.ok(ENGLISH_HIGGSFIELD_SCENE_LINES[id as keyof typeof ENGLISH_HIGGSFIELD_SCENE_LINES]?.trim().length > 8);
+    assert.ok(AMHARIC_SCENE_LINES[id]?.trim().length > 8, `Missing Amharic promoAudio line for ${id}`);
+    assert.ok(ENGLISH_SCENE_LINES[id]?.trim().length > 8, `Missing English promoAudio line for ${id}`);
+  }
+  assert.equal(isPromoHiggsfieldSceneId('not_a_higgsfield_scene'), false);
+
+  for (const pack of PROMO_HIGGSFIELD_PACKS) {
+    assert.equal(getPromoHiggsfieldPackById(pack.id).id, pack.id);
+    let cursor = 0;
+    const timeline = pack.scenes.map((s) => {
+      const startSec = cursor;
+      cursor += s.durationSec;
+      return { id: s.id, startSec, endSec: cursor, durationSec: s.durationSec };
+    });
+    const sfx = buildPromoSfxTimeline(timeline);
+    assert.ok(sfx.length >= pack.scenes.length * 2, `Expected SFX cues for ${pack.id}`);
+
+    const caption = buildSocialPostCaption({
+      contentType: 'higgsfield',
+      storyId: 'interview',
+      higgsfieldPackId: pack.id,
+      ctaText: 'Download Call Analyzer - ETH',
+      downloadUrl: APP_TELEGRAM_URL,
+      socialHandle: '@callanalyzer_eth',
+      lang: 'both',
+    });
+    assert.match(caption, /#CallAnalyzerETH/);
+    assert.match(caption, /@callanalyzer_eth/);
+
+    const cli = buildHiggsfieldCliPack({
+      packId: pack.id,
+      aspectRatio: '9:16',
+      headline: pack.defaultHeadline,
+      ctaText: 'Download Now',
+      socialHandle: '@callanalyzer_eth',
+    });
+    assert.match(cli.thumbnailPrompt, /higgsfield generate create nano_banana_pro/);
+    assert.match(cli.photoshootCmd, /higgsfield product-photoshoot create --mode/);
+    const parsedScript = JSON.parse(cli.facelessScriptJson) as {
+      genre: string;
+      style: string;
+      arc: { hook: number; build: number[]; turn: number; payoff: number };
+      blocks: Array<{ vo_line: string; shots: string[] }>;
+    };
+    assert.equal(parsedScript.genre, 'education');
+    assert.equal(parsedScript.blocks.length, 4);
+    assert.ok(parsedScript.blocks[0].shots[0].startsWith('WIDE:'));
+  }
+
+  // Verify PromoVideoStudio & promoSceneRenderer wire Higgsfield Video Mode + collapsible CLI drawer
+  const studioSrc = fs.readFileSync(path.join(ROOT, 'src/components/PromoVideoStudio.tsx'), 'utf8');
+  assert.match(studioSrc, /id:\s*'higgsfield',\s*label:\s*`Higgsfield \(\$\{PROMO_HIGGSFIELD_PACKS\.length\}\)`/);
+  assert.match(studioSrc, /Higgsfield Creative Studio/);
+  assert.match(studioSrc, /Higgsfield CLI Prompt &amp; Script Pack/);
+  assert.match(studioSrc, /handleSelectHiggsfieldPack/);
+  assert.match(studioSrc, /handleCopyHiggsfieldCli/);
+
+  const rendererSrc = fs.readFileSync(path.join(ROOT, 'src/lib/promoSceneRenderer.ts'), 'utf8');
+  assert.match(rendererSrc, /isPromoHiggsfieldSceneId\(scene\.id\)/);
+  assert.match(rendererSrc, /renderHiggsfieldFrame\(/);
+});
+
+test('unanswered outgoing call check-ins detect due calls, auto-resolve on connect, and sanitize delay prefs', () => {
+  const nowMs = Date.UTC(2026, 3, 22, 12, 0, 0);
+  const min = 60_000;
+
+  // Sanitizer defaults & validation
+  const def = sanitizeAlertTypePrefs({});
+  assert.equal(def.unansweredOutgoingReminderEnabled, true);
+  assert.equal(def.unansweredOutgoingReminderDelayMinutes, 10);
+
+  const custom = sanitizeAlertTypePrefs({
+    unansweredOutgoingReminderEnabled: false,
+    unansweredOutgoingReminderDelayMinutes: 15,
+  });
+  assert.equal(custom.unansweredOutgoingReminderEnabled, false);
+  assert.equal(custom.unansweredOutgoingReminderDelayMinutes, 15);
+
+  const invalidDelay = sanitizeAlertTypePrefs({
+    unansweredOutgoingReminderDelayMinutes: 99 as unknown as 5,
+  });
+  assert.equal(invalidDelay.unansweredOutgoingReminderDelayMinutes, 10);
+
+  const contacts = {
+    '0911223344': {
+      key: '0911223344',
+      name: 'Selam',
+      number: '0911223344',
+      tag: 'Family',
+      notes: '',
+      birthday: null,
+      events: [],
+      updatedAt: nowMs,
+    },
+  };
+
+  const calls: CallRecord[] = [
+    // Two unanswered attempts to saved contact Selam (14m and 12m ago -> due for 10m delay)
+    makeCall({ id: 'uo1', number: '0911223344', name: 'Selam', direction: 'outgoing', duration: 0, timestamp: nowMs - 14 * min }),
+    makeCall({ id: 'uo2', number: '+251911223344', name: 'Selam', direction: 'outgoing', duration: 0, timestamp: nowMs - 12 * min }),
+    // Unanswered call to Dawit only 4m ago -> not yet due for 10m delay
+    makeCall({ id: 'uo3', number: '0922334455', name: 'Dawit', direction: 'outgoing', duration: 0, timestamp: nowMs - 4 * min }),
+    // Unanswered call to Hanna 20m ago, followed by a connected incoming call 5m ago -> resolved
+    makeCall({ id: 'uo4', number: '0933445566', name: 'Hanna', direction: 'outgoing', duration: 0, timestamp: nowMs - 20 * min }),
+    makeCall({ id: 'uo5', number: '0933445566', name: 'Hanna', direction: 'incoming', duration: 42, timestamp: nowMs - 5 * min }),
+    // Unsaved number unanswered 18m ago -> due unless onlySavedContacts=true
+    makeCall({ id: 'uo6', number: '0944556677', direction: 'outgoing', duration: 0, timestamp: nowMs - 18 * min }),
+  ];
+
+  const dueAll = findUnansweredOutgoingCalls(calls, {
+    now: new Date(nowMs),
+    delayMinutes: 10,
+    contacts,
+    favorites: new Set(['0911223344']),
+    onlyDue: true,
+  });
+  assert.equal(dueAll.length, 2);
+  // VIP Selam sorted first with 2 coalesced attempts
+  assert.equal(dueAll[0].contactKey, '0911223344');
+  assert.equal(dueAll[0].attemptCount, 2);
+  assert.deepEqual(dueAll[0].attemptIds.sort(), ['uo1', 'uo2']);
+  assert.equal(dueAll[0].isDue, true);
+  assert.equal(dueAll[1].contactKey, '0944556677');
+
+  // onlySavedContacts filters out unsaved 0944556677
+  const dueSavedOnly = findUnansweredOutgoingCalls(calls, {
+    now: new Date(nowMs),
+    delayMinutes: 10,
+    contacts,
+    onlySavedContacts: true,
+    onlyDue: true,
+  });
+  assert.equal(dueSavedOnly.length, 1);
+  assert.equal(dueSavedOnly[0].contactKey, '0911223344');
+
+  // Dismissing both attempt IDs clears Selam
+  const afterDismiss = findUnansweredOutgoingCalls(calls, {
+    now: new Date(nowMs),
+    delayMinutes: 10,
+    contacts,
+    dismissedIds: new Set(['uo1', 'uo2']),
+    onlySavedContacts: true,
+    onlyDue: true,
+  });
+  assert.equal(afterDismiss.length, 0);
+
+  // Verify native Android alarm engine & notification helper wire outgoing unanswered check-ins
+  const engineKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/calllog/CallLogSyncEngine.kt'),
+    'utf8',
+  );
+  assert.match(engineKt, /TYPE_OUTGOING_UNANSWERED/);
+  const notifKt = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/calllog/NotificationHelper.kt'),
+    'utf8',
+  );
+  assert.match(notifKt, /Check on /);
+  assert.match(notifKt, /Call again/);
+});
+
+test('time-based contact milestones unlock 15 min, 30 min, 1 hr, 2 hrs, 3 hrs, and 3+ hrs Special Recognition', () => {
+  assert.deepEqual(
+    CONTACT_BADGE_DEFINITIONS.map((b) => b.shortLabel),
+    ['15 min', '30 min', '1 hr', '2 hrs', '3 hrs', '3+ hrs'],
+  );
+
+  const base = Date.UTC(2026, 3, 1, 9, 0, 0);
+  const calls: CallRecord[] = [
+    // Contact A: 40 min total (2400s) -> unlocks 15 min & 30 min, next is 1 hr
+    makeCall({ id: 'tm1', number: '0911000222', name: 'Meron', direction: 'outgoing', duration: 900, timestamp: base }),
+    makeCall({ id: 'tm2', number: '0911000222', name: 'Meron', direction: 'incoming', duration: 1500, timestamp: base + 86_400_000 }),
+    // Contact B: 3 hrs + 20 min total (12000s) -> unlocks all 6 including 3+ hrs Special Recognition
+    makeCall({ id: 'tm3', number: '0922000333', name: 'Yonas', direction: 'outgoing', duration: 5400, timestamp: base }),
+    makeCall({ id: 'tm4', number: '0922000333', name: 'Yonas', direction: 'incoming', duration: 6600, timestamp: base + 86_400_000 }),
+  ];
+
+  const statuses = computeContactStatuses(calls, {}, 15, base + 2 * 86_400_000);
+  const meron = statuses['0911000222'];
+  const yonas = statuses['0922000333'];
+
+  assert.ok(meron);
+  assert.equal(meron.totalTalkSeconds, 2400);
+  assert.equal(meron.longestCallSeconds, 1500);
+  assert.equal(meron.earnedBadgesCount, 2);
+  assert.equal(meron.currentTierLabel, '30 min');
+  assert.equal(meron.hasSpecialRecognition, false);
+  assert.equal(meron.nextMilestoneLabel, '1 hr');
+  assert.equal(meron.secondsToNextMilestone, 1200);
+
+  assert.ok(yonas);
+  assert.equal(yonas.totalTalkSeconds, 12000);
+  assert.equal(yonas.longestCallSeconds, 6600);
+  assert.equal(yonas.earnedBadgesCount, 6);
+  assert.equal(yonas.currentTierLabel, '3+ hrs');
+  assert.equal(yonas.hasSpecialRecognition, true);
+  assert.equal(yonas.nextMilestoneLabel, null);
+  assert.equal(yonas.secondsToNextMilestone, 0);
+
+  const reconciled = reconcileContactMilestones(statuses, [], [], base + 2 * 86_400_000);
+  const yonasSpecial = reconciled.milestones.find(
+    (m) => m.contactKey === '0922000333' && m.badgeId === 'contact_3h_plus',
+  );
+  assert.ok(yonasSpecial);
+  assert.equal(yonasSpecial.isSpecialRecognition, true);
+  assert.equal(yonasSpecial.shortLabel, '3+ hrs');
+});
+
+test('per-contact day streaks unlock 3d, 5d, 1 week, 2 weeks, 1 month, and 1+ month Special with encouragement nudges', () => {
+  assert.deepEqual(
+    CONTACT_DAY_BADGE_DEFINITIONS.map((b) => b.shortLabel),
+    ['3 days', '5 days', '1 week', '2 weeks', '1 month', '1+ month'],
+  );
+
+  // Sanitizer default and explicit disable for streakEncouragementEnabled
+  assert.equal(sanitizeAlertTypePrefs({}).streakEncouragementEnabled, true);
+  assert.equal(
+    sanitizeAlertTypePrefs({ streakEncouragementEnabled: false }).streakEncouragementEnabled,
+    false,
+  );
+
+  const dayMs = 86_400_000;
+  // Use 09:00 UTC (12:00 EAT) so every day maps cleanly to consecutive EAT calendar days
+  const todayNoonUtc = Date.UTC(2026, 4, 20, 9, 0, 0);
+
+  const calls: CallRecord[] = [];
+  // Contact A (Abebe): 32 consecutive days ending yesterday (today not called yet -> at risk today + 1+ month Special)
+  for (let offset = 32; offset >= 1; offset -= 1) {
+    calls.push(
+      makeCall({
+        id: `day-abebe-${offset}`,
+        number: '0911555111',
+        name: 'Abebe',
+        direction: offset % 2 === 0 ? 'outgoing' : 'incoming',
+        duration: 120,
+        timestamp: todayNoonUtc - offset * dayMs,
+      }),
+    );
+  }
+  // Contact B (Hanna): 5 consecutive days ending today -> unlocks 3d & 5d, called today (not at risk)
+  for (let offset = 4; offset >= 0; offset -= 1) {
+    calls.push(
+      makeCall({
+        id: `day-hanna-${offset}`,
+        number: '0922666222',
+        name: 'Hanna',
+        direction: 'outgoing',
+        duration: 60,
+        timestamp: todayNoonUtc - offset * dayMs,
+      }),
+    );
+  }
+
+  const statuses = computeContactStatuses(calls, {}, 15, todayNoonUtc);
+  const abebe = statuses['0911555111'];
+  const hanna = statuses['0922666222'];
+
+  assert.ok(abebe);
+  assert.equal(abebe.currentStreak, 32);
+  assert.equal(abebe.longestStreak, 32);
+  assert.equal(abebe.earnedDayBadgesCount, 6);
+  assert.equal(abebe.currentDayTierLabel, '1+ month');
+  assert.equal(abebe.hasDaySpecialRecognition, true);
+  assert.equal(abebe.calledToday, false);
+  assert.equal(abebe.streakAtRiskToday, true);
+  assert.ok(abebe.streakEncouragementText);
+  assert.match(abebe.streakEncouragementText!, /32-day|1\+ month|keep/i);
+
+  assert.ok(hanna);
+  assert.equal(hanna.currentStreak, 5);
+  assert.equal(hanna.earnedDayBadgesCount, 2);
+  assert.equal(hanna.currentDayTierLabel, '5 days');
+  assert.equal(hanna.hasDaySpecialRecognition, false);
+  assert.equal(hanna.nextDayMilestoneDays, 7);
+  assert.equal(hanna.nextDayMilestoneLabel, '1 week');
+  assert.equal(hanna.daysUntilNextDayMilestone, 2);
+  assert.equal(hanna.calledToday, true);
+  assert.equal(hanna.streakAtRiskToday, false);
+  assert.ok(hanna.streakEncouragementText);
+
+  // Reconcile emits both day streak milestones (:day:) and talk time milestones (:time:)
+  const reconciled = reconcileContactMilestones(statuses, [], [], todayNoonUtc);
+  const abebeDaySpecial = reconciled.milestones.find(
+    (m) => m.contactKey === '0911555111' && m.badgeId === 'contact_day_31_plus',
+  );
+  assert.ok(abebeDaySpecial);
+  assert.equal(abebeDaySpecial.milestoneKind, 'days');
+  assert.equal(abebeDaySpecial.isSpecialRecognition, true);
+  assert.equal(abebeDaySpecial.shortLabel, '1+ month');
+
+  // Abebe also had 32 * 2 min = 64 min talk time -> unlocks 1 hr talk milestone alongside day streaks
+  const abebeTalk1h = reconciled.milestones.find(
+    (m) => m.contactKey === '0911555111' && m.badgeId === 'contact_1h',
+  );
+  assert.ok(abebeTalk1h);
+  assert.equal(abebeTalk1h.milestoneKind, 'talk_time');
+});
+
 
 
 

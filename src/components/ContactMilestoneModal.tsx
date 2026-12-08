@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Award, Check, Download, Flame, Share2, ShieldCheck, Trophy, X } from 'lucide-react';
+import { Award, Check, Crown, Download, Flame, Share2, ShieldCheck, Trophy, X } from 'lucide-react';
 import { getContactKey } from '@/src/lib/contacts';
+import {
+  formatContactDayStreakLabel,
+  formatContactMilestoneLabel,
+} from '@/src/lib/gamificationConstants';
 import { triggerHaptic } from '@/src/lib/haptics';
 import {
   downloadMilestoneCardPng,
@@ -125,11 +129,36 @@ export function ContactMilestoneModal({
   });
 
   const isStreakOnly = Boolean(milestone?.badgeId.startsWith('streak-'));
+  const isDays =
+    milestone?.milestoneKind === 'days' ||
+    Boolean(milestone?.badgeId.startsWith('contact_day_'));
+  const isSpecial = Boolean(milestone?.isSpecialRecognition);
+  const milestoneLabel = milestone
+    ? milestone.shortLabel ||
+      (isDays
+        ? formatContactDayStreakLabel(milestone.days, milestone.isSpecialRecognition)
+        : formatContactMilestoneLabel(
+            milestone.minutes ?? milestone.days,
+            milestone.isSpecialRecognition,
+          ))
+    : '';
+  const milestoneKind: 'talk_time' | 'days' = isDays ? 'days' : 'talk_time';
+  const milestoneFileSlug = isSpecial
+    ? isDays
+      ? '1plus-month-special'
+      : '3plus-hrs-special'
+    : milestoneLabel
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || `${milestone?.days ?? 0}${isDays ? 'd' : 'm'}`;
 
   useEffect(() => {
     if (!milestone || !canvasRef.current) return;
     drawMilestoneCardCanvas(canvasRef.current, {
       milestoneDays: milestone.days,
+      milestoneLabel,
+      milestoneKind,
+      isSpecialRecognition: isSpecial,
       milestoneTitle: milestone.badgeTitle,
       reachedDate: milestone.reachedDate,
       pointsAwarded: milestone.points,
@@ -143,6 +172,9 @@ export function ContactMilestoneModal({
     });
   }, [
     milestone,
+    milestoneLabel,
+    milestoneKind,
+    isSpecial,
     includeName,
     rawSavedName,
     nickname,
@@ -159,6 +191,9 @@ export function ContactMilestoneModal({
     try {
       drawMilestoneCardCanvas(canvasRef.current, {
         milestoneDays: milestone.days,
+        milestoneLabel,
+        milestoneKind,
+        isSpecialRecognition: isSpecial,
         milestoneTitle: milestone.badgeTitle,
         reachedDate: milestone.reachedDate,
         pointsAwarded: milestone.points,
@@ -170,11 +205,16 @@ export function ContactMilestoneModal({
         dateRangeLabel,
         isStreakOnly,
       });
-      const filename = `call-analyzer-${milestone.days}d-milestone.png`;
+      const filename = `call-analyzer-${milestoneFileSlug}-milestone.png`;
+      const trackWord = isDays ? 'day streak' : 'talk time';
       const result = await shareMilestoneCardImage(canvasRef.current, {
         filename,
-        title: `${milestone.badgeTitle} — ${milestone.days} Days`,
-        text: `Unlocked ${milestone.badgeTitle} (${milestone.days} consecutive days, +${milestone.points} pts) on Call Analyzer - ETH.`,
+        title: isSpecial
+          ? `Special Recognition — ${milestoneLabel}`
+          : `${milestone.badgeTitle} — ${milestoneLabel}`,
+        text: isSpecial
+          ? `Earned Special Recognition (${milestoneLabel} ${trackWord}, +${milestone.points} pts) on Call Analyzer - ETH.`
+          : `Unlocked ${milestone.badgeTitle} (${milestoneLabel} ${trackWord}, +${milestone.points} pts) on Call Analyzer - ETH.`,
       });
       if (result === 'capacitor-share' || result === 'web-share') {
         showNotice('Milestone card shared.', 'success');
@@ -195,6 +235,9 @@ export function ContactMilestoneModal({
     try {
       drawMilestoneCardCanvas(canvasRef.current, {
         milestoneDays: milestone.days,
+        milestoneLabel,
+        milestoneKind,
+        isSpecialRecognition: isSpecial,
         milestoneTitle: milestone.badgeTitle,
         reachedDate: milestone.reachedDate,
         pointsAwarded: milestone.points,
@@ -208,7 +251,7 @@ export function ContactMilestoneModal({
       });
       const delivery = await downloadMilestoneCardPng(
         canvasRef.current,
-        `call-analyzer-${milestone.days}d-milestone.png`,
+        `call-analyzer-${milestoneFileSlug}-milestone.png`,
       );
       showNotice(
         delivery === 'native'
@@ -252,15 +295,36 @@ export function ContactMilestoneModal({
             {/* Header */}
             <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-2xl bg-[#FFF0E6] dark:bg-[#FF6A00]/20 text-[#FF6A00] flex items-center justify-center shrink-0">
-                  <Trophy size={21} />
+                <div
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
+                    isSpecial
+                      ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                      : 'bg-[#FFF0E6] dark:bg-[#FF6A00]/20 text-[#FF6A00]'
+                  }`}
+                >
+                  {isSpecial ? <Crown size={21} /> : <Trophy size={21} />}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[11px] font-semibold text-[#FF6A00] tabular-nums leading-snug break-words">
-                    {milestone.days}-Day Streak{isStreakOnly ? '' : ' Milestone'} · {dateRangeLabel || milestone.reachedDate}
+                  <p
+                    className={`text-[11px] font-semibold tabular-nums leading-snug break-words ${
+                      isSpecial ? 'text-amber-600 dark:text-amber-400' : 'text-[#FF6A00]'
+                    }`}
+                  >
+                    {isSpecial
+                      ? 'Special Recognition'
+                      : isDays
+                        ? `${milestoneLabel} Day Streak`
+                        : `${milestoneLabel} Talk Milestone`}{' '}
+                    · {dateRangeLabel || milestone.reachedDate}
                   </p>
                   <h2 className="text-base font-bold text-[#08246B] dark:text-white leading-snug break-words">
-                    You made {milestone.days} {milestone.days === 1 ? 'day' : 'days'}!
+                    {isSpecial
+                      ? isDays
+                        ? 'Over 1 month consecutive! Keep it going!'
+                        : 'Over 3 hours together!'
+                      : isDays
+                        ? `You hit a ${milestoneLabel} streak!`
+                        : `You reached ${milestoneLabel}!`}
                   </h2>
                 </div>
               </div>
@@ -291,9 +355,23 @@ export function ContactMilestoneModal({
                     <Flame size={14} />
                     <span>+{milestone.points} pts</span>
                   </p>
-                  <p className="text-[11px] text-[#10B981] font-semibold flex items-center justify-end gap-1">
-                    <Award size={12} />
-                    <span>{isStreakOnly ? 'Call streak' : 'Badge unlocked'}</span>
+                  <p
+                    className={`text-[11px] font-semibold flex items-center justify-end gap-1 ${
+                      isSpecial ? 'text-amber-600 dark:text-amber-400' : 'text-[#10B981]'
+                    }`}
+                  >
+                    {isSpecial ? <Crown size={12} /> : <Award size={12} />}
+                    <span>
+                      {isSpecial
+                        ? 'Special Recognition'
+                        : isStreakOnly
+                          ? isDays
+                            ? 'Streak summary'
+                            : 'Talk summary'
+                          : isDays
+                            ? 'Day streak unlocked'
+                            : 'Milestone unlocked'}
+                    </span>
                   </p>
                 </div>
               </div>

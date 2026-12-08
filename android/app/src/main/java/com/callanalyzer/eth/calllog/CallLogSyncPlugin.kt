@@ -174,6 +174,8 @@ class CallLogSyncPlugin : Plugin() {
         val appContext = context.applicationContext
         val fullResync = call.getBoolean("fullResync") ?: false
         val includeHiddenNumbers = call.getBoolean("includeHiddenNumbers") ?: false
+        val explicitSim1Enabled = call.getBoolean("sim1Enabled")
+        val explicitSim2Enabled = call.getBoolean("sim2Enabled")
         val explicitSinceId = getLongArg(call, "sinceId")
         val beforeId = getLongArg(call, "beforeId")?.takeIf { it > 0L }
         val requestedLimit = call.getInt("limit")
@@ -181,6 +183,12 @@ class CallLogSyncPlugin : Plugin() {
         syncExecutor.execute {
             try {
                 val store = CallLogSyncStore(appContext)
+                if (explicitSim1Enabled != null || explicitSim2Enabled != null) {
+                    store.updateSimSyncPrefs(
+                        sim1Enabled = explicitSim1Enabled ?: store.isSim1Enabled(),
+                        sim2Enabled = explicitSim2Enabled ?: store.isSim2Enabled()
+                    )
+                }
 
                 // Run missed-call background evaluation on the first page (when beforeId is null)
                 if (beforeId == null) {
@@ -204,7 +212,9 @@ class CallLogSyncPlugin : Plugin() {
                     afterId = lastWebId,
                     limit = pageLimit,
                     beforeId = beforeId,
-                    includeHiddenNumbers = includeHiddenNumbers
+                    includeHiddenNumbers = includeHiddenNumbers,
+                    sim1Enabled = explicitSim1Enabled ?: store.isSim1Enabled(),
+                    sim2Enabled = explicitSim2Enabled ?: store.isSim2Enabled()
                 )
 
                 val callsArr = JSArray()
@@ -279,10 +289,14 @@ class CallLogSyncPlugin : Plugin() {
         val store = CallLogSyncStore(context)
         val enabled = call.getBoolean("enabled") ?: store.isReminderEnabled()
         val delayMinutes = call.getInt("delayMinutes") ?: store.getDelayMinutes()
+        val outgoingReminderEnabled = call.getBoolean("outgoingReminderEnabled")
+        val outgoingDelayMinutes = call.getInt("outgoingReminderDelayMinutes")
         val quietHoursEnabled = call.getBoolean("quietHoursEnabled") ?: store.isQuietHoursEnabled()
         val quietStartHour = call.getInt("quietStartHour") ?: store.getQuietStartHour()
         val quietEndHour = call.getInt("quietEndHour") ?: store.getQuietEndHour()
         val onlySavedContacts = call.getBoolean("onlySavedContacts") ?: store.isOnlySavedContacts()
+        val sim1Enabled = call.getBoolean("sim1Enabled")
+        val sim2Enabled = call.getBoolean("sim2Enabled")
         val rawKeys = call.getArray("savedNumberKeys")
         val savedNumberKeys: List<String>? = if (rawKeys != null) {
             val list = ArrayList<String>(rawKeys.length())
@@ -302,7 +316,11 @@ class CallLogSyncPlugin : Plugin() {
             quietStartHour = quietStartHour,
             quietEndHour = quietEndHour,
             onlySavedContacts = onlySavedContacts,
-            savedNumberKeys = savedNumberKeys
+            savedNumberKeys = savedNumberKeys,
+            sim1Enabled = sim1Enabled,
+            sim2Enabled = sim2Enabled,
+            outgoingReminderEnabled = outgoingReminderEnabled,
+            outgoingDelayMinutes = outgoingDelayMinutes
         )
         call.resolve(JSObject().put("saved", true))
     }

@@ -9,6 +9,7 @@ import {
   ChevronDown,
   Clock,
   Copy,
+  Crown,
   Download,
   Flame,
   Lock,
@@ -304,6 +305,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
   const [scheduleNote, setScheduleNote] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [statusCardOpen, setStatusCardOpen] = useState(false);
+  const [milestoneTrack, setMilestoneTrack] = useState<'days' | 'talk_time'>('days');
   const [historyLimit, setHistoryLimit] = useState(50);
   const [addingPhoneOpen, setAddingPhoneOpen] = useState(false);
   const [newPhoneInput, setNewPhoneInput] = useState('');
@@ -324,6 +326,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
     if (!contactNumber) return;
     setNumberFilter('all');
     setStatusCardOpen(false);
+    setMilestoneTrack('days');
     setHistoryLimit(50);
     setAddingPhoneOpen(false);
     setNewPhoneInput('');
@@ -1629,16 +1632,30 @@ export const ContactDetailModal = memo(function ContactDetailModal({
           );
         })()}
 
-        {/* Relationship Status Strip: Streak, Score & Badges (Collapsible by default) */}
+        {/* Relationship Status Strip: Day Streaks, Talk Milestones, Score & Badges (Collapsible by default) */}
         {(() => {
-          const statusTier =
-            contactStatus.currentStreak >= 3
-              ? { label: 'Active', tone: 'text-emerald-600 dark:text-emerald-400' }
-              : contactStatus.currentStreak >= 1
-                ? { label: 'Connected', tone: 'text-[#FF6A00]' }
-                : contactStatus.longestStreak >= 3 || contactStatus.totalConnectedDays >= 3
-                  ? { label: 'Warm', tone: 'text-[#4FA3F7]' }
+          const hasAnySpecial =
+            contactStatus.hasDaySpecialRecognition || contactStatus.hasSpecialRecognition;
+          const totalEarned = contactStatus.earnedDayBadgesCount + contactStatus.earnedBadgesCount;
+          const totalPossible = contactStatus.dayBadges.length + contactStatus.badges.length;
+          const statusTier = hasAnySpecial
+            ? { label: 'Special Recognition', tone: 'text-amber-600 dark:text-amber-400' }
+            : contactStatus.currentStreak >= 3
+              ? { label: contactStatus.currentDayTierLabel ?? 'Active Streak', tone: 'text-[#FF6A00]' }
+              : contactStatus.earnedBadgesCount > 0
+                ? { label: contactStatus.currentTierLabel ?? 'Milestone', tone: 'text-emerald-600 dark:text-emerald-400' }
+                : contactStatus.totalTalkSeconds > 0
+                  ? { label: 'Connected', tone: 'text-[#FF6A00]' }
                   : { label: 'Quiet', tone: 'text-[#8A93A0] dark:text-[var(--dark-text-muted)]' };
+          const showEncouragement =
+            alertTypePrefs.streakEncouragementEnabled !== false &&
+            Boolean(contactStatus.streakEncouragementText);
+          const activeBadges =
+            milestoneTrack === 'days' ? contactStatus.dayBadges : contactStatus.badges;
+          const activeEarnedCount =
+            milestoneTrack === 'days'
+              ? contactStatus.earnedDayBadgesCount
+              : contactStatus.earnedBadgesCount;
 
           return (
             <div className="rounded-2xl bg-[#EEF2F6]/80 dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
@@ -1651,12 +1668,20 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div
                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                      contactStatus.currentStreak >= 3
-                        ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/20 text-[#FF6A00]'
-                        : 'bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white border border-[#DDE4EA] dark:border-[var(--dark-border)]'
+                      hasAnySpecial
+                        ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                        : totalEarned > 0 || contactStatus.currentStreak > 0
+                          ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/20 text-[#FF6A00]'
+                          : 'bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white border border-[#DDE4EA] dark:border-[var(--dark-border)]'
                     }`}
                   >
-                    <Flame size={16} />
+                    {hasAnySpecial ? (
+                      <Crown size={16} />
+                    ) : contactStatus.currentStreak > 0 ? (
+                      <Flame size={16} />
+                    ) : (
+                      <Clock size={16} />
+                    )}
                   </div>
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -1673,7 +1698,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                     <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums leading-snug break-words">
                       {statusCardOpen
                         ? contactStatus.statusSubtext
-                        : `${contactStatus.currentStreak}d streak · Best ${contactStatus.longestStreak}d · ${contactStatus.totalConnectedDays}d connected`}
+                        : `${contactStatus.currentStreak}d streak · ${formatDuration(contactStatus.totalTalkSeconds)} total · Best ${contactStatus.longestStreak}d`}
                     </p>
                   </div>
                 </div>
@@ -1685,7 +1710,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                       <span>{contactStatus.contactScore} pts</span>
                     </p>
                     <p className="text-[10px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      {contactStatus.earnedBadgesCount}/{contactStatus.badges.length} badges
+                      {totalEarned}/{totalPossible} tiers
                     </p>
                   </div>
                   <ChevronDown
@@ -1707,16 +1732,55 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                     className="overflow-hidden"
                   >
                     <div className="px-4 pb-4 pt-3 border-t border-[#DDE4EA]/80 dark:border-[var(--dark-border)] space-y-3.5">
+                      {showEncouragement && contactStatus.streakEncouragementText && (
+                        <div
+                          className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2.5 ${
+                            contactStatus.currentStreak >= 31 || contactStatus.streakAtRiskToday
+                              ? 'bg-amber-500/10 border-amber-500/35 text-amber-800 dark:text-amber-200'
+                              : 'bg-[#FFF0E6]/75 dark:bg-[#FF6A00]/10 border-[#FF6A00]/30 text-[#08246B] dark:text-white'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            {contactStatus.currentStreak >= 31 ? (
+                              <Crown size={14} className="text-amber-500 shrink-0" />
+                            ) : (
+                              <Flame size={14} className="text-[#FF6A00] shrink-0" />
+                            )}
+                            <p className="text-[11px] font-medium leading-snug break-words">
+                              {contactStatus.streakEncouragementText}
+                            </p>
+                          </div>
+                          {contactStatus.streakAtRiskToday && (
+                            <button
+                              type="button"
+                              onClick={() => onCallBack(activeNumber)}
+                              className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                            >
+                              <Phone size={11} />
+                              <span>Call</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+
                       <div className="grid grid-cols-3 gap-2 text-center">
                         <div className="py-1.5">
-                          <p className="text-sm font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
+                          <p className="text-sm font-mono font-bold tabular-nums text-[#FF6A00]">
                             {contactStatus.currentStreak}d
                           </p>
                           <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                            Current Streak
+                            Day Streak
                           </p>
                         </div>
                         <div className="py-1.5 border-x border-[#DDE4EA]/80 dark:border-[var(--dark-border)]">
+                          <p className="text-sm font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
+                            {formatDuration(contactStatus.totalTalkSeconds)}
+                          </p>
+                          <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                            Total Talk
+                          </p>
+                        </div>
+                        <div className="py-1.5">
                           <p className="text-sm font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
                             {contactStatus.longestStreak}d
                           </p>
@@ -1724,55 +1788,148 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                             Best Streak
                           </p>
                         </div>
-                        <div className="py-1.5">
-                          <p className="text-sm font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
-                            {contactStatus.totalConnectedDays}d
-                          </p>
-                          <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                            Connected Days
-                          </p>
-                        </div>
                       </div>
 
-                      {contactStatus.nextMilestoneDays !== null && (
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                            <span>
-                              Next goal: {contactStatus.nextMilestoneDays}-Day Badge
+                      {/* Clean 2-track switcher: Day Streaks | Talk Time */}
+                      <div
+                        role="tablist"
+                        aria-label="Contact milestone track"
+                        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]"
+                      >
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={milestoneTrack === 'days'}
+                          onClick={() => setMilestoneTrack('days')}
+                          className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+                            milestoneTrack === 'days'
+                              ? 'bg-[#FF6A00] text-white'
+                              : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                          }`}
+                        >
+                          <Flame size={12} />
+                          <span>Day Streaks ({contactStatus.earnedDayBadgesCount}/{contactStatus.dayBadges.length})</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={milestoneTrack === 'talk_time'}
+                          onClick={() => setMilestoneTrack('talk_time')}
+                          className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+                            milestoneTrack === 'talk_time'
+                              ? 'bg-[#FF6A00] text-white'
+                              : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                          }`}
+                        >
+                          <Clock size={12} />
+                          <span>Talk Time ({contactStatus.earnedBadgesCount}/{contactStatus.badges.length})</span>
+                        </button>
+                      </div>
+
+                      {milestoneTrack === 'days' ? (
+                        contactStatus.hasDaySpecialRecognition ? (
+                          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                              <Crown size={13} className="text-amber-500 shrink-0" />
+                              <span>1+ month Special Recognition achieved</span>
                             </span>
-                            <span className="font-mono font-semibold text-[#08246B] dark:text-white">
-                              {Math.min(contactStatus.currentStreak, contactStatus.nextMilestoneDays)}/{contactStatus.nextMilestoneDays}d
+                            <span className="text-[11px] font-mono font-bold tabular-nums text-amber-700 dark:text-amber-300">
+                              {contactStatus.currentStreak > 0
+                                ? `${contactStatus.currentStreak}d active`
+                                : `Best ${contactStatus.longestStreak}d`}
                             </span>
                           </div>
-                          <div className="h-1.5 w-full rounded-full bg-white dark:bg-[var(--dark-surface)] overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-[#FF6A00] transition-[width] duration-200"
-                              style={{
-                                width: `${Math.min(
-                                  100,
-                                  Math.round(
-                                    (contactStatus.currentStreak / contactStatus.nextMilestoneDays) * 100,
-                                  ),
-                                )}%`,
-                              }}
-                            />
-                          </div>
+                        ) : contactStatus.nextDayMilestoneDays !== null &&
+                          contactStatus.nextDayMilestoneLabel &&
+                          contactStatus.daysUntilNextDayMilestone !== null ? (
+                          (() => {
+                            const pct = Math.min(
+                              100,
+                              Math.round(
+                                (contactStatus.currentStreak / contactStatus.nextDayMilestoneDays) * 100,
+                              ),
+                            );
+                            return (
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                                  <span>
+                                    Next day streak: {contactStatus.nextDayMilestoneLabel}
+                                  </span>
+                                  <span className="font-mono font-semibold text-[#08246B] dark:text-white">
+                                    {contactStatus.currentStreak}/{contactStatus.nextDayMilestoneDays}d · {contactStatus.daysUntilNextDayMilestone}d left
+                                  </span>
+                                </div>
+                                <div className="h-1.5 w-full rounded-full bg-white dark:bg-[var(--dark-surface)] overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-[#FF6A00] transition-[width] duration-200"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })()
+                        ) : null
+                      ) : contactStatus.hasSpecialRecognition ? (
+                        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                            <Crown size={13} className="text-amber-500 shrink-0" />
+                            <span>3+ hrs Special Recognition achieved</span>
+                          </span>
+                          <span className="text-[11px] font-mono font-bold tabular-nums text-amber-700 dark:text-amber-300">
+                            {formatDuration(contactStatus.totalTalkSeconds)}
+                          </span>
                         </div>
-                      )}
+                      ) : contactStatus.nextMilestoneLabel && contactStatus.secondsToNextMilestone !== null ? (
+                        (() => {
+                          const targetSeconds =
+                            contactStatus.totalTalkSeconds + contactStatus.secondsToNextMilestone;
+                          const pct =
+                            targetSeconds > 0
+                              ? Math.min(
+                                  100,
+                                  Math.round((contactStatus.totalTalkSeconds / targetSeconds) * 100),
+                                )
+                              : 0;
+                          return (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                                <span>
+                                  Next talk milestone: {contactStatus.nextMilestoneLabel}
+                                </span>
+                                <span className="font-mono font-semibold text-[#08246B] dark:text-white">
+                                  {formatDuration(contactStatus.totalTalkSeconds)} · {formatDuration(contactStatus.secondsToNextMilestone)} left
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-full rounded-full bg-white dark:bg-[var(--dark-surface)] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-[#FF6A00] transition-[width] duration-200"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })()
+                      ) : null}
 
                       <div className="space-y-2 pt-1">
                         <div className="flex items-center justify-between gap-2">
                           <p className="text-[11px] font-semibold text-[#08246B] dark:text-white flex items-center gap-1.5">
                             <Award size={13} className="text-[#FF6A00]" />
-                            Contact Badges ({contactStatus.earnedBadgesCount}/{contactStatus.badges.length})
+                            {milestoneTrack === 'days'
+                              ? `Day Streak Badges (${activeEarnedCount}/${activeBadges.length})`
+                              : `Talk Time Badges (${activeEarnedCount}/${activeBadges.length})`}
                           </p>
                           {onShareMilestone &&
-                            (contactStatus.earnedBadgesCount > 0 ||
+                            (totalEarned > 0 ||
                               contactStatus.currentStreak > 0 ||
-                              contactStatus.longestStreak > 0) && (() => {
+                              contactStatus.totalTalkSeconds > 0) && (() => {
+                              const topTrackBadge = [...activeBadges]
+                                .reverse()
+                                .find((b) => b.earned);
                               const shareRecord = buildContactMilestoneShareRecord(
                                 contactStatus,
                                 contactMilestones,
+                                topTrackBadge,
                               );
                               if (!shareRecord) return null;
                               return (
@@ -1782,13 +1939,13 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                                   className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-[11px] font-semibold text-white flex items-center gap-1 whitespace-nowrap transition-colors"
                                 >
                                   <Share2 size={11} />
-                                  <span>{contactStatus.earnedBadgesCount > 0 ? 'Share Milestone' : 'Share Streak'}</span>
+                                  <span>{totalEarned > 0 ? 'Share Milestone' : 'Share Summary'}</span>
                                 </button>
                               );
                             })()}
                         </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                          {contactStatus.badges.map((badge) => {
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {activeBadges.map((badge) => {
                             const handleBadgeClick = () => {
                               if (!badge.earned || !onShareMilestone) return;
                               const record = buildContactMilestoneShareRecord(
@@ -1799,6 +1956,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                               if (record) onShareMilestone(record);
                             };
                             const isInteractive = badge.earned && Boolean(onShareMilestone);
+                            const isSpecial = Boolean(badge.isSpecialRecognition);
                             return (
                               <button
                                 key={badge.id}
@@ -1807,16 +1965,31 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                                 onClick={handleBadgeClick}
                                 className={`text-left rounded-xl border px-2.5 py-2 space-y-0.5 transition-colors ${
                                   badge.earned
-                                    ? 'bg-white dark:bg-[var(--dark-surface)] border-[#FF6A00]/45 hover:border-[#FF6A00]'
+                                    ? isSpecial
+                                      ? 'bg-amber-500/12 border-amber-500/60 hover:border-amber-500'
+                                      : 'bg-white dark:bg-[var(--dark-surface)] border-[#FF6A00]/45 hover:border-[#FF6A00]'
                                     : 'bg-white/50 dark:bg-[var(--dark-surface)]/50 border-[#DDE4EA] dark:border-[var(--dark-border)] opacity-70 cursor-default'
                                 }`}
                               >
                                 <div className="flex items-center justify-between gap-1">
-                                  <span className="text-xs font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
-                                    {badge.days}d
+                                  <span
+                                    className={`text-xs font-mono font-bold tabular-nums ${
+                                      badge.earned && isSpecial
+                                        ? 'text-amber-700 dark:text-amber-300'
+                                        : 'text-[#08246B] dark:text-white'
+                                    }`}
+                                  >
+                                    {badge.shortLabel ??
+                                      (badge.kind === 'days'
+                                        ? `${badge.days}d`
+                                        : `${badge.minutes ?? badge.days}m`)}
                                   </span>
                                   {badge.earned ? (
-                                    <Check size={12} className="text-[#10B981] shrink-0" />
+                                    isSpecial ? (
+                                      <Crown size={12} className="text-amber-500 shrink-0" />
+                                    ) : (
+                                      <Check size={12} className="text-[#10B981] shrink-0" />
+                                    )
                                   ) : (
                                     <Lock size={11} className="text-[#8A93A0] shrink-0" />
                                   )}
@@ -1836,7 +2009,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                       </div>
 
                       <p className="text-[10px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] tabular-nums">
-                        Score breakdown: {contactStatus.totalConnectedDays} connected day{contactStatus.totalConnectedDays === 1 ? '' : 's'} · {contactStatus.quickCallbacksCount} quick callback{contactStatus.quickCallbacksCount === 1 ? '' : 's'} · {contactStatus.taggedOrNotedCallsCount} tagged/noted call{contactStatus.taggedOrNotedCallsCount === 1 ? '' : 's'} · EAT (UTC+3)
+                        Score breakdown: {formatDuration(contactStatus.totalTalkSeconds)} talk time · {contactStatus.quickCallbacksCount} quick callback{contactStatus.quickCallbacksCount === 1 ? '' : 's'} · {contactStatus.taggedOrNotedCallsCount} tagged/noted call{contactStatus.taggedOrNotedCallsCount === 1 ? '' : 's'} · EAT (UTC+3)
                       </p>
                     </div>
                   </motion.div>

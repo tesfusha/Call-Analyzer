@@ -1,3 +1,5 @@
+import { APP_VERSION, APP_VERSION_CODE } from '@/src/lib/appInfo';
+
 export type PromoStoryId = 'interview' | 'birthday' | 'emergency' | 'quietSelam' | 'holiday' | 'v109';
 
 export type PromoStorySceneId =
@@ -117,15 +119,16 @@ export const PROMO_STORIES: ReadonlyArray<PromoStoryDefinition> = [
   },
   {
     id: 'v109',
-    title: '06. v1.0.9 B21: Widget & Bilingual UI',
-    shortLabel: 'v1.0.9 Build 21',
-    tagline: 'Android Home-Screen Widget, English & አማርኛ bilingual UI, and carrier bundle alerts.',
-    defaultHeadline: 'Call Analyzer v1.0.9 Build 21 is here.',
+    title: `06. v${APP_VERSION} B${APP_VERSION_CODE}: Ride, Packages & Wishes`,
+    shortLabel: `v${APP_VERSION} Build ${APP_VERSION_CODE}`,
+    tagline:
+      '1-tap Ride (8294) & Delivery calls, redesigned Usage Packages & SIM budgets, plus pre-filled social wishes.',
+    defaultHeadline: `Call Analyzer v${APP_VERSION} Build ${APP_VERSION_CODE} is here.`,
     scenes: [
-      { id: 'story_v109_widget', shortTitle: 'Home-Screen Widget', durationSec: 4.3 },
-      { id: 'story_v109_bilingual', shortTitle: 'English / አማርኛ UI', durationSec: 4.4 },
-      { id: 'story_v109_bundles', shortTitle: 'Carrier Bundles & Work', durationSec: 4.6 },
-      { id: 'story_v109_cta', shortTitle: 'Get v1.0.9 Build 21', durationSec: 4.0 },
+      { id: 'story_v109_widget', shortTitle: 'Ride 8294 & Delivery', durationSec: 4.3 },
+      { id: 'story_v109_bilingual', shortTitle: 'Usage Packages & SIMs', durationSec: 4.4 },
+      { id: 'story_v109_bundles', shortTitle: 'Wishes & Talent Hub', durationSec: 4.6 },
+      { id: 'story_v109_cta', shortTitle: `Get v${APP_VERSION} B${APP_VERSION_CODE}`, durationSec: 4.0 },
     ],
   },
 ];
@@ -315,38 +318,42 @@ export function getStoryScenePromoCopy(id: PromoStorySceneId, headline: string):
         bullet2: 'Download Call Analyzer - ETH for Android',
       };
 
-    // Story 6: v1.0.9 Build 21 — Widget & Bilingual UI
+    // Story 6: Latest Release (v1.0.10 Build 24)
     case 'story_v109_widget':
       return {
-        kicker: 'v1.0.9 Build 21 · Native Android Widget',
-        title: customHook || 'Today’s Ethiopian Date & Missed Calls at a Glance',
-        subtitle: 'A lightweight Kotlin home-screen widget brings your EC calendar, unreturned missed calls, and remaining voice minutes right to your launcher.',
-        bullet1: 'Zero caller PII stored or rendered on home screen',
-        bullet2: '1-tap deep links to Calendar, Reminders & Usage',
+        kicker: `v${APP_VERSION} Build ${APP_VERSION_CODE} · Ride & Delivery Short Calls`,
+        title: customHook || 'Dial Ride 8294, Yango 8610 & Delivery in 1 Tap',
+        subtitle:
+          'Call Ethiopian ride-hailing, food delivery, and Addis couriers straight from Calls, Usage → Carrier, or Quick Actions without memorizing numbers.',
+        bullet1: 'Ride 8294, Yango 8610, food delivery & couriers ready',
+        bullet2: '1-tap dialing right beside USSD & offline 991/907 hotlines',
       };
     case 'story_v109_bilingual':
       return {
-        kicker: 'v1.0.9 Build 21 · Full Bilingual UI',
-        title: 'Switch Between English and አማርኛ Instantly',
-        subtitle: 'Enjoy the entire app navigation, onboarding, Calls, Analytics, and Settings in Amharic or English with instant persistence.',
-        bullet1: 'Complete navigation & settings translation parity',
-        bullet2: 'Maintains strict Bright and Dark theme perfection',
+        kicker: `v${APP_VERSION} Build ${APP_VERSION_CODE} · Usage Packages & SIM Budgets`,
+        title: 'Redesigned Usage Packages & Collapsible SIM Budgets',
+        subtitle:
+          'Manage Ethio Telecom & Safaricom SIM 1 / SIM 2 packages cleanly with collapsible budget editing, filtered Dual-SIM stats, and full English / አማርኛ UI.',
+        bullet1: 'Clean SIM 1 & SIM 2 package bars with collapsible editor',
+        bullet2: 'Per-contact search, 3-tile Carrier tab & Merge in Contacts',
       };
     case 'story_v109_bundles':
       return {
-        kicker: 'v1.0.9 Build 21 · Carrier Money-Saver',
-        title: 'Ethio Telecom (09x) & Safaricom (07x) Bundles',
-        subtitle: 'Track voice package expiry, prefix-aware outgoing splits, and generate professional Work Expense PDF reports.',
-        bullet1: 'Low-minute (<15%) & 24h expiry alerts',
-        bullet2: 'Work vs Personal SIM mode & expense tracking',
+        kicker: `v${APP_VERSION} Build ${APP_VERSION_CODE} · Instant Wishes & Talent Hub`,
+        title: 'Pre-Filled Holiday Wishes & Ethiopian Talent Hub',
+        subtitle:
+          'Open the instant Wishes & Alerts Bell, pick any Ethiopian holiday horizontally, send pre-filled SMS/WhatsApp/Telegram/Instagram wishes, and connect in Career Chat.',
+        bullet1: 'Auto pre-filled Amharic & English social greetings',
+        bullet2: '2-per-row Ethiopian Talent Hub with live Career Chat',
       };
     case 'story_v109_cta':
       return {
-        kicker: 'Call Analyzer - ETH v1.0.9 Build 21',
+        kicker: `Call Analyzer - ETH v${APP_VERSION} Build ${APP_VERSION_CODE}`,
         title: 'Experience the Best Ethiopian Call Companion',
-        subtitle: 'Dual-SIM insights, 13-month calendar, native widget, and full bilingual reach.',
-        bullet1: 'Private on-device call logs & secure storage',
-        bullet2: 'Download Call Analyzer - ETH on Android today',
+        subtitle:
+          'Ride & Delivery short calls, Dual-SIM Usage Packages, pre-filled social wishes, and 100% on-device privacy.',
+        bullet1: 'Private on-device call logs, contacts & PIN/Biometric lock',
+        bullet2: `Download Call Analyzer - ETH v${APP_VERSION} (B${APP_VERSION_CODE}) today`,
       };
   }
 }
@@ -402,15 +409,14 @@ export const AMHARIC_STORY_SCENE_LINES: Record<PromoStorySceneId, string> = {
   story_holiday_cta:
     'የኢትዮጵያ ካላንደር እና የበዓል ምኞቶች በአንድ አፕ! ኮል አናላይዘር ኢትዮጵያን አሁኑኑ ይጫኑ!',
 
-  // Story 6: v1.0.9 Build 21
+  // Story 6: Latest Release (v1.0.10 Build 24)
   story_v109_widget:
-    'አዲሱ የአንድሮይድ መነሻ ገጽ ዊጀት፣ የዛሬውን የኢትዮጵያ ቀን፣ ያልተመለሱ ጥሪዎች እና ቀሪ የድምጽ ደቂቃዎች ያለ ፎቶ ቁጥር በግልጽ ያሳያል።',
+    'በአዲሱ ማሻሻያ፣ ራይድ 8294፣ ያንጎ 8610 እና የምግብ ዴሊቨሪ ቁጥሮችን ሳይፈልጉ በአንድ ንክኪ ወዲያውኑ ይደውሉ!',
   story_v109_bilingual:
-    'አጠቃላይ አፑን፣ ጥሪዎችን፣ ትንታኔዎችን እና ቅንብሮችን በአንድ ንክኪ ወደ አማርኛ ወይም እንግሊዝኛ መቀየር ይችላሉ።',
+    'የኢትዮ ቴሌኮም እና ሳፋሪኮም ፓኬጆችንና ወርሃዊ በጀትን በንጹሕ Usage ፓኬጆች ገጽ በአማርኛም ሆነ በእንግሊዝኛ ይቆጣጠሩ።',
   story_v109_bundles:
-    'የኢትዮ ቴሌኮም (09x) እና ሳፋሪኮም (07x) የድምጽ ጥቅል አጠቃቀምን ይከታተሉ፤ የስራ ወጪ ሪፖርትም በPDF ያውርዱ።',
-  story_v109_cta:
-    'በሁለት ሲም፣ በኢትዮጵያ ካላንደር እና በአዲሱ ዊጀት የተሟላውን ኮል አናላይዘር ኢትዮጵያ 1.0.9 አሁኑኑ ያውርዱ!',
+    'በፈጣን የምኞት ደወል የኢትዮጵያ በዓላትን መርጠው በSMS፣ WhatsApp፣ Telegram እና Instagram የተዘጋጀ ምኞት ይላኩ፤ የሥራ ባለሙያዎችንም ያግኙ።',
+  story_v109_cta: `የራይድ ጥሪ፣ የUsage ፓኬጆች እና የበዓል ምኞቶች በአንድ አፕ! ኮል አናላይዘር ኢትዮጵያ v${APP_VERSION} (Build ${APP_VERSION_CODE}) አሁኑኑ ያውርዱ!`,
 };
 
 export const ENGLISH_STORY_SCENE_LINES: Record<PromoStorySceneId, string> = {
@@ -464,13 +470,12 @@ export const ENGLISH_STORY_SCENE_LINES: Record<PromoStorySceneId, string> = {
   story_holiday_cta:
     'Ethiopian calendar and holiday wishes together in one app. Download Call Analyzer Ethiopia.',
 
-  // Story 6: v1.0.9 Build 21
+  // Story 6: Latest Release (v1.0.10 Build 24)
   story_v109_widget:
-    'The new native Android Home-Screen Widget displays today’s Ethiopian Date, missed calls, and voice bundles at a glance.',
+    'Dial Ride 8294, Yango 8610, food delivery, and Addis couriers in one tap right from Calls or Usage Carrier.',
   story_v109_bilingual:
-    'Switch the entire app UI between English and አማርኛ instantly across navigation, analytics, and settings.',
+    'Track Ethio Telecom and Safaricom SIM 1 and SIM 2 Voice Packages with collapsible monthly budgets in English or Amharic.',
   story_v109_bundles:
-    'Track Ethio Telecom (09x) and Safaricom (07x) bundles with low-minute alerts and Work Expense PDF reports.',
-  story_v109_cta:
-    'Experience Call Analyzer - ETH v1.0.9 Build 21 with native Android widget and bilingual reach.',
+    'Open the instant Wishes Bell, scroll Ethiopian holidays horizontally, send pre-filled WhatsApp, Telegram, or SMS greetings, and explore Ethiopian Talent Hub.',
+  story_v109_cta: `Experience Call Analyzer - ETH v${APP_VERSION} Build ${APP_VERSION_CODE} — Ride short calls, Usage Packages, and pre-filled social wishes.`,
 };

@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Check,
   Delete,
+  ExternalLink,
   Eye,
   EyeOff,
   Fingerprint,
@@ -10,6 +11,7 @@ import {
   Lock,
   LogOut,
   Mail,
+  Send,
   ShieldCheck,
 } from 'lucide-react';
 import { BrandLogo } from '@/src/components/BrandLogo';
@@ -31,6 +33,11 @@ export function AppLockOverlay({
   onSendPasswordReset,
   authEmail,
   authProvider,
+  isTelegramSession = false,
+  telegramUsername = null,
+  telegramId = null,
+  onStartTelegramVerify,
+  onPollTelegramVerify,
   lockUntil = 0,
   pinEnabled = true,
   biometricEnabled = false,
@@ -45,6 +52,26 @@ export function AppLockOverlay({
   onSendPasswordReset?: (email: string) => Promise<LockActionResult>;
   authEmail?: string | null;
   authProvider?: 'google' | 'password' | null;
+  isTelegramSession?: boolean;
+  telegramUsername?: string | null;
+  telegramId?: number | null;
+  onStartTelegramVerify?: () => Promise<{
+    ok: boolean;
+    nonce?: string;
+    pollToken?: string;
+    deepLinkUrl?: string;
+    nativeAppUrl?: string;
+    botUsername?: string;
+    error?: string;
+  }>;
+  onPollTelegramVerify?: (
+    nonce: string,
+    pollToken: string,
+  ) => Promise<{
+    status: string;
+    user?: { telegramId: number };
+    error?: string;
+  }>;
   lockUntil?: number;
   pinEnabled?: boolean;
   biometricEnabled?: boolean;
@@ -70,6 +97,12 @@ export function AppLockOverlay({
   const [newPin, setNewPin] = useState('');
   const [confirmNewPin, setConfirmNewPin] = useState('');
   const [savingNewPin, setSavingNewPin] = useState(false);
+  const [tgChallenge, setTgChallenge] = useState<{
+    nonce: string;
+    pollToken: string;
+    deepLinkUrl: string;
+    botUsername?: string;
+  } | null>(null);
 
   const remainingMs = Math.max(0, lockUntil - now);
   const isCoolingDown = remainingMs > 0;
@@ -143,6 +176,7 @@ export function AppLockOverlay({
     setRecoveryInfo('');
     setNewPin('');
     setConfirmNewPin('');
+    setTgChallenge(null);
   };
 
   const closeRecovery = () => {
@@ -152,6 +186,75 @@ export function AppLockOverlay({
     setRecoveryInfo('');
     setNewPin('');
     setConfirmNewPin('');
+    setTgChallenge(null);
+  };
+
+  useEffect(() => {
+    if (recoveryStage !== 'verify' || !tgChallenge || !onPollTelegramVerify) return;
+    let cancelled = false;
+    const pollOnce = async () => {
+      const res = await onPollTelegramVerify(tgChallenge.nonce, tgChallenge.pollToken);
+      if (cancelled) return;
+      if (res.status === 'approved' && res.user) {
+        if (telegramId && res.user.telegramId !== telegramId) {
+          setTgChallenge(null);
+          setRecoveryError('Signed in with a different Telegram account. Use the same account to reset PIN.');
+          return;
+        }
+        triggerHaptic('success');
+        setTgChallenge(null);
+        setRecoveryStage('reset');
+      } else if (res.status === 'cancelled') {
+        setTgChallenge(null);
+        setRecoveryError('Telegram verification was cancelled.');
+      } else if (res.status === 'expired') {
+        setTgChallenge(null);
+        setRecoveryError('Telegram confirmation expired. Tap Verify with Telegram again.');
+      }
+    };
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void pollOnce();
+      }
+    }, 1800);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void pollOnce();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [recoveryStage, tgChallenge, onPollTelegramVerify, telegramId]);
+
+  const handleStartTelegramVerify = async () => {
+    if (!onStartTelegramVerify) return;
+    setRecoveryError('');
+    setRecoveryInfo('');
+    setVerifyBusy(true);
+    try {
+      const res = await onStartTelegramVerify();
+      if (!res.ok || !res.nonce || !res.pollToken || !res.deepLinkUrl) {
+        setRecoveryError(res.error || 'Could not start Telegram verification.');
+        return;
+      }
+      setTgChallenge({
+        nonce: res.nonce,
+        pollToken: res.pollToken,
+        deepLinkUrl: res.deepLinkUrl,
+        botUsername: res.botUsername,
+      });
+      const anchor = document.createElement('a');
+      anchor.href = res.deepLinkUrl;
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      anchor.click();
+    } finally {
+      setVerifyBusy(false);
+    }
   };
 
   const handleVerifyIdentity = async (e?: React.FormEvent) => {
@@ -251,9 +354,11 @@ export function AppLockOverlay({
             </h1>
             <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
               {recoveryStage === 'verify'
-                ? authProvider === 'google'
-                  ? 'Confirm your Google account to set a new PIN or remove PIN lock'
-                  : `Verify password for ${authEmail || 'your account'} to reset your PIN`
+                ? isTelegramSession
+                  ? `Confirm in Telegram (${telegramUsername ? '@' + telegramUsername : 'your account'}) to set a new PIN or remove PIN lock`
+                  : authProvider === 'google'
+                    ? 'Confirm your Google account to set a new PIN or remove PIN lock'
+                    : `Verify password for ${authEmail || 'your account'} to reset your PIN`
                 : recoveryStage === 'reset'
                   ? 'Identity verified. Set a new 4-digit PIN or remove PIN lock.'
                   : biometricEnabled && !showPinPad
@@ -263,7 +368,7 @@ export function AppLockOverlay({
           </div>
         </div>
 
-        {/* Recovery Stage 1: Verify Identity (Password + Forgot Password, or Google Re-Auth) */}
+        {/* Recovery Stage 1: Verify Identity (Password + Forgot Password, Google, or Telegram) */}
         {recoveryStage === 'verify' ? (
           <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 text-left space-y-3.5 shadow-sm">
             {recoveryError && (
@@ -277,7 +382,39 @@ export function AppLockOverlay({
               </p>
             )}
 
-            {authProvider === 'google' ? (
+            {isTelegramSession ? (
+              <div className="space-y-2.5">
+                {tgChallenge ? (
+                  <div className="rounded-xl bg-[#0088CC]/10 border border-[#0088CC]/30 p-3 space-y-2.5">
+                    <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                      Waiting for Telegram confirmation...
+                    </p>
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      Tap Confirm Sign-In in our Telegram bot{tgChallenge.botUsername ? ` (@${tgChallenge.botUsername})` : ''}.
+                    </p>
+                    <a
+                      href={tgChallenge.deepLinkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#0088CC] hover:bg-[#0077B5] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <ExternalLink size={14} />
+                      Open Telegram Bot
+                    </a>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={verifyBusy || !onStartTelegramVerify}
+                    onClick={() => void handleStartTelegramVerify()}
+                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#0088CC] hover:bg-[#0077B5] disabled:opacity-50 text-xs font-semibold text-white flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Send size={15} />
+                    {verifyBusy ? 'Opening Telegram...' : 'Verify with Telegram Bot'}
+                  </button>
+                )}
+              </div>
+            ) : authProvider === 'google' ? (
               <div className="space-y-2.5">
                 <button
                   type="button"

@@ -1,5 +1,11 @@
 import QRCode from 'qrcode';
-import { APP_NAME, APP_TELEGRAM_HANDLE, APP_TELEGRAM_URL, APP_VERSION } from '@/src/lib/appInfo';
+import {
+  APP_NAME,
+  APP_TELEGRAM_HANDLE,
+  APP_TELEGRAM_URL,
+  APP_VERSION,
+  APP_VERSION_CODE,
+} from '@/src/lib/appInfo';
 import type { PromoStoryId } from '@/src/lib/promoStories';
 
 export type PromoCaptionMode = 'off' | 'en' | 'am';
@@ -479,6 +485,66 @@ export function buildPromoSfxTimeline(
         at(0.12, 'whoosh', 0.65);
         at(0.34, 'success', 0.86);
         break;
+
+      // Higgsfield Creative Campaigns (Editorial Collage, Paper Diorama, Channel-Motion & Studio Cover)
+      case 'hf_col_hook':
+      case 'hf_dio_morning':
+        at(0.10, 'whoosh', 0.7);
+        at(0.32, 'tick', 0.74);
+        at(0.62, 'chime', 0.78);
+        break;
+      case 'hf_col_dualsim':
+      case 'hf_dio_spend':
+        at(0.14, 'tick', 0.72);
+        at(0.34, 'tick', 0.74);
+        at(0.56, 'tap', 0.78);
+        at(0.76, 'chime', 0.8);
+        break;
+      case 'hf_col_calendar':
+      case 'hf_dio_vault':
+        at(0.14, 'whoosh', 0.72);
+        at(0.42, 'smsPop', 0.82);
+        at(0.70, 'success', 0.82);
+        break;
+      case 'hf_ch_hook':
+        at(0.06, 'riser', 0.72);
+        at(0.24, 'impact', 0.88);
+        at(0.58, 'tick', 0.74);
+        break;
+      case 'hf_ch_build':
+        at(0.08, 'whoosh', 0.76);
+        at(0.28, 'impact', 0.78);
+        at(0.50, 'tap', 0.8);
+        at(0.72, 'tick', 0.74);
+        break;
+      case 'hf_ch_turn':
+        at(0.10, 'impact', 0.8);
+        at(0.44, 'smsPop', 0.82);
+        at(0.74, 'chime', 0.82);
+        break;
+      case 'hf_st_cover':
+        at(0.08, 'impact', 0.86);
+        at(0.34, 'cameraShutter', 0.86);
+        at(0.68, 'chime', 0.78);
+        break;
+      case 'hf_st_float':
+        at(0.12, 'whoosh', 0.74);
+        at(0.38, 'cameraShutter', 0.78);
+        at(0.68, 'tap', 0.76);
+        break;
+      case 'hf_st_carousel':
+        at(0.12, 'whoosh', 0.72);
+        at(0.36, 'tap', 0.78);
+        at(0.62, 'tap', 0.78);
+        at(0.80, 'chime', 0.8);
+        break;
+      case 'hf_col_outro':
+      case 'hf_dio_outro':
+      case 'hf_ch_payoff':
+      case 'hf_st_outro':
+        at(0.10, 'whoosh', 0.68);
+        at(0.30, 'success', 0.88);
+        break;
       default:
         at(0.40, 'tap', 0.76);
         break;
@@ -567,9 +633,9 @@ const STORY_SOCIAL_COPY: Record<
     extraTags: ['#EthiopianCalendar', '#MelkamBeal', '#Ethiopia'],
   },
   v109: {
-    am: '🚀 ኮል አናላይዘር v1.0.9 Build 21 ተለቀቀ! አዲሱ የአንድሮይድ መነሻ ገጽ ዊጀት፣ ሙሉ የአማርኛ/እንግሊዝኛ UI እና የስራ ወጪ PDF ሪፖርት።',
-    en: '🚀 Call Analyzer v1.0.9 Build 21 is live! Native Android Home-Screen Widget, full English & አማርኛ UI toggle, and Work Expense PDF reports.',
-    extraTags: ['#CallAnalyzer', '#AndroidWidget', '#EthiopiaTech'],
+    am: `🚀 ኮል አናላይዘር v${APP_VERSION} (Build ${APP_VERSION_CODE}) ተለቀቀ! የራይድ (8294)፣ ያንጎ (8610) እና ዴሊቨሪ 1-ንክኪ ጥሪዎች፣ የተሻሻለ Usage ፓኬጆች እና SIM በጀት፣ እና ፈጣን የበዓል ምኞት መላኪያ።`,
+    en: `🚀 Call Analyzer v${APP_VERSION} (Build ${APP_VERSION_CODE}) is live! 1-tap Ride (8294), Yango (8610) & Delivery calls, redesigned Usage Packages & SIM budgets, and pre-filled SMS/WhatsApp/Telegram/Instagram wishes.`,
+    extraTags: ['#CallAnalyzer', `#v${APP_VERSION.replace(/\./g, '')}`, `#Build${APP_VERSION_CODE}`, '#EthiopiaTech'],
   },
 };
 
@@ -598,9 +664,9 @@ const SHOTCRAFT_PACK_SOCIAL_COPY: Record<
     extraTags: ['#PrivacyFirst', '#ZeroCloud', '#StayConnected'],
   },
   newVersionUpdate: {
-    am: `🚀 አዲሱ የCall Analyzer - ETH v${APP_VERSION} ማሻሻያ ወጥቷል! ፈጣን የፕሮፋይል ዝግጅት (ስም፣ ስልክ፣ ባዮ እና አቫታር)፣ በSaved Contacts ላይ Wish/Schedule/Details ከፊት (Compact ወይም Labeled)፣ ራስ-ሰር የ5 ደቂቃ Fingerprint/PIN መቆለፊያ እና ትልቅ Outfit ፊደል — ዛሬውኑ ያዘምኑ!`,
-    en: `🚀 Call Analyzer - ETH v${APP_VERSION} is live! Guided profile setup with instant saving, cleaner Saved Contacts with front Wish/Schedule/Details (Compact or Labeled in Appearance), auto 5-min Fingerprint/PIN App Lock & Large Outfit defaults — update today!`,
-    extraTags: [`#v${APP_VERSION.replace(/\./g, '')}`, '#NewUpdate', '#AppUpdate'],
+    am: `🚀 አዲሱ Call Analyzer - ETH v${APP_VERSION} (Build ${APP_VERSION_CODE}) ወጥቷል! የራይድ (8294)፣ ያንጎ (8610) እና የዴሊቨሪ 1-ንክኪ ጥሪዎች፣ የተሻሻለ የUsage ፓኬጆች እና SIM በጀት፣ ፈጣን የበዓል ምኞት መላኪያ (SMS/WhatsApp/Telegram/Instagram) እና የኢትዮጵያ የሥራ ባለሙያዎች መድረክ — ዛሬውኑ ያዘምኑ!`,
+    en: `🚀 Call Analyzer - ETH v${APP_VERSION} (Build ${APP_VERSION_CODE}) is live! 1-tap Ride (8294), Yango (8610) & Delivery short calls, redesigned Usage Packages & collapsible SIM budgets, instant Bell with horizontal holidays & pre-filled SMS/WhatsApp/Telegram/Instagram wishes, plus Ethiopian Talent Hub — update today!`,
+    extraTags: [`#v${APP_VERSION.replace(/\./g, '')}`, `#Build${APP_VERSION_CODE}`, '#NewUpdate', '#RideEthiopia'],
   },
 };
 
@@ -625,11 +691,38 @@ const EXPLAINER_PACK_SOCIAL_COPY: Record<
   },
 };
 
+const HIGGSFIELD_PACK_SOCIAL_COPY: Record<
+  'editorialCollage' | 'paperDiorama' | 'channelMotion' | 'studioCover',
+  { am: string; en: string; extraTags: string[] }
+> = {
+  editorialCollage: {
+    am: '📰 በየወሩ ከ1,400 ብር በላይ የስልክ ሂሳብዎ የት እንደሚሄድ ይወቁ! ኢትዮ ቴሌኮም እና ሳፋሪኮም Dual-SIM ክትትል + ባለ 13 ወር የኢትዮጵያ ካላንደር በአንድ አፕ!',
+    en: '📰 Ever wonder where 1,400+ ETB in monthly airtime goes? Compare Ethio Telecom & Safaricom Dual-SIM spend + 13-month Ethiopian Calendar in one private app!',
+    extraTags: ['#EditorialExplainer', '#SaveETB', '#DualSIM'],
+  },
+  paperDiorama: {
+    am: '🎞️ ጠዋት 2:00 ሰዓት የትናንት ጥሪ ማጠቃለያ፣ ራይድ (8294) / ያንጎ (8610) 1-ንክኪ ጥሪ እና 100% በስልክዎ ላይ ብቻ የሚቀመጥ ሚስጥራዊነት!',
+    en: '🎞️ Calm 8:00 AM Morning Call Recaps, 1-tap Ride (8294) & Yango (8610) short calls, and a 100% on-device PIN/Fingerprint local vault.',
+    extraTags: ['#PaperDiorama', '#PrivacyFirst', '#MorningRecap'],
+  },
+  channelMotion: {
+    am: '⚡ የስልክ ሂሳብዎን መገመት ያቁሙ! ኢትዮ ቴሌኮም እና ሳፋሪኮም፣ USSD፣ ራይድ እና የአማርኛ የበዓል ምኞት በአንድ ፈጣን አፕ!',
+    en: '⚡ Stop guessing your monthly airtime bill! Decode Ethio Telecom vs Safaricom spend, dial Ride/Yango in 1 tap, and reconnect with quiet friends.',
+    extraTags: ['#ChannelMotion', '#EthiopiaReels', '#CallAnalyzerETH'],
+  },
+  studioCover: {
+    am: '📸 ከግምት ወደ ግልጽነት — በየወሩ ከ1,420 ብር በላይ ይቆጥቡ! የድምጽ ፓኬጆች፣ ራይድ እና 100% በስልክዎ ብቻ የሚቆይ ግላዊነት።',
+    en: '📸 Before vs After: turn airtime guesswork into 1,420 ETB saved every month — with Dual-SIM Voice Packages, 1-tap Ride/Yango & zero-cloud privacy.',
+    extraTags: ['#BeforeAfter', '#SaveETB', '#AndroidEthiopia'],
+  },
+};
+
 export function buildSocialPostCaption(opts: {
-  contentType: 'story' | 'features' | 'shotcraft' | 'explainer';
+  contentType: 'story' | 'features' | 'shotcraft' | 'explainer' | 'higgsfield';
   storyId: PromoStoryId;
   shotCraftPackId?: 'launchHero' | 'moneySaver' | 'holidaysSafety' | 'relationshipsPrivacy' | 'newVersionUpdate';
   explainerPackId?: 'highEnergy' | 'engaging' | 'defaultDemo';
+  higgsfieldPackId?: 'editorialCollage' | 'paperDiorama' | 'channelMotion' | 'studioCover';
   ctaText: string;
   downloadUrl: string;
   socialHandle: string;
@@ -640,11 +733,12 @@ export function buildSocialPostCaption(opts: {
   const cta = opts.ctaText.trim() || `Download ${APP_NAME}`;
 
   const featureAm =
-    '📱 እያንዳንዱን ጥሪ እና የብር ወጪ በግልጽ ይቆጣጠሩ! የኢትዮ ቴሌኮም እና ሳፋሪኮም Dual-SIM ትንታኔ፣ USSD ኮዶች፣ የአደጋ ጊዜ ቁጥሮች፣ የኢትዮጵያ ካላንደር እና 100% በስልክዎ ብቻ የሚቀመጥ ሚስጥራዊነት።';
+    '📱 እያንዳንዱን ጥሪ እና የብር ወጪ በግልጽ ይቆጣጠሩ! የኢትዮ ቴሌኮም እና ሳፋሪኮም Dual-SIM ፓኬጆች፣ ራይድ (8294) / ያንጎ (8610) እና ዴሊቨሪ ፈጣን ጥሪዎች፣ USSD፣ 991/907፣ የኢትዮጵያ ካላንደር እና 100% በስልክዎ ብቻ የሚቀመጥ ሚስጥራዊነት።';
   const featureEn =
-    '📱 Know every call. Track every Birr. Dual-SIM Ethio Telecom & Safaricom analytics, 1-tap USSD, offline 991/907 hotlines, 13-month Ethiopian Calendar & 100% private on-device storage.';
+    '📱 Know every call. Track every Birr. Dual-SIM Ethio Telecom & Safaricom Voice Packages, 1-tap Ride (8294) / Yango (8610) & Delivery short calls, USSD, offline 991/907 hotlines, 13-month Ethiopian Calendar & 100% private on-device storage.';
   const shotcraftCopy = SHOTCRAFT_PACK_SOCIAL_COPY[opts.shotCraftPackId ?? 'launchHero'];
   const explainerCopy = EXPLAINER_PACK_SOCIAL_COPY[opts.explainerPackId ?? 'highEnergy'];
+  const higgsfieldCopy = HIGGSFIELD_PACK_SOCIAL_COPY[opts.higgsfieldPackId ?? 'editorialCollage'];
 
   const bodyAm =
     opts.contentType === 'story'
@@ -653,7 +747,9 @@ export function buildSocialPostCaption(opts: {
         ? shotcraftCopy.am
         : opts.contentType === 'explainer'
           ? explainerCopy.am
-          : featureAm;
+          : opts.contentType === 'higgsfield'
+            ? higgsfieldCopy.am
+            : featureAm;
   const bodyEn =
     opts.contentType === 'story'
       ? STORY_SOCIAL_COPY[opts.storyId].en
@@ -661,7 +757,9 @@ export function buildSocialPostCaption(opts: {
         ? shotcraftCopy.en
         : opts.contentType === 'explainer'
           ? explainerCopy.en
-          : featureEn;
+          : opts.contentType === 'higgsfield'
+            ? higgsfieldCopy.en
+            : featureEn;
 
   const baseTags = [
     '#CallAnalyzerETH',
@@ -678,7 +776,9 @@ export function buildSocialPostCaption(opts: {
         ? shotcraftCopy.extraTags
         : opts.contentType === 'explainer'
           ? explainerCopy.extraTags
-          : ['#DualSIM', '#EthiopianApps', '#PrivacyFirst'];
+          : opts.contentType === 'higgsfield'
+            ? higgsfieldCopy.extraTags
+            : ['#DualSIM', '#EthiopianApps', '#PrivacyFirst'];
   const hashtags = [...baseTags, ...extraTags].join(' ');
 
   const parts: string[] = [];

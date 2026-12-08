@@ -13,6 +13,7 @@ import {
   sanitizeHttpsUrl,
   type FeedbackCategory,
   type ReleaseManifestInfo,
+  type TelegramInlineKeyboardMarkup,
   type TelegramReplyPayload,
 } from '../src/lib/telegramBotCore';
 
@@ -24,11 +25,40 @@ const FEEDBACK_RATE_MAX_ITEMS = 5;
 const MAX_TRACKED_CHATS = 5_000;
 const MAX_ADMIN_REPLY_LINKS = 2_000;
 const RELEASE_CACHE_TTL_MS = 5 * 60_000;
+const LOGIN_CHALLENGE_TTL_MS = 10 * 60_000;
+const LOGIN_APPROVED_GRACE_MS = 2 * 60_000;
+const MAX_LOGIN_CHALLENGES = 1_000;
+const LOGIN_START_RATE_WINDOW_MS = 5 * 60_000;
+const LOGIN_START_RATE_MAX = 30;
+const BOT_PROFILE_CACHE_TTL_MS = 10 * 60_000;
+
+export type TelegramLoginUser = {
+  telegramId: number;
+  uid: string;
+  displayName: string;
+  firstName: string;
+  lastName: string;
+  username: string | null;
+  verifiedAt: number;
+};
+
+type TelegramLoginChallenge = {
+  nonce: string;
+  createdAt: number;
+  expiresAt: number;
+  lang: CalendarLang;
+  mode: 'login' | 'link';
+  status: 'pending' | 'approved' | 'cancelled' | 'expired';
+  initiatorTelegramId?: number;
+  user?: TelegramLoginUser;
+  approvedAt?: number;
+};
 
 type TelegramUser = {
   id: number;
   is_bot?: boolean;
   first_name?: string;
+  last_name?: string;
   username?: string;
   language_code?: string;
 };
@@ -70,8 +100,16 @@ const chatFeedbackModeMap = new Map<number, FeedbackCategory>();
 const chatRateMap = new Map<number, number[]>();
 const feedbackRateMap = new Map<number, number[]>();
 const adminReplyTargetMap = new Map<number, { userChatId: number; lang: CalendarLang }>();
+const loginChallengesMap = new Map<string, TelegramLoginChallenge>();
+const loginStartIpRateMap = new Map<string, number[]>();
 
 let cachedRelease: { info: ReleaseManifestInfo; fetchedAt: number } | null = null;
+let cachedBotProfile: {
+  id: number | null;
+  username: string;
+  firstName: string;
+  fetchedAt: number;
+} | null = null;
 let pollingTimer: ReturnType<typeof setTimeout> | null = null;
 let pollingActive = false;
 let pollingOffset = 0;
@@ -101,6 +139,188 @@ function getWebhookSecretToken(): string {
     .slice(0, 64);
 }
 
+const fallbackEphemeralAuthKey = crypto.randomBytes(32);
+
+function getTelegramLoginSigningKey(overrideSecret?: string): string | Buffer {
+  const explicit = (overrideSecret ?? process.env.TELEGRAM_LOGIN_SESSION_SECRET ?? '').trim();
+  if (explicit.length >= 16) return explicit;
+  const botToken = getBotToken();
+  if (botToken) {
+    return crypto
+      .createHmac('sha256', botToken)
+      .update('call-analyzer-eth-telegram-login-signing-v1')
+      .digest();
+  }
+  return fallbackEphemeralAuthKey;
+}
+
+function pruneLoginChallenges(now = Date.now()): void {
+  for (const [nonce, ch] of loginChallengesMap.entries()) {
+    if (
+      now > ch.expiresAt + LOGIN_APPROVED_GRACE_MS ||
+      (ch.approvedAt && now - ch.approvedAt > LOGIN_APPROVED_GRACE_MS)
+    ) {
+      loginChallengesMap.delete(nonce);
+    }
+  }
+  while (loginChallengesMap.size > MAX_LOGIN_CHALLENGES) {
+    const oldest = loginChallengesMap.keys().next().value;
+    if (oldest !== undefined) loginChallengesMap.delete(oldest);
+    else break;
+  }
+}
+
+export function createTelegramLoginChallenge(options?: {
+  lang?: string;
+  mode?: 'login' | 'link';
+  nowMs?: number;
+  signingSecret?: string;
+}): {
+  nonce: string;
+  pollToken: string;
+  expiresAt: number;
+  startParam: string;
+} {
+  const now = options?.nowMs ?? Date.now();
+  pruneLoginChallenges(now);
+  const expiresAt = now + LOGIN_CHALLENGE_TTL_MS;
+  const expSecHex = Math.floor(expiresAt / 1000)
+    .toString(16)
+    .padStart(8, '0')
+    .slice(-8);
+  const randHex = crypto.randomBytes(8).toString('hex');
+  const key = getTelegramLoginSigningKey(options?.signingSecret);
+  const nonceSig = crypto
+    .createHmac('sha256', key)
+    .update(`nonce:${randHex}:${expSecHex}`)
+    .digest('hex')
+    .slice(0, 8);
+  const nonce = `${randHex}${expSecHex}${nonceSig}`; // 32 hex chars -> login_<32> = 38 chars
+  const lang: CalendarLang =
+    options?.lang === 'am' || options?.lang === 'amharic' ? 'amharic' : 'english';
+  const mode: 'login' | 'link' = options?.mode === 'link' ? 'link' : 'login';
+
+  loginChallengesMap.set(nonce, {
+    nonce,
+    createdAt: now,
+    expiresAt,
+    lang,
+    mode,
+    status: 'pending',
+  });
+
+  const pollSig = crypto
+    .createHmac('sha256', key)
+    .update(`poll:${nonce}:${expiresAt}`)
+    .digest('base64url')
+    .slice(0, 32);
+  const pollToken = `${expiresAt}.${pollSig}`;
+
+  return {
+    nonce,
+    pollToken,
+    expiresAt,
+    startParam: `login_${nonce}`,
+  };
+}
+
+export function verifyTelegramPollToken(
+  nonce: string,
+  pollToken: string,
+  signingSecret?: string,
+): { valid: boolean; expiresAt: number } {
+  if (!/^[a-f0-9]{32}$/i.test(nonce)) {
+    return { valid: false, expiresAt: 0 };
+  }
+  const parts = pollToken.trim().split('.');
+  if (parts.length !== 2) return { valid: false, expiresAt: 0 };
+  const expiresAt = Number(parts[0]);
+  const providedSig = parts[1];
+  if (!Number.isSafeInteger(expiresAt) || !providedSig) {
+    return { valid: false, expiresAt: 0 };
+  }
+  const key = getTelegramLoginSigningKey(signingSecret);
+  const expectedSig = crypto
+    .createHmac('sha256', key)
+    .update(`poll:${nonce.toLowerCase()}:${expiresAt}`)
+    .digest('base64url')
+    .slice(0, 32);
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  const providedBuf = Buffer.from(providedSig, 'utf8');
+  if (expectedBuf.length !== providedBuf.length) {
+    return { valid: false, expiresAt: 0 };
+  }
+  return {
+    valid: crypto.timingSafeEqual(expectedBuf, providedBuf),
+    expiresAt,
+  };
+}
+
+export function signTelegramSessionToken(
+  user: TelegramLoginUser,
+  signingSecret?: string,
+): string {
+  const payloadB64 = Buffer.from(
+    JSON.stringify({
+      uid: user.uid,
+      telegramId: user.telegramId,
+      username: user.username,
+      displayName: user.displayName,
+      verifiedAt: user.verifiedAt,
+    }),
+    'utf8',
+  ).toString('base64url');
+  const key = getTelegramLoginSigningKey(signingSecret);
+  const sig = crypto
+    .createHmac('sha256', key)
+    .update(`session:${payloadB64}`)
+    .digest('base64url');
+  return `${payloadB64}.${sig}`;
+}
+
+export function verifyTelegramSessionToken(
+  sessionToken: string,
+  signingSecret?: string,
+): TelegramLoginUser | null {
+  const parts = (sessionToken ?? '').trim().split('.');
+  if (parts.length !== 2) return null;
+  const [payloadB64, sig] = parts;
+  if (!payloadB64 || !sig) return null;
+  const key = getTelegramLoginSigningKey(signingSecret);
+  const expectedSig = crypto
+    .createHmac('sha256', key)
+    .update(`session:${payloadB64}`)
+    .digest('base64url');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  const sigBuf = Buffer.from(sig, 'utf8');
+  if (expectedBuf.length !== sigBuf.length || !crypto.timingSafeEqual(expectedBuf, sigBuf)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as Partial<TelegramLoginUser>;
+    if (
+      !parsed ||
+      typeof parsed.telegramId !== 'number' ||
+      !Number.isSafeInteger(parsed.telegramId) ||
+      parsed.telegramId <= 0 ||
+      typeof parsed.displayName !== 'string'
+    ) {
+      return null;
+    }
+    return {
+      telegramId: parsed.telegramId,
+      uid: `tg:${parsed.telegramId}`,
+      displayName: parsed.displayName.slice(0, 80),
+      firstName: '',
+      lastName: '',
+      username: typeof parsed.username === 'string' ? parsed.username.slice(0, 40) : null,
+      verifiedAt: typeof parsed.verifiedAt === 'number' ? parsed.verifiedAt : Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
 function getPublicAppUrl(): string {
   const raw = (process.env.APP_URL ?? '').trim();
   if (!raw || raw === 'MY_APP_URL') return '';
@@ -111,6 +331,18 @@ function getPublicAppUrl(): string {
   } catch {
     return '';
   }
+}
+
+function resolvePublicOriginForRequest(req: Request): string {
+  const envOrigin = getPublicAppUrl();
+  if (envOrigin) return envOrigin;
+  const protoHeader = (req.header('x-forwarded-proto') ?? req.protocol ?? '').split(',')[0].trim().toLowerCase();
+  const hostHeader = (req.header('x-forwarded-host') ?? req.header('host') ?? '').split(',')[0].trim();
+  if (protoHeader !== 'https' || !hostHeader || !/^[a-z0-9.-]+(?::\d{1,5})?$/i.test(hostHeader)) {
+    return '';
+  }
+  const candidate = `https://${hostHeader}`;
+  return isSafePublicHttpsUrl(candidate) ? new URL(candidate).origin : '';
 }
 
 function isSafePublicHttpsUrl(rawUrl: string): boolean {
@@ -413,6 +645,284 @@ async function handleAdminDirectReply(msg: TelegramMessage): Promise<boolean> {
   return true;
 }
 
+async function getBotProfile(): Promise<{
+  id: number | null;
+  username: string;
+  firstName: string;
+} | null> {
+  const now = Date.now();
+  if (cachedBotProfile && now - cachedBotProfile.fetchedAt < BOT_PROFILE_CACHE_TTL_MS) {
+    return {
+      id: cachedBotProfile.id,
+      username: cachedBotProfile.username,
+      firstName: cachedBotProfile.firstName,
+    };
+  }
+  const meRes = await callTelegramApi<{ id?: number; username?: string; first_name?: string }>('getMe');
+  if (!meRes.ok || !meRes.result?.username) {
+    return null;
+  }
+  cachedBotProfile = {
+    id: meRes.result.id ?? null,
+    username: meRes.result.username.trim(),
+    firstName: (meRes.result.first_name ?? 'Call Analyzer Bot').trim(),
+    fetchedAt: now,
+  };
+  return {
+    id: cachedBotProfile.id,
+    username: cachedBotProfile.username,
+    firstName: cachedBotProfile.firstName,
+  };
+}
+
+function buildLoginStartPromptReply(
+  nonce: string,
+  user: TelegramUser | undefined,
+  lang: CalendarLang,
+  mode: 'login' | 'link',
+): TelegramReplyPayload {
+  const isAm = lang === 'amharic';
+  const fullName = [user?.first_name, user?.last_name].filter(Boolean).join(' ').trim();
+  const identityLabel = fullName
+    ? user?.username
+      ? `${escapeTelegramHtml(fullName)} (@${escapeTelegramHtml(user.username)})`
+      : escapeTelegramHtml(fullName)
+    : user?.username
+      ? `@${escapeTelegramHtml(user.username)}`
+      : `Telegram #${user?.id ?? ''}`;
+
+  const text = isAm
+    ? [
+        mode === 'link'
+          ? '🔗 <b>Telegram መለያዎን ከ Call Analyzer - ETH ጋር ያገናኙ</b>'
+          : '🔐 <b>ወደ Call Analyzer - ETH መግባትዎን ያረጋግጡ</b>',
+        '',
+        `መለያ: <b>${identityLabel}</b>`,
+        'ይህን መግቢያ እርስዎ ከመተግበሪያው ከጀመሩት ከታች <b>✅ አዎ ግባ</b> የሚለውን ይጫኑ።',
+      ].join('\n')
+    : [
+        mode === 'link'
+          ? '🔗 <b>Link Telegram to Call Analyzer - ETH</b>'
+          : '🔐 <b>Confirm Sign-In to Call Analyzer - ETH</b>',
+        '',
+        `Account: <b>${identityLabel}</b>`,
+        'Only tap <b>✅ Confirm Sign-In</b> if you started this login in the app.',
+      ].join('\n');
+
+  return {
+    text,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+    reply_markup: {
+      inline_keyboard: [
+        [
+          {
+            text: isAm ? '✅ አዎ ግባ' : '✅ Confirm Sign-In',
+            callback_data: `tgauth:confirm:${nonce}`,
+          },
+          {
+            text: isAm ? '❌ ሰርዝ' : '❌ Cancel',
+            callback_data: `tgauth:cancel:${nonce}`,
+          },
+        ],
+      ],
+    },
+  };
+}
+
+function buildLoginExpiredReply(lang: CalendarLang): TelegramReplyPayload {
+  const isAm = lang === 'amharic';
+  return {
+    text: isAm
+      ? '⏱ የዚህ መግቢያ ሊንክ ጊዜው አልፎበታል። እባክዎ ወደ Call Analyzer - ETH ተመልሰው እንደገና "Continue with Telegram" ይጫኑ።'
+      : '⏱ This login link has expired or was already used. Return to Call Analyzer - ETH and tap "Continue with Telegram" again.',
+    parse_mode: 'HTML',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: isAm ? '🏠 ዋና ማውጫ' : '🏠 Main Menu', callback_data: 'cmd:start' }],
+      ],
+    },
+  };
+}
+
+export function resolveTelegramLoginStartCommand(
+  rawText: string,
+  fromUser: TelegramUser | undefined,
+  lang: CalendarLang,
+  signingSecret?: string,
+): { handled: boolean; reply?: TelegramReplyPayload } {
+  const match = /^\/start(?:@[a-z0-9_]+)?\s+login_([a-f0-9]{32})$/i.exec(rawText.trim());
+  if (!match) return { handled: false };
+  const nonce = match[1].toLowerCase();
+  const key = getTelegramLoginSigningKey(signingSecret);
+  const randHex = nonce.slice(0, 16);
+  const expSecHex = nonce.slice(16, 24);
+  const providedSig = nonce.slice(24, 32);
+  const expectedSig = crypto
+    .createHmac('sha256', key)
+    .update(`nonce:${randHex}:${expSecHex}`)
+    .digest('hex')
+    .slice(0, 8);
+  const sigMatch =
+    providedSig.length === expectedSig.length &&
+    crypto.timingSafeEqual(Buffer.from(providedSig, 'utf8'), Buffer.from(expectedSig, 'utf8'));
+  const expiresAt = Number.parseInt(expSecHex, 16) * 1000;
+  const now = Date.now();
+  if (!sigMatch || !Number.isFinite(expiresAt) || now > expiresAt) {
+    return { handled: true, reply: buildLoginExpiredReply(lang) };
+  }
+
+  let challenge = loginChallengesMap.get(nonce);
+  if (!challenge) {
+    challenge = {
+      nonce,
+      createdAt: now,
+      expiresAt,
+      lang,
+      mode: 'login',
+      status: 'pending',
+    };
+    loginChallengesMap.set(nonce, challenge);
+  }
+  if (challenge.status !== 'pending' || now > challenge.expiresAt) {
+    return { handled: true, reply: buildLoginExpiredReply(lang) };
+  }
+  if (fromUser?.id) {
+    challenge.initiatorTelegramId = fromUser.id;
+  }
+  return {
+    handled: true,
+    reply: buildLoginStartPromptReply(nonce, fromUser, lang, challenge.mode),
+  };
+}
+
+export function resolveTelegramLoginCallback(
+  callbackData: string,
+  fromUser: TelegramUser,
+  lang: CalendarLang,
+  webAppUrl?: string,
+): { handled: boolean; reply?: TelegramReplyPayload } {
+  const match = /^tgauth:(confirm|cancel):([a-f0-9]{32})$/i.exec(callbackData.trim());
+  if (!match) return { handled: false };
+  const action = match[1].toLowerCase() as 'confirm' | 'cancel';
+  const nonce = match[2].toLowerCase();
+  const challenge = loginChallengesMap.get(nonce);
+  const now = Date.now();
+
+  if (!challenge || now > challenge.expiresAt || challenge.status !== 'pending') {
+    return { handled: true, reply: buildLoginExpiredReply(lang) };
+  }
+
+  if (challenge.initiatorTelegramId && challenge.initiatorTelegramId !== fromUser.id) {
+    return {
+      handled: true,
+      reply: {
+        text: '⚠️ This sign-in confirmation belongs to a different Telegram account.',
+        parse_mode: 'HTML',
+      },
+    };
+  }
+
+  const isAm = lang === 'amharic';
+  if (action === 'cancel') {
+    challenge.status = 'cancelled';
+    return {
+      handled: true,
+      reply: {
+        text: isAm
+          ? '❌ መግባቱ ተሰርዟል። አሁን ወደ መተግበሪያው መመለስ ይችላሉ።'
+          : '❌ Sign-in cancelled. You can close Telegram and return to the app.',
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: isAm ? '🏠 ዋና ማውጫ' : '🏠 Main Menu', callback_data: 'cmd:start' }],
+          ],
+        },
+      },
+    };
+  }
+
+  const firstName = (fromUser.first_name ?? '').trim().slice(0, 60);
+  const lastName = (fromUser.last_name ?? '').trim().slice(0, 60);
+  const username = fromUser.username ? fromUser.username.trim().replace(/^@/, '').slice(0, 40) : null;
+  const fullName = [firstName, lastName].filter(Boolean).join(' ').trim();
+  const displayName = fullName || (username ? `@${username}` : `Telegram ${fromUser.id}`);
+
+  challenge.status = 'approved';
+  challenge.approvedAt = now;
+  challenge.user = {
+    telegramId: fromUser.id,
+    uid: `tg:${fromUser.id}`,
+    displayName,
+    firstName,
+    lastName,
+    username,
+    verifiedAt: now,
+  };
+
+  const safeWebUrl = sanitizeHttpsUrl(webAppUrl);
+  const rows: TelegramInlineKeyboardMarkup['inline_keyboard'] = [];
+  if (safeWebUrl) {
+    rows.push([
+      {
+        text: isAm ? '🌐 ወደ መተግበሪያው ተመለስ' : '🌐 Return to Web App',
+        url: safeWebUrl,
+      },
+    ]);
+  }
+  rows.push([{ text: isAm ? '🏠 ዋና ማውጫ' : '🏠 Main Menu', callback_data: 'cmd:start' }]);
+
+  return {
+    handled: true,
+    reply: {
+      text: isAm
+        ? `✅ በ<b>${escapeTelegramHtml(displayName)}</b> መግባት ተሳክቷል!\n\nአሁን ወደ <b>Call Analyzer - ETH</b> ይመለሱ — መለያዎ ተከፍቷል።`
+        : `✅ Signed in as <b>${escapeTelegramHtml(displayName)}</b>!\n\nReturn to <b>Call Analyzer - ETH</b> — your workspace is unlocked.`,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      reply_markup: { inline_keyboard: rows },
+    },
+  };
+}
+
+export function getTelegramLoginChallengeStatus(
+  nonce: string,
+  pollToken: string,
+  signingSecret?: string,
+): {
+  validToken: boolean;
+  status: 'pending' | 'approved' | 'cancelled' | 'expired';
+  user?: TelegramLoginUser;
+  sessionToken?: string;
+} {
+  const tokenCheck = verifyTelegramPollToken(nonce, pollToken, signingSecret);
+  if (!tokenCheck.valid) {
+    return { validToken: false, status: 'expired' };
+  }
+  const cleanNonce = nonce.toLowerCase();
+  const challenge = loginChallengesMap.get(cleanNonce);
+  const now = Date.now();
+  if (!challenge) {
+    return { validToken: true, status: now > tokenCheck.expiresAt ? 'expired' : 'pending' };
+  }
+  if (challenge.status === 'approved' && challenge.user) {
+    return {
+      validToken: true,
+      status: 'approved',
+      user: challenge.user,
+      sessionToken: signTelegramSessionToken(challenge.user, signingSecret),
+    };
+  }
+  if (challenge.status === 'cancelled') {
+    return { validToken: true, status: 'cancelled' };
+  }
+  if (now > challenge.expiresAt || now > tokenCheck.expiresAt) {
+    challenge.status = 'expired';
+    return { validToken: true, status: 'expired' };
+  }
+  return { validToken: true, status: 'pending' };
+}
+
 async function processTelegramUpdate(update: TelegramUpdate): Promise<void> {
   const webAppUrl = getPublicAppUrl();
 
@@ -425,6 +935,27 @@ async function processTelegramUpdate(update: TelegramUpdate): Promise<void> {
     }
 
     const currentLang = resolveChatLang(chatId, cb.from);
+    const authOutcome = resolveTelegramLoginCallback(cb.data ?? '', cb.from, currentLang, webAppUrl);
+    if (authOutcome.handled && authOutcome.reply) {
+      await editOrSendTelegramMessage(chatId, cb.message?.message_id, authOutcome.reply);
+      if ((cb.data ?? '').trim().toLowerCase().startsWith('tgauth:confirm:')) {
+        const adminChatId = getAdminChatId();
+        if (adminChatId) {
+          const fullName = [cb.from.first_name, cb.from.last_name].filter(Boolean).join(' ').trim();
+          const label = fullName || (cb.from.username ? `@${cb.from.username}` : `User ${cb.from.id}`);
+          const handleLine = cb.from.username
+            ? ` (@${escapeTelegramHtml(cb.from.username)})`
+            : '';
+          void sendTelegramMessage(adminChatId, {
+            text: `🔐 <b>Telegram Sign-In Confirmed</b>\nUser: <b>${escapeTelegramHtml(label)}</b>${handleLine}\nTelegram ID: <code>${cb.from.id}</code>`,
+            parse_mode: 'HTML',
+            disable_web_page_preview: true,
+          }).catch(() => {});
+        }
+      }
+      return;
+    }
+
     const needsRelease = cb.data === 'cmd:info' || cb.data === 'info:whatsnew';
     const release = needsRelease ? await getLatestReleaseInfo() : null;
 
@@ -493,6 +1024,13 @@ async function processTelegramUpdate(update: TelegramUpdate): Promise<void> {
   }
 
   if (rawText) {
+    const loginStartOutcome = resolveTelegramLoginStartCommand(rawText, msg.from, lang);
+    if (loginStartOutcome.handled && loginStartOutcome.reply) {
+      saveChatLang(chatId, lang);
+      await sendTelegramMessage(chatId, loginStartOutcome.reply);
+      return;
+    }
+
     const needsRelease = /^\/(info|about|app|download|apk|version)\b/i.test(rawText);
     const release = needsRelease ? await getLatestReleaseInfo() : null;
     const outcome = handleTelegramTextCommand(rawText, {
@@ -591,6 +1129,89 @@ async function startPollingLoop(): Promise<{ ok: boolean; error?: string }> {
 }
 
 export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddleware): void {
+  // Public Telegram Login Challenge: Start 1-tap Bot deep-link sign-in
+  app.post('/api/auth/telegram/start', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const clientIp = (req.ip || req.header('x-forwarded-for') || 'unknown').split(',')[0].trim().slice(0, 64);
+    const now = Date.now();
+    const recent = (loginStartIpRateMap.get(clientIp) ?? []).filter((ts) => now - ts < LOGIN_START_RATE_WINDOW_MS);
+    if (recent.length >= LOGIN_START_RATE_MAX) {
+      res.status(429).json({
+        ok: false,
+        error: 'Too many Telegram login attempts. Please wait a few minutes and try again.',
+      });
+      return;
+    }
+    recent.push(now);
+    loginStartIpRateMap.set(clientIp, recent);
+    if (loginStartIpRateMap.size > 1_000) {
+      const oldest = loginStartIpRateMap.keys().next().value;
+      if (oldest !== undefined) loginStartIpRateMap.delete(oldest);
+    }
+
+    if (!getBotToken()) {
+      res.status(503).json({
+        ok: false,
+        configured: false,
+        error: 'Telegram Bot is not configured on this server yet (set TELEGRAM_BOT_TOKEN).',
+      });
+      return;
+    }
+
+    const bot = await getBotProfile();
+    if (!bot?.username) {
+      res.status(502).json({
+        ok: false,
+        configured: true,
+        error: 'Could not reach the Telegram Bot right now. Please try again shortly.',
+      });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const lang = typeof body.lang === 'string' ? body.lang : 'en';
+    const mode = body.mode === 'link' ? 'link' : 'login';
+    const challenge = createTelegramLoginChallenge({ lang, mode });
+
+    res.json({
+      ok: true,
+      nonce: challenge.nonce,
+      pollToken: challenge.pollToken,
+      botUsername: bot.username,
+      botFirstName: bot.firstName,
+      deepLinkUrl: `https://t.me/${encodeURIComponent(bot.username)}?start=${challenge.startParam}`,
+      nativeAppUrl: `tg://resolve?domain=${encodeURIComponent(bot.username)}&start=${challenge.startParam}`,
+      expiresAt: challenge.expiresAt,
+    });
+  });
+
+  // Public Telegram Login Challenge: Poll confirmation status
+  app.get('/api/auth/telegram/status', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const nonce = typeof req.query.nonce === 'string' ? req.query.nonce.trim() : '';
+    const token =
+      typeof req.query.pollToken === 'string' && req.query.pollToken.trim()
+        ? req.query.pollToken.trim()
+        : typeof req.query.token === 'string'
+          ? req.query.token.trim()
+          : '';
+    if (!nonce || !token) {
+      res.status(400).json({ ok: false, error: 'Missing Telegram login challenge parameters.' });
+      return;
+    }
+    const result = getTelegramLoginChallengeStatus(nonce, token);
+    if (!result.validToken) {
+      res.status(401).json({ ok: false, error: 'Invalid Telegram login challenge token.' });
+      return;
+    }
+    res.json({
+      ok: true,
+      status: result.status,
+      ...(result.user ? { user: result.user } : {}),
+      ...(result.sessionToken ? { sessionToken: result.sessionToken } : {}),
+    });
+  });
+
   // Public Telegram Webhook receiver (verified via Telegram Secret Token header)
   app.post('/api/telegram/webhook', (req: Request, res: Response) => {
     if (!getBotToken()) {
@@ -614,10 +1235,10 @@ export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddle
   });
 
   // Admin: Inspect Telegram Bot status (never exposes token or webhook secret)
-  app.get('/api/telegram/status', verifyAdmin, async (_req: Request, res: Response) => {
+  app.get('/api/telegram/status', verifyAdmin, async (req: Request, res: Response) => {
     const configured = Boolean(getBotToken());
     const adminForwardingConfigured = Boolean(getAdminChatId());
-    const appOrigin = getPublicAppUrl();
+    const appOrigin = resolvePublicOriginForRequest(req);
     const recommendedWebhookUrl = appOrigin ? `${appOrigin}/api/telegram/webhook` : '';
 
     if (!configured) {
@@ -674,7 +1295,7 @@ export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddle
     }
 
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const appOrigin = getPublicAppUrl();
+    const appOrigin = resolvePublicOriginForRequest(req);
     const requestedUrl =
       typeof body.webhookUrl === 'string' && body.webhookUrl.trim()
         ? body.webhookUrl.trim()

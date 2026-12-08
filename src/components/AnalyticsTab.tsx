@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Briefcase,
@@ -58,6 +58,7 @@ import {
   type WorkModeConfig,
 } from '@/src/lib/workMode';
 import { useBackHandler } from '@/src/lib/backNavigation';
+import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
 import { useCalls } from '@/src/store/CallsContext';
 import type { CallRecord, DateRangeFilter, TimeRange } from '@/src/types/call';
 
@@ -90,28 +91,86 @@ const SUB_TAB_META: Record<SubTab, { title: string; description: string }> = {
   },
 };
 
-export function AnalyticsTab({
-  onSelectContact,
-  onSelectCall,
-  onCallBack,
-  launchRequest,
-}: {
+type AnalyticsTabProps = {
+  isActive?: boolean;
   onSelectContact: (number: string) => void;
   onSelectCall?: (call: CallRecord) => void;
   onCallBack?: (number: string) => void;
   launchRequest?: AnalyticsLaunchRequest | null;
-}) {
+};
+
+type AnalyticsContextSlice = Pick<
+  ReturnType<typeof useCalls>,
+  | 'calls'
+  | 'contacts'
+  | 'dismissedMissedIds'
+  | 'favorites'
+  | 'tariffs'
+  | 'simLabels'
+  | 'simSyncPrefs'
+  | 'uiLang'
+  | 't'
+  | 'showNotice'
+>;
+
+export const AnalyticsTab = memo(function AnalyticsTab({
+  isActive = true,
+  onSelectContact,
+  onSelectCall,
+  onCallBack,
+  launchRequest,
+}: AnalyticsTabProps) {
   const {
     calls,
-    contacts: contactProfiles,
+    contacts,
     dismissedMissedIds,
     favorites,
     tariffs,
     simLabels,
+    simSyncPrefs,
     uiLang,
     t,
     showNotice,
   } = useCalls();
+
+  return (
+    <AnalyticsTabContent
+      isActive={isActive}
+      onSelectContact={onSelectContact}
+      onSelectCall={onSelectCall}
+      onCallBack={onCallBack}
+      launchRequest={launchRequest}
+      calls={calls}
+      contacts={contacts}
+      dismissedMissedIds={dismissedMissedIds}
+      favorites={favorites}
+      tariffs={tariffs}
+      simLabels={simLabels}
+      simSyncPrefs={simSyncPrefs}
+      uiLang={uiLang}
+      t={t}
+      showNotice={showNotice}
+    />
+  );
+});
+
+const AnalyticsTabContent = memo(function AnalyticsTabContent({
+  isActive,
+  onSelectContact,
+  onSelectCall,
+  onCallBack,
+  launchRequest,
+  calls,
+  contacts: contactProfiles,
+  dismissedMissedIds,
+  favorites,
+  tariffs,
+  simLabels,
+  simSyncPrefs,
+  uiLang,
+  t,
+  showNotice,
+}: AnalyticsTabProps & { isActive: boolean } & AnalyticsContextSlice) {
   const [range, setRange] = useState<TimeRange>('all');
   const [customRange, setCustomRange] = useState<DateRangeFilter>(null);
   const [subTab, setSubTab] = useState<SubTab>('overview');
@@ -123,7 +182,18 @@ export function AnalyticsTab({
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [chartsReady, setChartsReady] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isActive) {
+      setExportMenuOpen(false);
+      return;
+    }
+    if (chartsReady) return;
+    const raf = window.requestAnimationFrame(() => setChartsReady(true));
+    return () => window.cancelAnimationFrame(raf);
+  }, [isActive, chartsReady]);
 
   const updateWorkRole = (slot: 'sim1Role' | 'sim2Role', role: SimRole) => {
     triggerHaptic('tap');
@@ -145,13 +215,13 @@ export function AnalyticsTab({
 
   useBackHandler({
     id: 'analytics-export-menu',
-    active: exportMenuOpen,
+    active: isActive && exportMenuOpen,
     priority: 35,
     onBack: () => setExportMenuOpen(false),
   });
   useBackHandler({
     id: 'analytics-subtab',
-    active: subTab !== 'overview',
+    active: isActive && subTab !== 'overview',
     priority: 15,
     onBack: () => setSubTab('overview'),
   });
@@ -801,8 +871,12 @@ export function AnalyticsTab({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {(
                     [
-                      { key: 'sim1Role' as const, sim: 'SIM 1' as const },
-                      { key: 'sim2Role' as const, sim: 'SIM 2' as const },
+                      ...(simSyncPrefs.sim1Enabled
+                        ? [{ key: 'sim1Role' as const, sim: 'SIM 1' as const }]
+                        : []),
+                      ...(simSyncPrefs.sim2Enabled
+                        ? [{ key: 'sim2Role' as const, sim: 'SIM 2' as const }]
+                        : []),
                     ]
                   ).map(({ key, sim }) => (
                     <div
@@ -1000,20 +1074,28 @@ export function AnalyticsTab({
               <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
                 Direction split
               </h2>
-              <DirectionSplitChart
-                incoming={totals.incomingCount}
-                outgoing={totals.outgoingCount}
-                missed={totals.missedCount}
-                incomingDuration={totals.incomingDuration}
-                outgoingDuration={totals.outgoingDuration}
-              />
+              {chartsReady ? (
+                <DirectionSplitChart
+                  incoming={totals.incomingCount}
+                  outgoing={totals.outgoingCount}
+                  missed={totals.missedCount}
+                  incomingDuration={totals.incomingDuration}
+                  outgoingDuration={totals.outgoingDuration}
+                />
+              ) : (
+                <div className="h-[220px] rounded-xl bg-[#F3F6FA] dark:bg-[var(--dark-canvas)] animate-pulse" />
+              )}
             </div>
 
             <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 space-y-4">
               <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
                 Call frequency (recent days)
               </h2>
-              <FrequencyBarChart buckets={buckets} />
+              {chartsReady ? (
+                <FrequencyBarChart buckets={buckets} />
+              ) : (
+                <div className="h-[220px] rounded-xl bg-[#F3F6FA] dark:bg-[var(--dark-canvas)] animate-pulse" />
+              )}
             </div>
           </div>
 
@@ -1022,14 +1104,22 @@ export function AnalyticsTab({
               <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
                 Network / carrier split
               </h2>
-              <CarrierUsageChart carriers={carriers} formatCurrency={formatEtb} />
+              {chartsReady ? (
+                <CarrierUsageChart carriers={carriers} formatCurrency={formatEtb} />
+              ) : (
+                <div className="h-[220px] rounded-xl bg-[#F3F6FA] dark:bg-[var(--dark-canvas)] animate-pulse" />
+              )}
             </div>
 
             <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 space-y-4">
               <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
                 Peak hours heatmap
               </h2>
-              <PeakHoursHeatmap cells={heatmap} />
+              {chartsReady ? (
+                <PeakHoursHeatmap cells={heatmap} />
+              ) : (
+                <div className="h-[220px] rounded-xl bg-[#F3F6FA] dark:bg-[var(--dark-canvas)] animate-pulse" />
+              )}
             </div>
           </div>
         </div>
@@ -1042,7 +1132,11 @@ export function AnalyticsTab({
               <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
                 Daily talk-time trend
               </h2>
-              <DurationTrendChart buckets={buckets} />
+              {chartsReady ? (
+                <DurationTrendChart buckets={buckets} />
+              ) : (
+                <div className="h-[220px] rounded-xl bg-[#F3F6FA] dark:bg-[var(--dark-canvas)] animate-pulse" />
+              )}
             </div>
           )}
 
@@ -1190,4 +1284,4 @@ export function AnalyticsTab({
       )}
     </div>
   );
-}
+}, areActiveTabPropsEqual);

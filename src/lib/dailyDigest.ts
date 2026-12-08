@@ -4,6 +4,7 @@ import { isPhoneLikeName } from '@/src/lib/format';
 import type { CallRecord } from '@/src/types/call';
 
 export const DEFAULT_MORNING_SUMMARY_HOUR = 8;
+export const DEFAULT_HOLIDAY_NOTIFICATION_HOUR = 7;
 export const MIN_MORNING_SUMMARY_HOUR = 5;
 export const MAX_MORNING_SUMMARY_HOUR = 12;
 
@@ -222,11 +223,11 @@ export function computeNextMorningTriggerMs(
 }
 
 /**
- * Computes the local timestamp for a holiday morning greeting (e.g., 8:00 AM on the holiday date).
+ * Computes the local timestamp for a holiday morning greeting (default 7:00 AM on the holiday date).
  */
 export function computeHolidayMorningTriggerMs(
   gregorian: { year: number; month: number; day: number },
-  hour: number = DEFAULT_MORNING_SUMMARY_HOUR,
+  hour: number = DEFAULT_HOLIDAY_NOTIFICATION_HOUR,
 ): number {
   const clampedHour = clampMorningSummaryHour(hour);
   return new Date(

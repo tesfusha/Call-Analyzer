@@ -5,6 +5,7 @@ import {
   BarChart3,
   BellRing,
   Briefcase,
+  Car,
   CheckCircle2,
   Clock,
   Cloud,
@@ -34,6 +35,7 @@ import {
   APP_NAME,
   APP_RELEASE_LABEL,
   APP_VERSION,
+  APP_VERSION_CODE,
   LATEST_RELEASE_NOTES,
 } from '@/src/lib/appInfo';
 import { useBackHandler } from '@/src/lib/backNavigation';
@@ -74,6 +76,15 @@ const NOTE_ICONS = {
   'best-time-and-savings': Clock,
   'spam-flash-guard': ShieldCheck,
   'ethiopian-talent-hub': Briefcase,
+  'ride-delivery-short-calls': Car,
+  'usage-packages-budgets': Package,
+  'focused-wishes-social-prefill': BellRing,
+  'multi-number-duplicate-merger': Users,
+  'admin-6-task-grid': LayoutGrid,
+  'cloud-run-backend': Cloud,
+  'promo-studio-test-lab': Film,
+  'unanswered-checkins-and-holiday-alerts': BellRing,
+  'dual-streaks-and-talk-milestones': Flame,
 } as const;
 
 export function WhatsNewModal({
@@ -145,7 +156,7 @@ export function WhatsNewModal({
                     </h2>
                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] text-[10px] font-mono font-bold">
                       <FlaticonIcon name="fi-rr-badge-check" className="text-[10px]" />
-                      v{APP_VERSION}
+                      v{APP_VERSION} · B{APP_VERSION_CODE}
                     </span>
                   </div>
                   <p className="text-[10px] leading-snug text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-words">
@@ -169,7 +180,7 @@ export function WhatsNewModal({
               <div className="rounded-xl bg-[#FFF0E6]/70 dark:bg-[#FF6A00]/10 border border-[#FF6A00]/25 px-3 py-2 flex items-center gap-2">
                 <CheckCircle2 size={14} className="text-[#FF6A00] shrink-0" />
                 <p className="text-[10.5px] font-medium text-[#08246B] dark:text-white leading-tight">
-                  Updated to <span className="font-mono font-bold">v{APP_VERSION}</span>
+                  Updated to <span className="font-mono font-bold">v{APP_VERSION} (Build {APP_VERSION_CODE})</span>
                 </p>
               </div>
 

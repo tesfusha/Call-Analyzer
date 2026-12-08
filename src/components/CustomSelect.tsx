@@ -37,6 +37,8 @@ export function CustomSelect({
   compact = false,
   searchable = false,
   searchPlaceholder = 'Search...',
+  autoScroll = true,
+  showSublabel = false,
   disabled = false,
   className = '',
 }: {
@@ -53,6 +55,8 @@ export function CustomSelect({
   compact?: boolean;
   searchable?: boolean;
   searchPlaceholder?: string;
+  autoScroll?: boolean;
+  showSublabel?: boolean;
   disabled?: boolean;
   className?: string;
 }) {
@@ -341,7 +345,16 @@ export function CustomSelect({
           ) : (
             Icon && <Icon size={13} className="text-[#FF6A00] shrink-0" />
           )}
-          <AutoScrollText text={displayLabel} className="flex-1" />
+          {autoScroll ? (
+            <AutoScrollText text={displayLabel} className="flex-1" />
+          ) : (
+            <span className="truncate text-left flex-1 min-w-0">{displayLabel}</span>
+          )}
+          {showSublabel && selected?.sublabel && (
+            <span className="text-[11px] font-semibold tabular-nums text-[#FF6A00] shrink-0">
+              {selected.sublabel}
+            </span>
+          )}
           {typeof selected?.count === 'number' && (
             <span className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0">
               ({selected.count})

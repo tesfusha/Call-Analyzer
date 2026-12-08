@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
-  BarChart3,
   Bell,
   BellOff,
   BellRing,
@@ -12,13 +11,13 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
-  Copy,
   Download,
-  FileDown,
   MessageSquare,
+  MoreHorizontal,
   Phone,
   PhoneIncoming,
   PhoneMissed,
+  PhoneOutgoing,
   Plus,
   Search,
   Trash2,
@@ -42,20 +41,15 @@ import {
   getFrequentAndLongCallers,
   getUpcomingContactEvents,
 } from '@/src/lib/contacts';
-import { formatEtb } from '@/src/lib/ethiopia';
 import {
-  buildBirthdayWish,
-  buildHolidayWish,
   getEthiopianMonthName,
   getHolidaysInGregorianYearOrUpcoming,
 } from '@/src/lib/ethiopianCalendar';
 import { downloadTextFile } from '@/src/lib/export';
 import { formatDateTime, formatDuration } from '@/src/lib/format';
-import { exportCallHistoryPdfReport } from '@/src/lib/pdfExport';
 import {
-  buildPeriodReport,
   findLongGapReturnCalls,
-  formatReportClipboard,
+  findUnansweredOutgoingCalls,
   getEatWeekKey,
   quietContactsAnalysis,
   triageUnreturnedMissedCalls,
@@ -74,26 +68,44 @@ import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
 import { useCalls } from '@/src/store/CallsContext';
 
-type RemindersCategory = 'action' | 'wishes' | 'quiet' | 'reports';
+type RemindersCategory = 'action' | 'wishes' | 'quiet';
 
 const REMINDERS_META: Record<RemindersCategory, { title: string; description: string }> = {
   action: {
-    title: 'Follow-ups & Scheduled Callbacks',
-    description: 'Scheduled callback reminders and unreturned missed calls',
+    title: 'Follow-ups & Callbacks',
+    description: 'Scheduled callbacks and unreturned missed calls',
   },
   wishes: {
-    title: 'Birthdays & Holiday Wishes',
-    description: 'Upcoming birthdays, special events, and Ethiopian holiday greetings',
+    title: 'Birthdays & Wishes',
+    description: 'Upcoming birthdays and Ethiopian holiday greetings',
   },
   quiet: {
-    title: 'Quiet Contacts',
-    description: 'Frequent callers you have not spoken with recently',
-  },
-  reports: {
-    title: 'Weekly & Monthly Reports',
-    description: 'Talk-time, direction split, airtime spend, and PDF export',
+    title: 'Reconnect',
+    description: 'Regular contacts you have not spoken with lately',
   },
 };
+
+function formatMutedAlertLabel(
+  rawKey: string,
+  contacts: Record<string, { name?: string; number?: string }>,
+  holidays: Array<{ key: string; name: string }>,
+): string {
+  const colonIdx = rawKey.indexOf(':');
+  const prefix = colonIdx >= 0 ? rawKey.slice(0, colonIdx) : '';
+  const target = colonIdx >= 0 ? rawKey.slice(colonIdx + 1) : rawKey;
+  if (prefix === 'holiday') {
+    const match = holidays.find((h) => h.key === target);
+    return match ? `${match.name} (Holiday)` : `${target} (Holiday)`;
+  }
+  const profile = contacts[target];
+  const label = profile ? formatDisplayNameOrPhone(profile.name, profile.number || target) : target;
+  if (prefix === 'quiet') return `${label} (Reconnect)`;
+  if (prefix === 'missed') return `${label} (Missed)`;
+  if (prefix === 'longgap') return `${label} (Return)`;
+  if (prefix === 'bday') return `${label} (Birthday)`;
+  if (prefix === 'sched') return 'Scheduled call';
+  return rawKey;
+}
 
 export function RemindersModal({
   open,
@@ -113,8 +125,6 @@ export function RemindersModal({
     contacts,
     favorites,
     scheduledCalls,
-    tariffs,
-    simLabels,
     calendarPrefs,
     reminderPrefs,
     alertTypePrefs,
@@ -156,6 +166,10 @@ export function RemindersModal({
   const [recipientFilter, setRecipientFilter] = useState<string>('all');
   const [wishSearch, setWishSearch] = useState('');
   const [selectedHolidayId, setSelectedHolidayId] = useState('');
+  const [showAllEvents, setShowAllEvents] = useState(false);
+  const [showAllWishRecipients, setShowAllWishRecipients] = useState(false);
+  const [openActionMenuKey, setOpenActionMenuKey] = useState<string | null>(null);
+  const [dismissedPermBanner, setDismissedPermBanner] = useState(false);
   const [newSchedOpen, setNewSchedOpen] = useState(false);
   const [schedContactQuery, setSchedContactQuery] = useState('');
   const [schedNumber, setSchedNumber] = useState('');
@@ -164,31 +178,45 @@ export function RemindersModal({
     toDateTimeLocalValue(Date.now() + 60 * 60_000),
   );
   const [schedNote, setSchedNote] = useState('');
-  const [exportingPdf, setExportingPdf] = useState(false);
   const [quietFilter, setQuietFilter] = useState<'all' | 'family' | 'friends' | 'business'>('all');
   const [showAllQuiet, setShowAllQuiet] = useState(false);
   const [dormantOpen, setDormantOpen] = useState(false);
   const [openSnoozeKey, setOpenSnoozeKey] = useState<string | null>(null);
   const [mutedUndo, setMutedUndo] = useState<{ key: string; label: string } | null>(null);
   const [quickReplyTarget, setQuickReplyTarget] = useState<QuickReplyTarget | null>(null);
-  const [swipeState, setSwipeState] = useState<{ key: string; dx: number } | null>(null);
-  const swipeStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
+  const [secondaryTabsReady, setSecondaryTabsReady] = useState(false);
   const bodyScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (open) {
-      setActiveCategory(initialCategory);
-      setOpenSnoozeKey(null);
-      setShowAllQuiet(false);
-      setDormantOpen(false);
-      setMutedUndo(null);
-      setSwipeState(null);
-      setSchedAt(toDateTimeLocalValue(Date.now() + 60 * 60_000));
-      if (isNativeCapacitor()) {
-        void refreshNativeAlarmReliability();
-      }
+    if (!open) {
+      setSecondaryTabsReady(false);
+      return;
     }
+    setActiveCategory(initialCategory);
+    setOpenSnoozeKey(null);
+    setOpenActionMenuKey(null);
+    setShowAllEvents(false);
+    setShowAllWishRecipients(false);
+    setShowAllQuiet(false);
+    setDormantOpen(false);
+    setMutedUndo(null);
+    setDismissedPermBanner(false);
+    setSchedAt(toDateTimeLocalValue(Date.now() + 60 * 60_000));
+    if (isNativeCapacitor()) {
+      void refreshNativeAlarmReliability();
+    }
+    const rafId = window.requestAnimationFrame(() => {
+      startTransition(() => {
+        setSecondaryTabsReady(true);
+      });
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, [open, initialCategory, refreshNativeAlarmReliability]);
+
+  useEffect(() => {
+    setOpenActionMenuKey(null);
+    setOpenSnoozeKey(null);
+  }, [activeCategory]);
 
   useEffect(() => {
     if (open && newSchedOpen) {
@@ -235,28 +263,31 @@ export function RemindersModal({
       .sort((a, b) => a.scheduledFor - b.scheduledFor);
   }, [open, scheduledCalls, mutedAlertSet]);
 
+  const computeWishes = open && (secondaryTabsReady || activeCategory === 'wishes');
+  const computeQuiet = open && (secondaryTabsReady || activeCategory === 'quiet');
+
   const upcomingHolidays = useMemo(() => {
-    if (!open) return [];
+    if (!computeWishes) return [];
     return getHolidaysInGregorianYearOrUpcoming(
       new Date(),
       Math.max(365, reminderPrefs.eventLeadDays),
       calendarPrefs.defaultLang,
     ).filter((h) => !mutedAlertSet.has(`holiday:${h.key}`));
-  }, [open, reminderPrefs.eventLeadDays, calendarPrefs.defaultLang, mutedAlertSet]);
+  }, [computeWishes, reminderPrefs.eventLeadDays, calendarPrefs.defaultLang, mutedAlertSet]);
   const upcomingEvents = useMemo(() => {
-    if (!open) return [];
+    if (!computeWishes) return [];
     return getUpcomingContactEvents(
       contacts,
       calls,
       Math.max(14, reminderPrefs.eventLeadDays),
     ).filter((evt) => !mutedAlertSet.has(`bday:${evt.contactKey}`));
-  }, [open, contacts, calls, reminderPrefs.eventLeadDays, mutedAlertSet]);
+  }, [computeWishes, contacts, calls, reminderPrefs.eventLeadDays, mutedAlertSet]);
   const frequentAndLong = useMemo(() => {
     if (!open || activeCategory !== 'wishes') return [];
     return getFrequentAndLongCallers(calls, contacts);
   }, [open, activeCategory, calls, contacts]);
   const quietAnalysis = useMemo(() => {
-    if (!open) return { active: [], dormant: [] };
+    if (!computeQuiet) return { active: [], dormant: [] };
     const now = new Date();
     const nowMs = now.getTime();
     const analysis = quietContactsAnalysis(calls, {
@@ -273,7 +304,7 @@ export function RemindersModal({
       (q) => !mutedAlertSet.has(`quiet:${q.contactKey}`),
     );
     return { active, dormant };
-  }, [open, calls, contacts, favorites, reminderPrefs.quietContactDays, mutedAlertSet, snoozedQuietUntil]);
+  }, [computeQuiet, calls, contacts, favorites, reminderPrefs.quietContactDays, mutedAlertSet, snoozedQuietUntil]);
 
   const quiet = quietAnalysis.active;
 
@@ -354,25 +385,49 @@ export function RemindersModal({
     dismissedMissedIds,
     mutedAlertSet,
   ]);
-  const weekly = useMemo(
-    () => (open && activeCategory === 'reports' ? buildPeriodReport(calls, 'weekly', tariffs, new Date()) : null),
-    [open, activeCategory, calls, tariffs],
-  );
-  const monthly = useMemo(
-    () => (open && activeCategory === 'reports' ? buildPeriodReport(calls, 'monthly', tariffs, new Date()) : null),
-    [open, activeCategory, calls, tariffs],
-  );
+
+  const unansweredOutgoingList = useMemo(() => {
+    if (!open || alertTypePrefs.unansweredOutgoingReminderEnabled === false) return [];
+    return findUnansweredOutgoingCalls(calls, {
+      dismissedIds: dismissedMissedIds,
+      favorites,
+      contacts,
+      delayMinutes: alertTypePrefs.unansweredOutgoingReminderDelayMinutes ?? 10,
+      maxAgeHours: 24,
+      onlySavedContacts: Boolean(reminderPrefs.onlySavedContactsReminder),
+      onlyDue: true,
+    }).filter((item) => !mutedAlertSet.has(`outgoing:${item.contactKey}`));
+  }, [
+    open,
+    alertTypePrefs.unansweredOutgoingReminderEnabled,
+    alertTypePrefs.unansweredOutgoingReminderDelayMinutes,
+    reminderPrefs.onlySavedContactsReminder,
+    calls,
+    dismissedMissedIds,
+    favorites,
+    contacts,
+    mutedAlertSet,
+  ]);
 
   const allActiveAlertKeys = useMemo(() => {
     if (!open) return [];
     const keys: string[] = [];
     longGapReturnCalls.forEach((item) => keys.push(`longgap:${item.id}`));
     unreturned.forEach((m) => keys.push(`missed:${m.id}`));
+    unansweredOutgoingList.forEach((item) => keys.push(`outgoing:${item.latest.id}`));
     pendingScheduled.forEach((s) => keys.push(`sched:${s.id}:${s.scheduledFor}`));
     upcomingEvents.forEach((e) => keys.push(`bday:${e.id}:${e.daysUntil}`));
     upcomingHolidays.forEach((h) => keys.push(`holiday:${h.key}:${h.daysUntil}`));
     return keys;
-  }, [open, longGapReturnCalls, unreturned, pendingScheduled, upcomingEvents, upcomingHolidays]);
+  }, [
+    open,
+    longGapReturnCalls,
+    unreturned,
+    unansweredOutgoingList,
+    pendingScheduled,
+    upcomingEvents,
+    upcomingHolidays,
+  ]);
 
   const unreadAlertKeys = useMemo(() => {
     if (!open) return [];
@@ -482,15 +537,6 @@ export function RemindersModal({
     upcomingHolidays[0] ??
     null;
 
-  const copyText = async (text: string, message: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      showNotice(message);
-    } catch {
-      showNotice('Clipboard unavailable in this browser.');
-    }
-  };
-
   const handleAlertAction = async () => {
     let permission = notificationPermission;
     if (permission !== 'granted') {
@@ -506,7 +552,11 @@ export function RemindersModal({
       key: 'action',
       label: 'Follow-ups',
       icon: Clock,
-      count: longGapReturnCalls.length + unreturned.length + pendingScheduled.length,
+      count:
+        longGapReturnCalls.length +
+        unreturned.length +
+        unansweredOutgoingList.length +
+        pendingScheduled.length,
     },
     {
       key: 'wishes',
@@ -516,14 +566,9 @@ export function RemindersModal({
     },
     {
       key: 'quiet',
-      label: 'Quiet',
+      label: 'Reconnect',
       icon: UserCheck,
       count: quiet.length,
-    },
-    {
-      key: 'reports',
-      label: 'Reports',
-      icon: BarChart3,
     },
   ];
 
@@ -537,69 +582,70 @@ export function RemindersModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: prefersReducedMotion ? 0.08 : 0.12 }}
+          transition={{ duration: prefersReducedMotion ? 0.06 : 0.1 }}
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#08246B]/55 dark:bg-black/75 p-0 sm:p-4 overscroll-contain"
           onClick={onClose}
         >
           <motion.div
             key="reminders-dialog"
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.985 }}
-            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.985 }}
-            transition={{ duration: prefersReducedMotion ? 0.08 : 0.14, ease: [0.16, 1, 0.3, 1] }}
-            className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-col h-[84dvh] sm:h-[640px] max-h-[90dvh] overflow-hidden shadow-xl"
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
+            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+            transition={{ duration: prefersReducedMotion ? 0.06 : 0.11, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-col h-[86dvh] sm:h-[650px] max-h-[92dvh] overflow-hidden shadow-xl"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            aria-label="Notifications, Wishes, Follow-ups, and Reports"
+            aria-label="Wishes and Alerts"
           >
-        {/* Pinned Modal Header + Category Tabs */}
-        <div className="shrink-0 p-5 pb-3.5 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3.5">
-          <div className="flex items-start justify-between gap-3">
+        {/* Compact Pinned Header + Quick Alert Strip + Category Tabs */}
+        <div className="shrink-0 px-4 pt-4 pb-3 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2.5">
+          <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 flex items-center justify-center text-[#FF6A00] shrink-0">
-                <Bell size={18} />
+              <div className="w-8 h-8 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 flex items-center justify-center text-[#FF6A00] shrink-0">
+                <Bell size={16} />
               </div>
               <div className="min-w-0">
-                <h2 className="text-base font-semibold text-[#08246B] dark:text-white">
+                <h2 className="text-sm sm:text-base font-bold text-[#08246B] dark:text-white leading-tight">
                   Wishes &amp; Alerts
                 </h2>
-                <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
+                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug truncate">
                   {activeMeta.description}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+
+            <div className="flex items-center gap-1 shrink-0">
               {(notificationPermission !== 'granted' || !notificationsEnabled) && (
                 <button
                   type="button"
                   onClick={() => void handleAlertAction()}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] whitespace-nowrap shrink-0"
+                  className="min-h-[34px] px-2.5 py-1 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border border-[#FF6A00]/40 text-[11px] font-semibold text-[#FF6A00] hover:bg-[#FF6A00] hover:text-white whitespace-nowrap shrink-0 transition-colors"
                 >
-                  Allow alerts
+                  Allow
                 </button>
               )}
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close notifications"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]"
               >
                 <X size={18} />
               </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 disabled={unreadAlertKeys.length === 0}
                 onClick={() => markAllAlertsRead(allActiveAlertKeys)}
-                className="min-h-[34px] px-2.5 py-1 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] disabled:opacity-45 flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                className="min-h-[32px] px-2.5 py-1 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] disabled:opacity-45 flex items-center gap-1.5 whitespace-nowrap transition-colors"
               >
                 <CheckCheck size={13} className="text-[#FF6A00]" />
-                {unreadAlertKeys.length > 0 ? `Mark all as read (${unreadAlertKeys.length})` : 'All read'}
+                {unreadAlertKeys.length > 0 ? `Mark read (${unreadAlertKeys.length})` : 'All read'}
               </button>
 
               <button
@@ -607,14 +653,14 @@ export function RemindersModal({
                 onClick={() =>
                   isAlertsSnoozedToday ? resumeSnoozedAlertsToday() : snoozeAlertsForToday()
                 }
-                className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                className={`min-h-[32px] px-2.5 py-1 rounded-xl border text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                   isAlertsSnoozedToday
                     ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
                     : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]'
                 }`}
               >
-                <BellOff size={13} />
-                {isAlertsSnoozedToday ? 'Snoozed today · Resume' : 'Snooze for today'}
+                <BellOff size={12} />
+                {isAlertsSnoozedToday ? 'Snoozed · Resume' : 'Snooze today'}
               </button>
             </div>
           </div>
@@ -628,49 +674,57 @@ export function RemindersModal({
           />
         </div>
 
-        {/* Dedicated Scrollable Body — fixed height prevents jump between tall & short tabs */}
-        <div ref={bodyScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 pb-[calc(1.5rem+var(--ca-inset-bottom))] sm:pb-5">
+        {/* Dedicated Scrollable Body */}
+        <div
+          ref={bodyScrollRef}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 pb-[calc(1.5rem+var(--ca-inset-bottom))] sm:pb-5"
+        >
         <CategoryPanel
           activeKey={activeCategory}
           label={activeMeta.title}
           transitionStyle="fade"
           className="space-y-5"
         >
-          <div className="pb-2 border-b border-[#DDE4EA]/70 dark:border-[var(--dark-border)]">
-            <h3 className="text-sm font-bold text-[#08246B] dark:text-white">
-              {activeMeta.title}
-            </h3>
-          </div>
         {/* Birthdays & Events */}
         {activeCategory === 'wishes' && (
           <div className="space-y-2.5">
-            <div className="flex items-center gap-2">
-              <Cake size={15} className="text-[#FF6A00]" />
-              <h3 className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Upcoming birthdays & events ({upcomingEvents.length})
-              </h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Cake size={15} className="text-[#FF6A00]" />
+                <h3 className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  Upcoming birthdays ({upcomingEvents.length})
+                </h3>
+              </div>
+              {upcomingEvents.length > 3 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllEvents((prev) => !prev)}
+                  className="text-[11px] font-semibold text-[#FF6A00] hover:underline whitespace-nowrap"
+                >
+                  {showAllEvents ? 'Show top 3' : `Show all (${upcomingEvents.length})`}
+                </button>
+              )}
             </div>
 
             {upcomingEvents.length === 0 ? (
               <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)] py-3 border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                No upcoming birthdays or events in the next 45 days. Import phone contacts (.vcf) or tap any caller to add their birthday.
+                No upcoming birthdays in the next {Math.max(14, reminderPrefs.eventLeadDays)} days. Tap any contact to add a birthday.
               </p>
             ) : (
               <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                {upcomingEvents.map((evt) => {
+                {(showAllEvents ? upcomingEvents : upcomingEvents.slice(0, 3)).map((evt) => {
                   const display = formatDisplayNameOrPhone(evt.name, evt.number);
-                  const wish = buildBirthdayWish(evt.name, evt.title, evt.tag, calendarPrefs.defaultLang);
                   const openedThisYear = hasSentWishThisYear(evt.contactKey, evt.id);
                   const profile = contacts[evt.contactKey];
                   return (
-                    <div key={evt.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div key={evt.id} className="py-3 flex items-center justify-between gap-2.5">
                       <button
                         type="button"
                         onClick={() => {
                           onClose();
                           onSelectContact(evt.number);
                         }}
-                        className="min-w-0 text-left space-y-0.5"
+                        className="min-w-0 flex-1 text-left space-y-0.5"
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
                           <p className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug break-words">
@@ -682,7 +736,7 @@ export function RemindersModal({
                           {openedThisYear && (
                             <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                               <Check size={10} />
-                              Opened · {currentYear}
+                              Sent · {currentYear}
                             </span>
                           )}
                         </div>
@@ -693,23 +747,12 @@ export function RemindersModal({
                             : `${evt.month}/${evt.day} GC`}{' '}
                           ·{' '}
                           <span className="font-semibold text-[#FF6A00]">
-                            {evt.isToday ? 'Today!' : `In ${evt.daysUntil} days`}
+                            {evt.isToday ? 'Today!' : `In ${evt.daysUntil}d`}
                           </span>
                         </p>
                       </button>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void copyText(wish, `Copied wish for ${display}.`)
-                          }
-                          aria-label={`Copy wish for ${display}`}
-                          className="min-h-[38px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1"
-                        >
-                          <Copy size={13} />
-                          Copy
-                        </button>
                         <button
                           type="button"
                           onClick={() =>
@@ -725,7 +768,7 @@ export function RemindersModal({
                               instagramUsername: profile?.instagramUsername,
                             })
                           }
-                          className="min-h-[38px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1"
+                          className="min-h-[38px] px-3 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1 active:scale-[0.97] transition-transform duration-150"
                         >
                           <MessageSquare size={13} className="text-[#FF6A00]" />
                           Wish
@@ -733,7 +776,8 @@ export function RemindersModal({
                         <button
                           type="button"
                           onClick={() => onCallBack(evt.number)}
-                          className="min-h-[38px] px-2.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1"
+                          aria-label={`Call ${display}`}
+                          className="min-h-[38px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1 active:scale-[0.97] transition-transform duration-150"
                         >
                           <Phone size={13} />
                           Call
@@ -750,11 +794,11 @@ export function RemindersModal({
         {/* Ethiopian Holiday Wishes for Saved & Frequent Callers */}
         {activeCategory === 'wishes' && (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-2">
               <div className="flex items-center gap-2">
                 <FlaticonIcon name="fi-rr-calendar-star" className="text-[15px] text-[#FF6A00]" />
                 <h3 className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Ethiopian holiday wishes ({filteredWishRecipients.length})
+                  Holiday greetings ({filteredWishRecipients.length})
                 </h3>
               </div>
               {upcomingHolidays.length > 0 && (
@@ -762,7 +806,9 @@ export function RemindersModal({
                   ariaLabel="Choose Ethiopian holiday occasion"
                   value={activeHoliday ? holidayUid(activeHoliday) : ''}
                   variant="inset"
-                  compact
+                  fullWidth
+                  autoScroll={false}
+                  showSublabel
                   flaticon="fi-rr-calendar-star"
                   options={upcomingHolidays.map((h) => ({
                     value: holidayUid(h),
@@ -775,21 +821,20 @@ export function RemindersModal({
             </div>
 
             {activeHoliday && (
-              <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-1">
-                <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                  {activeHoliday.name} · {getEthiopianMonthName(activeHoliday.ethiopian.month, 'english')}{' '}
-                  {activeHoliday.ethiopian.day}, {activeHoliday.ethiopian.year} EC
-                </p>
-                {activeHoliday.description && (
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    {activeHoliday.description}
-                  </p>
-                )}
-              </div>
+              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums px-0.5">
+                <span className="font-semibold text-[#08246B] dark:text-white">
+                  {activeHoliday.name}
+                </span>{' '}
+                · {getEthiopianMonthName(activeHoliday.ethiopian.month, 'english')}{' '}
+                {activeHoliday.ethiopian.day}, {activeHoliday.ethiopian.year} EC ·{' '}
+                <span className="font-semibold text-[#FF6A00]">
+                  {activeHoliday.isToday ? 'Today' : `In ${activeHoliday.daysUntil}d`}
+                </span>
+              </p>
             )}
 
-            <div className="flex flex-col sm:flex-row gap-2">
-              <div className="relative flex-1">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
                 <Search
                   size={14}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A93A0] pointer-events-none"
@@ -798,96 +843,73 @@ export function RemindersModal({
                   type="search"
                   value={wishSearch}
                   onChange={(e) => setWishSearch(e.target.value)}
-                  placeholder="Pick saved contact or caller..."
-                  className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] pl-8 pr-3 py-1.5 text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0] focus:outline-none focus:border-[#FF6A00]"
+                  placeholder="Search contact or number..."
+                  className="w-full min-h-[38px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] pl-8 pr-3 py-1.5 text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0] focus:outline-none focus:border-[#FF6A00]"
                 />
               </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(['all', ...DEFAULT_RELATIONSHIP_TAGS] as const).map((tagOpt) => (
-                  <button
-                    key={tagOpt}
-                    type="button"
-                    onClick={() => setRecipientFilter(tagOpt)}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                      recipientFilter === tagOpt
-                        ? 'bg-[#FF6A00] text-white'
-                        : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                    }`}
-                  >
-                    {tagOpt === 'all' ? 'All tags' : tagOpt}
-                  </button>
-                ))}
-              </div>
+              <CustomSelect
+                ariaLabel="Filter contacts by tag"
+                value={recipientFilter}
+                variant="inset"
+                compact
+                options={[
+                  { value: 'all', label: 'All tags' },
+                  ...DEFAULT_RELATIONSHIP_TAGS.map((tagOpt) => ({
+                    value: tagOpt,
+                    label: tagOpt,
+                  })),
+                ]}
+                onChange={setRecipientFilter}
+              />
             </div>
 
             {filteredWishRecipients.length === 0 ? (
               <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)] py-2">
-                No saved contacts or callers match this search or tag yet. Add contacts in Usage → Saved Contacts.
+                No saved contacts or callers match this search or tag yet. Add contacts in Usage → Contacts.
               </p>
             ) : (
-              <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] border-y border-[#DDE4EA] dark:border-[var(--dark-border)] max-h-64 overflow-y-auto">
-                {(wishSearch.trim()
-                  ? filteredWishRecipients
-                  : filteredWishRecipients.slice(0, 12)
-                ).map((caller) => {
-                  const holidayTitle = activeHoliday?.name ?? 'Holiday';
-                  const holidayOccasionKey = activeHoliday?.key ?? 'holiday';
-                  const display = formatDisplayNameOrPhone(caller.name, caller.number);
-                  const wishText = buildHolidayWish(
-                    holidayTitle,
-                    caller.name,
-                    caller.tag,
-                    calendarPrefs.defaultLang,
-                  );
-                  const openedThisYear = hasSentWishThisYear(caller.key, holidayOccasionKey);
-                  const profile = contacts[caller.key];
-                  return (
-                    <div key={caller.key} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onSelectContact(caller.number);
-                        }}
-                        className="min-w-0 text-left space-y-0.5"
-                      >
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <UserCheck size={13} className="text-[#FF6A00] shrink-0" />
-                          <span className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug break-words">
-                            {display}
-                          </span>
-                          {caller.tag && (
-                            <span className="text-xs font-medium text-[#FF6A00] shrink-0">
-                              {caller.tag}
-                            </span>
-                          )}
-                          {openedThisYear && (
-                            <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
-                              <Check size={10} />
-                              Opened · {currentYear}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                          {caller.subtitle}
-                        </p>
-                      </button>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
+              <div className="space-y-2">
+                <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                  {(wishSearch.trim() || showAllWishRecipients
+                    ? filteredWishRecipients
+                    : filteredWishRecipients.slice(0, 12)
+                  ).map((caller) => {
+                    const holidayTitle = activeHoliday?.name ?? 'Holiday';
+                    const holidayOccasionKey = activeHoliday?.key ?? 'holiday';
+                    const display = formatDisplayNameOrPhone(caller.name, caller.number);
+                    const openedThisYear = hasSentWishThisYear(caller.key, holidayOccasionKey);
+                    const profile = contacts[caller.key];
+                    return (
+                      <div key={caller.key} className="py-2.5 flex items-center justify-between gap-2.5">
                         <button
                           type="button"
-                          onClick={() =>
-                            void copyText(
-                              wishText,
-                              `Copied ${holidayTitle} wish for ${display}.`,
-                            )
-                          }
-                          className="min-h-[36px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1"
+                          onClick={() => {
+                            onClose();
+                            onSelectContact(caller.number);
+                          }}
+                          className="min-w-0 flex-1 text-left space-y-0.5"
                         >
-                          <Copy size={12} />
-                          Copy
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug break-words">
+                              {display}
+                            </span>
+                            {caller.tag && (
+                              <span className="text-xs font-medium text-[#FF6A00] shrink-0">
+                                {caller.tag}
+                              </span>
+                            )}
+                            {openedThisYear && (
+                              <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
+                                <Check size={10} />
+                                Sent · {currentYear}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums truncate">
+                            {caller.subtitle}
+                          </p>
                         </button>
+
                         <button
                           type="button"
                           onClick={() =>
@@ -903,22 +925,33 @@ export function RemindersModal({
                               instagramUsername: profile?.instagramUsername,
                             })
                           }
-                          className="min-h-[36px] px-2.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1"
+                          className="min-h-[38px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-transform duration-150"
                         >
-                          <MessageSquare size={12} />
+                          <MessageSquare size={13} />
                           Send wish
                         </button>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+                {!wishSearch.trim() && filteredWishRecipients.length > 12 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllWishRecipients((prev) => !prev)}
+                    className="w-full min-h-[38px] rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]"
+                  >
+                    {showAllWishRecipients
+                      ? 'Show top 12'
+                      : `Show more (${filteredWishRecipients.length - 12} more)`}
+                  </button>
+                )}
               </div>
             )}
           </div>
         )}
 
         {/* Back in Touch (30+ day return calls) */}
-        {activeCategory === 'action' && (
+        {activeCategory === 'action' && longGapReturnCalls.length > 0 && (
           <div className="space-y-2.5">
             <div className="flex items-center gap-2">
               <PhoneIncoming size={15} className="text-[#10B981]" />
@@ -927,17 +960,15 @@ export function RemindersModal({
               </h3>
             </div>
 
-            {longGapReturnCalls.length === 0 ? (
-              <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)] py-3 border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                No one has called after a {alertTypePrefs.longGapDays ?? 30}+ day gap in the last 7 days. You&apos;ll get an alert when a long-quiet contact reaches out.
-              </p>
-            ) : (
-              <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                {longGapReturnCalls.map((item) => {
-                  const displayName = formatDisplayNameOrPhone(item.name || null, item.number);
-                  const profile = contacts[item.contactKey];
-                  return (
-                    <div key={item.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
+              {longGapReturnCalls.map((item) => {
+                const displayName = formatDisplayNameOrPhone(item.name || null, item.number);
+                const profile = contacts[item.contactKey];
+                const menuKey = `longgap:${item.id}`;
+                const menuOpen = openActionMenuKey === menuKey;
+                return (
+                  <div key={item.id} className="py-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2.5">
                       <button
                         type="button"
                         onClick={() => {
@@ -977,7 +1008,7 @@ export function RemindersModal({
                             .join(' · ')}
                         </p>
                       </button>
-                      <div className="w-full sm:w-auto min-w-0 flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() =>
@@ -1000,27 +1031,61 @@ export function RemindersModal({
                         </button>
                         <button
                           type="button"
-                          onClick={() => dismissLongGapCall(item.id)}
-                          aria-label={`Mark ${displayName} handled`}
-                          className="min-h-[38px] min-w-[38px] rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center"
+                          onClick={() => onCallBack(item.number)}
+                          aria-label={`Call ${displayName}`}
+                          className="min-h-[38px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
                         >
-                          <Check size={15} />
+                          <Phone size={13} />
+                          Call
                         </button>
                         <button
                           type="button"
-                          onClick={() => onCallBack(item.number)}
-                          aria-label={`Call ${displayName}`}
-                          className="min-h-[38px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+                          aria-expanded={menuOpen}
+                          aria-label={`More actions for ${displayName}`}
+                          onClick={() =>
+                            setOpenActionMenuKey((prev) => (prev === menuKey ? null : menuKey))
+                          }
+                          className={`min-h-[38px] min-w-[38px] rounded-xl border flex items-center justify-center transition-colors ${
+                            menuOpen
+                              ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
+                              : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]'
+                          }`}
                         >
-                          <Phone size={14} />
-                          Call
+                          <MoreHorizontal size={15} />
                         </button>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            )}
+                    {menuOpen && (
+                      <div className="flex flex-wrap items-center gap-1.5 pl-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            dismissLongGapCall(item.id);
+                            setOpenActionMenuKey(null);
+                          }}
+                          className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1"
+                        >
+                          <Check size={12} />
+                          Mark handled
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            muteAlertKey(`longgap:${item.contactKey}`);
+                            setOpenActionMenuKey(null);
+                            showNotice(`Muted return alerts for ${displayName}.`);
+                          }}
+                          className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:border-[#DC2626]/50 hover:text-[#DC2626] flex items-center gap-1"
+                        >
+                          <BellOff size={12} />
+                          Mute contact
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -1044,46 +1109,57 @@ export function RemindersModal({
               </button>
             </div>
 
-            {isNativeCapacitor() &&
+            {!dismissedPermBanner &&
+              isNativeCapacitor() &&
               (!notificationsEnabled ||
                 notificationPermission !== 'granted' ||
                 (nativeAlarmReliability.ready &&
                   (nativeAlarmReliability.exactAlarm !== 'granted' ||
                     (!nativeAlarmReliability.batteryOptimizationIgnored &&
                       nativeAlarmReliability.isAggressiveOem)))) && (
-                <div className="rounded-xl border border-[#FF6A00]/35 bg-[#FFF4EB] dark:bg-[#FF6A00]/12 px-3 py-2 flex items-center justify-between gap-2.5">
+                <div className="rounded-xl border border-[#FF6A00]/35 bg-[#FFF4EB] dark:bg-[#FF6A00]/12 px-3 py-2 flex items-center justify-between gap-2">
                   <div className="flex items-start gap-2 min-w-0">
-                    <BellRing size={15} className="text-[#FF6A00] shrink-0 mt-0.5" aria-hidden="true" />
+                    <BellRing size={14} className="text-[#FF6A00] shrink-0 mt-0.5" aria-hidden="true" />
                     <p className="text-[11px] font-medium text-[#08246B] dark:text-white leading-snug">
                       {!notificationsEnabled || notificationPermission !== 'granted'
-                        ? 'Notifications are off — scheduled reminders stay silent while the app is closed.'
+                        ? 'Notifications are off — scheduled reminders stay silent when closed.'
                         : nativeAlarmReliability.exactAlarm !== 'granted'
                           ? 'Closed-app reminders require Alarms & reminders permission.'
-                          : `Allow Unrestricted battery on ${nativeAlarmReliability.oemFamily} so background alarms ring on time.`}
+                          : `Allow Unrestricted battery on ${nativeAlarmReliability.oemFamily} for on-time alarms.`}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (!notificationsEnabled || notificationPermission !== 'granted') {
-                        await handleAlertAction();
-                        void refreshNativeAlarmReliability();
-                      } else if (nativeAlarmReliability.exactAlarm !== 'granted') {
-                        await openExactAlarmSettings();
-                        window.setTimeout(() => void refreshNativeAlarmReliability(), 500);
-                      } else {
-                        await openBatteryOptimizationSettings();
-                        window.setTimeout(() => void refreshNativeAlarmReliability(), 600);
-                      }
-                    }}
-                    className="min-h-[36px] px-3 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
-                  >
-                    {!notificationsEnabled || notificationPermission !== 'granted'
-                      ? 'Allow alerts'
-                      : nativeAlarmReliability.exactAlarm !== 'granted'
-                        ? 'Allow Alarms'
-                        : 'Battery'}
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!notificationsEnabled || notificationPermission !== 'granted') {
+                          await handleAlertAction();
+                          void refreshNativeAlarmReliability();
+                        } else if (nativeAlarmReliability.exactAlarm !== 'granted') {
+                          await openExactAlarmSettings();
+                          window.setTimeout(() => void refreshNativeAlarmReliability(), 500);
+                        } else {
+                          await openBatteryOptimizationSettings();
+                          window.setTimeout(() => void refreshNativeAlarmReliability(), 600);
+                        }
+                      }}
+                      className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-[11px] font-semibold whitespace-nowrap"
+                    >
+                      {!notificationsEnabled || notificationPermission !== 'granted'
+                        ? 'Allow'
+                        : nativeAlarmReliability.exactAlarm !== 'granted'
+                          ? 'Alarms'
+                          : 'Battery'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDismissedPermBanner(true)}
+                      aria-label="Dismiss permission hint"
+                      className="min-h-[32px] min-w-[32px] rounded-lg text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -1215,97 +1291,132 @@ export function RemindersModal({
 
             {pendingScheduled.length === 0 ? (
               <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)] py-3 border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                No scheduled calls yet. Tap "Schedule call" above or use a missed-call callback preset.
+                No scheduled calls yet. Tap &quot;Schedule call&quot; above or pick a callback preset on a missed call.
               </p>
             ) : (
               <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
                 {pendingScheduled.map((item) => {
                   const displayName = formatDisplayNameOrPhone(item.name, item.number);
+                  const menuKey = `sched:${item.id}`;
+                  const menuOpen = openActionMenuKey === menuKey;
                   return (
-                    <div key={item.id} className="py-3 flex flex-wrap items-center justify-between gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onSelectContact(item.number);
-                        }}
-                        className="min-w-0 text-left space-y-0.5"
-                      >
-                        <p className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug flex flex-wrap items-center gap-1.5">
-                          {!readAlertSet.has(`sched:${item.id}:${item.scheduledFor}`) && (
-                            <span
-                              className="w-2 h-2 rounded-full bg-[#FF6A00] shrink-0"
-                              aria-label="Unread alert"
-                            />
-                          )}
-                          <span className="break-words">{displayName}</span>
-                        </p>
-                        <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                          <span className="font-semibold text-[#FF6A00]">
-                            {formatScheduledCountdown(item.scheduledFor)}
-                          </span>{' '}
-                          · {formatScheduledLabel(item)}
-                        </p>
-                        {item.note && (
-                          <p className="text-[11px] leading-snug text-[#8A93A0] dark:text-[var(--dark-text-muted)] break-words">
-                            {item.note}
-                          </p>
-                        )}
-                      </button>
-
-                      <div className="w-full sm:w-auto min-w-0 flex flex-wrap items-center gap-1.5">
+                    <div key={item.id} className="py-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2.5">
                         <button
                           type="button"
-                          onClick={() => snoozeScheduledCall(item.id, 15)}
-                          className="min-h-[36px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white"
-                        >
-                          +15m
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const delivery = await downloadTextFile(
-                              `call-${item.id}.ics`,
-                              buildScheduledCallIcs(item),
-                              'text/calendar;charset=utf-8',
-                              `Call Reminder (${displayName})`,
-                            );
-                            showNotice(
-                              delivery === 'native'
-                                ? 'Calendar invite saved to Downloads & ready to open.'
-                                : 'Saved .ics calendar file.',
-                            );
+                          onClick={() => {
+                            onClose();
+                            onSelectContact(item.number);
                           }}
-                          aria-label={`Download calendar file for ${displayName}`}
-                          className="min-h-[36px] min-w-[36px] rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center justify-center"
+                          className="min-w-0 flex-1 text-left space-y-0.5"
                         >
-                          <Download size={14} />
+                          <p className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug flex flex-wrap items-center gap-1.5">
+                            {!readAlertSet.has(`sched:${item.id}:${item.scheduledFor}`) && (
+                              <span
+                                className="w-2 h-2 rounded-full bg-[#FF6A00] shrink-0"
+                                aria-label="Unread alert"
+                              />
+                            )}
+                            <span className="break-words">{displayName}</span>
+                          </p>
+                          <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                            <span className="font-semibold text-[#FF6A00]">
+                              {formatScheduledCountdown(item.scheduledFor)}
+                            </span>{' '}
+                            · {formatScheduledLabel(item)}
+                          </p>
+                          {item.note && (
+                            <p className="text-[11px] leading-snug text-[#8A93A0] dark:text-[var(--dark-text-muted)] break-words">
+                              {item.note}
+                            </p>
+                          )}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => completeScheduledCall(item.id)}
-                          aria-label={`Mark ${displayName} call done`}
-                          className="min-h-[36px] min-w-[36px] rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center justify-center"
-                        >
-                          <Check size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeScheduledCall(item.id)}
-                          aria-label={`Delete scheduled call with ${displayName}`}
-                          className="min-h-[36px] min-w-[36px] rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#DC2626] dark:text-[#F28B82] flex items-center justify-center"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onCallBack(item.number)}
-                          className="min-h-[36px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1"
-                        >
-                          <Phone size={13} />
-                          Call
-                        </button>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onCallBack(item.number)}
+                            aria-label={`Call ${displayName}`}
+                            className="min-h-[38px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1 active:scale-[0.97] transition-transform duration-150"
+                          >
+                            <Phone size={13} />
+                            Call
+                          </button>
+                          <button
+                            type="button"
+                            aria-expanded={menuOpen}
+                            aria-label={`More actions for scheduled call ${displayName}`}
+                            onClick={() =>
+                              setOpenActionMenuKey((prev) => (prev === menuKey ? null : menuKey))
+                            }
+                            className={`min-h-[38px] min-w-[38px] rounded-xl border flex items-center justify-center transition-colors ${
+                              menuOpen
+                                ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
+                                : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]'
+                            }`}
+                          >
+                            <MoreHorizontal size={15} />
+                          </button>
+                        </div>
                       </div>
+
+                      {menuOpen && (
+                        <div className="flex flex-wrap items-center gap-1.5 pl-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              snoozeScheduledCall(item.id, 15);
+                              setOpenActionMenuKey(null);
+                            }}
+                            className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]"
+                          >
+                            +15m
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setOpenActionMenuKey(null);
+                              const delivery = await downloadTextFile(
+                                `call-${item.id}.ics`,
+                                buildScheduledCallIcs(item),
+                                'text/calendar;charset=utf-8',
+                                `Call Reminder (${displayName})`,
+                              );
+                              showNotice(
+                                delivery === 'native'
+                                  ? 'Calendar invite saved to Downloads & ready to open.'
+                                  : 'Saved .ics calendar file.',
+                              );
+                            }}
+                            className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1"
+                          >
+                            <Download size={12} />
+                            Calendar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              completeScheduledCall(item.id);
+                              setOpenActionMenuKey(null);
+                            }}
+                            className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:border-emerald-500 flex items-center gap-1"
+                          >
+                            <Check size={12} />
+                            Done
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              removeScheduledCall(item.id);
+                              setOpenActionMenuKey(null);
+                            }}
+                            className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#DC2626] dark:text-[#F28B82] hover:border-[#DC2626]/50 flex items-center gap-1"
+                          >
+                            <Trash2 size={12} />
+                            Delete
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1323,12 +1434,12 @@ export function RemindersModal({
               </h3>
               {unreturnedTriaged.length > 0 && (
                 <span className="text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
-                  Urgent repeats &amp; VIPs first
+                  Repeats &amp; VIPs first
                 </span>
               )}
             </div>
             {unreturnedTriaged.length === 0 ? (
-              <p className="text-sm text-[#8A93A0] dark:text-[var(--dark-text-muted)] py-3 border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
+              <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)] py-3 border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
                 All caught up — no unreturned missed calls right now.
               </p>
             ) : (
@@ -1336,101 +1447,140 @@ export function RemindersModal({
                 {unreturnedTriaged.map((item) => {
                   const missed = item.latest;
                   const name = formatDisplayNameOrPhone(missed.name, missed.number);
+                  const menuKey = `missed:${item.contactKey}`;
+                  const menuOpen = openActionMenuKey === menuKey;
                   return (
-                    <div key={item.contactKey} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onSelectContact(missed.number);
-                        }}
-                        className="min-w-0 text-left"
-                      >
-                        <p className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                          {!readAlertSet.has(`missed:${missed.id}`) && (
-                            <span
-                              className="w-2 h-2 rounded-full bg-[#FF6A00] shrink-0"
-                              aria-label="Unread alert"
-                            />
-                          )}
-                          <span className="break-words">{name}</span>
-                          {item.attemptCount >= 2 && (
-                            <span className="text-xs font-semibold text-[#DC2626] dark:text-[#F87171] tabular-nums">
-                              · {item.attemptCount}× missed · Urgent
-                            </span>
-                          )}
-                        </p>
-                        <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                          Missed {formatDateTime(missed.timestamp)}
-                          {missed.sim ? ` · ${missed.sim}` : ''}
-                          {` · ${item.patternLabel}`}
-                        </p>
-                      </button>
-                      <div className="w-full sm:w-auto min-w-0 flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            scheduleCall({
-                              number: missed.number,
-                              name: missed.name,
-                              scheduledFor: Date.now() + 15 * 60_000,
-                              note: 'Return missed call',
-                              sourceCallId: missed.id,
-                            })
-                          }
-                          className="min-h-[38px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] active:scale-[0.97] transition-transform duration-150"
-                        >
-                          15m
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            scheduleCall({
-                              number: missed.number,
-                              name: missed.name,
-                              scheduledFor: Date.now() + 60 * 60_000,
-                              note: 'Return missed call',
-                              sourceCallId: missed.id,
-                            })
-                          }
-                          className="min-h-[38px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] active:scale-[0.97] transition-transform duration-150"
-                        >
-                          1h
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setQuickReplyTarget({
-                              number: missed.number,
-                              name: missed.name,
-                            })
-                          }
-                          aria-label={`Quick reply to ${name}`}
-                          className="min-h-[38px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
-                        >
-                          <MessageSquare size={13} className="text-[#FF6A00]" />
-                          Reply
-                        </button>
+                    <div key={item.contactKey} className="py-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2.5">
                         <button
                           type="button"
                           onClick={() => {
-                            item.attemptIds.forEach((id) => dismissMissedCall(id));
+                            onClose();
+                            onSelectContact(missed.number);
                           }}
-                          aria-label={`Mark ${name} handled`}
-                          className="min-h-[38px] min-w-[38px] rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center active:scale-[0.97] transition-transform duration-150"
+                          className="min-w-0 flex-1 text-left"
                         >
-                          <Check size={15} />
+                          <p className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                            {!readAlertSet.has(`missed:${missed.id}`) && (
+                              <span
+                                className="w-2 h-2 rounded-full bg-[#FF6A00] shrink-0"
+                                aria-label="Unread alert"
+                              />
+                            )}
+                            <span className="break-words">{name}</span>
+                            {item.attemptCount >= 2 && (
+                              <span className="text-xs font-semibold text-[#DC2626] dark:text-[#F87171] tabular-nums">
+                                · {item.attemptCount}× missed
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                            {formatDateTime(missed.timestamp)}
+                            {missed.sim ? ` · ${missed.sim}` : ''}
+                            {` · ${item.patternLabel}`}
+                          </p>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => onCallBack(missed.number)}
-                          aria-label={`Call ${name}`}
-                          className="min-h-[38px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
-                        >
-                          <Phone size={14} />
-                          Call
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setQuickReplyTarget({
+                                number: missed.number,
+                                name: missed.name,
+                              })
+                            }
+                            aria-label={`Quick reply to ${name}`}
+                            className="min-h-[38px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
+                          >
+                            <MessageSquare size={13} className="text-[#FF6A00]" />
+                            Reply
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onCallBack(missed.number)}
+                            aria-label={`Call ${name}`}
+                            className="min-h-[38px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
+                          >
+                            <Phone size={13} />
+                            Call
+                          </button>
+                          <button
+                            type="button"
+                            aria-expanded={menuOpen}
+                            aria-label={`More actions for ${name}`}
+                            onClick={() =>
+                              setOpenActionMenuKey((prev) => (prev === menuKey ? null : menuKey))
+                            }
+                            className={`min-h-[38px] min-w-[38px] rounded-xl border flex items-center justify-center transition-colors ${
+                              menuOpen
+                                ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
+                                : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]'
+                            }`}
+                          >
+                            <MoreHorizontal size={15} />
+                          </button>
+                        </div>
                       </div>
+
+                      {menuOpen && (
+                        <div className="flex flex-wrap items-center gap-1.5 pl-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              scheduleCall({
+                                number: missed.number,
+                                name: missed.name,
+                                scheduledFor: Date.now() + 15 * 60_000,
+                                note: 'Return missed call',
+                                sourceCallId: missed.id,
+                              });
+                              setOpenActionMenuKey(null);
+                            }}
+                            className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]"
+                          >
+                            Remind 15m
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              scheduleCall({
+                                number: missed.number,
+                                name: missed.name,
+                                scheduledFor: Date.now() + 60 * 60_000,
+                                note: 'Return missed call',
+                                sourceCallId: missed.id,
+                              });
+                              setOpenActionMenuKey(null);
+                            }}
+                            className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]"
+                          >
+                            Remind 1h
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              item.attemptIds.forEach((id) => dismissMissedCall(id));
+                              setOpenActionMenuKey(null);
+                            }}
+                            className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:border-emerald-500 flex items-center gap-1"
+                          >
+                            <Check size={12} />
+                            Done
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              muteAlertKey(`missed:${item.contactKey}`);
+                              setOpenActionMenuKey(null);
+                              showNotice(`Muted missed-call alerts for ${name}.`);
+                            }}
+                            className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:border-[#DC2626]/50 hover:text-[#DC2626] flex items-center gap-1"
+                          >
+                            <BellOff size={12} />
+                            Mute
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1439,36 +1589,181 @@ export function RemindersModal({
           </div>
         )}
 
+        {/* Unanswered Outgoing Calls Check-In */}
+        {activeCategory === 'action' &&
+          alertTypePrefs.unansweredOutgoingReminderEnabled !== false &&
+          unansweredOutgoingList.length > 0 && (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums flex items-center gap-1.5">
+                <PhoneOutgoing size={13} className="text-[#FF6A00]" />
+                <span>Check on unanswered calls ({unansweredOutgoingList.length})</span>
+              </h3>
+              <span className="text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
+                After {alertTypePrefs.unansweredOutgoingReminderDelayMinutes ?? 10} min
+              </span>
+            </div>
+            <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
+              {unansweredOutgoingList.map((item) => {
+                const outgoing = item.latest;
+                const name = formatDisplayNameOrPhone(outgoing.name, outgoing.number);
+                const menuKey = `outgoing:${item.contactKey}`;
+                const menuOpen = openActionMenuKey === menuKey;
+                return (
+                  <div key={item.contactKey} className="py-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onSelectContact(outgoing.number);
+                        }}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <p className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          {!readAlertSet.has(`outgoing:${outgoing.id}`) && (
+                            <span
+                              className="w-2 h-2 rounded-full bg-[#FF6A00] shrink-0"
+                              aria-label="Unread alert"
+                            />
+                          )}
+                          <span className="break-words">{name}</span>
+                          {item.attemptCount >= 2 && (
+                            <span className="text-xs font-semibold text-[#FF6A00] tabular-nums">
+                              · {item.attemptCount}× tried
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                          {formatDateTime(outgoing.timestamp)}
+                          {outgoing.sim ? ` · ${outgoing.sim}` : ''}
+                          {` · Didn't answer ${item.elapsedMinutes}m ago`}
+                        </p>
+                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQuickReplyTarget({
+                              number: outgoing.number,
+                              name: outgoing.name,
+                            })
+                          }
+                          aria-label={`Quick message to ${name}`}
+                          className="min-h-[38px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
+                        >
+                          <MessageSquare size={13} className="text-[#FF6A00]" />
+                          Message
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onCallBack(outgoing.number)}
+                          aria-label={`Call ${name} again`}
+                          className="min-h-[38px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
+                        >
+                          <Phone size={13} />
+                          Call again
+                        </button>
+                        <button
+                          type="button"
+                          aria-expanded={menuOpen}
+                          aria-label={`More actions for ${name}`}
+                          onClick={() =>
+                            setOpenActionMenuKey((prev) => (prev === menuKey ? null : menuKey))
+                          }
+                          className={`min-h-[38px] min-w-[38px] rounded-xl border flex items-center justify-center transition-colors ${
+                            menuOpen
+                              ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
+                              : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]'
+                          }`}
+                        >
+                          <MoreHorizontal size={15} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {menuOpen && (
+                      <div className="flex flex-wrap items-center gap-1.5 pl-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            scheduleCall({
+                              number: outgoing.number,
+                              name: outgoing.name,
+                              scheduledFor: Date.now() + 15 * 60_000,
+                              note: 'Check on unanswered call',
+                              sourceCallId: outgoing.id,
+                            });
+                            setOpenActionMenuKey(null);
+                          }}
+                          className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]"
+                        >
+                          Remind 15m
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            scheduleCall({
+                              number: outgoing.number,
+                              name: outgoing.name,
+                              scheduledFor: Date.now() + 60 * 60_000,
+                              note: 'Check on unanswered call',
+                              sourceCallId: outgoing.id,
+                            });
+                            setOpenActionMenuKey(null);
+                          }}
+                          className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]"
+                        >
+                          Remind 1h
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            item.attemptIds.forEach((id) => dismissMissedCall(id));
+                            setOpenActionMenuKey(null);
+                          }}
+                          className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:border-emerald-500 flex items-center gap-1"
+                        >
+                          <Check size={12} />
+                          Done
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            muteAlertKey(`outgoing:${item.contactKey}`);
+                            setOpenActionMenuKey(null);
+                            showNotice(`Muted unanswered check-ins for ${name}.`);
+                          }}
+                          className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:border-[#DC2626]/50 hover:text-[#DC2626] flex items-center gap-1"
+                        >
+                          <BellOff size={12} />
+                          Mute
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Quiet Contacts / Reconnect Suggestions */}
         {activeCategory === 'quiet' && (
-          <div className="space-y-4">
-            {/* Catchy Weekly Reconnect Hero */}
-            <div className="rounded-2xl bg-gradient-to-br from-[#FFF4EB] via-[#FFF9F4] to-white dark:from-[#FF6A00]/14 dark:via-[#1B1D22] dark:to-[#16181D] border border-[#FF6A00]/30 p-4 space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-0.5 min-w-0">
-                  <p className="text-[11px] font-semibold text-[#FF6A00]">
-                    Weekly Reconnect Goal
-                  </p>
-                  <p className="text-lg font-bold text-[#08246B] dark:text-white font-mono tabular-nums leading-tight">
-                    {weeklyContactedCount} of {weeklyGoal}{' '}
-                    <span className="text-xs font-sans font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      reconnected
-                    </span>
-                  </p>
-                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Swipe right to call · Swipe left to snooze 1 week
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="text-lg font-bold font-mono tabular-nums text-[#08246B] dark:text-white leading-tight">
-                    {filteredQuiet.length}
-                  </p>
-                  <p className="text-[10px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    {filteredQuiet.length === 1 ? 'waiting' : 'waiting'}
-                  </p>
-                </div>
+          <div className="space-y-3.5">
+            <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[#08246B] dark:text-white">
+                  Weekly reconnect goal:{' '}
+                  <span className="font-mono tabular-nums text-[#FF6A00]">
+                    {weeklyContactedCount}/{weeklyGoal}
+                  </span>
+                </span>
+                <span className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  {filteredQuiet.length} waiting
+                </span>
               </div>
-              <div className="h-2 w-full rounded-full bg-[#DDE4EA]/70 dark:bg-[var(--dark-canvas)] overflow-hidden">
+              <div className="h-1.5 w-full rounded-full bg-[#DDE4EA] dark:bg-[var(--dark-surface)] overflow-hidden">
                 <div
                   className="h-full rounded-full bg-[#FF6A00] transition-[width] duration-300"
                   style={{
@@ -1477,12 +1772,6 @@ export function RemindersModal({
                 />
               </div>
             </div>
-
-            {!alertTypePrefs.quietContacts && (
-              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] px-1">
-                Pop-up notifications for quiet contacts stay calm and off by default. Enable anytime in Settings → Reminders.
-              </p>
-            )}
 
             {/* Category Segmented Filter */}
             <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
@@ -1551,7 +1840,7 @@ export function RemindersModal({
                 </p>
               </div>
             ) : (
-              <div className="space-y-2.5 overflow-hidden">
+              <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] border-y border-[#DDE4EA] dark:border-[var(--dark-border)]">
                 {displayedQuiet.map((item: QuietContact) => {
                   const display = formatDisplayNameOrPhone(item.name, item.number);
                   const qMuteKey = `quiet:${item.contactKey}`;
@@ -1562,14 +1851,6 @@ export function RemindersModal({
                       : item.overdueRatio >= 2
                         ? 'text-[#F59E0B]'
                         : 'text-[#10B981]';
-                  const barColor =
-                    item.overdueRatio >= 3
-                      ? 'bg-[#EF4444]'
-                      : item.overdueRatio >= 2
-                        ? 'bg-[#F59E0B]'
-                        : 'bg-[#10B981]';
-                  const barWidth = Math.min(100, Math.max(24, Math.round((item.overdueRatio / 3.5) * 100)));
-                  const activeDx = swipeState?.key === item.contactKey ? swipeState.dx : 0;
 
                   const triggerQuietCall = () => {
                     const pts = recordQuietReconnect(item.contactKey, display).awardedPoints;
@@ -1585,174 +1866,118 @@ export function RemindersModal({
 
                   const metaParts = [
                     item.typicalIntervalDays !== null
-                      ? `Usually every ${item.typicalIntervalDays}d`
-                      : `${item.callCount} past calls`,
+                      ? `Every ~${item.typicalIntervalDays}d`
+                      : `${item.callCount} calls`,
                     item.tag || null,
                     item.isFavorite ? 'VIP' : null,
                   ].filter(Boolean);
 
+                  const snoozeOpen = openSnoozeKey === item.contactKey;
                   return (
-                    <div
-                      key={item.contactKey}
-                      onTouchStart={(e) => {
-                        const t = e.touches[0];
-                        if (!t) return;
-                        swipeStartRef.current = { key: item.contactKey, x: t.clientX, y: t.clientY };
-                      }}
-                      onTouchMove={(e) => {
-                        const start = swipeStartRef.current;
-                        const t = e.touches[0];
-                        if (!start || start.key !== item.contactKey || !t) return;
-                        const dx = t.clientX - start.x;
-                        const dy = t.clientY - start.y;
-                        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
-                          setSwipeState({
-                            key: item.contactKey,
-                            dx: Math.max(-96, Math.min(96, dx)),
-                          });
-                        }
-                      }}
-                      onTouchEnd={() => {
-                        if (swipeState?.key === item.contactKey) {
-                          if (swipeState.dx >= 64) {
-                            triggerQuietCall();
-                          } else if (swipeState.dx <= -64) {
-                            triggerSnooze(7, '1 week');
-                          }
-                        }
-                        swipeStartRef.current = null;
-                        setSwipeState(null);
-                      }}
-                      className="rounded-2xl bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00]/45 p-3.5 space-y-3 transition-colors"
-                      style={
-                        activeDx !== 0
-                          ? { transform: `translateX(${activeDx * 0.45}px)` }
-                          : undefined
-                      }
-                    >
-                      <div className="flex items-center justify-between gap-3">
+                    <div key={item.contactKey} className="py-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2.5">
                         <button
                           type="button"
                           onClick={() => {
                             onClose();
                             onSelectContact(item.number);
                           }}
-                          className="min-w-0 text-left flex items-center gap-3 flex-1"
+                          className="min-w-0 flex-1 text-left flex items-center gap-2.5"
                         >
                           <ContactAvatar
                             name={item.name}
                             number={item.number}
-                            size="lg"
-                            className="shadow-sm"
+                            size="md"
                           />
                           <div className="min-w-0 flex-1 space-y-0.5">
-                            <p className="text-sm font-bold text-[#08246B] dark:text-white leading-snug break-words">
+                            <p className="text-sm font-semibold text-[#08246B] dark:text-white leading-snug break-words">
                               {display}
                             </p>
-                            <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
-                              {metaParts.join(' · ')}
+                            <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums truncate">
+                              <span className={`font-semibold ${urgencyColor}`}>{item.daysSinceLast}d ago</span>
+                              {metaParts.length > 0 ? ` · ${metaParts.join(' · ')}` : ''}
                             </p>
                           </div>
                         </button>
-
-                        <div className="text-right shrink-0 space-y-1">
-                          <div className="leading-none">
-                            <span className={`text-sm font-mono font-bold tabular-nums ${urgencyColor}`}>
-                              {item.daysSinceLast}d
-                            </span>
-                            <span className="ml-1 text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                              ago
-                            </span>
-                          </div>
-                          <div className="w-12 h-1 rounded-full bg-[#DDE4EA] dark:bg-[var(--dark-surface)] overflow-hidden ml-auto">
-                            <div
-                              className={`h-full rounded-full ${barColor} transition-[width]`}
-                              style={{ width: `${barWidth}%` }}
-                            />
-                          </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openWishComposer({
+                                contactNumber: item.number,
+                                contactName: display,
+                                contactKey: item.contactKey,
+                                tag: item.tag,
+                                occasionType: 'reconnect',
+                                occasionKey: `reconnect:${weekKey}`,
+                                occasionName: 'Check-in',
+                                telegramUsername: profile?.telegramUsername,
+                                instagramUsername: profile?.instagramUsername,
+                              })
+                            }
+                            aria-label={`Message ${display}`}
+                            className="min-h-[38px] px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white flex items-center gap-1"
+                          >
+                            <MessageSquare size={13} className="text-[#FF6A00]" />
+                            Hi
+                          </button>
+                          <button
+                            type="button"
+                            onClick={triggerQuietCall}
+                            aria-label={`Call ${display}`}
+                            className="min-h-[38px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1"
+                          >
+                            <Phone size={13} />
+                            Call
+                          </button>
+                          <button
+                            type="button"
+                            aria-expanded={snoozeOpen}
+                            aria-label={`More options for ${display}`}
+                            onClick={() =>
+                              setOpenSnoozeKey((prev) =>
+                                prev === item.contactKey ? null : item.contactKey,
+                              )
+                            }
+                            className={`min-h-[38px] min-w-[38px] rounded-xl border flex items-center justify-center transition-colors ${
+                              snoozeOpen
+                                ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
+                                : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]'
+                            }`}
+                          >
+                            <MoreHorizontal size={15} />
+                          </button>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={triggerQuietCall}
-                          aria-label={`Call ${display}`}
-                          className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
-                        >
-                          <Phone size={14} />
-                          Call
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openWishComposer({
-                              contactNumber: item.number,
-                              contactName: display,
-                              contactKey: item.contactKey,
-                              tag: item.tag,
-                              occasionType: 'reconnect',
-                              occasionKey: `reconnect:${weekKey}`,
-                              occasionName: 'Check-in',
-                              telegramUsername: profile?.telegramUsername,
-                              instagramUsername: profile?.instagramUsername,
-                            })
-                          }
-                          className="flex-1 min-h-[40px] px-3 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
-                        >
-                          <MessageSquare size={14} className="text-[#FF6A00]" />
-                          Message
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOpenSnoozeKey((prev) =>
-                              prev === item.contactKey ? null : item.contactKey,
-                            )
-                          }
-                          title="Snooze reminder"
-                          aria-label={`Snooze reminder for ${display}`}
-                          className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
-                            openSnoozeKey === item.contactKey
-                              ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
-                              : 'bg-white dark:bg-[var(--dark-surface)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]'
-                          }`}
-                        >
-                          <Clock size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            muteAlertKey(qMuteKey);
-                            setMutedUndo({ key: qMuteKey, label: display });
-                          }}
-                          title="Do not remind"
-                          aria-label={`Do not remind for ${display}`}
-                          className="w-10 h-10 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:border-[#DC2626]/60 hover:text-[#DC2626] flex items-center justify-center shrink-0 transition-colors"
-                        >
-                          <BellOff size={15} />
-                        </button>
-                      </div>
-
-                      {openSnoozeKey === item.contactKey && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                          <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] mr-1">
-                            Snooze for:
-                          </span>
+                      {snoozeOpen && (
+                        <div className="flex flex-wrap items-center gap-1.5 pl-1">
                           {[
-                            { days: 1, label: '1 day' },
-                            { days: 7, label: '1 week' },
-                            { days: 30, label: '1 month' },
+                            { days: 1, label: 'Snooze 1d' },
+                            { days: 7, label: 'Snooze 1w' },
+                            { days: 30, label: 'Snooze 1m' },
                           ].map((opt) => (
                             <button
                               key={opt.days}
                               type="button"
-                              onClick={() => triggerSnooze(opt.days, opt.label)}
-                              className="px-2.5 py-1 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]"
+                              onClick={() => triggerSnooze(opt.days, opt.label.replace('Snooze ', ''))}
+                              className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]"
                             >
                               {opt.label}
                             </button>
                           ))}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              muteAlertKey(qMuteKey);
+                              setOpenSnoozeKey(null);
+                              setMutedUndo({ key: qMuteKey, label: display });
+                            }}
+                            className="min-h-[32px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#DC2626] dark:text-[#F87171] hover:border-[#DC2626]/50 flex items-center gap-1"
+                          >
+                            <BellOff size={12} />
+                            Don&apos;t remind
+                          </button>
                         </div>
                       )}
                     </div>
@@ -1773,7 +1998,7 @@ export function RemindersModal({
               </button>
             )}
 
-            {/* Collapsed Dormant (90+ days) drawer — never counted anywhere */}
+            {/* Collapsed Dormant (90+ days) drawer */}
             {quietAnalysis.dormant.length > 0 && (
               <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
                 <button
@@ -1829,7 +2054,7 @@ export function RemindersModal({
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-[#08246B] dark:text-white flex items-center gap-1.5">
                     <BellOff size={13} className="text-[#FF6A00]" />
-                    Muted contact/event alerts ({mutedAlertKeys.length})
+                    Muted alerts ({mutedAlertKeys.length})
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -1840,7 +2065,9 @@ export function RemindersModal({
                       onClick={() => unmuteAlertKey(key)}
                       className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1.5"
                     >
-                      <span className="break-all text-left">{key}</span>
+                      <span className="text-left break-words">
+                        {formatMutedAlertLabel(key, contacts, upcomingHolidays)}
+                      </span>
                       <span className="text-[#FF6A00] shrink-0">Unmute</span>
                     </button>
                   ))}
@@ -1850,104 +2077,6 @@ export function RemindersModal({
           </div>
         )}
 
-        {/* Period Reports */}
-        {activeCategory === 'reports' && weekly && monthly && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {[weekly, monthly].map((rep) => (
-                <div
-                  key={rep.period}
-                  className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-semibold text-[#08246B] dark:text-white">{rep.title}</p>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                        {rep.totalCalls} total calls · {formatEtb(rep.spendEtb)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void copyText(
-                          formatReportClipboard(rep),
-                          `Copied ${rep.period} report to clipboard.`,
-                        )
-                      }
-                      aria-label={`Copy ${rep.period} summary`}
-                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-[#FF6A00] hover:bg-[#FF6A00]/10 shrink-0"
-                    >
-                      <Copy size={14} />
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs tabular-nums">
-                    <div>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">Talk time</p>
-                      <p className="font-semibold text-[#08246B] dark:text-white">{formatDuration(rep.totalDuration)}</p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">Missed</p>
-                      <p className="font-semibold text-[#08246B] dark:text-white">{rep.missedCount} calls</p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">Incoming</p>
-                      <p className="font-medium text-[#08246B] dark:text-white">
-                        {rep.incomingCount} · {formatDuration(rep.incomingDuration)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">Outgoing</p>
-                      <p className="font-medium text-[#08246B] dark:text-white">
-                        {rep.outgoingCount} · {formatDuration(rep.outgoingDuration)}
-                      </p>
-                    </div>
-                  </div>
-
-                  {rep.topContactName && (
-                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] pt-1 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] leading-snug break-words">
-                      Top caller: <span className="font-semibold text-[#08246B] dark:text-white">{rep.topContactName}</span>
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <div className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                  Formatted Call Statement (PDF)
-                </p>
-                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Includes embedded charts, Dual-SIM spend breakdown, and full call ledger
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={calls.length === 0 || exportingPdf}
-                onClick={async () => {
-                  setExportingPdf(true);
-                  try {
-                    await exportCallHistoryPdfReport({
-                      calls,
-                      tariffs,
-                      simLabels,
-                    });
-                    showNotice('Formatted PDF report with charts downloaded.');
-                  } catch {
-                    showNotice('Could not generate PDF report.');
-                  } finally {
-                    setExportingPdf(false);
-                  }
-                }}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-40 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-              >
-                <FileDown size={14} />
-                {exportingPdf ? 'Generating...' : 'Download PDF Report'}
-              </button>
-            </div>
-          </div>
-        )}
         </CategoryPanel>
         </div>
           </motion.div>

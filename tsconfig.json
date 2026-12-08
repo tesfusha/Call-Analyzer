@@ -25,5 +25,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["dist", "graphify-out", ".agents", ".claude"]
+  "exclude": ["dist", "graphify-out", ".agents", ".claude", ".specify"]
 }

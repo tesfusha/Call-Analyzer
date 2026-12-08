@@ -5,6 +5,11 @@ import {
   ENGLISH_EXPLAINER_SCENE_LINES,
 } from '@/src/lib/promoExplainerRenderer';
 import {
+  AMHARIC_HIGGSFIELD_SCENE_LINES,
+  ENGLISH_HIGGSFIELD_SCENE_LINES,
+} from '@/src/lib/promoHiggsfieldRenderer';
+import { APP_VERSION, APP_VERSION_CODE } from '@/src/lib/appInfo';
+import {
   AMHARIC_SHOTCRAFT_SCENE_LINES,
   ENGLISH_SHOTCRAFT_SCENE_LINES,
 } from '@/src/lib/promoShotCraftRenderer';
@@ -63,18 +68,19 @@ export const AMHARIC_SCENE_LINES: Record<string, string> = {
   ...AMHARIC_STORY_SCENE_LINES,
   ...AMHARIC_SHOTCRAFT_SCENE_LINES,
   ...AMHARIC_EXPLAINER_SCENE_LINES,
+  ...AMHARIC_HIGGSFIELD_SCENE_LINES,
 };
 
 export const ENGLISH_SCENE_LINES: Record<string, string> = {
   hook: 'Understand every call and every Birr spent with Call Analyzer Ethiopia.',
-  tariffs: 'Track Ethio Telecom and Safaricom talk time, airtime spend, and voice bundles in one view.',
+  tariffs: 'Track Ethio Telecom and Safaricom talk time, airtime spend, and voice packages in one view.',
   topCallers: 'See your most frequent callers and longest conversations at a glance.',
   trends: 'Explore daily and weekly talk-time trends with clear interactive charts.',
-  ussd: 'Launch Ethio Telecom and Safaricom USSD balance and package codes in one tap.',
+  ussd: 'Launch Ethio Telecom and Safaricom USSD codes plus Ride 8294, Yango 8610, and delivery calls in one tap.',
   hotlines: 'Access Ethiopian emergency hotlines like 991 and 907 instantly when it matters.',
   streaks: 'Stay consistent with calling streaks and relationship milestones.',
   calendar: 'Keep Ethiopian calendar dates and upcoming holidays right beside your calls.',
-  birthdayWish: 'Send warm Amharic or English birthday and holiday wishes in seconds.',
+  birthdayWish: 'Send pre-filled Amharic or English birthday and holiday wishes over SMS, WhatsApp, Telegram, or Instagram.',
   missedReminders: 'Never miss a callback or forget to reconnect with quiet contacts.',
   reports: 'Export clean PDF statements, CSV files, and private backups anytime.',
   profileSetup: 'Set up your username, phone, short bio, and avatar with instant saving and automatic 5-minute Fingerprint or PIN app lock.',
@@ -83,6 +89,7 @@ export const ENGLISH_SCENE_LINES: Record<string, string> = {
   ...ENGLISH_STORY_SCENE_LINES,
   ...ENGLISH_SHOTCRAFT_SCENE_LINES,
   ...ENGLISH_EXPLAINER_SCENE_LINES,
+  ...ENGLISH_HIGGSFIELD_SCENE_LINES,
 };
 
 export type EnglishTtsProvider = 'elevenlabs' | 'easyvoice' | 'gemini';
@@ -185,10 +192,10 @@ export const ENGLISH_NARRATION_STYLES: ReadonlyArray<{
 export const ENGLISH_INTERACTIVE_DUO_LINES: Record<string, string> = {
   // Feature Tour (12 scenes)
   hook: 'Host: Ever wonder where all your talk time and airtime go every month? || CoHost: |yeah| Call Analyzer Ethiopia shows every call and every Birr in one clean view.',
-  tariffs: 'Host: Running both Ethio Telecom and Safaricom SIMs? || CoHost: |mhm| Track SIM 1 and SIM 2 minutes, voice bundles, and exact Birr spend side by side.',
+  tariffs: 'Host: Running both Ethio Telecom and Safaricom SIMs? || CoHost: |mhm| Track SIM 1 and SIM 2 minutes, voice packages, and exact Birr spend side by side.',
   topCallers: 'Host: Want to know who actually fills up your phone day? || CoHost: Instant rankings reveal your top callers and longest conversations at a glance.',
   trends: 'Host: Instead of guessing, look at your real calling rhythm. || CoHost: |yeah| Interactive daily and weekly charts spot every peak automatically.',
-  ussd: 'Host: No more memorizing *804# or *704# USSD codes! || CoHost: <laugh> Seriously, one tap launches Ethio Telecom and Safaricom balance and package menus.',
+  ussd: 'Host: No more memorizing *804#, Ride 8294, or Yango 8610! || CoHost: <laugh> Seriously, one tap launches Ethio Telecom, Safaricom USSD, ride, and delivery calls.',
   hotlines: 'Host: What if there is an emergency and zero mobile data? || CoHost: Police 991, Ambulance 907, and Fire 939 are ready completely offline in one tap.',
   streaks: 'Host: Staying close with family actually feels rewarding here. || CoHost: |yeah| Build daily calling streaks and unlock relationship milestones naturally.',
   calendar: 'Host: Ethiopian calendar dates sit right beside your call history. || CoHost: From Enkutatash to Genna and Pagume — zero manual date math needed.',
@@ -249,15 +256,14 @@ export const ENGLISH_INTERACTIVE_DUO_LINES: Record<string, string> = {
   story_holiday_cta:
     'Host: Celebrate Enkutatash, Meskel, Genna, and Fasika right on time. || CoHost: Call Analyzer Ethiopia — crafted for every Ethiopian holiday.',
 
-  // Story 6: v1.0.9 Build 21
+  // Story 6: Latest Release (v1.0.10 Build 24)
   story_v109_widget:
-    'Host: Want today’s Ethiopian date and unreturned missed calls right on your home screen? || CoHost: |yeah| The new native Android widget displays EC date and voice bundles at a glance without any personal PII.',
+    'Host: Need Ride 8294, Yango 8610, or food delivery in Addis without searching? || CoHost: |yeah| Call Analyzer now puts Ride, Yango, and delivery short calls one tap away right beside USSD.',
   story_v109_bilingual:
-    'Host: You can also switch the entire app between English and አማርኛ instantly. || CoHost: |yeah| Complete navigation, analytics, and settings parity with gorgeous theme styling.',
+    'Host: And the Usage tab just got a super clean Packages upgrade too. || CoHost: |mhm| Expand SIM 1 and SIM 2 budgets only when editing, in full English or Amharic.',
   story_v109_bundles:
-    'Host: Plus smart Ethio Telecom and Safaricom bundle alerts and Work Expense PDF reports! || CoHost: <gasp> Everything you need in v1.0.9 Build 21.',
-  story_v109_cta:
-    'Host: Experience Call Analyzer Ethiopia v1.0.9 Build 21 today. || CoHost: Dual-SIM intelligence, native widget, and bilingual reach!',
+    'Host: Plus the Wishes Bell opens instantly with horizontal Ethiopian holidays and pre-filled WhatsApp, Telegram, or SMS greetings! || CoHost: <gasp> Everything you need in one fast release.',
+  story_v109_cta: `Host: Experience Call Analyzer Ethiopia v${APP_VERSION} Build ${APP_VERSION_CODE} today. || CoHost: Ride short calls, Usage Packages, pre-filled wishes, and 100% local privacy!`,
 };
 
 export function buildInteractiveEnglishSceneScripts(

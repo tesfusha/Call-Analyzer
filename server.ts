@@ -426,6 +426,7 @@ function normalizeVoicesResponse(payload: unknown, language: string): Array<{ id
 
 async function startServer(): Promise<void> {
   const app = express();
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -439,6 +440,8 @@ async function startServer(): Promise<void> {
     'https://localhost',
     'http://localhost',
     'capacitor://localhost',
+    'https://call-analyzer---eth.web.app',
+    'https://call-analyzer---eth.firebaseapp.com',
     'https://youthful-limiter-kjk7s.web.app',
     'https://youthful-limiter-kjk7s.firebaseapp.com',
   ]);
@@ -481,6 +484,7 @@ async function startServer(): Promise<void> {
     res.json({
       ok: true,
       service: 'call-analyzer-eth',
+      telegramConfigured: Boolean((process.env.TELEGRAM_BOT_TOKEN ?? '').trim()),
       ttsConfigured: {
         gemini: Boolean((process.env.GEMINI_API_KEY ?? '').trim()),
         elevenlabs: Boolean((process.env.ELEVENLABS_API_KEY ?? '').trim()),

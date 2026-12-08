@@ -565,6 +565,134 @@ export function triageUnreturnedMissedCalls(
   });
 }
 
+export const UNANSWERED_OUTGOING_DELAYS = [5, 10, 15, 30] as const;
+
+export type UnansweredOutgoingItem = {
+  latest: CallRecord;
+  contactKey: string;
+  attemptCount: number;
+  attemptIds: string[];
+  attemptTimestamps: number[];
+  isVip: boolean;
+  dueAtMs: number;
+  isDue: boolean;
+  elapsedMinutes: number;
+};
+
+/**
+ * Finds recent outgoing calls that went unanswered (duration === 0) where no later
+ * connected call (incoming or outgoing with duration > 0) happened with the same contact.
+ * Honors dismissed IDs, spam tags, optional saved-contacts filter, and configurable check-in delay.
+ */
+export function findUnansweredOutgoingCalls(
+  calls: CallRecord[],
+  options: {
+    dismissedIds?: Set<string>;
+    favorites?: Set<string>;
+    contacts?: Record<string, ContactProfile>;
+    now?: Date;
+    delayMinutes?: number;
+    maxAgeHours?: number;
+    onlySavedContacts?: boolean;
+    onlyDue?: boolean;
+  } = {},
+): UnansweredOutgoingItem[] {
+  const nowMs = (options.now ?? new Date()).getTime();
+  const delayMinutes = Math.max(0, Math.round(options.delayMinutes ?? 10));
+  const delayMs = delayMinutes * 60_000;
+  const maxAgeMs = Math.max(1, options.maxAgeHours ?? 24) * 3_600_000;
+  const dismissedIds = options.dismissedIds ?? new Set<string>();
+  const contacts = options.contacts ?? {};
+  const onlySavedContacts = Boolean(options.onlySavedContacts);
+  const onlyDue = options.onlyDue !== false;
+
+  const latestConnectedByContact = new Map<string, number>();
+  const unansweredByContact = new Map<string, CallRecord[]>();
+
+  calls.forEach((call) => {
+    if (isHiddenCallerNumber(call.number)) return;
+    const key = normaliseEthPhone(call.number);
+    if (!key) return;
+
+    if (
+      (call.direction === 'incoming' || call.direction === 'outgoing') &&
+      call.duration > 0
+    ) {
+      const prev = latestConnectedByContact.get(key) ?? 0;
+      if (call.timestamp > prev) latestConnectedByContact.set(key, call.timestamp);
+    } else if (
+      call.direction === 'outgoing' &&
+      call.duration === 0 &&
+      !dismissedIds.has(call.id)
+    ) {
+      const list = unansweredByContact.get(key) ?? [];
+      list.push(call);
+      unansweredByContact.set(key, list);
+    }
+  });
+
+  const normalizedFavs = new Set<string>();
+  (options.favorites ?? new Set<string>()).forEach((fav) => {
+    normalizedFavs.add(fav);
+    const k = getContactKey(fav);
+    if (k) normalizedFavs.add(k);
+  });
+
+  const items: UnansweredOutgoingItem[] = [];
+
+  unansweredByContact.forEach((attempts, key) => {
+    const connectedAfter = latestConnectedByContact.get(key) ?? 0;
+    const unresolved = attempts
+      .filter(
+        (c) =>
+          c.timestamp > connectedAfter &&
+          c.timestamp <= nowMs &&
+          nowMs - c.timestamp <= maxAgeMs,
+      )
+      .sort((a, b) => b.timestamp - a.timestamp);
+
+    if (unresolved.length === 0) return;
+
+    const latest = unresolved[0];
+    const contactKeyNorm = getContactKey(latest.number);
+    const savedProfile = contacts[contactKeyNorm];
+    if (onlySavedContacts && !savedProfile) return;
+    if (
+      isSpamTag(latest.tag) ||
+      isSpamTag(savedProfile?.tag) ||
+      unresolved.some((c) => isSpamTag(c.tag))
+    ) {
+      return;
+    }
+
+    const dueAtMs = latest.timestamp + delayMs;
+    const isDue = nowMs >= dueAtMs;
+    if (onlyDue && !isDue) return;
+
+    const elapsedMinutes = Math.max(1, Math.floor((nowMs - latest.timestamp) / 60_000));
+    const isVip = normalizedFavs.has(latest.number) || normalizedFavs.has(key);
+
+    items.push({
+      latest,
+      contactKey: contactKeyNorm || key,
+      attemptCount: unresolved.length,
+      attemptIds: unresolved.map((c) => c.id),
+      attemptTimestamps: unresolved.map((c) => c.timestamp),
+      isVip,
+      dueAtMs,
+      isDue,
+      elapsedMinutes,
+    });
+  });
+
+  return items.sort((a, b) => {
+    const aPriority = (a.isVip ? 2 : 0) + (a.attemptCount >= 2 ? 1 : 0);
+    const bPriority = (b.isVip ? 2 : 0) + (b.attemptCount >= 2 ? 1 : 0);
+    if (aPriority !== bPriority) return bPriority - aPriority;
+    return b.latest.timestamp - a.latest.timestamp;
+  });
+}
+
 export type LongGapReturnCall = {
   id: string;
   contactKey: string;

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -13,7 +13,6 @@ import {
   ExternalLink,
   Eye,
   Film,
-  FlaskConical,
   Gift,
   Layers,
   Lightbulb,
@@ -53,6 +52,7 @@ const PromoVideoStudio = lazy(() =>
 const CareerTab = lazy(() =>
   import('@/src/components/CareerTab').then((m) => ({ default: m.CareerTab })),
 );
+import { AdminPopToastStyleLab } from '@/src/components/AdminPopToastStyleLab';
 import {
   APP_TELEGRAM_HANDLE,
   APP_TELEGRAM_URL,
@@ -79,6 +79,7 @@ import {
   useDesignVersion,
   type DesignVersion,
 } from '@/src/preview/designVersion';
+import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
 import { useCalls } from '@/src/store/CallsContext';
 import type {
   BroadcastAudience,
@@ -97,9 +98,7 @@ type AdminCategory =
   | 'chat'
   | 'broadcasts'
   | 'career'
-  | 'promo'
-  | 'telegram'
-  | 'test';
+  | 'promo';
 type Granularity = 'daily' | 'weekly' | 'monthly';
 type UserPeriodFilter = 'all' | 'today' | '7d' | '30d';
 type UserStatusFilter = 'all' | 'today' | '7d' | 'inactive';
@@ -182,9 +181,9 @@ const BROADCAST_SAMPLES: BroadcastSamplePreset[] = [
     kind: 'update',
     displayMode: 'ticker',
     audience: 'android',
-    title: `Call Analyzer v${APP_VERSION_NAME} Update`,
+    title: `Call Analyzer v${APP_VERSION_NAME} (B${APP_VERSION_CODE}) Update`,
     message:
-      'Faster session startup, biometric auto-lock, 5 modern fonts, and streak cards are live — download the latest build on Telegram.',
+      '1-tap Ride (8294) & Delivery calls, redesigned Usage Packages & SIM budgets, instant Bell with pre-filled WhatsApp/Telegram/SMS wishes, and Talent Hub are live — get the latest APK on Telegram.',
     actionLabel: 'Get APK on Telegram',
     actionUrl: APP_TELEGRAM_URL,
   },
@@ -397,7 +396,24 @@ function broadcastKindMeta(kind: BroadcastKind) {
   }
 }
 
-export function AdminTab() {
+type AdminTabProps = {
+  isActive?: boolean;
+};
+
+type AdminTabContentProps = {
+  isActive: boolean;
+  callsCtx: ReturnType<typeof useCalls>;
+};
+
+export const AdminTab = memo(function AdminTab({ isActive = true }: AdminTabProps) {
+  const callsCtx = useCalls();
+  return <AdminTabContent isActive={isActive} callsCtx={callsCtx} />;
+});
+
+const AdminTabContent = memo(function AdminTabContent({
+  isActive,
+  callsCtx,
+}: AdminTabContentProps) {
   const {
     isAdmin,
     serverClockOffsetMs,
@@ -426,7 +442,7 @@ export function AdminTab() {
     unreadCareerCount,
     pendingCareerChatPeer,
     showNotice,
-  } = useCalls();
+  } = callsCtx;
 
   const designVersion = useDesignVersion();
 
@@ -434,8 +450,10 @@ export function AdminTab() {
   const [granularity, setGranularity] = useState<Granularity>('daily');
   const [logExpanded, setLogExpanded] = useState<boolean>(false);
   const [showAllDailyLogRows, setShowAllDailyLogRows] = useState<boolean>(false);
-  const [previewLabExpanded, setPreviewLabExpanded] = useState<boolean>(true);
-  const [notifTestLabExpanded, setNotifTestLabExpanded] = useState<boolean>(true);
+  const [previewLabExpanded, setPreviewLabExpanded] = useState<boolean>(false);
+  const [toastStyleLabExpanded, setToastStyleLabExpanded] = useState<boolean>(false);
+  const [notifTestLabExpanded, setNotifTestLabExpanded] = useState<boolean>(false);
+  const [telegramHostingExpanded, setTelegramHostingExpanded] = useState<boolean>(false);
   const [notifSendingKey, setNotifSendingKey] = useState<string | null>(null);
 
   const [users, setUsers] = useState<RegisteredUserRecord[]>([]);
@@ -629,15 +647,16 @@ export function AdminTab() {
     };
   }, [isAdmin, subscribeDailyActiveRecords, subscribeRegisteredUsers]);
 
-  // Keep relative active timestamps ("just now", "4m ago", "Online now") fresh every 10s
+  // Keep relative active timestamps ("just now", "4m ago", "Online now") fresh every 10s when active
   const [liveNowMs, setLiveNowMs] = useState<number>(() => Date.now());
   useEffect(() => {
+    if (!isActive) return;
     setLiveNowMs(Date.now());
     const id = window.setInterval(() => {
       setLiveNowMs(Date.now());
     }, 10_000);
     return () => window.clearInterval(id);
-  }, [users, dailyActive, supportThreads]);
+  }, [isActive, users, dailyActive, supportThreads]);
 
   // Live subscription to user support chat threads for Admin
   useEffect(() => {
@@ -739,7 +758,7 @@ export function AdminTab() {
       {
         key: 'broadcasts' as AdminCategory,
         label: 'Broadcasts',
-        description: 'Publish in-app update notices, tips, and announcements to users',
+        description: 'Publish announcements, APK releases, and Telegram bot hosting',
         icon: Megaphone,
         count: activeBroadcastCount > 0 ? activeBroadcastCount : undefined,
       },
@@ -752,21 +771,9 @@ export function AdminTab() {
       },
       {
         key: 'promo' as AdminCategory,
-        label: 'Promo',
-        description: 'Generate & export 9:16, 1:1, and 16:9 social promo animations',
+        label: 'Promo & Lab',
+        description: 'Promo Video Studio, UI test previews, and notification tests',
         icon: Film,
-      },
-      {
-        key: 'telegram' as AdminCategory,
-        label: 'Telegram',
-        description: 'Manage Telegram bot hosting, polling status, Cloud Run webhook, and admin test messages',
-        icon: Send,
-      },
-      {
-        key: 'test' as AdminCategory,
-        label: 'Test',
-        description: 'Admin-only UI test versions, Android notification icons, and deep-link tests',
-        icon: FlaskConical,
       },
     ],
     [users.length, unreadSupportCount, activeBroadcastCount, unreadCareerCount],
@@ -1285,9 +1292,7 @@ export function AdminTab() {
           </div>
           {activeCategory !== 'career' &&
             activeCategory !== 'promo' &&
-            activeCategory !== 'telegram' &&
-            activeCategory !== 'chat' &&
-            activeCategory !== 'test' && (
+            activeCategory !== 'chat' && (
             <button
               type="button"
               disabled={loading}
@@ -1311,8 +1316,6 @@ export function AdminTab() {
 
       {activeCategory !== 'career' &&
         activeCategory !== 'promo' &&
-        activeCategory !== 'telegram' &&
-        activeCategory !== 'test' &&
         loadError && (
         <div className="rounded-2xl bg-[#FEF2F2] dark:bg-[#EF4444]/10 border border-[#EF4444]/35 px-4 py-3 flex items-center justify-between gap-2 text-xs text-[#B91C1C] dark:text-[#FCA5A5]">
           <span className="break-words">{loadError}</span>
@@ -2770,6 +2773,28 @@ export function AdminTab() {
                 </div>
               )}
             </CollapsibleSection>
+
+            {/* Collapsible: Telegram Bot & Backend Hosting */}
+            <CollapsibleSection
+              title="Telegram Bot & Backend Hosting"
+              summary="Google Cloud Run backend URL, bot webhook, and admin status"
+              icon={Send}
+              open={telegramHostingExpanded}
+              onToggle={() => setTelegramHostingExpanded((v) => !v)}
+              rightHint={telegramHostingExpanded ? 'Hide' : 'Open'}
+              contentClassName="p-4 sm:p-5 space-y-4"
+            >
+              <TelegramBotAdminCard
+                onNotice={(msg, kind) =>
+                  showNotice(msg, kind === 'success' ? 'success' : kind === 'error' ? 'warning' : 'tap')
+                }
+              />
+              <VercelBackendCard
+                onNotice={(msg, kind) =>
+                  showNotice(msg, kind === 'success' ? 'success' : kind === 'error' ? 'warning' : 'tap')
+                }
+              />
+            </CollapsibleSection>
           </div>
         )}
 
@@ -2781,39 +2806,22 @@ export function AdminTab() {
               </div>
             }
           >
-            <CareerTab />
+            <CareerTab isActive={isActive && activeCategory === 'career'} />
           </Suspense>
         )}
 
         {activeCategory === 'promo' && (
-          <Suspense
-            fallback={
-              <div className="rounded-2xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] p-6 text-center text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Loading Promo Studio...
-              </div>
-            }
-          >
-            <PromoVideoStudio />
-          </Suspense>
-        )}
-
-        {activeCategory === 'telegram' && (
           <div className="space-y-4">
-            <TelegramBotAdminCard
-              onNotice={(msg, kind) =>
-                showNotice(msg, kind === 'success' ? 'success' : kind === 'error' ? 'warning' : 'tap')
+            <Suspense
+              fallback={
+                <div className="rounded-2xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] p-6 text-center text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                  Loading Promo Studio...
+                </div>
               }
-            />
-            <VercelBackendCard
-              onNotice={(msg, kind) =>
-                showNotice(msg, kind === 'success' ? 'success' : kind === 'error' ? 'warning' : 'tap')
-              }
-            />
-          </div>
-        )}
+            >
+              <PromoVideoStudio />
+            </Suspense>
 
-        {activeCategory === 'test' && (
-          <div className="space-y-4">
             {/* Collapsible 1: Admin-Only UI Test Versions */}
             <CollapsibleSection
               title="UI Test Versions (Admin Only)"
@@ -2888,7 +2896,23 @@ export function AdminTab() {
               </div>
             </CollapsibleSection>
 
-            {/* Collapsible 2: Notification Icon & Deep-Link Tester (Admin Only) */}
+            {/* Collapsible 2: In-App Pop Notification Style Lab (Admin Only) */}
+            <CollapsibleSection
+              title="Pop Notification Style Lab (Options A / B / C)"
+              summary="Compare Compact Inline, Dynamic Pill & Slim Expandable toasts live before picking one"
+              icon={Sparkles}
+              open={toastStyleLabExpanded}
+              onToggle={() => setToastStyleLabExpanded((v) => !v)}
+              rightHint={toastStyleLabExpanded ? 'Hide' : 'Open'}
+              contentClassName="px-4 sm:px-5 pb-4 pt-3"
+            >
+              <AdminPopToastStyleLab
+                onPopLive={(payload) => pushPopNotification(payload)}
+                onPreviewNotice={(msg) => showNotice(msg, 'tap')}
+              />
+            </CollapsibleSection>
+
+            {/* Collapsible 3: Notification Icon & Deep-Link Tester (Admin Only) */}
             <CollapsibleSection
               title="Notification Icon & Deep-Link Tester"
               summary="Test vector category icons, background 10s alarm, and Morning Summary toast (Admin only)"
@@ -3181,4 +3205,4 @@ export function AdminTab() {
       </CategoryPanel>
     </div>
   );
-}
+}, areActiveTabPropsEqual);

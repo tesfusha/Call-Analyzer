@@ -1,4 +1,9 @@
-import { DEFAULT_TARIFFS, type TariffConfig } from '@/src/lib/ethiopia';
+import {
+  DEFAULT_SIM_CARRIERS,
+  DEFAULT_SIM_SYNC_PREFS,
+  DEFAULT_TARIFFS,
+  type TariffConfig,
+} from '@/src/lib/ethiopia';
 import type {
   AlertTypePrefs,
   CalendarPrefs,
@@ -11,7 +16,7 @@ import type {
   VoiceBundles,
 } from '@/src/types/call';
 
-export { DEFAULT_TARIFFS };
+export { DEFAULT_SIM_CARRIERS, DEFAULT_SIM_SYNC_PREFS, DEFAULT_TARIFFS };
 
 export const DEFAULT_SIM_LABELS: SimLabels = {
   sim1Label: 'ETC',
@@ -47,6 +52,9 @@ export const DEFAULT_ALERT_TYPE_PREFS: AlertTypePrefs = {
   longGapDays: 30,
   morningSummary: true,
   morningSummaryHour: 8,
+  unansweredOutgoingReminderEnabled: true,
+  unansweredOutgoingReminderDelayMinutes: 10,
+  streakEncouragementEnabled: true,
 };
 
 export const DEFAULT_VOICE_BUNDLES: VoiceBundles = {

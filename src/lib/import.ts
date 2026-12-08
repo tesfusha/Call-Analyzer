@@ -730,6 +730,15 @@ function sanitiseImportedSettings(raw: unknown): BackupSettingsSnapshot | null {
     const a = obj.alertTypePrefs as Record<string, unknown>;
     const rawGap = Number(a.longGapDays);
     const rawMorningHour = Number(a.morningSummaryHour);
+    const rawOutgoingDelay = Number(a.unansweredOutgoingReminderDelayMinutes);
+    const unansweredOutgoingReminderDelayMinutes: 5 | 10 | 15 | 30 =
+      rawOutgoingDelay === 5
+        ? 5
+        : rawOutgoingDelay === 15
+          ? 15
+          : rawOutgoingDelay === 30
+            ? 30
+            : 10;
     snapshot.alertTypePrefs = {
       missedCalls: typeof a.missedCalls === 'boolean' ? a.missedCalls : true,
       scheduledCalls: typeof a.scheduledCalls === 'boolean' ? a.scheduledCalls : true,
@@ -744,6 +753,15 @@ function sanitiseImportedSettings(raw: unknown): BackupSettingsSnapshot | null {
       morningSummaryHour: Number.isFinite(rawMorningHour)
         ? Math.max(5, Math.min(12, Math.round(rawMorningHour)))
         : 8,
+      unansweredOutgoingReminderEnabled:
+        typeof a.unansweredOutgoingReminderEnabled === 'boolean'
+          ? a.unansweredOutgoingReminderEnabled
+          : true,
+      unansweredOutgoingReminderDelayMinutes,
+      streakEncouragementEnabled:
+        typeof a.streakEncouragementEnabled === 'boolean'
+          ? a.streakEncouragementEnabled
+          : true,
     };
     hasAny = true;
   }

@@ -37,7 +37,9 @@ object CallLogSyncEngine {
 
             val nowMs = System.currentTimeMillis()
             val delayMs = store.getDelayMinutes() * 60_000L
+            val outgoingDelayMs = store.getOutgoingDelayMinutes() * 60_000L
             val remindersEnabled = store.isReminderEnabled()
+            val outgoingRemindersEnabled = store.isOutgoingReminderEnabled()
             val onlySavedContacts = store.isOnlySavedContacts()
 
             for (call in newCalls) {
@@ -45,18 +47,75 @@ object CallLogSyncEngine {
                     lastEvalId = call.rawId
                 }
 
-                val isCallbackOrAnswered =
-                    (call.direction == "outgoing" || (call.direction == "incoming" && call.duration > 0L)) &&
+                if (!store.isSimEnabled(call.sim)) {
+                    continue
+                }
+
+                val isConnectedCall =
+                    (call.direction == "outgoing" || call.direction == "incoming") &&
+                        call.duration > 0L &&
                         call.normalizedNumber.isNotEmpty()
 
-                if (isCallbackOrAnswered) {
-                    // Cancel any pending alarms OR dismiss notifications already shown for the same normalized number
+                val isUnansweredOutgoing =
+                    call.direction == "outgoing" &&
+                        call.duration == 0L &&
+                        call.normalizedNumber.isNotEmpty()
+
+                if (isConnectedCall) {
+                    // Connected call cancels any pending missed-call OR outgoing check-in alarms/notifications
                     val matchingPending = store.getPendingAlarms().filter { pending ->
                         pending.normalizedNumber == call.normalizedNumber &&
                             call.timestamp >= pending.callTimestampMs
                     }
                     for (pending in matchingPending) {
                         cancelAlarmAndNotification(context, store, pending)
+                    }
+                } else if (isUnansweredOutgoing) {
+                    // Attempting an outgoing callback clears any pending incoming missed-call alarms for this contact
+                    val matchingMissed = store.getPendingAlarms().filter { pending ->
+                        !pending.isOutgoingUnanswered() &&
+                            pending.normalizedNumber == call.normalizedNumber &&
+                            call.timestamp >= pending.callTimestampMs
+                    }
+                    for (pending in matchingMissed) {
+                        cancelAlarmAndNotification(context, store, pending)
+                    }
+
+                    // Schedule a check-in reminder if they didn't answer
+                    if (outgoingRemindersEnabled) {
+                        if (onlySavedContacts && !store.isNumberSaved(call.number, call.normalizedNumber)) {
+                            continue
+                        }
+                        if (!store.hasNotifiedCallId(call.rawId) && (nowMs - call.timestamp) <= 12L * 3_600_000L) {
+                            val triggerAtMs = (call.timestamp + outgoingDelayMs).coerceAtLeast(nowMs + 1_000L)
+                            val existingForNumber = store.getPendingAlarms().find { pending ->
+                                !pending.shown &&
+                                    pending.isOutgoingUnanswered() &&
+                                    pending.normalizedNumber == call.normalizedNumber
+                            }
+                            if (existingForNumber != null) {
+                                cancelExactAlarm(context, existingForNumber.callId)
+                                store.addNotifiedCallId(existingForNumber.callId)
+                                store.removePendingAlarm(existingForNumber.callId)
+                            }
+                            val nextCount = (existingForNumber?.missedCount ?: 0) + 1
+                            val resolvedName = call.name?.takeIf { it.isNotBlank() } ?: existingForNumber?.displayName
+                            val alarm = PendingMissedAlarm(
+                                callId = call.rawId,
+                                number = call.number,
+                                normalizedNumber = call.normalizedNumber,
+                                displayName = resolvedName,
+                                callTimestampMs = call.timestamp,
+                                triggerAtMs = triggerAtMs,
+                                notificationId = existingForNumber?.notificationId
+                                    ?: PendingMissedAlarm.notificationIdForCall(call.rawId),
+                                shown = false,
+                                missedCount = nextCount,
+                                alarmType = PendingMissedAlarm.TYPE_OUTGOING_UNANSWERED
+                            )
+                            store.upsertPendingAlarm(alarm)
+                            scheduleExactAlarm(context, alarm)
+                        }
                     }
                 } else if (call.direction == "missed" && remindersEnabled && call.normalizedNumber.isNotEmpty()) {
                     if (onlySavedContacts && !store.isNumberSaved(call.number, call.normalizedNumber)) {
@@ -66,7 +125,9 @@ object CallLogSyncEngine {
                     if (!store.hasNotifiedCallId(call.rawId) && (nowMs - call.timestamp) <= 12L * 3_600_000L) {
                         val triggerAtMs = (call.timestamp + delayMs).coerceAtLeast(nowMs + 1_000L)
                         val existingForNumber = store.getPendingAlarms().find { pending ->
-                            !pending.shown && pending.normalizedNumber == call.normalizedNumber
+                            !pending.shown &&
+                                !pending.isOutgoingUnanswered() &&
+                                pending.normalizedNumber == call.normalizedNumber
                         }
                         if (existingForNumber != null) {
                             cancelExactAlarm(context, existingForNumber.callId)
@@ -85,7 +146,8 @@ object CallLogSyncEngine {
                             notificationId = existingForNumber?.notificationId
                                 ?: PendingMissedAlarm.notificationIdForCall(call.rawId),
                             shown = false,
-                            missedCount = nextCount
+                            missedCount = nextCount,
+                            alarmType = PendingMissedAlarm.TYPE_MISSED
                         )
                         store.upsertPendingAlarm(alarm)
                         scheduleExactAlarm(context, alarm)
@@ -102,7 +164,12 @@ object CallLogSyncEngine {
         if (!CallLogReader.hasReadCallLogPermission(context)) return false
         val recent = CallLogReader.queryCallsAfterId(context, afterId = alarm.callId, limit = 500)
         return recent.any { call ->
-            (call.direction == "outgoing" || (call.direction == "incoming" && call.duration > 0L)) &&
+            val resolved = if (alarm.isOutgoingUnanswered()) {
+                (call.direction == "outgoing" || call.direction == "incoming") && call.duration > 0L
+            } else {
+                call.direction == "outgoing" || (call.direction == "incoming" && call.duration > 0L)
+            }
+            resolved &&
                 call.normalizedNumber == alarm.normalizedNumber &&
                 call.timestamp >= alarm.callTimestampMs
         }
@@ -172,11 +239,16 @@ object CallLogSyncEngine {
     fun reschedulePendingAlarms(context: Context) {
         synchronized(lock) {
             val store = CallLogSyncStore(context)
-            if (!store.isReminderEnabled()) return
             val nowMs = System.currentTimeMillis()
             val pending = store.getPendingAlarms()
             for (alarm in pending) {
                 if (alarm.shown) continue
+                val enabledForAlarm = if (alarm.isOutgoingUnanswered()) {
+                    store.isOutgoingReminderEnabled()
+                } else {
+                    store.isReminderEnabled()
+                }
+                if (!enabledForAlarm) continue
                 // Drop stale alarms older than 24 hours
                 if (nowMs - alarm.callTimestampMs > 24L * 3_600_000L) {
                     store.removePendingAlarm(alarm.callId)

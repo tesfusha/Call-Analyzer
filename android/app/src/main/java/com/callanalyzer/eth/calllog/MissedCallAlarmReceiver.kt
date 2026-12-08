@@ -41,12 +41,16 @@ class MissedCallAlarmReceiver : BroadcastReceiver() {
 
     private fun handleAlarm(context: Context, callId: Long) {
         val store = CallLogSyncStore(context)
-        if (!store.isReminderEnabled()) {
+        val alarm = store.getPendingAlarms().find { it.callId == callId } ?: return
+        val enabled = if (alarm.isOutgoingUnanswered()) {
+            store.isOutgoingReminderEnabled()
+        } else {
+            store.isReminderEnabled()
+        }
+        if (!enabled) {
             store.removePendingAlarm(callId)
             return
         }
-
-        val alarm = store.getPendingAlarms().find { it.callId == callId } ?: return
         if (alarm.shown || store.hasNotifiedCallId(callId)) {
             return
         }

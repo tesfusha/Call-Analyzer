@@ -5,8 +5,10 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Cloud,
   FileText,
   Lock,
+  LogOut,
   Phone,
   ShieldCheck,
   Sparkles,
@@ -19,7 +21,7 @@ import { triggerHaptic } from '@/src/lib/haptics';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
 import { useCalls } from '@/src/store/CallsContext';
 
-type SetupStepKey = 'identity' | 'bio' | 'avatar' | 'pin';
+type SetupStepKey = 'identity' | 'bio' | 'avatar' | 'pin' | 'google';
 
 const MAX_BIO_LENGTH = 120;
 const QUICK_COLLECTIONS: AvatarCollection[] = ['vibrent', '3d', 'memo', 'toon'];
@@ -33,29 +35,44 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
 }) {
   const {
     authUser,
+    isTelegramSession,
+    telegramAccount,
     profileName,
     userPhone,
     userBio,
     userPhotoUrl,
     biometricAvailable,
     pinEnabled,
+    uiLang,
     updateUserProfile,
     setAppPin,
+    connectGoogleFromTelegram,
+    signOutAccount,
   } = useCalls();
 
+  const isAm = uiLang === 'am';
   useLockBodyScroll(open);
   const prefersReducedMotion = useReducedMotion();
   const prevOpenRef = useRef(false);
 
   const resolvedName =
-    profileName?.trim() || authUser?.displayName?.trim() || authUser?.email?.split('@')[0] || '';
+    profileName?.trim() ||
+    telegramAccount?.displayName?.trim() ||
+    authUser?.displayName?.trim() ||
+    authUser?.email?.split('@')[0] ||
+    '';
 
   const needsPinStep = !biometricAvailable && !pinEnabled;
 
-  const steps = useMemo<SetupStepKey[]>(
-    () => (needsPinStep ? ['identity', 'bio', 'avatar', 'pin'] : ['identity', 'bio', 'avatar']),
-    [needsPinStep],
-  );
+  const steps = useMemo<SetupStepKey[]>(() => {
+    const base: SetupStepKey[] = needsPinStep
+      ? ['identity', 'bio', 'avatar', 'pin']
+      : ['identity', 'bio', 'avatar'];
+    if (isTelegramSession) {
+      base.push('google');
+    }
+    return base;
+  }, [needsPinStep, isTelegramSession]);
 
   const [stepIdx, setStepIdx] = useState(0);
   const [username, setUsername] = useState('');
@@ -66,6 +83,7 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
   const [pin, setPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [saving, setSaving] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -80,8 +98,22 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
     setAvatarCollection('vibrent');
     setPin('');
     setConfirmPin('');
+    setGoogleBusy(false);
     setError(null);
   }, [open, resolvedName, userPhone, userBio, userPhotoUrl]);
+
+  // If the user started in Telegram and finished Google Sign-In while this modal was open,
+  // mark setup complete and close cleanly.
+  useEffect(() => {
+    if (open && !isTelegramSession && authUser?.emailVerified && googleBusy) {
+      setGoogleBusy(false);
+      onComplete();
+    }
+  }, [open, isTelegramSession, authUser?.emailVerified, googleBusy, onComplete]);
+
+  const currentStep = steps[Math.min(stepIdx, steps.length - 1)] ?? 'identity';
+  const isLastStep = stepIdx >= steps.length - 1;
+  const isMandatoryGoogleStep = isTelegramSession && currentStep === 'google';
 
   useBackHandler({
     id: 'profile-setup-modal',
@@ -91,14 +123,11 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
       if (stepIdx > 0) {
         setError(null);
         setStepIdx((prev) => Math.max(0, prev - 1));
-      } else {
+      } else if (!isTelegramSession) {
         onComplete();
       }
     },
   });
-
-  const currentStep = steps[Math.min(stepIdx, steps.length - 1)] ?? 'identity';
-  const isLastStep = stepIdx >= steps.length - 1;
 
   const filteredAvatars = useMemo(
     () => ALOHE_AVATARS.filter((item) => item.collection === avatarCollection).slice(0, 16),
@@ -121,12 +150,35 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
         photoURL: selectedPhotoUrl,
       });
       if (!res.ok) {
-        setError(res.error || 'Could not save profile.');
+        setError(res.error || (isAm ? 'መገለጫውን ማስቀመጥ አልተቻለም።' : 'Could not save profile.'));
         return false;
       }
       return true;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleConnectGoogleStep = async () => {
+    setError(null);
+    triggerHaptic('tap');
+    setGoogleBusy(true);
+    try {
+      // Ensure latest profile draft is persisted to the Telegram scope before merging into Google
+      await saveProfileDraft();
+      const res = await connectGoogleFromTelegram();
+      if (!res.ok) {
+        setError(
+          res.error ||
+            (isAm
+              ? 'Google መለያ ማገናኘት አልተቻለም። እባክዎ እንደገና ይሞክሩ።'
+              : 'Could not connect Google account. Please try again.'),
+        );
+        return;
+      }
+      onComplete();
+    } finally {
+      setGoogleBusy(false);
     }
   };
 
@@ -136,7 +188,11 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
 
     if (currentStep === 'identity') {
       if (!username.trim()) {
-        setError('Enter your username (e.g. Tesfish) or tap Skip.');
+        setError(
+          isAm
+            ? 'እባክዎ ስምዎን ያስገቡ (ለምሳሌ Tesfish)።'
+            : 'Enter your username (e.g. Tesfish) or tap Skip.',
+        );
         return;
       }
       setStepIdx((prev) => Math.min(steps.length - 1, prev + 1));
@@ -161,29 +217,42 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
 
     if (currentStep === 'pin') {
       if (!/^\d{4}$/.test(pin)) {
-        setError('Enter a 4-digit PIN or tap Skip.');
+        setError(
+          isAm ? 'ባለ 4 አሃዝ PIN ያስገቡ ወይም ዝለል ይጫኑ።' : 'Enter a 4-digit PIN or tap Skip.',
+        );
         return;
       }
       if (pin !== confirmPin) {
-        setError('Both 4-digit PIN fields must match.');
+        setError(
+          isAm ? 'ሁለቱም ባለ 4 አሃዝ PIN ተመሳሳይ መሆን አለባቸው።' : 'Both 4-digit PIN fields must match.',
+        );
         return;
       }
       setSaving(true);
       try {
         await setAppPin(pin);
-        onComplete();
+        if (isLastStep) {
+          onComplete();
+        } else {
+          setStepIdx((prev) => Math.min(steps.length - 1, prev + 1));
+        }
       } finally {
         setSaving(false);
       }
+      return;
+    }
+
+    if (currentStep === 'google') {
+      await handleConnectGoogleStep();
     }
   };
 
   const handleSkipStep = async () => {
+    if (isMandatoryGoogleStep) return;
     setError(null);
     triggerHaptic('tap');
 
     if (isLastStep) {
-      // Save whatever earlier steps the user already filled out before closing
       if (
         username.trim() !== resolvedName ||
         phone.trim() !== (userPhone ?? '') ||
@@ -197,7 +266,6 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
     }
 
     if (currentStep === 'avatar') {
-      // Persist identity/bio collected in steps 1-2 even when avatar step is skipped
       if (
         username.trim() !== resolvedName ||
         phone.trim() !== (userPhone ?? '') ||
@@ -215,24 +283,39 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
     { title: string; subtitle: string; icon: typeof UserIcon }
   > = {
     identity: {
-      title: 'Set up your profile',
-      subtitle: 'Add your username and phone number for quick sharing and future Call ID.',
+      title: isAm ? 'መገለጫዎን ያዘጋጁ' : 'Set up your profile',
+      subtitle: isAm
+        ? 'ስምዎን እና ስልክ ቁጥርዎን ያስገቡ — ለፈጣን ማጋራት እና መገለጫዎ ይጠቅማል።'
+        : 'Add your username and phone number for quick sharing and future Call ID.',
       icon: UserIcon,
     },
     bio: {
-      title: 'Add a short BIO',
-      subtitle: 'A quick one-liner shown on your profile card.',
+      title: isAm ? 'አጭር መግለጫ (BIO) ያክሉ' : 'Add a short BIO',
+      subtitle: isAm
+        ? 'በመገለጫ ካርድዎ ላይ የሚታይ አጭር መግለጫ።'
+        : 'A quick one-liner shown on your profile card.',
       icon: FileText,
     },
     avatar: {
-      title: 'Choose your avatar',
-      subtitle: 'Pick a look for your profile — you can change it anytime.',
+      title: isAm ? 'አቫታርዎን ይምረጡ' : 'Choose your avatar',
+      subtitle: isAm
+        ? 'ለመገለጫዎ የሚመች ምስል ይምረጡ — በማንኛውም ጊዜ መቀየር ይችላሉ።'
+        : 'Pick a look for your profile — you can change it anytime.',
       icon: Sparkles,
     },
     pin: {
-      title: 'Enable 5-min App Lock PIN',
-      subtitle: 'This device has no fingerprint lock. Set a 4-digit PIN to protect your call log automatically after 5 minutes.',
+      title: isAm ? 'ባለ 5 ደቂቃ App Lock PIN ያብሩ' : 'Enable 5-min App Lock PIN',
+      subtitle: isAm
+        ? 'ይህ ስልክ የጣት አሻራ መቆለፊያ የለውም። የጥሪ ታሪክዎን ለመጠበቅ ባለ 4 አሃዝ PIN ያዘጋጁ።'
+        : 'This device has no fingerprint lock. Set a 4-digit PIN to protect your call log automatically after 5 minutes.',
       icon: ShieldCheck,
+    },
+    google: {
+      title: isAm ? 'Google መለያዎን ያገናኙ' : 'Connect your Google Account',
+      subtitle: isAm
+        ? 'መገለጫዎን ለማጠናቀቅ፣ ውሂብዎን ለመጠበቅ (Cloud Backup) እና Career Hub / Support Chat ለመጠቀም Google መለያ ማገናኘት አስፈላጊ ነው።'
+        : 'Final step to finish your profile — connects Cloud Backup, Career Hub & Support Chat while preserving your Telegram profile.',
+      icon: Cloud,
     },
   };
 
@@ -271,21 +354,25 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
                   </div>
                   <div className="min-w-0">
                     <p className="text-[11px] font-semibold text-[#FF6A00] tabular-nums">
-                      Step {stepIdx + 1} of {steps.length}
+                      {isAm
+                        ? `ደረጃ ${stepIdx + 1} ከ ${steps.length}`
+                        : `Step ${stepIdx + 1} of ${steps.length}`}
                     </p>
                     <h2 className="text-base font-bold text-[#08246B] dark:text-white leading-snug">
                       {meta.title}
                     </h2>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={onComplete}
-                  aria-label="Close profile setup"
-                  className="min-h-[40px] min-w-[40px] rounded-xl text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center shrink-0 touch-manipulation"
-                >
-                  <X size={18} />
-                </button>
+                {!isTelegramSession && (
+                  <button
+                    type="button"
+                    onClick={onComplete}
+                    aria-label={isAm ? 'መገለጫ ዝግጅቱን ዝጋ' : 'Close profile setup'}
+                    className="min-h-[40px] min-w-[40px] rounded-xl text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center justify-center shrink-0 touch-manipulation"
+                  >
+                    <X size={18} />
+                  </button>
+                )}
               </div>
 
               <div className="h-1.5 w-full rounded-full bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] overflow-hidden">
@@ -313,7 +400,7 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
                   <>
                     <label className="block space-y-1.5">
                       <span className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                        Username
+                        {isAm ? 'ስም (Username)' : 'Username'}
                       </span>
                       <input
                         type="text"
@@ -329,7 +416,7 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
                     <label className="block space-y-1.5">
                       <span className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center gap-1.5">
                         <Phone size={13} className="text-[#FF6A00]" />
-                        Phone number
+                        {isAm ? 'ስልክ ቁጥር' : 'Phone number'}
                       </span>
                       <input
                         type="tel"
@@ -347,7 +434,7 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
                   <label className="block space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                        Short BIO
+                        {isAm ? 'አጭር መግለጫ (Short BIO)' : 'Short BIO'}
                       </span>
                       <span className="text-[11px] font-mono tabular-nums text-[#8A93A0]">
                         {bio.length}/{MAX_BIO_LENGTH}
@@ -358,7 +445,9 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
                       value={bio}
                       onChange={(e) => setBio(e.target.value.slice(0, MAX_BIO_LENGTH))}
                       maxLength={MAX_BIO_LENGTH}
-                      placeholder="e.g. Business owner · Addis Ababa"
+                      placeholder={
+                        isAm ? 'ለምሳሌ፡ ሥራ ፈጣሪ · አዲስ አበባ' : 'e.g. Business owner · Addis Ababa'
+                      }
                       autoFocus
                       className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2.5 text-sm text-[#08246B] dark:text-white resize-none focus:outline-none focus:border-[#FF6A00]"
                     />
@@ -384,10 +473,16 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
                         )}
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
-                            {username.trim() || resolvedName || 'Your avatar'}
+                            {username.trim() || resolvedName || (isAm ? 'አቫታርዎ' : 'Your avatar')}
                           </p>
                           <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                            {selectedPhotoUrl ? 'Custom avatar selected' : 'Using initials'}
+                            {selectedPhotoUrl
+                              ? isAm
+                                ? 'ምስል ተመርጧል'
+                                : 'Custom avatar selected'
+                              : isAm
+                                ? 'ፊደላት በመጠቀም ላይ'
+                                : 'Using initials'}
                           </p>
                         </div>
                       </div>
@@ -397,7 +492,7 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
                           onClick={() => setSelectedPhotoUrl(null)}
                           className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] whitespace-nowrap touch-manipulation"
                         >
-                          Use initials
+                          {isAm ? 'ፊደላት ተጠቀም' : 'Use initials'}
                         </button>
                       )}
                     </div>
@@ -463,7 +558,7 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
                       <label className="block space-y-1.5">
                         <span className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center gap-1.5">
                           <Lock size={13} className="text-[#FF6A00]" />
-                          4-Digit PIN
+                          {isAm ? 'ባለ 4 አሃዝ PIN' : '4-Digit PIN'}
                         </span>
                         <input
                           type="password"
@@ -478,7 +573,7 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
                       </label>
                       <label className="block space-y-1.5">
                         <span className="text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                          Confirm PIN
+                          {isAm ? 'PIN ያረጋግጡ' : 'Confirm PIN'}
                         </span>
                         <input
                           type="password"
@@ -492,8 +587,107 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
                       </label>
                     </div>
                     <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      Auto-lock is set to 5 minutes of inactivity. You can change or remove it anytime in Settings → Security.
+                      {isAm
+                        ? 'መቆለፊያው ከ5 ደቂቃ እንቅስቃሴ-አልባነት በኋላ ይሰራል። በቅንብሮች → ደህንነት ውስጥ መቀየር ይችላሉ።'
+                        : 'Auto-lock is set to 5 minutes of inactivity. You can change or remove it anytime in Settings → Security.'}
                     </p>
+                  </div>
+                )}
+
+                {currentStep === 'google' && (
+                  <div className="space-y-4">
+                    <div className="rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-3">
+                      <div className="flex items-center gap-3">
+                        {selectedPhotoUrl ? (
+                          <img
+                            src={selectedPhotoUrl}
+                            alt={username || 'Profile'}
+                            referrerPolicy="no-referrer"
+                            className="w-11 h-11 rounded-full object-cover border border-[#FF6A00]/60 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-11 h-11 rounded-full bg-[#FFF0E6] dark:bg-[#FF6A00]/20 text-[#FF6A00] font-bold text-sm flex items-center justify-center shrink-0">
+                            {initials}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#08246B] dark:text-white truncate">
+                            {username.trim() || resolvedName || 'Telegram User'}
+                          </p>
+                          <p className="text-[11.5px] text-[#0088CC] font-medium truncate">
+                            {telegramAccount?.username
+                              ? `@${telegramAccount.username} · Telegram verified`
+                              : isAm
+                                ? 'Telegram ተረጋግጧል'
+                                : 'Telegram verified'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <ul className="space-y-1.5 text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                        <li className="flex items-start gap-2">
+                          <Check size={14} className="text-[#10B981] shrink-0 mt-0.5" />
+                          <span>
+                            {isAm
+                              ? 'የመገለጫ መረጃዎ፣ ስምዎ፣ ባዮ እና አቫታርዎ በራስ-ሰር ይቀመጣሉ።'
+                              : 'Your profile name, phone, BIO, avatar & PIN carry over automatically.'}
+                          </span>
+                        </li>
+                        <li className="flex items-start gap-2">
+                          <Check size={14} className="text-[#10B981] shrink-0 mt-0.5" />
+                          <span>
+                            {isAm
+                              ? 'በስልክ እና በድር መካከል Cloud Backup፣ Career Hub እና Support Chat ይከፍታል።'
+                              : 'Activates encrypted Cloud Backup, Career Hub, and live Support Chat.'}
+                          </span>
+                        </li>
+                        <li className="flex items-start gap-2">
+                          <Check size={14} className="text-[#10B981] shrink-0 mt-0.5" />
+                          <span>
+                            {isAm
+                              ? 'የጥሪ ታሪክዎ በስልክዎ ላይ በግል ይቆያል — ካልፈቀዱ በስተቀር አይጫንም።'
+                              : 'Call logs stay 100% private on-device unless you turn on Cloud Sync.'}
+                          </span>
+                        </li>
+                      </ul>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={googleBusy || saving}
+                      onClick={() => void handleConnectGoogleStep()}
+                      className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-sm font-semibold text-white flex items-center justify-center gap-2.5 shadow-sm transition-colors touch-manipulation"
+                    >
+                      <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" className="w-3.5 h-3.5">
+                          <path
+                            fill="#4285F4"
+                            d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                          />
+                          <path
+                            fill="#34A853"
+                            d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                          />
+                          <path
+                            fill="#FBBC05"
+                            d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                          />
+                          <path
+                            fill="#EA4335"
+                            d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                          />
+                        </svg>
+                      </span>
+                      <span>
+                        {googleBusy || saving
+                          ? isAm
+                            ? 'Google በማገናኘት ላይ...'
+                            : 'Connecting Google...'
+                          : isAm
+                            ? 'Google መለያ ያገናኙ እና ጨርስ'
+                            : 'Connect Google & Finish'}
+                      </span>
+                    </button>
                   </div>
                 )}
 
@@ -505,13 +699,13 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
               </motion.div>
             </div>
 
-            {/* Pinned Footer Actions: Back, Skip, Next / Done */}
+            {/* Pinned Footer Actions */}
             <div className="shrink-0 px-5 pt-4 pb-[calc(1.125rem+var(--ca-inset-bottom))] sm:pb-4 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between gap-2 bg-white dark:bg-[var(--dark-surface)]">
               <div className="flex items-center gap-2">
                 {stepIdx > 0 && (
                   <button
                     type="button"
-                    disabled={saving}
+                    disabled={saving || googleBusy}
                     onClick={() => {
                       setError(null);
                       setStepIdx((prev) => Math.max(0, prev - 1));
@@ -519,39 +713,60 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
                     className="min-h-[44px] px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1 whitespace-nowrap touch-manipulation"
                   >
                     <ArrowLeft size={14} />
-                    Back
+                    {isAm ? 'ተመለስ' : 'Back'}
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleSkipStep()}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap touch-manipulation"
-                >
-                  Skip
-                </button>
+                {!isMandatoryGoogleStep ? (
+                  <button
+                    type="button"
+                    disabled={saving || googleBusy}
+                    onClick={() => void handleSkipStep()}
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap touch-manipulation"
+                  >
+                    {isAm ? 'ዝለል' : 'Skip'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={saving || googleBusy}
+                    onClick={() => {
+                      onComplete();
+                      void signOutAccount();
+                    }}
+                    className="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#DC2626] dark:hover:text-[#F28B82] flex items-center gap-1.5 whitespace-nowrap touch-manipulation"
+                  >
+                    <LogOut size={13} />
+                    {isAm ? 'ውጣ' : 'Sign out'}
+                  </button>
+                )}
               </div>
 
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleNextOrDone()}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap touch-manipulation"
-              >
-                {saving ? (
-                  'Saving...'
-                ) : isLastStep ? (
-                  <>
-                    <Check size={15} />
-                    Done
-                  </>
-                ) : (
-                  <>
-                    Next
-                    <ArrowRight size={15} />
-                  </>
-                )}
-              </button>
+              {!isMandatoryGoogleStep && (
+                <button
+                  type="button"
+                  disabled={saving || googleBusy}
+                  onClick={() => void handleNextOrDone()}
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap touch-manipulation"
+                >
+                  {saving ? (
+                    isAm ? (
+                      'በማስቀመጥ ላይ...'
+                    ) : (
+                      'Saving...'
+                    )
+                  ) : isLastStep ? (
+                    <>
+                      <Check size={15} />
+                      {isAm ? 'ጨርስ' : 'Done'}
+                    </>
+                  ) : (
+                    <>
+                      {isAm ? 'ቀጣይ' : 'Next'}
+                      <ArrowRight size={15} />
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           </motion.div>
         </motion.div>

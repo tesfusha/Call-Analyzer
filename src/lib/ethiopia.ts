@@ -1,4 +1,13 @@
-import type { CallRecord, SimLabels, SimSlot, VoiceBundleSlot, VoiceBundles } from '@/src/types/call';
+import type {
+  CallRecord,
+  SimCarriers,
+  SimLabels,
+  SimSlot,
+  SimSlotCarrier,
+  SimSyncPrefs,
+  VoiceBundleSlot,
+  VoiceBundles,
+} from '@/src/types/call';
 
 export type CarrierName =
   | 'ETC'
@@ -32,12 +41,23 @@ export const DEFAULT_SIM_LABELS: SimLabels = {
   sim2Label: 'SFC',
 };
 
+export const DEFAULT_SIM_CARRIERS: SimCarriers = {
+  sim1: 'other',
+  sim2: 'other',
+};
+
+export const DEFAULT_SIM_SYNC_PREFS: SimSyncPrefs = {
+  sim1Enabled: true,
+  sim2Enabled: true,
+};
+
 export type CarrierPreset = {
   id: string;
   name: string;
   description: string;
   tariffs: TariffConfig;
   simLabels: SimLabels;
+  simCarriers: SimCarriers;
 };
 
 export const CARRIER_PRESETS: CarrierPreset[] = [
@@ -55,6 +75,10 @@ export const CARRIER_PRESETS: CarrierPreset[] = [
       sim1Label: 'ETC',
       sim2Label: 'SIM 2',
     },
+    simCarriers: {
+      sim1: 'ETC',
+      sim2: 'other',
+    },
   },
   {
     id: 'safaricom-standard',
@@ -69,6 +93,10 @@ export const CARRIER_PRESETS: CarrierPreset[] = [
     simLabels: {
       sim1Label: 'SFC',
       sim2Label: 'SIM 2',
+    },
+    simCarriers: {
+      sim1: 'SFC',
+      sim2: 'other',
     },
   },
   {
@@ -85,6 +113,29 @@ export const CARRIER_PRESETS: CarrierPreset[] = [
       sim1Label: 'ETC',
       sim2Label: 'SFC',
     },
+    simCarriers: {
+      sim1: 'ETC',
+      sim2: 'SFC',
+    },
+  },
+  {
+    id: 'dual-safaricom-ethio',
+    name: 'Dual: SFC + ETC',
+    description: 'SIM 1 SFC (0.55) · SIM 2 ETC (0.50)',
+    tariffs: {
+      sim1RatePerMin: 0.55,
+      sim2RatePerMin: 0.5,
+      billingMode: 'per-second',
+      monthlyBudgetEtb: 600,
+    },
+    simLabels: {
+      sim1Label: 'SFC',
+      sim2Label: 'ETC',
+    },
+    simCarriers: {
+      sim1: 'SFC',
+      sim2: 'ETC',
+    },
   },
   {
     id: 'business-heavy',
@@ -100,8 +151,248 @@ export const CARRIER_PRESETS: CarrierPreset[] = [
       sim1Label: 'ETC Work',
       sim2Label: 'SFC Line',
     },
+    simCarriers: {
+      sim1: 'ETC',
+      sim2: 'SFC',
+    },
   },
 ];
+
+export function detectSimCarrierFromNative(info: {
+  mcc?: string;
+  mnc?: string;
+  carrierName?: string;
+  displayName?: string;
+  detectedCarrier?: string;
+}): SimSlotCarrier {
+  const preDetected = (info.detectedCarrier ?? '').trim().toUpperCase();
+  if (preDetected === 'ETC' || preDetected === 'SFC') {
+    return preDetected;
+  }
+  const mcc = (info.mcc ?? '').trim();
+  const mnc = (info.mnc ?? '').trim();
+  if (mcc === '636') {
+    if (mnc === '01' || mnc === '1') return 'ETC';
+    if (mnc === '02' || mnc === '2') return 'SFC';
+  }
+  const combined = `${info.carrierName ?? ''} ${info.displayName ?? ''}`.trim();
+  if (/safaricom|636\s*-?\s*0?2|\bsfc\b/i.test(combined)) return 'SFC';
+  if (/ethio|636\s*-?\s*0?1|\betc\b/i.test(combined)) return 'ETC';
+  return 'other';
+}
+
+export function resolveSimSlotCarrier(
+  slot: 'SIM 1' | 'SIM 2',
+  simLabels: SimLabels,
+  simCarriers?: SimCarriers,
+): SimSlotCarrier {
+  const key = slot === 'SIM 1' ? 'sim1' : 'sim2';
+  const explicit = simCarriers?.[key];
+  if (explicit === 'ETC' || explicit === 'SFC') return explicit;
+  const label = (slot === 'SIM 1' ? simLabels.sim1Label : simLabels.sim2Label).trim();
+  if (/safaricom|\bsfc\b/i.test(label)) return 'SFC';
+  if (/ethio|\betc\b/i.test(label)) return 'ETC';
+  return 'other';
+}
+
+export function formatSimCarrierLabel(carrier: SimSlotCarrier): string {
+  if (carrier === 'ETC') return 'Ethio Telecom';
+  if (carrier === 'SFC') return 'Safaricom';
+  return 'Other / Custom';
+}
+
+export function isGenericOrCarrierSimLabel(label: string): boolean {
+  const normalized = label.trim().toLowerCase();
+  return (
+    normalized === '' ||
+    normalized === 'sim 1' ||
+    normalized === 'sim 2' ||
+    normalized === 'sim1' ||
+    normalized === 'sim2' ||
+    normalized === 'etc' ||
+    normalized === 'sfc' ||
+    normalized === 'ethio telecom' ||
+    normalized === 'ethio' ||
+    normalized === 'safaricom' ||
+    normalized === 'safaricom ethiopia'
+  );
+}
+
+export function filterCallsByEnabledSims<T extends Pick<CallRecord, 'sim'>>(
+  calls: readonly T[],
+  simSyncPrefs: SimSyncPrefs,
+): T[] {
+  if (simSyncPrefs.sim1Enabled && simSyncPrefs.sim2Enabled) {
+    return calls as T[];
+  }
+  return calls.filter((call) => {
+    if (call.sim === 'SIM 1' && !simSyncPrefs.sim1Enabled) return false;
+    if (call.sim === 'SIM 2' && !simSyncPrefs.sim2Enabled) return false;
+    return true;
+  });
+}
+
+const STANDARD_CARRIER_RATES = new Set([0.5, 0.55]);
+
+function isDefaultIdleBundle(bundle: VoiceBundleSlot): boolean {
+  if (bundle.enabled || bundle.startedAt > 0) return false;
+  return (
+    bundle.name === DEFAULT_VOICE_BUNDLES.sim1.name ||
+    bundle.name === DEFAULT_VOICE_BUNDLES.sim2.name ||
+    bundle.name === 'SIM 1 Monthly Package' ||
+    bundle.name === 'SIM 2 Monthly Package'
+  );
+}
+
+export function applyDetectedSimsToConfig(params: {
+  activeSims: ReadonlyArray<{
+    slot: 'SIM 1' | 'SIM 2';
+    carrierName?: string;
+    displayName?: string;
+    mcc?: string;
+    mnc?: string;
+    detectedCarrier?: string;
+  }>;
+  simLabels: SimLabels;
+  simCarriers: SimCarriers;
+  tariffs: TariffConfig;
+  voiceBundles: VoiceBundles;
+}): {
+  changed: boolean;
+  simLabels: SimLabels;
+  simCarriers: SimCarriers;
+  tariffs: TariffConfig;
+  voiceBundles: VoiceBundles;
+  detectedSlots: number;
+} {
+  const { activeSims, simLabels, simCarriers, tariffs, voiceBundles } = params;
+  if (!activeSims.length) {
+    return { changed: false, simLabels, simCarriers, tariffs, voiceBundles, detectedSlots: 0 };
+  }
+
+  let nextSim1Label = simLabels.sim1Label;
+  let nextSim2Label = simLabels.sim2Label;
+  let nextSim1Carrier: SimSlotCarrier = simCarriers.sim1;
+  let nextSim2Carrier: SimSlotCarrier = simCarriers.sim2;
+  let nextSim1Rate = tariffs.sim1RatePerMin;
+  let nextSim2Rate = tariffs.sim2RatePerMin;
+  let nextBundle1 = voiceBundles.sim1;
+  let nextBundle2 = voiceBundles.sim2;
+  let detectedSlots = 0;
+
+  for (const sim of activeSims) {
+    const carrier = detectSimCarrierFromNative(sim);
+    const rawName = (sim.carrierName || sim.displayName || '').trim();
+    const shortName =
+      carrier === 'ETC'
+        ? 'ETC'
+        : carrier === 'SFC'
+          ? 'SFC'
+          : formatCarrierShort(rawName);
+    const rateForCarrier = carrier === 'ETC' ? 0.5 : carrier === 'SFC' ? 0.55 : null;
+
+    if (sim.slot === 'SIM 1') {
+      detectedSlots += 1;
+      if (carrier !== 'other' || nextSim1Carrier === 'other') {
+        nextSim1Carrier = carrier;
+      }
+      if (shortName && isGenericOrCarrierSimLabel(nextSim1Label)) {
+        nextSim1Label = shortName;
+      }
+      if (rateForCarrier !== null && STANDARD_CARRIER_RATES.has(nextSim1Rate)) {
+        nextSim1Rate = rateForCarrier;
+      }
+      if (carrier === 'ETC' && isDefaultIdleBundle(nextBundle1)) {
+        nextBundle1 = { ...DEFAULT_VOICE_BUNDLES.sim1 };
+      } else if (carrier === 'SFC' && isDefaultIdleBundle(nextBundle1)) {
+        nextBundle1 = { ...DEFAULT_VOICE_BUNDLES.sim2 };
+      }
+    } else if (sim.slot === 'SIM 2') {
+      detectedSlots += 1;
+      if (carrier !== 'other' || nextSim2Carrier === 'other') {
+        nextSim2Carrier = carrier;
+      }
+      if (shortName && isGenericOrCarrierSimLabel(nextSim2Label)) {
+        nextSim2Label = shortName;
+      }
+      if (rateForCarrier !== null && STANDARD_CARRIER_RATES.has(nextSim2Rate)) {
+        nextSim2Rate = rateForCarrier;
+      }
+      if (carrier === 'ETC' && isDefaultIdleBundle(nextBundle2)) {
+        nextBundle2 = { ...DEFAULT_VOICE_BUNDLES.sim1 };
+      } else if (carrier === 'SFC' && isDefaultIdleBundle(nextBundle2)) {
+        nextBundle2 = { ...DEFAULT_VOICE_BUNDLES.sim2 };
+      }
+    }
+  }
+
+  const labelsChanged =
+    nextSim1Label !== simLabels.sim1Label || nextSim2Label !== simLabels.sim2Label;
+  const carriersChanged =
+    nextSim1Carrier !== simCarriers.sim1 || nextSim2Carrier !== simCarriers.sim2;
+  const tariffsChanged =
+    nextSim1Rate !== tariffs.sim1RatePerMin || nextSim2Rate !== tariffs.sim2RatePerMin;
+  const bundlesChanged =
+    nextBundle1.name !== voiceBundles.sim1.name ||
+    nextBundle2.name !== voiceBundles.sim2.name;
+
+  const changed = labelsChanged || carriersChanged || tariffsChanged || bundlesChanged;
+  return {
+    changed,
+    simLabels: labelsChanged
+      ? { sim1Label: nextSim1Label, sim2Label: nextSim2Label }
+      : simLabels,
+    simCarriers: carriersChanged
+      ? { sim1: nextSim1Carrier, sim2: nextSim2Carrier }
+      : simCarriers,
+    tariffs: tariffsChanged
+      ? { ...tariffs, sim1RatePerMin: nextSim1Rate, sim2RatePerMin: nextSim2Rate }
+      : tariffs,
+    voiceBundles: bundlesChanged
+      ? { sim1: nextBundle1, sim2: nextBundle2 }
+      : voiceBundles,
+    detectedSlots,
+  };
+}
+
+export function swapSimSlotsConfig(params: {
+  simLabels: SimLabels;
+  simCarriers: SimCarriers;
+  tariffs: TariffConfig;
+  voiceBundles: VoiceBundles;
+  simSyncPrefs: SimSyncPrefs;
+}): {
+  simLabels: SimLabels;
+  simCarriers: SimCarriers;
+  tariffs: TariffConfig;
+  voiceBundles: VoiceBundles;
+  simSyncPrefs: SimSyncPrefs;
+} {
+  const { simLabels, simCarriers, tariffs, voiceBundles, simSyncPrefs } = params;
+  return {
+    simLabels: {
+      sim1Label: simLabels.sim2Label,
+      sim2Label: simLabels.sim1Label,
+    },
+    simCarriers: {
+      sim1: simCarriers.sim2,
+      sim2: simCarriers.sim1,
+    },
+    tariffs: {
+      ...tariffs,
+      sim1RatePerMin: tariffs.sim2RatePerMin,
+      sim2RatePerMin: tariffs.sim1RatePerMin,
+    },
+    voiceBundles: {
+      sim1: { ...voiceBundles.sim2 },
+      sim2: { ...voiceBundles.sim1 },
+    },
+    simSyncPrefs: {
+      sim1Enabled: simSyncPrefs.sim2Enabled,
+      sim2Enabled: simSyncPrefs.sim1Enabled,
+    },
+  };
+}
 
 export function formatSimDisplay(sim: SimSlot, labels: SimLabels): string {
   if (!sim) return '';
@@ -392,14 +683,16 @@ export function getActiveBundleAlerts(
   tariffs: TariffConfig,
   simLabels: SimLabels,
   now: number = Date.now(),
+  simSyncPrefs: SimSyncPrefs = DEFAULT_SIM_SYNC_PREFS,
 ): BundleAlertItem[] {
   const alerts: BundleAlertItem[] = [];
-  const entries: Array<{ slotKey: 'sim1' | 'sim2'; sim: 'SIM 1' | 'SIM 2' }> = [
-    { slotKey: 'sim1', sim: 'SIM 1' },
-    { slotKey: 'sim2', sim: 'SIM 2' },
+  const entries: Array<{ slotKey: 'sim1' | 'sim2'; sim: 'SIM 1' | 'SIM 2'; enabled: boolean }> = [
+    { slotKey: 'sim1', sim: 'SIM 1', enabled: simSyncPrefs.sim1Enabled },
+    { slotKey: 'sim2', sim: 'SIM 2', enabled: simSyncPrefs.sim2Enabled },
   ];
 
-  entries.forEach(({ slotKey, sim }) => {
+  entries.forEach(({ slotKey, sim, enabled }) => {
+    if (!enabled) return;
     const bundle = voiceBundles[slotKey];
     if (!bundle.enabled) return;
     const status = computeBundleStatus(sim, bundle, calls, tariffs.billingMode, now);
@@ -530,10 +823,13 @@ export function computeBundleSavingsAdvice(
   tariffs: TariffConfig,
   voiceBundles: VoiceBundles,
   simLabels: SimLabels,
+  simCarriers?: SimCarriers,
+  simSyncPrefs: SimSyncPrefs = DEFAULT_SIM_SYNC_PREFS,
 ): BundleSavingsRecommendation[] {
-  const split = computePrefixCarrierSplit(callsLast30d, tariffs);
-  const sim1Carrier = /sfc|safaricom/i.test(simLabels.sim1Label) ? 'SFC' : 'ETC';
-  const sim2Carrier = /etc|ethio/i.test(simLabels.sim2Label) ? 'ETC' : 'SFC';
+  const visibleCalls = filterCallsByEnabledSims(callsLast30d, simSyncPrefs);
+  const split = computePrefixCarrierSplit(visibleCalls, tariffs);
+  const sim1Carrier = resolveSimSlotCarrier('SIM 1', simLabels, simCarriers);
+  const sim2Carrier = resolveSimSlotCarrier('SIM 2', simLabels, simCarriers);
 
   const recommendations: BundleSavingsRecommendation[] = [];
 
@@ -541,8 +837,29 @@ export function computeBundleSavingsAdvice(
     const item = split.find((s) => s.carrier === carrier);
     if (!item || item.outgoingMinutes < 15) return;
 
-    const targetSlotKey: 'sim1' | 'sim2' =
-      sim1Carrier === carrier ? 'sim1' : sim2Carrier === carrier ? 'sim2' : carrier === 'ETC' ? 'sim1' : 'sim2';
+    let targetSlotKey: 'sim1' | 'sim2' | null = null;
+    if (sim1Carrier === carrier && simSyncPrefs.sim1Enabled) {
+      targetSlotKey = 'sim1';
+    } else if (sim2Carrier === carrier && simSyncPrefs.sim2Enabled) {
+      targetSlotKey = 'sim2';
+    } else if (simSyncPrefs.sim1Enabled && !simSyncPrefs.sim2Enabled) {
+      targetSlotKey = 'sim1';
+    } else if (simSyncPrefs.sim2Enabled && !simSyncPrefs.sim1Enabled) {
+      targetSlotKey = 'sim2';
+    } else if (simSyncPrefs.sim1Enabled && simSyncPrefs.sim2Enabled) {
+      // Neither slot explicitly matches this carrier; pick whichever slot has more outgoing calls to this carrier
+      let sim1Mins = 0;
+      let sim2Mins = 0;
+      visibleCalls.forEach((c) => {
+        if (c.direction !== 'outgoing' || c.duration <= 0) return;
+        if (detectCarrier(c.number) !== carrier) return;
+        if (c.sim === 'SIM 2') sim2Mins += c.duration;
+        else sim1Mins += c.duration;
+      });
+      targetSlotKey = sim2Mins > sim1Mins ? 'sim2' : 'sim1';
+    }
+
+    if (!targetSlotKey) return;
 
     // Skip recommending if user already tracks an active bundle on that carrier's SIM slot
     if (voiceBundles[targetSlotKey].enabled) return;
@@ -757,4 +1074,348 @@ export const ETHIOPIAN_EMERGENCY_HOTLINES: EmergencyHotline[] = [
     description: 'Health information, guidance & referrals',
   },
 ];
+
+export type RideDeliveryCategory = 'ride' | 'food' | 'courier';
+
+export const RIDE_DELIVERY_CATEGORIES: Array<{
+  key: RideDeliveryCategory;
+  label: string;
+  shortLabel: string;
+  description: string;
+}> = [
+  {
+    key: 'ride',
+    label: 'Ride',
+    shortLabel: 'Ride',
+    description: '24/7 taxi & ride dispatch short codes',
+  },
+  {
+    key: 'food',
+    label: 'Food Delivery',
+    shortLabel: 'Food',
+    description: 'Addis restaurant & grocery delivery hotlines',
+  },
+  {
+    key: 'courier',
+    label: 'Package Delivery',
+    shortLabel: 'Package',
+    description: 'Addis Ababa parcel & express package delivery',
+  },
+];
+
+export type RideShortCall = {
+  id: string;
+  category: RideDeliveryCategory;
+  label: string;
+  amharicLabel: string;
+  number: string;
+  shortCode: string | null;
+  directPhones: string[];
+  supportsPhoneOrder: boolean;
+  coverage: string;
+  hours: string;
+  description: string;
+  badge?: string;
+};
+
+export const ETHIOPIAN_RIDE_SHORT_CALLS: RideShortCall[] = [
+  {
+    id: 'ride',
+    category: 'ride',
+    label: 'RIDE',
+    amharicLabel: 'ራይድ',
+    number: '8294',
+    shortCode: '8294',
+    directPhones: ['+251911569862'],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa & Major Regional Cities',
+    hours: '24/7',
+    description: '24/7 phone dispatch & mobile app',
+    badge: '24/7',
+  },
+  {
+    id: 'feres',
+    category: 'ride',
+    label: 'Feres',
+    amharicLabel: 'ፈረስ',
+    number: '6090',
+    shortCode: '6090',
+    directPhones: [],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa & Regional Cities',
+    hours: '24/7',
+    description: 'Ride-hailing super-app with food and express delivery',
+    badge: '24/7',
+  },
+  {
+    id: 'yango',
+    category: 'ride',
+    label: 'Yango',
+    amharicLabel: 'ያንጎ',
+    number: '8610',
+    shortCode: '8610',
+    directPhones: [],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa',
+    hours: '24/7',
+    description: 'Offline phone booking for rides and store/food delivery',
+    badge: '24/7',
+  },
+  {
+    id: 'zayride',
+    category: 'ride',
+    label: 'ZayRide',
+    amharicLabel: 'ዛይራይድ',
+    number: '6303',
+    shortCode: '6303',
+    directPhones: ['+251931017575'],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa',
+    hours: '24/7',
+    description: 'Phone dispatch and mobile app',
+  },
+  {
+    id: 'seregela',
+    category: 'ride',
+    label: 'Seregela',
+    amharicLabel: 'ሰረገላ',
+    number: '7878',
+    shortCode: '7878',
+    directPhones: [],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa',
+    hours: '24/7',
+    description: 'Female-driver taxi fleet',
+  },
+  {
+    id: 'little_ride',
+    category: 'ride',
+    label: 'Little Ride',
+    amharicLabel: 'ሊትል ራይድ',
+    number: '7933',
+    shortCode: '7933',
+    directPhones: [],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa',
+    hours: '24/7',
+    description: 'Metered taxi dispatch and app',
+  },
+  {
+    id: 'adika_taxi',
+    category: 'ride',
+    label: 'Adika Taxi',
+    amharicLabel: 'አዲካ ታክሲ',
+    number: '8210',
+    shortCode: '8210',
+    directPhones: ['+251115572545', '+251115572999'],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa',
+    hours: '24/7',
+    description: 'Metered yellow cab fleet',
+  },
+  {
+    id: 'nto_airport_taxi',
+    category: 'ride',
+    label: 'NTO Airport Taxi',
+    amharicLabel: 'ኤንቲኦ አየር ማረፊያ ታክሲ',
+    number: '+251115512955',
+    shortCode: null,
+    directPhones: ['+251115512955'],
+    supportsPhoneOrder: true,
+    coverage: 'Bole International Airport & Addis Ababa',
+    hours: '24/7',
+    description: 'Dedicated airport transfer service',
+  },
+  {
+    id: 'beu_delivery',
+    category: 'food',
+    label: 'beU Delivery',
+    amharicLabel: 'ቢዩ ዴሊቨሪ',
+    number: '9533',
+    shortCode: '9533',
+    directPhones: ['+251923344444'],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa',
+    hours: '07:30 - 00:00',
+    description: 'Direct phone and app ordering across 1,700+ restaurants, groceries, and pharmacies',
+    badge: 'Short Code',
+  },
+  {
+    id: 'klik',
+    category: 'food',
+    label: 'klik (Food & Parcel)',
+    amharicLabel: 'ክሊክ ዴሊቨሪ',
+    number: '664',
+    shortCode: '664',
+    directPhones: ['+251942761926'],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa',
+    hours: '08:00 - 21:00',
+    description: 'Phone and app ordering for food, groceries, and parcels up to 10 kg',
+    badge: 'Short Code',
+  },
+  {
+    id: 'deliver_addis',
+    category: 'food',
+    label: 'Deliver Addis',
+    amharicLabel: 'ዴሊቨር አዲስ',
+    number: '+251966935941',
+    shortCode: null,
+    directPhones: ['+251966935941'],
+    supportsPhoneOrder: false,
+    coverage: 'Addis Ababa',
+    hours: '09:00 - 21:00',
+    description: 'App/web ordering; phone line is for SMS and customer support',
+  },
+  {
+    id: 'zmall_delivery',
+    category: 'food',
+    label: 'ZMALL Delivery',
+    amharicLabel: 'ዚሞል ዴሊቨሪ',
+    number: '+251967575757',
+    shortCode: null,
+    directPhones: ['+251967575757'],
+    supportsPhoneOrder: false,
+    coverage: 'Addis Ababa',
+    hours: '09:00 - 21:00',
+    description: 'App/web restaurant and grocery delivery with phone support',
+  },
+  {
+    id: 'daily_eat',
+    category: 'food',
+    label: 'Daily Eat Delivery',
+    amharicLabel: 'ዴይሊ ኢት ዴሊቨሪ',
+    number: '+251111250866',
+    shortCode: null,
+    directPhones: ['+251111250866'],
+    supportsPhoneOrder: false,
+    coverage: 'Addis Ababa',
+    hours: '09:00 - 21:00',
+    description: 'App-based restaurant delivery across major Addis neighborhoods',
+  },
+  {
+    id: 'wanza_express',
+    category: 'courier',
+    label: 'Wanza Express',
+    amharicLabel: 'ዋንዛ ኤክስፕረስ',
+    number: '9575',
+    shortCode: '9575',
+    directPhones: ['+251986111114', '+251111690192'],
+    supportsPhoneOrder: true,
+    coverage: 'Nationwide Ethiopia',
+    hours: 'Business Hours',
+    description: 'Nationwide parcel, document, and cargo delivery',
+    badge: 'Short Code',
+  },
+  {
+    id: 'ahununu_express',
+    category: 'courier',
+    label: 'Ahununu Express',
+    amharicLabel: 'አሁኑኑ ኤክስፕረስ',
+    number: '8414',
+    shortCode: '8414',
+    directPhones: ['+251970025656'],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa & 25+ Regional Cities',
+    hours: 'Business Hours',
+    description: 'Intercity courier, freight, and last-mile delivery',
+    badge: 'Short Code',
+  },
+  {
+    id: 'eshi_express',
+    category: 'courier',
+    label: 'Eshi Express',
+    amharicLabel: 'እሺ ኤክስፕረስ',
+    number: '670',
+    shortCode: '670',
+    directPhones: ['+251945080808'],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa',
+    hours: 'Business Hours',
+    description: '90-minute, same-day, and next-day express parcel delivery',
+    badge: 'Short Code',
+  },
+  {
+    id: 'ethio_post',
+    category: 'courier',
+    label: 'Ethiopian Postal Service (EMS)',
+    amharicLabel: 'ኢትዮ ፖስት',
+    number: '8007',
+    shortCode: '8007',
+    directPhones: [],
+    supportsPhoneOrder: true,
+    coverage: 'Nationwide & International',
+    hours: 'Business Hours',
+    description: 'National mail, EMS express courier, and parcel tracking',
+    badge: 'EMS',
+  },
+  {
+    id: 'go_express',
+    category: 'courier',
+    label: 'Go Express Delivery',
+    amharicLabel: 'ጎ ኤክስፕረስ',
+    number: '+251977919191',
+    shortCode: null,
+    directPhones: ['+251977919191'],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa & Regional Cities',
+    hours: 'Business Hours',
+    description: 'Ground and regional air-cargo parcel delivery',
+  },
+  {
+    id: 'ethio_delivery',
+    category: 'courier',
+    label: 'Ethio Delivery',
+    amharicLabel: 'ኢትዮ ዴሊቨሪ',
+    number: '+251946888777',
+    shortCode: null,
+    directPhones: ['+251946888777'],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa',
+    hours: 'Business Hours',
+    description: 'Local Addis Ababa courier and business logistics',
+  },
+  {
+    id: 'addis_express',
+    category: 'courier',
+    label: 'Addis Express',
+    amharicLabel: 'አዲስ ኤክስፕረስ',
+    number: '+251962627762',
+    shortCode: null,
+    directPhones: ['+251962627762'],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa',
+    hours: 'Business Hours',
+    description: 'Last-mile e-commerce and fragile item delivery',
+  },
+  {
+    id: 'easy_express',
+    category: 'courier',
+    label: 'Easy Express',
+    amharicLabel: 'ኢዚ ኤክስፕረስ',
+    number: '+251999313233',
+    shortCode: null,
+    directPhones: ['+251999313233'],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa & International',
+    hours: 'Business Hours',
+    description: 'Same-day city courier and international cargo forwarding',
+  },
+  {
+    id: 'yes_express',
+    category: 'courier',
+    label: 'Yes Express',
+    amharicLabel: 'የስ ኤክስፕረስ',
+    number: '+251911240719',
+    shortCode: null,
+    directPhones: ['+251911240719'],
+    supportsPhoneOrder: true,
+    coverage: 'Addis Ababa & International',
+    hours: 'Business Hours',
+    description: 'Documents, e-commerce parcels, and international shipping',
+  },
+];
+
+
+
 

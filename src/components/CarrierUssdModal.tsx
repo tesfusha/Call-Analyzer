@@ -79,7 +79,9 @@ export function CarrierUssdModal({
   const [customCode, setCustomCode] = useState('*127#');
 
   useEffect(() => {
-    if (open) setActiveCategory(initialCategory);
+    if (open) {
+      setActiveCategory(initialCategory);
+    }
   }, [open, initialCategory]);
 
   useEffect(() => {
@@ -169,7 +171,11 @@ export function CarrierUssdModal({
                         : 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00]'
                     }`}
                   >
-                    {activeCategory === 'emergency' ? <ShieldAlert size={18} /> : <Hash size={18} />}
+                    {activeCategory === 'emergency' ? (
+                      <ShieldAlert size={18} />
+                    ) : (
+                      <Hash size={18} />
+                    )}
                   </div>
                   <div className="min-w-0">
                     <h2 className="text-base font-semibold text-[#08246B] dark:text-white leading-snug">

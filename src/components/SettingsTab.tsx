@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowUpDown,
@@ -18,6 +18,7 @@ import {
   Flame,
   HelpCircle,
   Info,
+  LayoutGrid,
   Lock,
   LogIn,
   LogOut,
@@ -74,7 +75,11 @@ import {
   pickPhoneContacts,
   readUploadedTextFile,
 } from '@/src/lib/contacts';
-import { CARRIER_PRESETS } from '@/src/lib/ethiopia';
+import {
+  CARRIER_PRESETS,
+  formatSimCarrierLabel,
+  resolveSimSlotCarrier,
+} from '@/src/lib/ethiopia';
 import {
   buildVersionedBackupJson,
   callsToCsv,
@@ -82,7 +87,7 @@ import {
   downloadTextFile,
   shareContactVcard,
 } from '@/src/lib/export';
-import { firstGraphemes, formatTime } from '@/src/lib/format';
+import { firstGraphemes, formatDuration, formatTime } from '@/src/lib/format';
 import { isHapticsEnabled, setHapticsEnabledStorage, triggerHaptic } from '@/src/lib/haptics';
 import { isUiSoundsEnabled, playUiSound, setUiSoundsEnabledStorage } from '@/src/lib/uiSounds';
 import {
@@ -96,9 +101,11 @@ import { buildHomeWidgetSnapshot } from '@/src/lib/homeWidget';
 import type { UiStringKey } from '@/src/lib/i18n';
 import { buildImportPreview, parseBackupImport } from '@/src/lib/import';
 import { exportCallHistoryPdfReport } from '@/src/lib/pdfExport';
+import { UNANSWERED_OUTGOING_DELAYS } from '@/src/lib/reminders';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
+import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
 import { useCalls } from '@/src/store/CallsContext';
-import type { AlertTypePrefs, SettingsSectionId } from '@/src/types/call';
+import type { AlertTypePrefs, SettingsSectionId, SimSlotCarrier } from '@/src/types/call';
 
 const CALLBACK_DELAY_OPTIONS = [15, 30, 60, 120];
 const MISSED_CALL_REMINDER_DELAYS = [5, 7, 10] as const;
@@ -117,7 +124,8 @@ type AlertTypeToggleKey =
   | 'holidays'
   | 'morningSummary'
   | 'quietContacts'
-  | 'longGapCalls';
+  | 'longGapCalls'
+  | 'streakEncouragementEnabled';
 
 const ALERT_TYPE_OPTIONS: Array<{
   key: AlertTypeToggleKey;
@@ -147,12 +155,17 @@ const ALERT_TYPE_OPTIONS: Array<{
   {
     key: 'holidays',
     label: 'Holiday wishes',
-    description: 'Festive pop greetings on Ethiopian holidays',
+    description: '7:00 AM Ethiopian holiday greetings & wish reminders',
   },
   {
     key: 'morningSummary',
     label: 'Morning call summary',
     description: "Daily morning recap of yesterday's call activity",
+  },
+  {
+    key: 'streakEncouragementEnabled',
+    label: 'Streak keep-going nudges',
+    description: 'Encourage active 3d+ & 1+ month streaks before midnight',
   },
   {
     key: 'quietContacts',
@@ -176,7 +189,7 @@ const ACCORDION_SECTIONS: AccordionSectionMeta[] = [
     title: 'Appearance, Theme & Font Size',
     icon: Palette,
     keywords:
-      'appearance theme dark bright auto light font size text scale vibration haptics date header banner strip placement quick actions fab bottom sheet morph card top strip speed dial ገጽታ',
+      'appearance theme dark bright auto light font size text scale vibration haptics date header banner strip placement quick actions fab bottom sheet morph card top strip speed dial saved contacts bottom nav bar floating pill scroll auto hide compact classic icons only ገጽታ',
   },
   {
     id: 'security',
@@ -198,7 +211,7 @@ const ACCORDION_SECTIONS: AccordionSectionMeta[] = [
     title: 'Reminders, Alerts & Reconnect Goal',
     icon: Bell,
     keywords:
-      'reminders alerts notifications missed call delay 5 7 10 saved contacts weekly reconnect goal quiet hours battery permissions test notification bell badge ማስታወሻ',
+      'reminders alerts notifications missed call delay 5 7 10 saved contacts weekly reconnect goal quiet hours battery permissions bell badge ማስታወሻ',
   },
   {
     id: 'calendar',
@@ -224,18 +237,8 @@ const ACCORDION_SECTIONS: AccordionSectionMeta[] = [
   },
 ];
 
-export function SettingsTab({
-  onOpenReminders,
-  onOpenGuide,
-  onOpenWhatsNew,
-  onOpenAndroidSetup,
-  onSelectContact,
-  onCheckForUpdates,
-  onOpenHelpSupport,
-  onOpenProfileEdit,
-  onHardRefresh,
-  isHardRefreshing = false,
-}: {
+type SettingsTabProps = {
+  isActive?: boolean;
   onOpenReminders: () => void;
   onOpenGuide?: () => void;
   onOpenWhatsNew?: () => void;
@@ -246,7 +249,59 @@ export function SettingsTab({
   onOpenProfileEdit?: () => void;
   onHardRefresh?: () => Promise<void>;
   isHardRefreshing?: boolean;
-}) {
+};
+
+type SettingsTabContentProps = SettingsTabProps & {
+  isActive: boolean;
+  callsCtx: ReturnType<typeof useCalls>;
+};
+
+export const SettingsTab = memo(function SettingsTab({
+  isActive = true,
+  onOpenReminders,
+  onOpenGuide,
+  onOpenWhatsNew,
+  onOpenAndroidSetup,
+  onSelectContact,
+  onCheckForUpdates,
+  onOpenHelpSupport,
+  onOpenProfileEdit,
+  onHardRefresh,
+  isHardRefreshing = false,
+}: SettingsTabProps) {
+  const callsCtx = useCalls();
+  return (
+    <SettingsTabContent
+      isActive={isActive}
+      onOpenReminders={onOpenReminders}
+      onOpenGuide={onOpenGuide}
+      onOpenWhatsNew={onOpenWhatsNew}
+      onOpenAndroidSetup={onOpenAndroidSetup}
+      onSelectContact={onSelectContact}
+      onCheckForUpdates={onCheckForUpdates}
+      onOpenHelpSupport={onOpenHelpSupport}
+      onOpenProfileEdit={onOpenProfileEdit}
+      onHardRefresh={onHardRefresh}
+      isHardRefreshing={isHardRefreshing}
+      callsCtx={callsCtx}
+    />
+  );
+});
+
+const SettingsTabContent = memo(function SettingsTabContent({
+  isActive: _isActive,
+  onOpenReminders,
+  onOpenGuide,
+  onOpenWhatsNew,
+  onOpenAndroidSetup,
+  onSelectContact,
+  onCheckForUpdates,
+  onOpenHelpSupport,
+  onOpenProfileEdit,
+  onHardRefresh,
+  isHardRefreshing = false,
+  callsCtx,
+}: SettingsTabContentProps) {
   const {
     calls,
     contacts,
@@ -258,6 +313,13 @@ export function SettingsTab({
     setTariffs,
     simLabels,
     setSimLabels,
+    simCarriers,
+    setSimCarriers,
+    simSyncPrefs,
+    setSimSyncPrefs,
+    detectedNativeSims,
+    redetectActiveSims,
+    swapSimSlots,
     calendarPrefs,
     setCalendarPrefs,
     reminderPrefs,
@@ -282,6 +344,10 @@ export function SettingsTab({
     setQuickActionsStyle,
     savedContactsLayout,
     setSavedContactsLayout,
+    bottomNavStyle,
+    setBottomNavStyle,
+    bottomNavShowLabels,
+    setBottomNavShowLabels,
     notificationsEnabled,
     setNotificationsEnabled,
     notificationPermission,
@@ -298,6 +364,9 @@ export function SettingsTab({
     toggleBiometricUnlock,
     authUser,
     cachedSession,
+    isTelegramSession,
+    telegramAccount,
+    linkedTelegram,
     authLoading,
     isGuest,
     authProvider,
@@ -306,6 +375,7 @@ export function SettingsTab({
     userBio,
     userPhone,
     openAuthPrompt,
+    connectGoogleFromTelegram,
     exitGuestMode,
     syncStatus,
     lastSyncedAt,
@@ -345,12 +415,19 @@ export function SettingsTab({
     importContactProfiles,
     clearCalls,
     showNotice,
-  } = useCalls();
+  } = callsCtx;
 
   const prefersReducedMotion = useReducedMotion();
 
   const [sim1Label, setSim1Label] = useState(simLabels.sim1Label);
   const [sim2Label, setSim2Label] = useState(simLabels.sim2Label);
+  const [sim1Carrier, setSim1Carrier] = useState<SimSlotCarrier>(() =>
+    resolveSimSlotCarrier('SIM 1', simLabels, simCarriers),
+  );
+  const [sim2Carrier, setSim2Carrier] = useState<SimSlotCarrier>(() =>
+    resolveSimSlotCarrier('SIM 2', simLabels, simCarriers),
+  );
+  const [detectingSims, setDetectingSims] = useState(false);
   const [sim1Rate, setSim1Rate] = useState(String(tariffs.sim1RatePerMin));
   const [sim2Rate, setSim2Rate] = useState(String(tariffs.sim2RatePerMin));
   const [budgetEtb, setBudgetEtb] = useState(String(tariffs.monthlyBudgetEtb));
@@ -386,6 +463,16 @@ export function SettingsTab({
   const [deleteAccountPassword, setDeleteAccountPassword] = useState('');
   const [deleteAccountBusy, setDeleteAccountBusy] = useState(false);
   const [deleteAccountError, setDeleteAccountError] = useState('');
+  const [connectingGoogle, setConnectingGoogle] = useState(false);
+
+  const handleConnectGoogle = async () => {
+    setConnectingGoogle(true);
+    try {
+      await connectGoogleFromTelegram();
+    } finally {
+      setConnectingGoogle(false);
+    }
+  };
 
   // Sub-drawers kept collapsed by default to keep Settings scannable
   const [pinEditorOpen, setPinEditorOpen] = useState(false);
@@ -400,7 +487,9 @@ export function SettingsTab({
   useEffect(() => {
     setSim1Label(simLabels.sim1Label);
     setSim2Label(simLabels.sim2Label);
-  }, [simLabels]);
+    setSim1Carrier(resolveSimSlotCarrier('SIM 1', simLabels, simCarriers));
+    setSim2Carrier(resolveSimSlotCarrier('SIM 2', simLabels, simCarriers));
+  }, [simLabels, simCarriers]);
 
   useEffect(() => {
     setSim1Rate(String(tariffs.sim1RatePerMin));
@@ -640,7 +729,7 @@ export function SettingsTab({
             : pinEnabled
               ? `4-digit PIN active · ${autoLockMinutes === 0 ? 'Instant' : `${autoLockMinutes}m`}`
               : 'No app lock set',
-      sim_tariffs: `${simLabels.sim1Label} / ${simLabels.sim2Label} · ${tariffs.billingMode}`,
+      sim_tariffs: `${simLabels.sim1Label}${simSyncPrefs.sim1Enabled ? '' : ' (Paused)'} / ${simLabels.sim2Label}${simSyncPrefs.sim2Enabled ? '' : ' (Paused)'} · ${tariffs.billingMode}`,
       reminders: `${notificationsEnabled ? 'Alerts on' : 'Alerts off'} · ${
         reminderPrefs.missedCallReminderDelayMinutes
       }m delay · Goal ${weeklyGoal}/wk`,
@@ -666,6 +755,8 @@ export function SettingsTab({
       autoLockMinutes,
       simLabels.sim1Label,
       simLabels.sim2Label,
+      simSyncPrefs.sim1Enabled,
+      simSyncPrefs.sim2Enabled,
       tariffs.billingMode,
       notificationsEnabled,
       reminderPrefs.missedCallReminderDelayMinutes,
@@ -698,11 +789,12 @@ export function SettingsTab({
         dismissedMissedIds,
         favorites,
         voiceBundles,
+        simSyncPrefs,
         billingMode: tariffs.billingMode,
         uiLang,
         isDark,
       }),
-    [calls, dismissedMissedIds, favorites, voiceBundles, tariffs.billingMode, uiLang, isDark],
+    [calls, dismissedMissedIds, favorites, voiceBundles, simSyncPrefs, tariffs.billingMode, uiLang, isDark],
   );
 
   useEffect(() => {
@@ -862,12 +954,37 @@ export function SettingsTab({
           },
         ] as const;
 
+        const bottomNavOptions = [
+          {
+            key: 'classic',
+            label: 'Classic',
+            desc: 'Traditional fixed full-width bottom bar.',
+          },
+          {
+            key: 'floating',
+            label: 'Floating',
+            desc: 'Floating glass pill dock hovering above the bottom bar.',
+          },
+          {
+            key: 'auto-hide',
+            label: 'Auto-Hide',
+            desc: 'Floating pill glides away on scroll down and returns on scroll up.',
+          },
+          {
+            key: 'compact-scroll',
+            label: 'Compact',
+            desc: 'Floating pill shrinks to a slim icon bar on scroll down.',
+          },
+        ] as const;
+
         const activeDateHint =
           dateHeaderOptions.find((o) => o.key === dateHeaderStyle)?.desc ?? '';
         const activeQuickHint =
           quickActionOptions.find((o) => o.key === quickActionsStyle)?.desc ?? '';
         const activeSavedContactsHint =
           savedContactsLayoutOptions.find((o) => o.key === savedContactsLayout)?.desc ?? '';
+        const activeBottomNavHint =
+          bottomNavOptions.find((o) => o.key === bottomNavStyle)?.desc ?? '';
 
         return (
           <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 sm:p-4 divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]">
@@ -1087,6 +1204,73 @@ export function SettingsTab({
                   );
                 })}
               </div>
+            </div>
+
+            {/* Mobile Bottom Navigation Bar Style (Classic + 3 Floating Pill Modes) */}
+            <div className="py-3 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white inline-flex items-center gap-1.5">
+                  <LayoutGrid size={13} className="text-[#FF6A00]" />
+                  Bottom Nav Bar
+                </span>
+                <span className="text-[10.5px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                  {activeBottomNavHint}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                {bottomNavOptions.map((opt) => {
+                  const selected = bottomNavStyle === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setBottomNavStyle(opt.key)}
+                      className={`min-h-[34px] px-0.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                        selected
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {bottomNavStyle !== 'classic' && (
+                <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Pill Labels
+                  </span>
+                  <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                    <button
+                      type="button"
+                      aria-pressed={bottomNavShowLabels}
+                      onClick={() => setBottomNavShowLabels(true)}
+                      className={`min-h-[28px] px-2.5 rounded-md text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
+                        bottomNavShowLabels
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                      }`}
+                    >
+                      With Labels
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={!bottomNavShowLabels}
+                      onClick={() => setBottomNavShowLabels(false)}
+                      className={`min-h-[28px] px-2.5 rounded-md text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
+                        !bottomNavShowLabels
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                      }`}
+                    >
+                      Icons Only
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Vibration Feedback (compact 1-row toggle) */}
@@ -1385,13 +1569,154 @@ export function SettingsTab({
         );
       }
 
-      case 'sim_tariffs':
+      case 'sim_tariffs': {
+        const nativeSim1 = detectedNativeSims.find((s) => s.slot === 'SIM 1');
+        const nativeSim2 = detectedNativeSims.find((s) => s.slot === 'SIM 2');
+        const bothSimsPaused = !simSyncPrefs.sim1Enabled && !simSyncPrefs.sim2Enabled;
+
         return (
           <div className="space-y-3.5">
+            {/* Per-SIM Privacy & Sync Controls */}
+            <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] p-3 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                    Active SIM Tracking &amp; Privacy
+                  </p>
+                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug mt-0.5">
+                    Pause a SIM to hide its calls, usage, and reminders — and skip reading it from your phone log.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {(
+                  [
+                    {
+                      slot: 'SIM 1' as const,
+                      enabled: simSyncPrefs.sim1Enabled,
+                      label: simLabels.sim1Label,
+                      carrier: resolveSimSlotCarrier('SIM 1', simLabels, simCarriers),
+                      nativeInfo: nativeSim1,
+                      onToggle: () =>
+                        void setSimSyncPrefs({
+                          ...simSyncPrefs,
+                          sim1Enabled: !simSyncPrefs.sim1Enabled,
+                        }),
+                    },
+                    {
+                      slot: 'SIM 2' as const,
+                      enabled: simSyncPrefs.sim2Enabled,
+                      label: simLabels.sim2Label,
+                      carrier: resolveSimSlotCarrier('SIM 2', simLabels, simCarriers),
+                      nativeInfo: nativeSim2,
+                      onToggle: () =>
+                        void setSimSyncPrefs({
+                          ...simSyncPrefs,
+                          sim2Enabled: !simSyncPrefs.sim2Enabled,
+                        }),
+                    },
+                  ]
+                ).map(({ slot, enabled, label, carrier, nativeInfo, onToggle }) => {
+                  const plmn =
+                    nativeInfo?.mcc && nativeInfo?.mnc ? `${nativeInfo.mcc}-${nativeInfo.mnc}` : '';
+                  const detectedLine = nativeInfo
+                    ? `${formatSimCarrierLabel(
+                        nativeInfo.detectedCarrier !== 'other' ? nativeInfo.detectedCarrier : carrier,
+                      )}${plmn ? ` (${plmn})` : ''}`
+                    : carrier !== 'other'
+                      ? formatSimCarrierLabel(carrier)
+                      : 'Carrier not set';
+
+                  return (
+                    <div
+                      key={slot}
+                      className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2.5 transition-colors ${
+                        enabled
+                          ? 'bg-white dark:bg-[var(--dark-surface)] border-[#DDE4EA] dark:border-[var(--dark-border)]'
+                          : 'bg-[#FFF7ED]/70 dark:bg-[#FF6A00]/10 border-[#FF6A00]/35'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                            {slot}
+                            {label && label !== slot ? ` (${label})` : ''}
+                          </span>
+                          {!enabled && (
+                            <span className="text-[10px] font-semibold text-[#C2410C] dark:text-[#FDBA74]">
+                              · Paused
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
+                          {enabled ? detectedLine : 'Hidden & skipped during sync'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={enabled}
+                        aria-label={`Track ${slot}`}
+                        onClick={() => {
+                          triggerHaptic('tap');
+                          onToggle();
+                        }}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                          enabled
+                            ? 'bg-[#FF6A00] border-[#FF6A00]'
+                            : 'bg-[#DDE4EA] dark:bg-[var(--dark-elevated)] border-[#CBD5E1] dark:border-[var(--dark-border)]'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4.5 w-4.5 rounded-full bg-white shadow transition-transform ${
+                            enabled ? 'translate-x-5' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {bothSimsPaused && (
+                <p className="text-[11px] font-medium text-[#C2410C] dark:text-[#FDBA74] leading-snug">
+                  Both SIMs are currently paused. Turn at least one SIM back on to resume call tracking and syncing.
+                </p>
+              )}
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
-                SIM labels, rates &amp; 30-day budget
-              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {canSyncPhoneCalls && (
+                  <button
+                    type="button"
+                    disabled={detectingSims}
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      setDetectingSims(true);
+                      void redetectActiveSims({ silent: false }).finally(() =>
+                        setDetectingSims(false),
+                      );
+                    }}
+                    className="min-h-[34px] px-2.5 py-1 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] hover:border-[#FF6A00] text-[11px] font-semibold text-[#08246B] dark:text-white flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-60"
+                  >
+                    <RefreshCw size={12} className={detectingSims ? 'animate-spin text-[#FF6A00]' : 'text-[#FF6A00]'} />
+                    Re-detect SIMs
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    swapSimSlots();
+                  }}
+                  className="min-h-[34px] px-2.5 py-1 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] hover:border-[#FF6A00] text-[11px] font-semibold text-[#08246B] dark:text-white flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                >
+                  <ArrowUpDown size={12} className="text-[#FF6A00]" />
+                  Swap SIM 1 ↔ 2
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                 {(['per-second', 'per-minute'] as const).map((mode) => (
                   <button
@@ -1429,7 +1754,7 @@ export function SettingsTab({
                   </span>
                   {!simPresetsOpen && (
                     <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
-                      Ethio Telecom &amp; Safaricom quick setup
+                      Ethio Telecom &amp; Safaricom in any SIM slot
                     </span>
                   )}
                 </span>
@@ -1451,11 +1776,14 @@ export function SettingsTab({
                       onClick={() => {
                         setSim1Label(preset.simLabels.sim1Label);
                         setSim2Label(preset.simLabels.sim2Label);
+                        setSim1Carrier(preset.simCarriers.sim1);
+                        setSim2Carrier(preset.simCarriers.sim2);
                         setSim1Rate(String(preset.tariffs.sim1RatePerMin));
                         setSim2Rate(String(preset.tariffs.sim2RatePerMin));
                         setBillingMode(preset.tariffs.billingMode);
                         setBudgetEtb(String(preset.tariffs.monthlyBudgetEtb));
                         setSimLabels(preset.simLabels);
+                        setSimCarriers(preset.simCarriers);
                         setTariffs(preset.tariffs);
                         setSimPresetsOpen(false);
                         showNotice(`Applied ${preset.name} preset.`);
@@ -1474,29 +1802,82 @@ export function SettingsTab({
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">SIM 1 Name</span>
-                <input
-                  type="text"
-                  maxLength={40}
-                  value={sim1Label}
-                  onChange={(e) => setSim1Label(e.target.value)}
-                  placeholder="ETC"
-                  className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">SIM 2 Name</span>
-                <input
-                  type="text"
-                  maxLength={40}
-                  value={sim2Label}
-                  onChange={(e) => setSim2Label(e.target.value)}
-                  placeholder="SFC"
-                  className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                />
-              </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="space-y-1.5">
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">SIM 1 Name</span>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={sim1Label}
+                    onChange={(e) => setSim1Label(e.target.value)}
+                    placeholder="SIM 1 (e.g. ETC, SFC, Work)"
+                    className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                  />
+                </label>
+                <div className="grid grid-cols-3 gap-1">
+                  {(['ETC', 'SFC', 'other'] as const).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        setSim1Carrier(c);
+                        if (c === 'ETC' && (sim1Rate === '0.55' || sim1Rate === '0.5')) {
+                          setSim1Rate('0.5');
+                        } else if (c === 'SFC' && (sim1Rate === '0.5' || sim1Rate === '0.55')) {
+                          setSim1Rate('0.55');
+                        }
+                      }}
+                      className={`min-h-[30px] rounded-lg text-[11px] font-semibold border transition-colors ${
+                        sim1Carrier === c
+                          ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
+                          : 'bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                      }`}
+                    >
+                      {c === 'other' ? 'Other' : c}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">SIM 2 Name</span>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={sim2Label}
+                    onChange={(e) => setSim2Label(e.target.value)}
+                    placeholder="SIM 2 (e.g. SFC, ETC, Personal)"
+                    className="w-full rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                  />
+                </label>
+                <div className="grid grid-cols-3 gap-1">
+                  {(['ETC', 'SFC', 'other'] as const).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        setSim2Carrier(c);
+                        if (c === 'ETC' && (sim2Rate === '0.55' || sim2Rate === '0.5')) {
+                          setSim2Rate('0.5');
+                        } else if (c === 'SFC' && (sim2Rate === '0.5' || sim2Rate === '0.55')) {
+                          setSim2Rate('0.55');
+                        }
+                      }}
+                      className={`min-h-[30px] rounded-lg text-[11px] font-semibold border transition-colors ${
+                        sim2Carrier === c
+                          ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
+                          : 'bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                      }`}
+                    >
+                      {c === 'other' ? 'Other' : c}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2">
@@ -1540,6 +1921,7 @@ export function SettingsTab({
                 type="button"
                 onClick={() => {
                   setSimLabels({ sim1Label, sim2Label });
+                  setSimCarriers({ sim1: sim1Carrier, sim2: sim2Carrier });
                   setTariffs({
                     sim1RatePerMin: Math.max(0, Number(sim1Rate) || 0),
                     sim2RatePerMin: Math.max(0, Number(sim2Rate) || 0),
@@ -1554,6 +1936,7 @@ export function SettingsTab({
             </div>
           </div>
         );
+      }
 
       case 'reminders': {
         const activeAlertTypesCount = ALERT_TYPE_OPTIONS.filter((item) =>
@@ -1561,7 +1944,9 @@ export function SettingsTab({
             ? alertTypePrefs.longGapCalls !== false
             : item.key === 'morningSummary'
               ? alertTypePrefs.morningSummary !== false
-              : Boolean(alertTypePrefs[item.key]),
+              : item.key === 'streakEncouragementEnabled'
+                ? alertTypePrefs.streakEncouragementEnabled !== false
+                : Boolean(alertTypePrefs[item.key]),
         ).length;
 
         return (
@@ -1772,6 +2157,65 @@ export function SettingsTab({
                 </div>
               </div>
 
+              {/* Unanswered Outgoing Check-In Reminder */}
+              <div className="py-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
+                      Unanswered Outgoing Check-In
+                    </span>
+                    <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                      Remind to check on someone if they don&apos;t answer your call
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      setAlertTypePrefs({
+                        ...alertTypePrefs,
+                        unansweredOutgoingReminderEnabled:
+                          alertTypePrefs.unansweredOutgoingReminderEnabled === false,
+                      });
+                    }}
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      alertTypePrefs.unansweredOutgoingReminderEnabled !== false
+                        ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
+                        : 'bg-white dark:bg-[var(--dark-surface)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white'
+                    }`}
+                  >
+                    {alertTypePrefs.unansweredOutgoingReminderEnabled !== false ? 'On' : 'Off'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                  {UNANSWERED_OUTGOING_DELAYS.map((mins) => {
+                    const enabled = alertTypePrefs.unansweredOutgoingReminderEnabled !== false;
+                    const active = (alertTypePrefs.unansweredOutgoingReminderDelayMinutes ?? 10) === mins;
+                    return (
+                      <button
+                        key={mins}
+                        type="button"
+                        disabled={!enabled}
+                        onClick={() => {
+                          triggerHaptic('tap');
+                          setAlertTypePrefs({
+                            ...alertTypePrefs,
+                            unansweredOutgoingReminderDelayMinutes: mins,
+                          });
+                        }}
+                        className={`min-h-[34px] px-1 py-1 rounded-lg text-[11px] font-mono tabular-nums font-semibold whitespace-nowrap transition-colors disabled:opacity-50 ${
+                          active
+                            ? 'bg-[#FF6A00] text-white'
+                            : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                        }`}
+                      >
+                        {mins} min
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Saved contacts filter */}
               <div className="py-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -1914,7 +2358,9 @@ export function SettingsTab({
                         ? alertTypePrefs.longGapCalls !== false
                         : item.key === 'morningSummary'
                           ? alertTypePrefs.morningSummary !== false
-                          : Boolean(alertTypePrefs[item.key]);
+                          : item.key === 'streakEncouragementEnabled'
+                            ? alertTypePrefs.streakEncouragementEnabled !== false
+                            : Boolean(alertTypePrefs[item.key]);
                     return (
                       <div
                         key={item.key}
@@ -2558,6 +3004,26 @@ export function SettingsTab({
                     />
                   </button>
                 </div>
+
+                {(!simSyncPrefs.sim1Enabled || !simSyncPrefs.sim2Enabled) && (
+                  <div className="pt-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex items-center justify-between gap-2 text-[11px] text-[#C2410C] dark:text-[#FDBA74]">
+                    <span className="leading-snug">
+                      {!simSyncPrefs.sim1Enabled && !simSyncPrefs.sim2Enabled
+                        ? 'Both SIM 1 and SIM 2 are paused in SIM & Tariffs.'
+                        : `${!simSyncPrefs.sim1Enabled ? 'SIM 1' : 'SIM 2'} is paused and excluded from phone sync.`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        void setSimSyncPrefs({ sim1Enabled: true, sim2Enabled: true });
+                      }}
+                      className="min-h-[30px] px-2.5 py-1 rounded-lg bg-[#FF6A00]/12 hover:bg-[#FF6A00]/20 text-[#C2410C] dark:text-[#FDBA74] font-semibold whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      Enable both
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -2581,17 +3047,19 @@ export function SettingsTab({
                     <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug mt-0.5 break-words">
                       {!activeAccount
                         ? 'Sign in to privately sync up to 50,000 calls in chunked batches between Android & web.'
-                        : !authUser
-                          ? 'Offline · Reconnect to manage private cloud call-log sync.'
-                          : callLogSyncEnabled
-                            ? callLogCloudSyncing
-                              ? callLogCloudSyncProgress && callLogCloudSyncProgress.totalBatches > 0
-                                ? `${callLogCloudSyncProgress.phase === 'pull' ? 'Loading' : 'Syncing'} batch ${callLogCloudSyncProgress.completedBatches}/${callLogCloudSyncProgress.totalBatches} (${callLogCloudSyncProgress.processedCalls.toLocaleString()} calls)...`
-                                : 'Syncing phone calls in batches...'
-                              : lastCallLogCloudSyncAt
-                                ? `Private sync on · Updated ${formatTime(lastCallLogCloudSyncAt)} · Only you can read`
-                                : 'Private sync on · Up to 50,000 calls sync in batches between phone & web'
-                            : 'Keep calls on this device only, or turn on to view phone calls on web.'}
+                        : isTelegramSession
+                          ? 'Signed in on-device via Telegram · Connect Google to enable encrypted cross-device call sync.'
+                          : !authUser
+                            ? 'Offline · Reconnect to manage private cloud call-log sync.'
+                            : callLogSyncEnabled
+                              ? callLogCloudSyncing
+                                ? callLogCloudSyncProgress && callLogCloudSyncProgress.totalBatches > 0
+                                  ? `${callLogCloudSyncProgress.phase === 'pull' ? 'Loading' : 'Syncing'} batch ${callLogCloudSyncProgress.completedBatches}/${callLogCloudSyncProgress.totalBatches} (${callLogCloudSyncProgress.processedCalls.toLocaleString()} calls)...`
+                                  : 'Syncing phone calls in batches...'
+                                : lastCallLogCloudSyncAt
+                                  ? `Private sync on · Updated ${formatTime(lastCallLogCloudSyncAt)} · Only you can read`
+                                  : 'Private sync on · Up to 50,000 calls sync in batches between phone & web'
+                              : 'Keep calls on this device only, or turn on to view phone calls on web.'}
                     </p>
                   </div>
                 </div>
@@ -2618,6 +3086,15 @@ export function SettingsTab({
                         callLogSyncEnabled ? 'translate-x-[22px]' : 'translate-x-[3px]'
                       }`}
                     />
+                  </button>
+                ) : isTelegramSession ? (
+                  <button
+                    type="button"
+                    disabled={connectingGoogle}
+                    onClick={() => void handleConnectGoogle()}
+                    className="min-h-[34px] px-3 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    {connectingGoogle ? 'Connecting...' : 'Connect Google'}
                   </button>
                 ) : activeAccount ? (
                   <span className="min-h-[28px] px-2.5 py-1 rounded-lg bg-[#EEF2F6] dark:bg-[var(--dark-elevated)] text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] whitespace-nowrap shrink-0">
@@ -2944,7 +3421,7 @@ export function SettingsTab({
                       </div>
                     )}
 
-                    {authUser && (
+                    {(authUser || isTelegramSession) && (
                       <div className="pt-3 space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="min-w-0 flex-1">
@@ -2952,7 +3429,9 @@ export function SettingsTab({
                               Delete account permanently
                             </p>
                             <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                              Removes account, cloud settings, and device data
+                              {isTelegramSession
+                                ? 'Removes your local Telegram workspace and device data'
+                                : 'Removes account, cloud settings, and device data'}
                             </p>
                           </div>
                           {!confirmDeleteAccount && (
@@ -2974,11 +3453,13 @@ export function SettingsTab({
                         {confirmDeleteAccount && (
                           <div className="rounded-xl bg-[#FEE2E2]/60 dark:bg-[#EF4444]/10 border border-[#FCA5A5] dark:border-[#EF4444]/35 p-3 space-y-2">
                             <p className="text-xs font-semibold text-[#991B1B] dark:text-[#FCA5A5]">
-                              {authProvider === 'google'
-                                ? 'Confirm with Google before deleting permanently.'
-                                : 'Enter your password to confirm deletion:'}
+                              {isTelegramSession
+                                ? 'Confirm permanent removal of your Telegram workspace on this device.'
+                                : authProvider === 'google'
+                                  ? 'Confirm with Google before deleting permanently.'
+                                  : 'Enter your password to confirm deletion:'}
                             </p>
-                            {authProvider !== 'google' && (
+                            {!isTelegramSession && authProvider !== 'google' && (
                               <input
                                 type="password"
                                 autoComplete="current-password"
@@ -3014,7 +3495,9 @@ export function SettingsTab({
                                   setDeleteAccountBusy(true);
                                   try {
                                     const res = await deleteUserAccount(
-                                      authProvider === 'google' ? undefined : deleteAccountPassword,
+                                      isTelegramSession || authProvider === 'google'
+                                        ? undefined
+                                        : deleteAccountPassword,
                                     );
                                     if (!res.ok) {
                                       setDeleteAccountError(
@@ -3412,16 +3895,21 @@ export function SettingsTab({
                 )}
 
                 <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug pt-0.5 break-words">
-                  {syncStatus === 'syncing'
-                    ? 'Syncing...'
-                    : syncStatus === 'offline'
-                      ? 'Offline · Saved on device'
-                      : syncStatus === 'error'
-                        ? 'Sync attention needed'
-                        : lastSyncedAt
-                          ? `Synced ${formatTime(lastSyncedAt)}`
-                          : 'Cloud sync active'}
+                  {isTelegramSession
+                    ? `On-device via Telegram${telegramAccount?.username ? ` · @${telegramAccount.username}` : ''}`
+                    : syncStatus === 'syncing'
+                      ? 'Syncing...'
+                      : syncStatus === 'offline'
+                        ? 'Offline · Saved on device'
+                        : syncStatus === 'error'
+                          ? 'Sync attention needed'
+                          : lastSyncedAt
+                            ? `Synced ${formatTime(lastSyncedAt)}`
+                            : 'Cloud sync active'}
                   {activeAccount.email ? ` · ${activeAccount.email}` : ''}
+                  {!isTelegramSession && linkedTelegram
+                    ? ` · Telegram ${linkedTelegram.username ? '@' + linkedTelegram.username : 'linked'}`
+                    : ''}
                 </p>
               </>
             ) : (
@@ -3439,7 +3927,28 @@ export function SettingsTab({
           </div>
         </div>
 
-        <div className="pt-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)]">
+        <div className="pt-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2.5">
+          {isTelegramSession && (
+            <div className="rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/12 border border-[#FF6A00]/30 p-3 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                  Connect Google for Cloud Sync
+                </p>
+                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                  Keeps all your Telegram calls &amp; contacts and unlocks cross-device backup, Career Hub &amp; Support Chat.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={connectingGoogle}
+                onClick={() => void handleConnectGoogle()}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
+              >
+                {connectingGoogle ? 'Connecting...' : 'Connect Google'}
+              </button>
+            </div>
+          )}
+
           {activeAccount ? (
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -3463,15 +3972,31 @@ export function SettingsTab({
               </button>
               <button
                 type="button"
-                onClick={() => (onHardRefresh ? void onHardRefresh() : void syncNow())}
-                disabled={syncStatus === 'syncing' || isHardRefreshing}
+                onClick={() =>
+                  isTelegramSession
+                    ? void handleConnectGoogle()
+                    : onHardRefresh
+                      ? void onHardRefresh()
+                      : void syncNow()
+                }
+                disabled={syncStatus === 'syncing' || isHardRefreshing || connectingGoogle}
                 className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-50 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
               >
                 <RefreshCw
                   size={14}
-                  className={syncStatus === 'syncing' || isHardRefreshing ? 'animate-spin' : ''}
+                  className={
+                    syncStatus === 'syncing' || isHardRefreshing || connectingGoogle
+                      ? 'animate-spin'
+                      : ''
+                  }
                 />
-                {isHardRefreshing ? 'Refreshing...' : 'Sync now'}
+                {isTelegramSession
+                  ? connectingGoogle
+                    ? 'Connecting...'
+                    : 'Connect Google'
+                  : isHardRefreshing
+                    ? 'Refreshing...'
+                    : 'Sync now'}
               </button>
               <button
                 type="button"
@@ -3519,8 +4044,11 @@ export function SettingsTab({
       {/* Collapsible Card 2: General Score & Badges */}
       {!isGuest && activeAccount && (() => {
         const topContact = topContactStatuses[0] ?? null;
-        const activeContactCount = topContactStatuses.filter((c) => c.currentStreak > 0).length;
-        const milestoneContactsCount = topContactStatuses.filter((c) => c.longestStreak >= 3).length;
+        const specialRecognitionCount = topContactStatuses.filter(
+          (c) => c.hasDaySpecialRecognition || c.hasSpecialRecognition,
+        ).length;
+        const activeDayStreaksCount = topContactStatuses.filter((c) => c.currentStreak >= 3).length;
+        const milestoneContactsCount = topContactStatuses.filter((c) => c.totalTalkSeconds >= 900).length;
         const topContactName = topContact
           ? formatDisplayNameOrPhone(topContact.displayName, topContact.number)
           : '';
@@ -3679,20 +4207,26 @@ export function SettingsTab({
                         </div>
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                            Contact Streaks &amp; Badges
+                            Contact Streaks &amp; Talk Milestones
                           </p>
                           {topContact ? (
                             <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums leading-snug break-words">
                               Status with {topContactName}:{' '}
-                              <span className="font-semibold text-[#FF6A00]">
+                              <span
+                                className={`font-semibold ${
+                                  topContact.hasDaySpecialRecognition || topContact.hasSpecialRecognition
+                                    ? 'text-amber-600 dark:text-amber-400'
+                                    : 'text-[#FF6A00]'
+                                }`}
+                              >
                                 {topContact.statusHeadline}
                               </span>{' '}
-                              · {topContact.contactScore} pts · {activeContactCount} active ·{' '}
-                              {milestoneContactsCount} reached 3d+
+                              · {activeDayStreaksCount} at 3d+ · {milestoneContactsCount} at 15m+
+                              {specialRecognitionCount > 0 ? ` · ${specialRecognitionCount} Special` : ''}
                             </p>
                           ) : (
                             <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                              Connect with any contact on consecutive EAT days to unlock 3d–365d badges.
+                              Build 3d–1+ mo day streaks &amp; 15m–3+ hrs talk time milestones with contacts.
                             </p>
                           )}
                         </div>
@@ -3870,4 +4404,4 @@ export function SettingsTab({
       />
     </div>
   );
-}
+}, areActiveTabPropsEqual);

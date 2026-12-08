@@ -81,88 +81,194 @@ export const BADGE_DEFINITIONS: readonly BadgeDefinition[] = [
  */
 export const CONTACT_STREAK_DAY_RULE: 'any_connected' | 'both_directions' = 'any_connected';
 
-export const CONTACT_MILESTONE_DAYS = [3, 7, 14, 30, 60, 100, 200, 365] as const;
+export const CONTACT_MILESTONE_MINUTES = [15, 30, 60, 120, 180, 181] as const;
+
+/** @deprecated Kept as alias for backward compatibility; use CONTACT_MILESTONE_MINUTES. */
+export const CONTACT_MILESTONE_DAYS = CONTACT_MILESTONE_MINUTES;
 
 export const CONTACT_POINTS_CONFIG = {
   CONNECTED_DAY: 2,
   QUICK_CALLBACK: 10,
   CALL_TAG_OR_NOTE: 3,
   MILESTONE_BONUS: {
-    3: 15,
-    7: 30,
-    14: 50,
-    30: 100,
-    60: 175,
-    100: 300,
-    200: 500,
-    365: 1000,
+    15: 15,
+    30: 30,
+    60: 60,
+    120: 120,
+    180: 200,
+    181: 350,
   } as Record<number, number>,
 } as const;
 
 export type ContactBadgeDefinition = {
   id: string;
+  /** Numeric tier value in minutes (181 represents > 3 hrs / 3+ hrs Special Recognition). */
+  minutes: number;
+  /** Minimum connected talk seconds required to unlock this tier. */
+  minSeconds: number;
+  /** Backward-compatible numeric threshold mirror of `minutes`. */
   days: number;
+  /** Compact user-facing milestone label: '15 min' | '30 min' | '1 hr' | '2 hrs' | '3 hrs' | '3+ hrs'. */
+  shortLabel: string;
   title: string;
   description: string;
   points: number;
+  isSpecialRecognition?: boolean;
 };
 
 export const CONTACT_BADGE_DEFINITIONS: readonly ContactBadgeDefinition[] = [
   {
-    id: 'contact_3d',
-    days: 3,
-    title: '3 Days Connected',
-    description: 'You made 3 consecutive days of connected calls.',
-    points: CONTACT_POINTS_CONFIG.MILESTONE_BONUS[3],
+    id: 'contact_15m',
+    minutes: 15,
+    minSeconds: 15 * 60,
+    days: 15,
+    shortLabel: '15 min',
+    title: '15 Min Talk',
+    description: 'Reached 15 minutes of connected calls with this contact.',
+    points: CONTACT_POINTS_CONFIG.MILESTONE_BONUS[15],
   },
   {
-    id: 'contact_7d',
-    days: 7,
-    title: '7-Day Bond',
-    description: 'Connected 7 consecutive EAT days with this contact.',
-    points: CONTACT_POINTS_CONFIG.MILESTONE_BONUS[7],
-  },
-  {
-    id: 'contact_14d',
-    days: 14,
-    title: '14-Day Rhythm',
-    description: 'Two full weeks of consecutive daily calls.',
-    points: CONTACT_POINTS_CONFIG.MILESTONE_BONUS[14],
-  },
-  {
-    id: 'contact_30d',
+    id: 'contact_30m',
+    minutes: 30,
+    minSeconds: 30 * 60,
     days: 30,
-    title: '30-Day Circle',
-    description: 'Connected 30 straight calendar days.',
+    shortLabel: '30 min',
+    title: '30 Min Talk',
+    description: 'Reached 30 minutes of connected calls with this contact.',
     points: CONTACT_POINTS_CONFIG.MILESTONE_BONUS[30],
   },
   {
-    id: 'contact_60d',
+    id: 'contact_1h',
+    minutes: 60,
+    minSeconds: 60 * 60,
     days: 60,
-    title: '60-Day Trust',
-    description: 'Maintained a 60-day consecutive call streak.',
+    shortLabel: '1 hr',
+    title: '1 Hour Bond',
+    description: 'Reached 1 full hour of connected conversations.',
     points: CONTACT_POINTS_CONFIG.MILESTONE_BONUS[60],
   },
   {
-    id: 'contact_100d',
-    days: 100,
-    title: '100-Day Milestone',
-    description: 'Reached 100 consecutive days in touch.',
-    points: CONTACT_POINTS_CONFIG.MILESTONE_BONUS[100],
+    id: 'contact_2h',
+    minutes: 120,
+    minSeconds: 120 * 60,
+    days: 120,
+    shortLabel: '2 hrs',
+    title: '2 Hours Deep',
+    description: 'Logged 2 hours of meaningful talk time together.',
+    points: CONTACT_POINTS_CONFIG.MILESTONE_BONUS[120],
   },
   {
-    id: 'contact_200d',
-    days: 200,
-    title: '200-Day Pillar',
-    description: '200 consecutive days of staying connected.',
-    points: CONTACT_POINTS_CONFIG.MILESTONE_BONUS[200],
+    id: 'contact_3h',
+    minutes: 180,
+    minSeconds: 180 * 60,
+    days: 180,
+    shortLabel: '3 hrs',
+    title: '3 Hours Circle',
+    description: 'Reached 3 hours of total connected talk time.',
+    points: CONTACT_POINTS_CONFIG.MILESTONE_BONUS[180],
   },
   {
-    id: 'contact_365d',
-    days: 365,
-    title: '365-Day Year',
-    description: 'A full year of consecutive daily calls.',
-    points: CONTACT_POINTS_CONFIG.MILESTONE_BONUS[365],
+    id: 'contact_3h_plus',
+    minutes: 181,
+    minSeconds: 180 * 60 + 1,
+    days: 181,
+    shortLabel: '3+ hrs',
+    title: '3+ Hrs Special Recognition',
+    description: 'Exceeded 3 hours of connected talk time — Special Recognition tier.',
+    points: CONTACT_POINTS_CONFIG.MILESTONE_BONUS[181],
+    isSpecialRecognition: true,
   },
 ] as const;
+
+export function formatContactMilestoneLabel(minutes: number, isSpecial?: boolean): string {
+  if (isSpecial || minutes > 180) return '3+ hrs';
+  if (minutes === 180) return '3 hrs';
+  if (minutes === 120) return '2 hrs';
+  if (minutes === 60) return '1 hr';
+  return `${minutes} min`;
+}
+
+export const CONTACT_DAY_STREAK_TIERS = [3, 5, 7, 14, 30, 31] as const;
+
+export const CONTACT_DAY_STREAK_POINTS: Record<number, number> = {
+  3: 15,
+  5: 25,
+  7: 40,
+  14: 75,
+  30: 150,
+  31: 250,
+};
+
+export type ContactDayBadgeDefinition = {
+  id: string;
+  /** Minimum consecutive EAT days required (31 represents > 1 month / 1+ month Special Recognition). */
+  days: number;
+  shortLabel: string;
+  title: string;
+  description: string;
+  points: number;
+  isSpecialRecognition?: boolean;
+};
+
+export const CONTACT_DAY_BADGE_DEFINITIONS: readonly ContactDayBadgeDefinition[] = [
+  {
+    id: 'contact_day_3',
+    days: 3,
+    shortLabel: '3 days',
+    title: '3-Day Streak',
+    description: 'Connected with this contact 3 consecutive days (EAT).',
+    points: CONTACT_DAY_STREAK_POINTS[3],
+  },
+  {
+    id: 'contact_day_5',
+    days: 5,
+    shortLabel: '5 days',
+    title: '5-Day Streak',
+    description: 'Kept the call streak going 5 consecutive days.',
+    points: CONTACT_DAY_STREAK_POINTS[5],
+  },
+  {
+    id: 'contact_day_7',
+    days: 7,
+    shortLabel: '1 week',
+    title: '1-Week Streak',
+    description: 'Connected every day for a full week (7 days).',
+    points: CONTACT_DAY_STREAK_POINTS[7],
+  },
+  {
+    id: 'contact_day_14',
+    days: 14,
+    shortLabel: '2 weeks',
+    title: '2-Week Streak',
+    description: 'Maintained a steady 14-day consecutive call streak.',
+    points: CONTACT_DAY_STREAK_POINTS[14],
+  },
+  {
+    id: 'contact_day_30',
+    days: 30,
+    shortLabel: '1 month',
+    title: '1-Month Streak',
+    description: 'Reached a full 30-day consecutive call streak.',
+    points: CONTACT_DAY_STREAK_POINTS[30],
+  },
+  {
+    id: 'contact_day_31_plus',
+    days: 31,
+    shortLabel: '1+ month',
+    title: '1+ Month Special',
+    description: 'Passed 1 full month of consecutive calls — Special Recognition! Keep it going.',
+    points: CONTACT_DAY_STREAK_POINTS[31],
+    isSpecialRecognition: true,
+  },
+] as const;
+
+export function formatContactDayStreakLabel(days: number, isSpecial?: boolean): string {
+  if (isSpecial || days > 30) return '1+ month';
+  if (days === 30) return '1 month';
+  if (days === 14) return '2 weeks';
+  if (days === 7) return '1 week';
+  return `${days} days`;
+}
+
+
 

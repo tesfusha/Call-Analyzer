@@ -1364,8 +1364,9 @@ export type UnsavedFrequentCaller = {
 };
 
 /**
- * Surfaces phone numbers that appear at least `minCalls` times in call history
- * without an existing profile in the saved contacts directory.
+ * Surfaces genuinely unnamed/unknown phone numbers that appear at least `minCalls` times
+ * in call history without an existing profile in the saved contacts directory or a saved
+ * contact name on the call log.
  */
 export function findUnsavedFrequentCallers(
   calls: readonly CallRecord[],
@@ -1376,10 +1377,16 @@ export function findUnsavedFrequentCallers(
   const maxResults = Math.max(1, Math.round(options.maxResults ?? 30));
 
   const savedKeys = new Set<string>();
-  Object.values(contacts).forEach((profile) => {
+  const savedTail9 = new Set<string>();
+  Object.entries(contacts).forEach(([mapKey, profile]) => {
+    if (mapKey) savedKeys.add(mapKey);
     if (profile.key) savedKeys.add(profile.key);
     const normalized = getContactKey(profile.number);
     if (normalized) savedKeys.add(normalized);
+    const digits = (profile.number || '').replace(/\D/g, '');
+    if (digits.length >= 9) {
+      savedTail9.add(digits.slice(-9));
+    }
   });
 
   const buckets = new Map<
@@ -1387,6 +1394,7 @@ export function findUnsavedFrequentCallers(
     {
       number: string;
       callerNameHint: string;
+      hasRealContactName: boolean;
       totalCalls: number;
       incoming: number;
       outgoing: number;
@@ -1400,12 +1408,15 @@ export function findUnsavedFrequentCallers(
     if (isHiddenCallerNumber(call.number)) return;
     const key = getContactKey(call.number);
     if (!key || savedKeys.has(key)) return;
+    const digits = call.number.replace(/\D/g, '');
+    if (digits.length >= 9 && savedTail9.has(digits.slice(-9))) return;
 
     let bucket = buckets.get(key);
     if (!bucket) {
       bucket = {
         number: call.number.trim() || key,
         callerNameHint: '',
+        hasRealContactName: false,
         totalCalls: 0,
         incoming: 0,
         outgoing: 0,
@@ -1428,18 +1439,18 @@ export function findUnsavedFrequentCallers(
     }
 
     const cleanName = call.name?.trim() ?? '';
-    if (cleanName && !isPhoneLikeName(cleanName, call.number) && !bucket.callerNameHint) {
-      bucket.callerNameHint = cleanName;
+    if (cleanName && !isPhoneLikeName(cleanName, call.number)) {
+      bucket.hasRealContactName = true;
     }
   });
 
   const results: UnsavedFrequentCaller[] = [];
   buckets.forEach((bucket, key) => {
-    if (bucket.totalCalls < minCalls) return;
+    if (bucket.hasRealContactName || bucket.totalCalls < minCalls) return;
     results.push({
       key,
       number: bucket.number,
-      callerNameHint: bucket.callerNameHint,
+      callerNameHint: '',
       carrier: detectCarrier(bucket.number),
       totalCalls: bucket.totalCalls,
       incoming: bucket.incoming,

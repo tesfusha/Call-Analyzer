@@ -1,4 +1,4 @@
-import { APP_NAME, APP_TELEGRAM_HANDLE, APP_VERSION } from '@/src/lib/appInfo';
+import { APP_NAME, APP_TELEGRAM_HANDLE, APP_VERSION, APP_VERSION_CODE } from '@/src/lib/appInfo';
 import {
   getActiveCaptionCue,
   type PromoCaptionMode,
@@ -133,24 +133,24 @@ export const PROMO_SHOTCRAFT_SCENE_CATALOG: Record<PromoShotCraftSceneId, PromoS
   },
   shotcraft_update_hero: {
     id: 'shotcraft_update_hero',
-    shortTitle: `v${APP_VERSION} Release Hero`,
+    shortTitle: `v${APP_VERSION} B${APP_VERSION_CODE} Hero`,
     recipeName: 'kinetic-badge-burst',
     durationSec: 4.0,
-    summary: `Kinetic v${APP_VERSION} badge pop introducing Guided Profile, Auto App Lock & clean Saved Contacts`,
+    summary: `Kinetic v${APP_VERSION} Build ${APP_VERSION_CODE} badge introducing Ride/Delivery 1-tap calls, Usage Packages & Pre-filled Wishes`,
   },
   shotcraft_update_speed: {
     id: 'shotcraft_update_speed',
-    shortTitle: 'Instant Profile & Local Sync',
+    shortTitle: 'Instant Bell & Ride Dial',
     recipeName: 'split-speed-wipe',
     durationSec: 4.0,
-    summary: 'Instant local-first profile & avatar saving with seamless background cloud sync',
+    summary: 'Zero-delay Wishes & Alerts Bell, horizontal holiday picker & 1-tap Ride (8294) / Yango (8610) dialing',
   },
   shotcraft_update_ui: {
     id: 'shotcraft_update_ui',
-    shortTitle: 'Contacts, Auto Lock & Defaults',
+    shortTitle: 'Packages, Wishes & Talent',
     recipeName: 'staggered-feature-cards',
     durationSec: 4.0,
-    summary: 'Staggered release cards highlighting Compact/Labeled contacts, Auto 5-min lock & Outfit defaults',
+    summary: 'Staggered release cards highlighting Usage Packages, Pre-filled Social Wishes & Ethiopian Talent Hub',
   },
 };
 
@@ -210,10 +210,10 @@ export const PROMO_SHOTCRAFT_PACKS: ReadonlyArray<PromoShotCraftPackDef> = [
   },
   {
     id: 'newVersionUpdate',
-    title: `05. New Update v${APP_VERSION} Drop`,
-    shortLabel: `v${APP_VERSION} Update`,
-    tagline: `Present v${APP_VERSION} upgrades: Guided Profile & instant save, Compact/Labeled Contacts, Auto 5-min lock & Large Outfit defaults.`,
-    defaultHeadline: `v${APP_VERSION} is here. Faster. Cleaner.`,
+    title: `05. New Update v${APP_VERSION} B${APP_VERSION_CODE} Drop`,
+    shortLabel: `v${APP_VERSION} B${APP_VERSION_CODE}`,
+    tagline: `Present v${APP_VERSION} Build ${APP_VERSION_CODE}: Ride 8294/Yango 8610 & Delivery, Usage Packages & SIM Budgets, Pre-Filled Social Wishes & Talent Hub.`,
+    defaultHeadline: `v${APP_VERSION} B${APP_VERSION_CODE} is here. Faster. Smarter.`,
     scenes: [
       PROMO_SHOTCRAFT_SCENE_CATALOG.shotcraft_update_hero,
       PROMO_SHOTCRAFT_SCENE_CATALOG.shotcraft_update_speed,
@@ -246,14 +246,14 @@ export const AMHARIC_SHOTCRAFT_SCENE_LINES: Record<PromoShotCraftSceneId, string
   shotcraft_quiet_stack: 'ያመለጡ ጥሪዎችን እና ረጅም ጊዜ ያላገኟቸውን ወዳጆች እንዳይረሱ ወዲያው ያስታውስዎታል።',
   shotcraft_top_callers: 'በብዛት የሚያናግሯቸውን ሰዎች እና የጥሪ ልምድዎን በግልጽ ደረጃ ይመልከቱ።',
   shotcraft_privacy_vault: 'የጥሪ ታሪክዎ መቶ በመቶ በስልክዎ ላይ ብቻ በፒን እና በጣት አሻራ ተጠብቆ ይቀመጣል።',
-  shotcraft_update_hero: 'አዲሱ ቨርዥን ደርሷል — ፈጣን ፕሮፋይል፣ ንጹሕ እውቂያዎች እና ራስ-ሰር የአምስት ደቂቃ መቆለፊያ።',
-  shotcraft_update_speed: 'ስምዎን፣ ስልክዎን፣ ባዮ እና አቫታር በቅጽበት ያስቀምጡ — ያለ ኢንተርኔትም በፍጥነት ይሰራል።',
-  shotcraft_update_ui: 'በSaved Contacts ላይ Wish፣ Schedule እና Details ከፊት፤ Compact ወይም Labeled መልክ በራስዎ ይምረጡ።',
+  shotcraft_update_hero: `አዲሱ ቨርዥን ${APP_VERSION} Build ${APP_VERSION_CODE} ደርሷል — የራይድ 8294 እና ዴሊቨሪ ፈጣን ጥሪ፣ የተሻሻለ የUsage ፓኬጆች እና ፈጣን የበዓል ምኞት!`,
+  shotcraft_update_speed: 'የማሳወቂያ ደወሉ በቅጽበት ይከፈታል — የኢትዮጵያ በዓላትን መርጠው በSMS፣ WhatsApp፣ Telegram እና Instagram የተዘጋጀ ምኞት ይላኩ።',
+  shotcraft_update_ui: 'የSIM 1 እና SIM 2 ፓኬጆችንና በጀትን በቀላሉ ያስተዳድሩ፣ ራይድ እና ያንጎ በአንድ ንክኪ ይደውሉ፣ የኢትዮጵያ ባለሙያዎችንም ያግኙ።',
 };
 
 export const ENGLISH_SHOTCRAFT_SCENE_LINES: Record<PromoShotCraftSceneId, string> = {
   shotcraft_spotlight: 'Wake up at 8 AM to a private, 3-second recap of yesterday’s calls and Birr spent.',
-  shotcraft_deck_deal: 'Dual-SIM Ethio Telecom and Safaricom, voice bundles, holiday wishes, and PIN lock in one app.',
+  shotcraft_deck_deal: 'Dual-SIM Ethio Telecom and Safaricom, voice packages, holiday wishes, and PIN lock in one app.',
   shotcraft_gauge_etb: 'Watch every Birr across both SIMs with live tariff tracking and monthly budget clarity.',
   shotcraft_crash_holiday: 'Celebrate every Ethiopian holiday with 1-tap Amharic and English greetings.',
   shotcraft_wordmark_outro: 'Call Analyzer Ethiopia — 100% private on your phone. Download now on Telegram.',
@@ -264,9 +264,9 @@ export const ENGLISH_SHOTCRAFT_SCENE_LINES: Record<PromoShotCraftSceneId, string
   shotcraft_quiet_stack: 'Clear missed callbacks fast and get gentle nudges to reconnect with quiet friends.',
   shotcraft_top_callers: 'Discover your top callers, talk-time leaders, and keep your calling streak alive.',
   shotcraft_privacy_vault: 'Zero cloud call uploads — protected strictly on your phone with 4-digit PIN and biometrics.',
-  shotcraft_update_hero: `Version ${APP_VERSION} is out now — guided profile setup, cleaner contacts, and automatic 5-minute app lock.`,
-  shotcraft_update_speed: 'Save your username, phone, bio, and avatar instantaneously on-device with quiet background sync.',
-  shotcraft_update_ui: 'Front-row Wish, Schedule, and Details in Compact or Labeled contacts, plus Large Outfit defaults and 1-tap Dial.',
+  shotcraft_update_hero: `Version ${APP_VERSION} Build ${APP_VERSION_CODE} is out now — 1-tap Ride 8294 and Delivery calls, cleaner Usage Packages, and pre-filled social wishes.`,
+  shotcraft_update_speed: 'Open the Wishes & Alerts Bell instantly, scroll Ethiopian holidays horizontally, and send pre-filled WhatsApp, Telegram, or SMS greetings.',
+  shotcraft_update_ui: 'Manage collapsible SIM 1 and SIM 2 packages & budgets, merge duplicate numbers cleanly, and connect on Ethiopian Talent Hub.',
 };
 
 const SHOTCRAFT_SET = new Set<string>(Object.keys(PROMO_SHOTCRAFT_SCENE_CATALOG));
@@ -1555,7 +1555,7 @@ function drawShotUpdateHero(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#FFFFFF';
-  drawFittedText(ctx, `NEW UPDATE · v${APP_VERSION}`, 0, 0, pillW * 0.86, 800, Math.round(unit * 0.025), MONO);
+  drawFittedText(ctx, `NEW UPDATE · v${APP_VERSION} B${APP_VERSION_CODE}`, 0, 0, pillW * 0.86, 800, Math.round(unit * 0.025), MONO);
   ctx.restore();
 
   // Headline
@@ -1566,7 +1566,7 @@ function drawShotUpdateHero(
   ctx.fillStyle = isBright ? '#08246B' : '#FFFFFF';
   drawFittedText(
     ctx,
-    headline.trim() || `v${APP_VERSION} is here. Faster. Smarter.`,
+    headline.trim() || `v${APP_VERSION} B${APP_VERSION_CODE} is here. Faster. Smarter.`,
     W / 2,
     Math.round(H * 0.305),
     W * 0.88,
@@ -1601,9 +1601,9 @@ function drawShotUpdateHero(
   ctx.stroke();
 
   const items = [
-    { tag: 'NEW', label: 'Guided Profile & Instant Save', accent: '#FF6A00' },
-    { tag: 'CLEAN', label: 'Compact & Labeled Contacts', accent: '#4FA3F7' },
-    { tag: 'LOCK', label: 'Auto 5-Min Fingerprint / PIN', accent: '#10B981' },
+    { tag: 'RIDE', label: '1-Tap 8294, Yango 8610 & Delivery', accent: '#FF6A00' },
+    { tag: 'SIM', label: 'Usage Packages & SIM Budgets', accent: '#4FA3F7' },
+    { tag: 'WISH', label: 'Pre-Filled WhatsApp, TG & SMS', accent: '#10B981' },
   ];
   const pad = Math.round(cardW * 0.068);
   const rowGap = Math.round(cardH * 0.06);
@@ -1679,7 +1679,7 @@ function drawShotUpdateSpeed(
   ctx.fillStyle = '#10B981';
   drawFittedText(ctx, '0ms', W / 2, meterY, cardW * 0.72, 900, Math.round(unit * 0.13), MONO);
   ctx.fillStyle = isBright ? '#4B5563' : '#94A3B8';
-  drawFittedText(ctx, 'Instant Local Profile & Call Log Save', W / 2, meterY + unit * 0.095, cardW * 0.84, 700, Math.round(unit * 0.025), SANS);
+  drawFittedText(ctx, 'Instant Wishes Bell & 1-Tap Ride Dial', W / 2, meterY + unit * 0.095, cardW * 0.84, 700, Math.round(unit * 0.025), SANS);
 
   // Sync progress track
   const barW = cardW * 0.78;
@@ -1696,7 +1696,7 @@ function drawShotUpdateSpeed(
   ctx.fillStyle = isBright ? '#08246B' : '#ECFDF5';
   drawFittedText(
     ctx,
-    wipeT > 0.78 ? '✓ Cloud Sync Auto-Recovered' : 'Works 100% Without Internet',
+    wipeT > 0.78 ? '✓ Pre-Filled WhatsApp, TG & SMS Ready' : 'Works 100% Private On-Device',
     W / 2,
     barY + unit * 0.068,
     cardW * 0.84,
@@ -1722,15 +1722,15 @@ function drawShotUpdateUi(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#FF6A00';
-  drawFittedText(ctx, `CRAFTED FOR v${APP_VERSION}`, W / 2, Math.round(H * 0.145), W * 0.84, 800, Math.round(unit * 0.021), MONO);
+  drawFittedText(ctx, `CRAFTED FOR v${APP_VERSION} B${APP_VERSION_CODE}`, W / 2, Math.round(H * 0.145), W * 0.84, 800, Math.round(unit * 0.021), MONO);
   ctx.fillStyle = isBright ? '#08246B' : '#FFFFFF';
   drawFittedText(ctx, 'Cleaner. Simpler. Faster.', W / 2, Math.round(H * 0.21), W * 0.86, 800, Math.round(unit * 0.052), SANS);
   ctx.restore();
 
   const cards = [
-    { icon: '★', title: 'Saved Contacts Choice', detail: 'Front Wish, Schedule & Details · Compact or Labeled', color: '#FF6A00' },
-    { icon: 'Aa', title: 'Large Outfit & 1-Tap Dial', detail: 'Crisp defaults, clearer heatmap & faster modals', color: '#4FA3F7' },
-    { icon: '🔒', title: 'Auto 5-Min App Lock', detail: 'Fingerprint ON automatically with PIN fallback', color: '#10B981' },
+    { icon: '🚕', title: 'Ride 8294 & Delivery', detail: '1-tap Yango 8610, food delivery & Addis couriers', color: '#FF6A00' },
+    { icon: '📶', title: 'Usage Packages & SIMs', detail: 'Collapsible SIM 1/SIM 2 budgets & 3-tile Carrier', color: '#4FA3F7' },
+    { icon: '🎉', title: 'Wishes & Talent Hub', detail: 'Horizontal holidays, social pre-fill & Career Chat', color: '#10B981' },
   ];
   const cardW = Math.min(W * 0.88, unit * 0.84);
   const cardH = Math.round(unit * 0.142);
@@ -1830,7 +1830,7 @@ function drawShotWordmarkOutro(
   drawFittedText(ctx, APP_NAME, W / 2, logoY + logoSize * 0.82, W * 0.86, 800, Math.round(unit * 0.058), SANS);
 
   ctx.fillStyle = '#FF6A00';
-  drawFittedText(ctx, `v${APP_VERSION} · 100% PRIVATE ON-DEVICE`, W / 2, logoY + logoSize * 0.82 + unit * 0.056, W * 0.84, 700, Math.round(unit * 0.022), MONO);
+  drawFittedText(ctx, `v${APP_VERSION} B${APP_VERSION_CODE} · 100% PRIVATE ON-DEVICE`, W / 2, logoY + logoSize * 0.82 + unit * 0.056, W * 0.84, 700, Math.round(unit * 0.022), MONO);
 
   let ctaY = logoY + logoSize * 0.82 + unit * 0.145;
   if (hasQr && qrMatrix) {

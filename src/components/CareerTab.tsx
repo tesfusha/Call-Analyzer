@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { memo, useState, useEffect, useMemo, useRef } from 'react';
 import {
   Briefcase,
   Star,
@@ -53,6 +53,7 @@ import type {
   CareerRatingRecord,
   CareerWorkMode,
 } from '@/src/types/call';
+import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
 import { useCalls } from '@/src/store/CallsContext';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import {
@@ -246,9 +247,29 @@ function CareerAvatar({
   );
 }
 
-export function CareerTab() {
+type CareerTabProps = {
+  isActive?: boolean;
+};
+
+type CareerContextSlice = Pick<
+  ReturnType<typeof useCalls>,
+  | 'authUser'
+  | 'isTelegramSession'
+  | 'connectGoogleFromTelegram'
+  | 'isAdmin'
+  | 'isGuest'
+  | 't'
+  | 'showNotice'
+  | 'openAuthPrompt'
+  | 'pendingCareerChatPeer'
+  | 'setPendingCareerChatPeer'
+>;
+
+export const CareerTab = memo(function CareerTab({ isActive = true }: CareerTabProps) {
   const {
     authUser,
+    isTelegramSession,
+    connectGoogleFromTelegram,
     isAdmin,
     isGuest,
     t,
@@ -257,6 +278,37 @@ export function CareerTab() {
     pendingCareerChatPeer,
     setPendingCareerChatPeer,
   } = useCalls();
+
+  return (
+    <CareerTabContent
+      isActive={isActive}
+      authUser={authUser}
+      isTelegramSession={isTelegramSession}
+      connectGoogleFromTelegram={connectGoogleFromTelegram}
+      isAdmin={isAdmin}
+      isGuest={isGuest}
+      t={t}
+      showNotice={showNotice}
+      openAuthPrompt={openAuthPrompt}
+      pendingCareerChatPeer={pendingCareerChatPeer}
+      setPendingCareerChatPeer={setPendingCareerChatPeer}
+    />
+  );
+});
+
+const CareerTabContent = memo(function CareerTabContent({
+  isActive: _isActive,
+  authUser,
+  isTelegramSession,
+  connectGoogleFromTelegram,
+  isAdmin,
+  isGuest,
+  t,
+  showNotice,
+  openAuthPrompt,
+  pendingCareerChatPeer,
+  setPendingCareerChatPeer,
+}: { isActive: boolean } & CareerContextSlice) {
   const isVerifiedSignedIn = Boolean(authUser && authUser.emailVerified && !isGuest);
   const activeUid = isVerifiedSignedIn ? authUser!.uid : isGuest ? GUEST_DEMO_UID : null;
 
@@ -291,7 +343,11 @@ export function CareerTab() {
 
   const openChatWithPeer = (peer: CareerChatPeer) => {
     if (!isVerifiedSignedIn && !isGuest) {
-      openAuthPrompt('signin');
+      if (isTelegramSession) {
+        void connectGoogleFromTelegram();
+      } else {
+        openAuthPrompt('signin');
+      }
       return;
     }
     setActiveChatPeer(peer);
@@ -484,7 +540,11 @@ export function CareerTab() {
 
   const handleOpenCreateOrEdit = () => {
     if (!isVerifiedSignedIn && !isGuest) {
-      openAuthPrompt('signin');
+      if (isTelegramSession) {
+        void connectGoogleFromTelegram();
+      } else {
+        openAuthPrompt('signin');
+      }
       return;
     }
     setEditModalOpen(true);
@@ -1067,7 +1127,7 @@ export function CareerTab() {
       )}
     </div>
   );
-}
+}, areActiveTabPropsEqual);
 
 const PROFILE_WIZARD_STEPS = [
   { id: 0, label: 'Identity', title: 'Basic Identity & Photo', subtitle: 'How clients recognize you at a glance', icon: User },

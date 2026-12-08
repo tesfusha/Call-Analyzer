@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import {
   Cake,
   CalendarDays,
@@ -23,6 +23,7 @@ import {
 import { dayKey, formatTime } from '@/src/lib/format';
 import { formatScheduledCountdown } from '@/src/lib/schedule';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
+import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
 import { useCalls } from '@/src/store/CallsContext';
 import type { ScheduledCall } from '@/src/types/call';
 
@@ -45,14 +46,43 @@ const CALENDAR_META: Record<CalendarCategory, { title: string; description: stri
   },
 };
 
-export function EthiopianCalendarView({
-  onSelectContact,
-  onOpenWishes,
-}: {
+type EthiopianCalendarViewProps = {
+  isActive?: boolean;
   onSelectContact: (number: string) => void;
   onOpenWishes: () => void;
-}) {
+};
+
+type CalendarContextSlice = Pick<
+  ReturnType<typeof useCalls>,
+  'contacts' | 'scheduledCalls' | 'calendarPrefs'
+>;
+
+export const EthiopianCalendarView = memo(function EthiopianCalendarView({
+  isActive = true,
+  onSelectContact,
+  onOpenWishes,
+}: EthiopianCalendarViewProps) {
   const { contacts, scheduledCalls, calendarPrefs } = useCalls();
+  return (
+    <EthiopianCalendarViewContent
+      isActive={isActive}
+      onSelectContact={onSelectContact}
+      onOpenWishes={onOpenWishes}
+      contacts={contacts}
+      scheduledCalls={scheduledCalls}
+      calendarPrefs={calendarPrefs}
+    />
+  );
+});
+
+const EthiopianCalendarViewContent = memo(function EthiopianCalendarViewContent({
+  isActive: _isActive,
+  onSelectContact,
+  onOpenWishes,
+  contacts,
+  scheduledCalls,
+  calendarPrefs,
+}: EthiopianCalendarViewProps & { isActive: boolean } & CalendarContextSlice) {
   const todayEc = useMemo(() => toEthiopianDate(new Date()), []);
 
   const [activeCategory, setActiveCategory] = useState<CalendarCategory>('month');
@@ -641,4 +671,4 @@ export function EthiopianCalendarView({
       </CategoryPanel>
     </div>
   );
-}
+}, areActiveTabPropsEqual);

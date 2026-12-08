@@ -3,9 +3,11 @@ import {
   lazy,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useTransition,
   type ComponentType,
   type LazyExoticComponent,
 } from 'react';
@@ -28,6 +30,7 @@ import {
   ShieldCheck,
   Smartphone,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { AppLockOverlay } from '@/src/components/AppLockOverlay';
 import { AuthForm } from '@/src/components/AuthForm';
@@ -39,6 +42,7 @@ import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
 import type { HelpSupportInitialTab } from '@/src/components/HelpSupportModal';
 import { LandingHero } from '@/src/components/LandingHero';
+import { MobileBottomNav } from '@/src/components/MobileBottomNav';
 import { NotificationPopToast } from '@/src/components/NotificationPopToast';
 import { OfflineIndicator } from '@/src/components/OfflineIndicator';
 import { ProfileEditModal } from '@/src/components/ProfileEditModal';
@@ -106,6 +110,34 @@ const UsageTab = lazyWithRetry(() =>
 const CareerTab = lazyWithRetry(() =>
   import('@/src/components/CareerTab').then((m) => ({ default: m.CareerTab })),
 );
+
+const prefetchedTabChunks = new Set<TabKey>();
+function prefetchTabChunk(tab: TabKey) {
+  if (prefetchedTabChunks.has(tab)) return;
+  prefetchedTabChunks.add(tab);
+  switch (tab) {
+    case 'analytics':
+      void import('@/src/components/AnalyticsTab');
+      break;
+    case 'usage':
+      void import('@/src/components/UsageTab');
+      break;
+    case 'calendar':
+      void import('@/src/components/EthiopianCalendarView');
+      break;
+    case 'career':
+      void import('@/src/components/CareerTab');
+      break;
+    case 'settings':
+      void import('@/src/components/SettingsTab');
+      break;
+    case 'admin':
+      void import('@/src/components/AdminTab');
+      break;
+    default:
+      break;
+  }
+}
 const LandingHeroV105 = lazyWithRetry(() =>
   import('@/src/preview/LandingHeroV105').then((m) => ({ default: m.LandingHeroV105 })),
 );
@@ -188,7 +220,11 @@ import { getContactKey } from '@/src/lib/contacts';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import { firstGraphemes } from '@/src/lib/format';
 import { triggerHaptic } from '@/src/lib/haptics';
-import { findLongGapReturnCalls, unreturnedMissedCalls } from '@/src/lib/reminders';
+import {
+  findLongGapReturnCalls,
+  findUnansweredOutgoingCalls,
+  unreturnedMissedCalls,
+} from '@/src/lib/reminders';
 import {
   subscribeAdminSupportThreads,
   subscribeUserSupportThread,
@@ -248,6 +284,8 @@ function AppShell() {
     setThemeMode,
     toggleTheme,
     dateHeaderStyle,
+    bottomNavStyle,
+    bottomNavShowLabels,
     expandedSettingsSections,
     setExpandedSettingsSections,
     pinEnabled,
@@ -264,6 +302,10 @@ function AppShell() {
     authUser,
     cachedSession,
     authProvider,
+    isTelegramSession,
+    telegramAccount,
+    startTelegramLogin,
+    pollTelegramLogin,
     authLoading,
     skipOfflineBootWait,
     isGuest,
@@ -308,6 +350,7 @@ function AppShell() {
     clearSessionNewCalls,
     pendingMilestoneCelebration,
     markContactMilestoneCelebrated,
+    reminderPrefs,
     activeBroadcasts,
     refreshActiveBroadcasts,
     notice,
@@ -324,13 +367,17 @@ function AppShell() {
   useLockBodyScroll(authPromptMode !== 'closed');
 
   const [activeTab, setActiveTab] = useState<TabKey>('calls');
+  const [pendingNavTab, setPendingNavTab] = useState<TabKey | null>(null);
+  const [, startTabTransition] = useTransition();
+  const displayActiveTab = pendingNavTab ?? activeTab;
   const [visitedTabs, setVisitedTabs] = useState<Set<TabKey>>(() => new Set(['calls']));
   const [detailId, setDetailId] = useState<string | null>(null);
   const [selectedContactNumber, setSelectedContactNumber] = useState<string | null>(null);
   const [manualMilestone, setManualMilestone] = useState<ContactMilestoneRecord | null>(null);
   const [remindersOpen, setRemindersOpen] = useState(false);
+  const [remindersWarmed, setRemindersWarmed] = useState(false);
   const [remindersInitialCategory, setRemindersInitialCategory] = useState<
-    'action' | 'wishes' | 'quiet' | 'reports'
+    'action' | 'wishes' | 'quiet'
   >('action');
   const [guideOpen, setGuideOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
@@ -374,28 +421,43 @@ function AppShell() {
   canUseMainTabsRef.current = canUseMainTabs;
   const exitingWebRef = useRef(false);
 
-  // Silently prefetch frequently opened lazy modal chunks after first paint so first tap is instant
+  // Silently prefetch lazy modal & main tab chunks after first paint so switching views is instant
   useEffect(() => {
     if (!canUseMainTabs) return;
+    let tabTimer: number | null = null;
     const prefetch = () => {
-      void import('@/src/components/RemindersModal');
+      void import('@/src/components/RemindersModal').then(() => setRemindersWarmed(true));
       void import('@/src/components/HelpSupportModal');
       void import('@/src/components/CallDetailModal');
       void import('@/src/components/ContactDetailModal');
       void import('@/src/components/WishComposerModal');
       void import('@/src/components/ContactMilestoneModal');
+
+      tabTimer = window.setTimeout(() => {
+        prefetchTabChunk('analytics');
+        prefetchTabChunk('usage');
+        prefetchTabChunk('calendar');
+        prefetchTabChunk('settings');
+        prefetchTabChunk(isAdmin ? 'admin' : 'career');
+      }, 220);
     };
     const w = window as unknown as {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
     if (typeof w.requestIdleCallback === 'function') {
-      const id = w.requestIdleCallback(prefetch, { timeout: 1800 });
-      return () => w.cancelIdleCallback?.(id);
+      const id = w.requestIdleCallback(prefetch, { timeout: 1400 });
+      return () => {
+        w.cancelIdleCallback?.(id);
+        if (tabTimer !== null) window.clearTimeout(tabTimer);
+      };
     }
-    const timer = window.setTimeout(prefetch, 900);
-    return () => window.clearTimeout(timer);
-  }, [canUseMainTabs]);
+    const timer = window.setTimeout(prefetch, 600);
+    return () => {
+      window.clearTimeout(timer);
+      if (tabTimer !== null) window.clearTimeout(tabTimer);
+    };
+  }, [canUseMainTabs, isAdmin]);
 
   const notifiedUpdateVersionsRef = useRef<Set<number>>(new Set());
   const [analyticsLaunchRequest, setAnalyticsLaunchRequest] = useState<AnalyticsLaunchRequest | null>(
@@ -659,6 +721,7 @@ function AppShell() {
     setRemindersOpen(false);
     setProfileEditOpen(false);
     setProfileSetupOpen(false);
+    setPendingNavTab(null);
     setActiveTab('calls');
     setVisitedTabs(new Set(['calls']));
     tabHistoryRef.current = ['calls'];
@@ -966,16 +1029,23 @@ function AppShell() {
     };
   }, [authLoading, needsEmailVerification, isLocked, activeAccount]);
 
+  const profileSetupUid =
+    authUser?.uid ?? (isTelegramSession ? activeAccount?.uid ?? null : null);
+
   const handleCompleteProfileSetup = useCallback(() => {
     setProfileSetupOpen(false);
-    if (authUser?.uid) {
+    const uidsToMark = new Set<string>();
+    if (authUser?.uid) uidsToMark.add(authUser.uid);
+    if (activeAccount?.uid) uidsToMark.add(activeAccount.uid);
+    if (telegramAccount?.uid) uidsToMark.add(telegramAccount.uid);
+    uidsToMark.forEach((uid) => {
       try {
-        localStorage.setItem(`${PROFILE_SETUP_DONE_PREFIX}${authUser.uid}`, '1');
+        localStorage.setItem(`${PROFILE_SETUP_DONE_PREFIX}${uid}`, '1');
       } catch {
         // ignore storage errors
       }
-    }
-  }, [authUser?.uid]);
+    });
+  }, [authUser?.uid, activeAccount?.uid, telegramAccount?.uid]);
 
   useEffect(() => {
     if (
@@ -983,7 +1053,7 @@ function AppShell() {
       authLoading ||
       needsEmailVerification ||
       isLocked ||
-      !authUser ||
+      !profileSetupUid ||
       isGuest ||
       guideOpen ||
       whatsNewOpen ||
@@ -992,13 +1062,13 @@ function AppShell() {
     ) {
       return;
     }
-    const uid = authUser.uid;
+    const uid = profileSetupUid;
     try {
       if (localStorage.getItem(`${PROFILE_SETUP_DONE_PREFIX}${uid}`) === '1') return;
     } catch {
       // ignore storage errors
     }
-    const missingProfileInfo = !userPhone?.trim() || !userBio?.trim();
+    const missingProfileInfo = isTelegramSession || !userPhone?.trim() || !userBio?.trim();
     if (!missingProfileInfo) {
       try {
         localStorage.setItem(`${PROFILE_SETUP_DONE_PREFIX}${uid}`, '1');
@@ -1016,7 +1086,8 @@ function AppShell() {
     authLoading,
     needsEmailVerification,
     isLocked,
-    authUser,
+    profileSetupUid,
+    isTelegramSession,
     isGuest,
     guideOpen,
     whatsNewOpen,
@@ -1045,18 +1116,28 @@ function AppShell() {
   useEffect(() => {
     if (activeTab === 'admin' && !isAdmin) {
       tabHistoryRef.current = ['calls'];
+      setPendingNavTab(null);
       setActiveTab('calls');
     } else if (activeTab === 'career' && isAdmin) {
       tabHistoryRef.current = ['calls', 'admin'];
       setVisitedTabs((prev) => new Set(prev).add('admin'));
+      setPendingNavTab(null);
       setActiveTab('admin');
     }
   }, [activeTab, isAdmin]);
+
+  const scrollPrevTabRef = useRef<TabKey>(activeTab);
+  useLayoutEffect(() => {
+    if (scrollPrevTabRef.current === activeTab) return;
+    scrollPrevTabRef.current = activeTab;
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [activeTab]);
 
   const handleSwitchTab = useCallback(
     (nextTab: TabKey, options?: { fromBack?: boolean }) => {
       triggerHaptic('tap');
       resetExitBackTimer();
+      prefetchTabChunk(nextTab);
       if (!options?.fromBack) {
         const hist = tabHistoryRef.current;
         if (hist[hist.length - 1] !== nextTab) {
@@ -1066,16 +1147,19 @@ function AppShell() {
           }
         }
       }
-      setVisitedTabs((prev) => {
-        if (prev.has(nextTab)) return prev;
-        const next = new Set(prev);
-        next.add(nextTab);
-        return next;
+      setPendingNavTab(nextTab);
+      startTabTransition(() => {
+        setVisitedTabs((prev) => {
+          if (prev.has(nextTab)) return prev;
+          const next = new Set(prev);
+          next.add(nextTab);
+          return next;
+        });
+        setActiveTab(nextTab);
+        setPendingNavTab(null);
       });
-      setActiveTab(nextTab);
-      window.scrollTo({ top: 0, behavior: 'auto' });
     },
-    [],
+    [startTabTransition],
   );
 
   // Native Android hardware Back button (Capacitor App plugin)
@@ -1417,13 +1501,32 @@ function AppShell() {
               !readAlertSet.has(`longgap:${item.id}`),
           ).length
         : 0;
-    return missedCount + scheduledCount + longGapCount;
+    const unansweredOutgoingCount =
+      alertTypePrefs.unansweredOutgoingReminderEnabled !== false
+        ? findUnansweredOutgoingCalls(calls, {
+            dismissedIds: dismissedMissedIds,
+            favorites,
+            contacts,
+            delayMinutes: alertTypePrefs.unansweredOutgoingReminderDelayMinutes ?? 10,
+            maxAgeHours: 24,
+            onlySavedContacts: Boolean(reminderPrefs.onlySavedContactsReminder),
+            onlyDue: true,
+          }).filter(
+            (item) =>
+              !mutedAlertSet.has(`outgoing:${item.contactKey}`) &&
+              !readAlertSet.has(`outgoing:${item.latest.id}`),
+          ).length
+        : 0;
+    return missedCount + scheduledCount + longGapCount + unansweredOutgoingCount;
   }, [
     isAlertsSnoozedToday,
     alertTypePrefs.missedCalls,
     alertTypePrefs.scheduledCalls,
     alertTypePrefs.longGapCalls,
     alertTypePrefs.longGapDays,
+    alertTypePrefs.unansweredOutgoingReminderEnabled,
+    alertTypePrefs.unansweredOutgoingReminderDelayMinutes,
+    reminderPrefs.onlySavedContactsReminder,
     calls,
     contacts,
     favorites,
@@ -1741,6 +1844,11 @@ function AppShell() {
         onSendPasswordReset={sendPasswordReset}
         authEmail={activeAccount?.email ?? null}
         authProvider={authProvider}
+        isTelegramSession={isTelegramSession}
+        telegramUsername={telegramAccount?.username ?? null}
+        telegramId={telegramAccount?.telegramId ?? null}
+        onStartTelegramVerify={() => startTelegramLogin('login')}
+        onPollTelegramVerify={pollTelegramLogin}
         lockUntil={pinLockoutUntil}
         pinEnabled={pinEnabled}
         biometricEnabled={biometricUnlockEnabled}
@@ -1837,19 +1945,21 @@ function AppShell() {
           <nav className="space-y-1" aria-label="Primary navigation">
             {visibleTabs.map((tab) => {
               const Icon = tab.icon;
-              const active = activeTab === tab.key;
+              const active = displayActiveTab === tab.key;
               const showNewBadge =
-                tab.key === 'calls' && unseenNewCallIds.length > 0 && activeTab !== 'calls';
+                tab.key === 'calls' && unseenNewCallIds.length > 0 && displayActiveTab !== 'calls';
               const showCareerUnreadBadge =
-                tab.key === 'career' && unreadCareerCount > 0 && activeTab !== 'career';
+                tab.key === 'career' && unreadCareerCount > 0 && displayActiveTab !== 'career';
               const adminUnreadTotal = unreadAdminSupportCount + unreadCareerCount;
               const showAdminUnreadBadge =
-                tab.key === 'admin' && adminUnreadTotal > 0 && activeTab !== 'admin';
+                tab.key === 'admin' && adminUnreadTotal > 0 && displayActiveTab !== 'admin';
               return (
                 <button
                   key={tab.key}
                   type="button"
                   data-unslop-nav-active={active ? 'true' : undefined}
+                  onPointerDown={() => prefetchTabChunk(tab.key)}
+                  onFocus={() => prefetchTabChunk(tab.key)}
                   onClick={() => handleSwitchTab(tab.key)}
                   className={`w-full min-h-[44px] px-3 py-2.5 rounded-xl flex items-center gap-3 text-sm font-semibold whitespace-nowrap transition-colors ${
                     active
@@ -1973,7 +2083,11 @@ function AppShell() {
                   {profileName || activeAccount.displayName || activeAccount.email?.split('@')[0] || 'Account'}
                 </p>
                 <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all leading-snug">
-                  {activeAccount.email}
+                  {isTelegramSession
+                    ? telegramAccount?.username
+                      ? `@${telegramAccount.username} · Telegram`
+                      : 'Telegram · On-Device'
+                    : activeAccount.email}
                 </p>
               </div>
             </button>
@@ -2220,6 +2334,7 @@ function AppShell() {
             <div className={activeTab === 'analytics' ? 'block' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
                 <AnalyticsTab
+                  isActive={activeTab === 'analytics'}
                   onSelectContact={handleSelectContact}
                   onSelectCall={handleSelectCall}
                   onCallBack={handleCallBack}
@@ -2232,6 +2347,7 @@ function AppShell() {
             <div className={activeTab === 'usage' ? 'block' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
                 <UsageTab
+                  isActive={activeTab === 'usage'}
                   onSelectCall={handleSelectCall}
                   onSelectContact={handleSelectContact}
                 />
@@ -2242,6 +2358,7 @@ function AppShell() {
             <div className={activeTab === 'calendar' ? 'block' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
                 <EthiopianCalendarView
+                  isActive={activeTab === 'calendar'}
                   onSelectContact={handleSelectContact}
                   onOpenWishes={handleOpenWishes}
                 />
@@ -2251,7 +2368,7 @@ function AppShell() {
           {!isAdmin && visitedTabs.has('career') && (
             <div className={activeTab === 'career' ? 'block' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
-                <CareerTab />
+                <CareerTab isActive={activeTab === 'career'} />
               </Suspense>
             </div>
           )}
@@ -2259,6 +2376,7 @@ function AppShell() {
             <div className={activeTab === 'settings' ? 'block' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
                 <SettingsTab
+                  isActive={activeTab === 'settings'}
                   onOpenReminders={handleOpenReminders}
                   onOpenGuide={handleOpenGuide}
                   onOpenWhatsNew={handleOpenWhatsNew}
@@ -2276,79 +2394,25 @@ function AppShell() {
           {isAdmin && visitedTabs.has('admin') && (
             <div className={activeTab === 'admin' ? 'block' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
-                <AdminTab />
+                <AdminTab isActive={activeTab === 'admin'} />
               </Suspense>
             </div>
           )}
         </div>
       </main>
 
-      {/* Mobile Bottom Tab Bar */}
-      <nav
-        data-unslop-bottom-nav="true"
-        aria-label="Mobile navigation"
-        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] ca-safe-pb ${
-          isDark ? 'bg-[#111214]' : 'bg-white dark:bg-[var(--dark-surface)]'
-        }`}
-      >
-        <div
-          className={`h-16 grid items-center px-0.5 ${
-            visibleTabs.length === 6 ? 'grid-cols-6' : 'grid-cols-5'
-          }`}
-        >
-          {visibleTabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.key;
-            const showNewBadge =
-              tab.key === 'calls' && unseenNewCallIds.length > 0 && activeTab !== 'calls';
-            const showCareerUnreadBadge =
-              tab.key === 'career' && unreadCareerCount > 0 && activeTab !== 'career';
-            const adminUnreadTotal = unreadAdminSupportCount + unreadCareerCount;
-            const showAdminUnreadBadge =
-              tab.key === 'admin' && adminUnreadTotal > 0 && activeTab !== 'admin';
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => handleSwitchTab(tab.key)}
-                className={`relative h-14 min-w-0 px-0.5 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
-                  active ? 'text-[#FF6A00]' : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                }`}
-              >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-0 left-2.5 right-2.5 h-[3px] max-h-[3px] rounded-full bg-[#FF6A00]"
-                  />
-                )}
-                {showNewBadge && (
-                  <span className="pointer-events-none absolute top-1.5 right-1.5 px-1 py-[1px] rounded bg-[#FF6A00] text-white text-[8px] font-bold uppercase tracking-wider leading-none">
-                    NEW
-                  </span>
-                )}
-                {showCareerUnreadBadge && (
-                  <span className="pointer-events-none absolute top-1.5 right-1.5 min-w-[16px] px-1 py-[1px] rounded bg-[#FF6A00] text-white text-[9px] font-mono font-bold tabular-nums leading-none text-center">
-                    {unreadCareerCount}
-                  </span>
-                )}
-                {showAdminUnreadBadge && (
-                  <span className="pointer-events-none absolute top-1.5 right-1.5 min-w-[16px] px-1 py-[1px] rounded bg-[#FF6A00] text-white text-[9px] font-mono font-bold tabular-nums leading-none text-center">
-                    {adminUnreadTotal}
-                  </span>
-                )}
-                <Icon size={18} className="shrink-0" />
-                <span
-                  className={`${
-                    visibleTabs.length === 6 ? 'text-[9px] tracking-tight' : 'text-[10px]'
-                  } font-semibold leading-none whitespace-nowrap truncate max-w-full`}
-                >
-                  {tab.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      <MobileBottomNav
+        visibleTabs={visibleTabs}
+        activeTab={displayActiveTab}
+        onSelectTab={handleSwitchTab}
+        onPrefetchTab={prefetchTabChunk}
+        style={bottomNavStyle}
+        showLabels={bottomNavShowLabels}
+        isDark={isDark}
+        unseenNewCallsCount={unseenNewCallIds.length}
+        unreadCareerCount={unreadCareerCount}
+        unreadAdminSupportCount={unreadAdminSupportCount}
+      />
         </div>
       )}
 
@@ -2387,7 +2451,7 @@ function AppShell() {
           />
         )}
 
-        {remindersOpen && (
+        {(remindersOpen || remindersWarmed) && (
           <RemindersModal
             open={remindersOpen}
             onClose={() => setRemindersOpen(false)}
@@ -2604,7 +2668,7 @@ function AppShell() {
             animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
             transition={{ duration: 0.16 }}
-            className="fixed bottom-[calc(5rem+var(--ca-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none max-w-[calc(100vw-2rem)]"
+            className="fixed bottom-[calc(5.25rem+var(--ca-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none max-w-[calc(100vw-2rem)]"
           >
             <div
               data-unslop-toast="true"

@@ -7,16 +7,19 @@ import {
   Award,
   Bell,
   Cake,
+  Car,
   Check,
   ChevronDown,
   ChevronRight,
   Clock,
+  Crown,
   Flame,
   Hash,
   HeartPulse,
   Layers,
   ListFilter,
   MessageSquare,
+  Package,
   Phone,
   PhoneIncoming,
   PhoneMissed,
@@ -33,12 +36,14 @@ import {
   Upload,
   User,
   Users,
+  UtensilsCrossed,
   Voicemail,
   Wrench,
   X,
   Zap,
 } from 'lucide-react';
 import { CarrierUssdModal, type UssdCategory } from '@/src/components/CarrierUssdModal';
+import { RideDeliveryModal } from '@/src/components/RideDeliveryModal';
 
 const AchievementsModal = lazy(() =>
   import('@/src/components/AchievementsModal').then((m) => ({
@@ -68,10 +73,13 @@ import {
 } from '@/src/lib/contacts';
 import {
   ETHIOPIAN_EMERGENCY_HOTLINES,
+  ETHIOPIAN_RIDE_SHORT_CALLS,
+  RIDE_DELIVERY_CATEGORIES,
   formatEtb,
   formatSimCompact,
   formatSimDisplay,
   toDialableUssdHref,
+  type RideDeliveryCategory,
 } from '@/src/lib/ethiopia';
 import {
   formatEthiopianShort,
@@ -82,12 +90,14 @@ import { triggerHaptic } from '@/src/lib/haptics';
 import { buildImportPreview, parseBackupImport } from '@/src/lib/import';
 import {
   detectSpamOrFlashCallers,
+  findUnansweredOutgoingCalls,
   triageUnreturnedMissedCalls,
 } from '@/src/lib/reminders';
 import { formatScheduledCountdown, formatScheduledLabel } from '@/src/lib/schedule';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { filterByRange, totalSpendEtb } from '@/src/lib/stats';
 import { useBackHandler } from '@/src/lib/backNavigation';
+import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
 import { useCalls } from '@/src/store/CallsContext';
 import type { CallDirection, CallRecord } from '@/src/types/call';
 
@@ -162,6 +172,20 @@ function callStatusTextClass(direction: CallDirection): string {
   return 'font-medium text-[#08246B] dark:text-white';
 }
 
+type CallsTabProps = {
+  isActive?: boolean;
+  onSelectCall: (call: CallRecord) => void;
+  onSelectContact: (number: string) => void;
+  onCallBack: (number: string) => void;
+  onOpenReminders: () => void;
+  onOpenAnalytics: () => void;
+};
+
+type CallsTabContentProps = CallsTabProps & {
+  isActive: boolean;
+  callsCtx: ReturnType<typeof useCalls>;
+};
+
 export const CallsTab = memo(function CallsTab({
   isActive = true,
   onSelectCall,
@@ -169,14 +193,30 @@ export const CallsTab = memo(function CallsTab({
   onCallBack,
   onOpenReminders,
   onOpenAnalytics,
-}: {
-  isActive?: boolean;
-  onSelectCall: (call: CallRecord) => void;
-  onSelectContact: (number: string) => void;
-  onCallBack: (number: string) => void;
-  onOpenReminders: () => void;
-  onOpenAnalytics: () => void;
-}) {
+}: CallsTabProps) {
+  const callsCtx = useCalls();
+  return (
+    <CallsTabContent
+      isActive={isActive}
+      onSelectCall={onSelectCall}
+      onSelectContact={onSelectContact}
+      onCallBack={onCallBack}
+      onOpenReminders={onOpenReminders}
+      onOpenAnalytics={onOpenAnalytics}
+      callsCtx={callsCtx}
+    />
+  );
+});
+
+const CallsTabContent = memo(function CallsTabContent({
+  isActive,
+  onSelectCall,
+  onSelectContact,
+  onCallBack,
+  onOpenReminders,
+  onOpenAnalytics,
+  callsCtx,
+}: CallsTabContentProps) {
   const {
     calls,
     contacts,
@@ -185,10 +225,13 @@ export const CallsTab = memo(function CallsTab({
     dismissedMissedIds,
     tariffs,
     simLabels,
+    simSyncPrefs,
     calendarPrefs,
     uiLang,
     t,
     reminderPrefs,
+    alertTypePrefs,
+    mutedAlertSet,
     profileName,
     authUser,
     cachedSession,
@@ -212,7 +255,7 @@ export const CallsTab = memo(function CallsTab({
     markCallSeen,
     quickActionsStyle,
     showNotice,
-  } = useCalls();
+  } = callsCtx;
 
   const [activeCategory, setActiveCategory] = useState<CallsCategory>('log');
   const [quickReplyTarget, setQuickReplyTarget] = useState<QuickReplyTarget | null>(null);
@@ -220,6 +263,15 @@ export const CallsTab = memo(function CallsTab({
   const [searchOpen, setSearchOpen] = useState(false);
   const [dirFilter, setDirFilter] = useState<'all' | CallDirection | 'unreturned'>('all');
   const [simFilter, setSimFilter] = useState<'all' | 'SIM 1' | 'SIM 2'>('all');
+
+  useEffect(() => {
+    if (
+      (simFilter === 'SIM 1' && !simSyncPrefs.sim1Enabled) ||
+      (simFilter === 'SIM 2' && !simSyncPrefs.sim2Enabled)
+    ) {
+      setSimFilter('all');
+    }
+  }, [simFilter, simSyncPrefs.sim1Enabled, simSyncPrefs.sim2Enabled]);
   const [tagFilter, setTagFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'longest'>('newest');
   const [hideSpamFlash, setHideSpamFlash] = useState(false);
@@ -229,6 +281,8 @@ export const CallsTab = memo(function CallsTab({
   const [quickScheduleOpen, setQuickScheduleOpen] = useState(false);
   const [ussdOpen, setUssdOpen] = useState(false);
   const [ussdInitialCategory, setUssdInitialCategory] = useState<UssdCategory>('all');
+  const [rideDeliveryOpen, setRideDeliveryOpen] = useState(false);
+  const [rideFilter, setRideFilter] = useState<'all' | RideDeliveryCategory>('all');
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [achievementsTab, setAchievementsTab] = useState<'general' | 'contacts'>('general');
   const [budgetAlertDismissed, setBudgetAlertDismissed] = useState(false);
@@ -238,19 +292,19 @@ export const CallsTab = memo(function CallsTab({
   const prefersReducedMotion = useReducedMotion();
   useBackHandler({
     id: 'calls-filters-panel',
-    active: filtersOpen,
+    active: isActive && filtersOpen,
     priority: 25,
     onBack: () => setFiltersOpen(false),
   });
   useBackHandler({
     id: 'calls-search-bar',
-    active: searchOpen,
+    active: isActive && searchOpen,
     priority: 24,
     onBack: () => setSearchOpen(false),
   });
   useBackHandler({
     id: 'calls-subtab',
-    active: activeCategory !== 'log',
+    active: isActive && activeCategory !== 'log',
     priority: 15,
     onBack: () => setActiveCategory('log'),
   });
@@ -328,6 +382,27 @@ export const CallsTab = memo(function CallsTab({
     () => unreturnedTriaged.map((item) => item.latest),
     [unreturnedTriaged],
   );
+  const unansweredOutgoingList = useMemo(() => {
+    if (alertTypePrefs.unansweredOutgoingReminderEnabled === false) return [];
+    return findUnansweredOutgoingCalls(calls, {
+      dismissedIds: dismissedMissedIds,
+      favorites,
+      contacts,
+      delayMinutes: alertTypePrefs.unansweredOutgoingReminderDelayMinutes ?? 10,
+      maxAgeHours: 24,
+      onlySavedContacts: Boolean(reminderPrefs.onlySavedContactsReminder),
+      onlyDue: true,
+    }).filter((item) => !mutedAlertSet.has(`outgoing:${item.contactKey}`));
+  }, [
+    alertTypePrefs.unansweredOutgoingReminderEnabled,
+    alertTypePrefs.unansweredOutgoingReminderDelayMinutes,
+    reminderPrefs.onlySavedContactsReminder,
+    calls,
+    dismissedMissedIds,
+    favorites,
+    contacts,
+    mutedAlertSet,
+  ]);
 
   const monthlySpendEtb = useMemo(
     () => totalSpendEtb(filterByRange(calls, '30d'), tariffs),
@@ -568,6 +643,7 @@ export const CallsTab = memo(function CallsTab({
   const actionNeededCount =
     (showBudgetAlert ? 1 : 0) +
     unreturnedList.length +
+    unansweredOutgoingList.length +
     pendingScheduled.length +
     upcomingEvents.length +
     (upcomingHoliday ? 1 : 0);
@@ -619,6 +695,9 @@ export const CallsTab = memo(function CallsTab({
         setUssdInitialCategory('all');
         setUssdOpen(true);
       },
+      onOpenRides: () => {
+        setRideDeliveryOpen(true);
+      },
     }),
     [onOpenAnalytics, onOpenReminders],
   );
@@ -656,9 +735,25 @@ export const CallsTab = memo(function CallsTab({
 
       {!isGuest && activeAccount && (() => {
         const topContact = topContactStatuses[0] ?? null;
-        const activeContactStreaksCount = topContactStatuses.filter((c) => c.currentStreak > 0).length;
+        const specialCount = topContactStatuses.filter(
+          (c) => c.hasDaySpecialRecognition || c.hasSpecialRecognition,
+        ).length;
+        const topContactIsSpecial = Boolean(
+          topContact && (topContact.hasDaySpecialRecognition || topContact.hasSpecialRecognition),
+        );
         const topContactName = topContact
           ? formatDisplayNameOrPhone(topContact.displayName, topContact.number)
+          : '';
+        const showStreakEncouragement = alertTypePrefs.streakEncouragementEnabled !== false;
+        const encouragedContact = showStreakEncouragement
+          ? topContactStatuses.find((c) => c.streakAtRiskToday && c.streakEncouragementText) ??
+            topContactStatuses.find(
+              (c) => c.currentStreak >= 31 && Boolean(c.streakEncouragementText),
+            ) ??
+            null
+          : null;
+        const encouragedName = encouragedContact
+          ? formatDisplayNameOrPhone(encouragedContact.displayName, encouragedContact.number)
           : '';
         return (
           <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-4 py-3 space-y-3">
@@ -696,7 +791,7 @@ export const CallsTab = memo(function CallsTab({
               </div>
             </div>
 
-            {/* Middle row: Status with Contact | Trend icon + Contact Stat */}
+            {/* Middle row: Status with Contact | Dual Day Streak & Talk Time Stat */}
             <div className="pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)]">
               {topContact ? (
                 <button
@@ -708,15 +803,27 @@ export const CallsTab = memo(function CallsTab({
                   className="w-full grid grid-cols-2 gap-3 sm:gap-5 min-w-0 text-left hover:opacity-90 transition-opacity"
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                      <Users size={16} />
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        topContactIsSpecial
+                          ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                          : 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00]'
+                      }`}
+                    >
+                      {topContactIsSpecial ? <Crown size={16} /> : <Users size={16} />}
                     </div>
                     <div className="min-w-0 flex-1">
                       <AutoScrollText
                         text={`Status with ${topContactName}`}
                         className="text-xs font-bold text-[#08246B] dark:text-white leading-snug"
                       />
-                      <p className="text-[11px] font-semibold text-[#FF6A00] leading-snug break-words">
+                      <p
+                        className={`text-[11px] font-semibold leading-snug break-words ${
+                          topContactIsSpecial
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-[#FF6A00]'
+                        }`}
+                      >
                         {topContact.statusHeadline}
                       </p>
                     </div>
@@ -724,17 +831,19 @@ export const CallsTab = memo(function CallsTab({
 
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-[#08246B] dark:text-[#FF6A00] flex items-center justify-center shrink-0">
-                      <TrendingUp size={16} />
+                      {topContact.currentStreak > 0 ? <Flame size={16} /> : <Clock size={16} />}
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[#08246B] dark:text-white font-mono tabular-nums leading-snug break-words">
-                        {topContact.contactScore} pts
-                      </p>
-                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums leading-snug break-words">
-                        {activeContactStreaksCount} active ·{' '}
                         {topContact.currentStreak > 0
                           ? `${topContact.currentStreak}d streak`
-                          : `Best ${topContact.longestStreak}d`}
+                          : formatDuration(topContact.totalTalkSeconds)}
+                      </p>
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums leading-snug break-words">
+                        {formatDuration(topContact.totalTalkSeconds)} ·{' '}
+                        {topContact.earnedDayBadgesCount + topContact.earnedBadgesCount}/
+                        {topContact.dayBadges.length + topContact.badges.length} tiers
+                        {specialCount > 0 ? ` · ${specialCount} Special` : ''}
                       </p>
                     </div>
                   </div>
@@ -750,27 +859,79 @@ export const CallsTab = memo(function CallsTab({
                         Status with Contacts
                       </p>
                       <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
-                        Connect across days
+                        Build streaks &amp; talk time
                       </p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-[#8A93A0] flex items-center justify-center shrink-0">
-                      <TrendingUp size={16} />
+                      <Clock size={16} />
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[#08246B] dark:text-white font-mono tabular-nums leading-snug break-words">
-                        0 pts
+                        0d · 0m
                       </p>
                       <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
-                        3d–365d milestones
+                        3d–1+ mo · 15m–3+ hrs
                       </p>
                     </div>
                   </div>
                 </div>
               )}
             </div>
+
+            {encouragedContact && encouragedContact.streakEncouragementText && (
+              <div
+                className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2.5 ${
+                  encouragedContact.currentStreak >= 31 || encouragedContact.streakAtRiskToday
+                    ? 'bg-amber-500/10 border-amber-500/35'
+                    : 'bg-[#FFF0E6]/70 dark:bg-[#FF6A00]/10 border-[#FF6A00]/30'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    onSelectContact(encouragedContact.number);
+                  }}
+                  className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                >
+                  {encouragedContact.currentStreak >= 31 ? (
+                    <Crown size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                  ) : (
+                    <Flame size={14} className="text-[#FF6A00] shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-[#08246B] dark:text-white leading-snug truncate">
+                      {encouragedName} · {encouragedContact.currentStreak}d streak
+                    </p>
+                    <p
+                      className={`text-[11px] leading-snug break-words ${
+                        encouragedContact.currentStreak >= 31 || encouragedContact.streakAtRiskToday
+                          ? 'text-amber-800 dark:text-amber-200'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                      }`}
+                    >
+                      {encouragedContact.streakEncouragementText}
+                    </p>
+                  </div>
+                </button>
+                {encouragedContact.streakAtRiskToday && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      onCallBack(encouragedContact.number);
+                    }}
+                    className="min-h-[34px] px-3 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <Phone size={12} />
+                    <span>Call</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Bottom row: Score & Badges + Contact Streaks centered together */}
             <div className="pt-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] flex flex-wrap items-center justify-center gap-2">
@@ -871,6 +1032,7 @@ export const CallsTab = memo(function CallsTab({
             onOpenReminders,
             onOpenEmergency: () => openUssdModal('emergency'),
             onOpenUssd: () => openUssdModal('all'),
+            onOpenRides: () => setRideDeliveryOpen(true),
           }}
         />
       )}
@@ -1137,8 +1299,12 @@ export const CallsTab = memo(function CallsTab({
                           value={simFilter}
                           options={[
                             { value: 'all', label: uiLang === 'am' ? 'ሁሉም SIM' : 'All SIMs' },
-                            { value: 'SIM 1', label: formatSimDisplay('SIM 1', simLabels) },
-                            { value: 'SIM 2', label: formatSimDisplay('SIM 2', simLabels) },
+                            ...(simSyncPrefs.sim1Enabled
+                              ? [{ value: 'SIM 1', label: formatSimDisplay('SIM 1', simLabels) }]
+                              : []),
+                            ...(simSyncPrefs.sim2Enabled
+                              ? [{ value: 'SIM 2', label: formatSimDisplay('SIM 2', simLabels) }]
+                              : []),
                           ]}
                           onChange={(v) => setSimFilter(v as 'all' | 'SIM 1' | 'SIM 2')}
                           ariaLabel="Filter by SIM"
@@ -1892,6 +2058,114 @@ export const CallsTab = memo(function CallsTab({
               </div>
             )}
 
+            {unansweredOutgoingList.length > 0 && (
+              <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#FF6A00]/40 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-xs font-semibold text-[#08246B] dark:text-white tabular-nums">
+                    Check on unanswered calls ({unansweredOutgoingList.length})
+                  </h2>
+                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                    Didn&apos;t answer your call · After {alertTypePrefs.unansweredOutgoingReminderDelayMinutes ?? 10} min
+                  </span>
+                </div>
+
+                <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)]">
+                  {unansweredOutgoingList.map((item) => {
+                    const outgoing = item.latest;
+                    const label = formatDisplayNameOrPhone(
+                      outgoing.name,
+                      outgoing.number,
+                    );
+                    return (
+                      <div
+                        key={item.contactKey}
+                        className="py-2.5 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2.5"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="w-8 h-8 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                            <PhoneOutgoing size={15} />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                              {item.isVip && (
+                                <span className="inline-flex items-center gap-0.5 text-[11px] text-[#FF6A00] font-bold shrink-0">
+                                  <Star size={11} className="fill-[#FF6A00]" />
+                                  VIP
+                                </span>
+                              )}
+                              <AutoScrollText
+                                text={label}
+                                className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug"
+                              />
+                              {item.attemptCount >= 2 && (
+                                <span className="text-[11px] font-semibold text-[#FF6A00] tabular-nums shrink-0">
+                                  · {item.attemptCount}× tried
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                              Called {formatTime(outgoing.timestamp)} · {formatEthiopianShort(outgoing.timestamp)} EC · No answer ({item.elapsedMinutes}m ago)
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="w-full sm:w-auto min-w-0 flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              scheduleCall({
+                                number: outgoing.number,
+                                name: outgoing.name,
+                                scheduledFor: Date.now() + 15 * 60_000,
+                                note: 'Check on unanswered call',
+                                sourceCallId: outgoing.id,
+                              })
+                            }
+                            className="min-h-[36px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
+                          >
+                            Remind 15m
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              setQuickReplyTarget({
+                                number: outgoing.number,
+                                name: outgoing.name,
+                              });
+                            }}
+                            className="min-h-[36px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
+                          >
+                            <MessageSquare size={12} className="text-[#FF6A00]" />
+                            Message
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              item.attemptIds.forEach((id) => dismissMissedCall(id));
+                            }}
+                            aria-label="Dismiss unanswered call check-in"
+                            className="min-h-[36px] min-w-[36px] rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center justify-center active:scale-[0.97] transition-transform duration-150"
+                          >
+                            <X size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onCallBack(outgoing.number)}
+                            className="min-h-[36px] px-3 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-transform duration-150"
+                          >
+                            <Phone size={12} />
+                            Call again
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {pendingScheduled.length > 0 && (
               <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -2091,7 +2365,7 @@ export const CallsTab = memo(function CallsTab({
         {activeCategory === 'tools' && (
           <div className="space-y-4">
             {/* Quick Shortcuts & Hotlines */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
               <button
                 type="button"
                 onClick={() => {
@@ -2144,9 +2418,25 @@ export const CallsTab = memo(function CallsTab({
                 type="button"
                 onClick={() => {
                   triggerHaptic('tap');
-                  triggerCallImport();
+                  setRideDeliveryOpen(true);
                 }}
                 className="min-h-[48px] px-3.5 py-3 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] flex items-center gap-2.5 text-left transition-colors"
+              >
+                <span className="w-8 h-8 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                  <Car size={16} />
+                </span>
+                <span className="text-xs font-semibold text-[#08246B] dark:text-white leading-tight break-words">
+                  Ride &amp; Delivery
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tap');
+                  triggerCallImport();
+                }}
+                className="min-h-[48px] px-3.5 py-3 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] flex items-center gap-2.5 text-left transition-colors col-span-2 lg:col-span-1"
               >
                 <span className="w-8 h-8 rounded-xl bg-[#10B981]/15 text-[#10B981] flex items-center justify-center shrink-0">
                   <Upload size={16} />
@@ -2155,6 +2445,113 @@ export const CallsTab = memo(function CallsTab({
                   Import CSV/JSON/TXT
                 </span>
               </button>
+            </div>
+
+            <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                    <Car size={18} />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
+                      Ethiopian Ride &amp; Delivery Short Calls
+                    </h2>
+                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      RIDE 8294, Yango 8610, beU 9533, klik 664, Wanza 9575, Eshi 670 &amp; more — works offline
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRideDeliveryOpen(true)}
+                  className="text-xs font-semibold text-[#FF6A00] hover:underline whitespace-nowrap"
+                >
+                  Open full directory
+                </button>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Filter ride and delivery services"
+                className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]"
+              >
+                {[
+                  { key: 'all' as const, label: 'All', count: ETHIOPIAN_RIDE_SHORT_CALLS.length },
+                  ...RIDE_DELIVERY_CATEGORIES.map((cat) => ({
+                    key: cat.key,
+                    label: cat.shortLabel,
+                    count: ETHIOPIAN_RIDE_SHORT_CALLS.filter((i) => i.category === cat.key).length,
+                  })),
+                ].map((opt) => {
+                  const selected = rideFilter === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setRideFilter(opt.key)}
+                      className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+                        selected
+                          ? 'bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white shadow-xs'
+                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      <span className="font-mono tabular-nums text-[10px] opacity-75">
+                        {opt.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {ETHIOPIAN_RIDE_SHORT_CALLS.filter(
+                  (item) => rideFilter === 'all' || item.category === rideFilter,
+                ).map((ride) => {
+                  const iconBox =
+                    ride.category === 'food'
+                      ? 'bg-[#10B981]/12 text-[#059669] dark:text-[#34D399]'
+                      : ride.category === 'courier'
+                        ? 'bg-[#2563EB]/12 text-[#2563EB] dark:text-[#60A5FA]'
+                        : 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00]';
+                  return (
+                    <a
+                      key={ride.id}
+                      href={toDialableUssdHref(ride.number)}
+                      onClick={() =>
+                        showNotice(`Opening dialer for ${ride.label} (${ride.number})...`)
+                      }
+                      className="min-h-[56px] px-3 py-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/70 dark:bg-[var(--dark-canvas)] hover:border-[#FF6A00] flex items-center justify-between gap-2 transition-colors"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${iconBox}`}
+                        >
+                          {ride.category === 'food' ? (
+                            <UtensilsCrossed size={14} />
+                          ) : ride.category === 'courier' ? (
+                            <Package size={14} />
+                          ) : (
+                            <Car size={14} />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
+                            {ride.label}
+                          </p>
+                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
+                            {ride.amharicLabel}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-xs sm:text-sm font-mono font-bold tabular-nums text-[#FF6A00] shrink-0">
+                        {ride.number}
+                      </span>
+                    </a>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 sm:p-5 space-y-3">
@@ -2259,6 +2656,10 @@ export const CallsTab = memo(function CallsTab({
         onClose={() => setUssdOpen(false)}
         initialCategory={ussdInitialCategory}
       />
+      <RideDeliveryModal
+        open={rideDeliveryOpen}
+        onClose={() => setRideDeliveryOpen(false)}
+      />
       <ImportPreviewModal
         pending={pendingImport}
         onClose={() => setPendingImport(null)}
@@ -2276,4 +2677,4 @@ export const CallsTab = memo(function CallsTab({
       )}
     </div>
   );
-});
+}, areActiveTabPropsEqual);

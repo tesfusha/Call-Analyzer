@@ -28,21 +28,20 @@ import {
   findDuplicateContactCandidates,
   findUnsavedFrequentCallers,
   groupSavedContactsByPerson,
-  isContactPickerSupported,
   loadAllPhoneContacts,
   mergeTagOptions,
   parseCsvContacts,
   parseVCardContacts,
-  pickPhoneContacts,
   readUploadedTextFile,
   type DuplicateContactCandidate,
   type UnsavedFrequentCaller,
 } from '@/src/lib/contacts';
 import { detectCarrier } from '@/src/lib/ethiopia';
 import { getEthiopianMonthName, getHolidaysInGregorianYearOrUpcoming } from '@/src/lib/ethiopianCalendar';
-import { formatDateTime, formatDuration } from '@/src/lib/format';
+import { formatDateTime, formatDuration, isPhoneLikeName } from '@/src/lib/format';
 import { triggerHaptic } from '@/src/lib/haptics';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
+import { contactStats } from '@/src/lib/stats';
 import { useCalls } from '@/src/store/CallsContext';
 import type { ContactProfile } from '@/src/types/call';
 
@@ -75,6 +74,7 @@ export function SavedContactsSection({
     addCustomTag,
     upsertContactProfile,
     importContactProfiles,
+    mergeContacts,
     showNotice,
   } = useCalls();
 
@@ -95,6 +95,10 @@ export function SavedContactsSection({
   const [showAllUnsaved, setShowAllUnsaved] = useState(false);
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);
   const [dismissedDupIds, setDismissedDupIds] = useState<string[]>([]);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeSource, setMergeSource] = useState('');
+  const [mergeTarget, setMergeTarget] = useState('');
+  const [mergeName, setMergeName] = useState('');
   const [scheduleTarget, setScheduleTarget] = useState<ContactProfile | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
@@ -102,8 +106,8 @@ export function SavedContactsSection({
   const tagDrawerId = useId();
   const unsavedDrawerId = useId();
   const duplicatesDrawerId = useId();
+  const mergeDrawerId = useId();
 
-  const pickerAvailable = useMemo(() => isContactPickerSupported(), []);
   const bulkSyncAvailable = useMemo(() => canSyncAllPhoneContacts(), []);
   const [syncingPhoneContacts, setSyncingPhoneContacts] = useState(false);
   const upcomingHoliday = useMemo(
@@ -231,10 +235,31 @@ export function SavedContactsSection({
     );
   }, [rawProfiles, calls, sortBy]);
 
+  const mergeCallContacts = useMemo(
+    () => (mergeOpen ? contactStats(calls).sort((a, b) => b.count - a.count) : []),
+    [calls, mergeOpen],
+  );
+
+  const taggedPhoneOnlyCount = useMemo(
+    () =>
+      allSavedGroups.filter((group) =>
+        group.profiles.every((p) => isPhoneLikeName(p.name, p.number)),
+      ).length,
+    [allSavedGroups],
+  );
+
   const filteredContacts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allSavedGroups.filter((group) => {
-      if (tagFilter === 'events') {
+      if (tagFilter === '__named__') {
+        if (!group.profiles.some((p) => Boolean(p.name.trim()) && !isPhoneLikeName(p.name, p.number))) {
+          return false;
+        }
+      } else if (tagFilter === '__phone_only__') {
+        if (!group.profiles.every((p) => isPhoneLikeName(p.name, p.number))) {
+          return false;
+        }
+      } else if (tagFilter === 'events') {
         if (!group.profiles.some((p) => Boolean(p.birthday) || p.events.length > 0)) return false;
       } else if (tagFilter !== 'all') {
         if (!group.profiles.some((p) => p.tag.toLowerCase() === tagFilter.toLowerCase())) {
@@ -312,24 +337,6 @@ export function SavedContactsSection({
     fileInputRef.current?.click();
   };
 
-  const handlePickFromPhone = async () => {
-    if (isGuest || !activeAccount) {
-      openAuthPrompt('signin', 'Login or create an account to import phone contacts.');
-      return;
-    }
-    const res = await pickPhoneContacts();
-    if (!res.supported) {
-      showNotice(res.error ?? 'Use .vcf or CSV import on this browser.');
-      return;
-    }
-    if (res.contacts.length === 0) {
-      if (res.error) showNotice(res.error);
-      return;
-    }
-    const counts = importContactProfiles(res.contacts);
-    showNotice(`Added ${counts.added} and updated ${counts.updated} phone contacts.`);
-  };
-
   const handleLoadAllFromPhone = async () => {
     if (isGuest || !activeAccount) {
       openAuthPrompt('signin', 'Login or create an account to load phone contacts.');
@@ -393,17 +400,6 @@ export function SavedContactsSection({
               >
                 <RefreshCw size={14} className={syncingPhoneContacts ? 'animate-spin' : ''} />
                 {syncingPhoneContacts ? 'Loading contacts...' : 'Load phone contacts'}
-              </button>
-            )}
-            {pickerAvailable && (
-              <button
-                type="button"
-                disabled={syncingPhoneContacts}
-                onClick={() => void handlePickFromPhone()}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-60 flex items-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                <Users size={14} className="text-[#FF6A00]" />
-                Pick one contact
               </button>
             )}
             <button
@@ -471,12 +467,15 @@ export function SavedContactsSection({
               <span className="flex items-center gap-1.5 min-w-0">
                 <Tag size={13} className="text-[#FF6A00] shrink-0" />
                 <span className="truncate">
-                  Tag:{' '}
                   {tagFilter === 'all'
-                    ? 'All'
-                    : tagFilter === 'events'
-                      ? 'Birthdays'
-                      : tagFilter}
+                    ? 'Filter: All'
+                    : tagFilter === '__named__'
+                      ? 'Filter: Named'
+                      : tagFilter === '__phone_only__'
+                        ? 'Filter: Numbers'
+                        : tagFilter === 'events'
+                          ? 'Filter: Birthdays'
+                          : `Tag: ${tagFilter}`}
                 </span>
               </span>
               <ChevronDown
@@ -526,6 +525,10 @@ export function SavedContactsSection({
                 {(
                   [
                     { value: 'all', label: 'All' },
+                    { value: '__named__', label: 'Named only' },
+                    ...(taggedPhoneOnlyCount > 0
+                      ? [{ value: '__phone_only__', label: `Tagged numbers (${taggedPhoneOnlyCount})` }]
+                      : []),
                     ...filterTags.map((t) => ({ value: t, label: t })),
                     { value: 'events', label: 'Birthdays' },
                   ] as const
@@ -644,6 +647,141 @@ export function SavedContactsSection({
         </div>
       )}
 
+      {/* Collapsible Manual Merge Two Numbers Into One Contact */}
+      <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
+        <button
+          type="button"
+          aria-expanded={mergeOpen}
+          aria-controls={mergeDrawerId}
+          onClick={() => {
+            triggerHaptic('tap');
+            setMergeOpen((v) => !v);
+          }}
+          className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-elevated)]/60 transition-colors"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+              <GitMerge size={15} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                Merge Two Numbers Into One Contact
+              </p>
+              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                Combine two numbers under one name
+              </p>
+            </div>
+          </div>
+          <ChevronDown
+            size={16}
+            className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-150 ${
+              mergeOpen ? 'rotate-180 text-[#FF6A00]' : ''
+            }`}
+          />
+        </button>
+
+        <AnimatePresence initial={false}>
+          {mergeOpen && (
+            <motion.div
+              id={mergeDrawerId}
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+              animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+              transition={{
+                duration: prefersReducedMotion ? 0.1 : 0.16,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              className="overflow-hidden border-t border-[#DDE4EA] dark:border-[var(--dark-border)]"
+            >
+              <div className="px-4 pb-4 pt-3 space-y-3">
+                {mergeCallContacts.length < 2 ? (
+                  <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
+                    Need at least 2 callers in your call history to merge.
+                  </p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <CustomSelect
+                        ariaLabel="Source number to merge from"
+                        value={mergeSource || mergeCallContacts[0]?.number || ''}
+                        variant="inset"
+                        fullWidth
+                        searchable
+                        searchPlaceholder="Search caller..."
+                        options={mergeCallContacts.map((c) => ({
+                          value: c.number,
+                          label: `From: ${formatDisplayNameOrPhone(c.name, c.number)}`,
+                          sublabel: c.number,
+                        }))}
+                        onChange={setMergeSource}
+                      />
+                      <CustomSelect
+                        ariaLabel="Target number to keep"
+                        value={mergeTarget || mergeCallContacts[1]?.number || ''}
+                        variant="inset"
+                        fullWidth
+                        searchable
+                        searchPlaceholder="Search target..."
+                        options={mergeCallContacts.map((c) => ({
+                          value: c.number,
+                          label: `Into: ${formatDisplayNameOrPhone(c.name, c.number)}`,
+                          sublabel: c.number,
+                        }))}
+                        onChange={(val) => {
+                          setMergeTarget(val);
+                          const found = mergeCallContacts.find((c) => c.number === val);
+                          if (found && found.name !== found.number) setMergeName(found.name);
+                        }}
+                      />
+                      <input
+                        type="text"
+                        value={mergeName}
+                        onChange={(e) => setMergeName(e.target.value)}
+                        placeholder="Unified contact name"
+                        className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2.5 text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0]"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {(() => {
+                        const src = mergeSource || mergeCallContacts[0]?.number || '';
+                        const tgt = mergeTarget || mergeCallContacts[1]?.number || '';
+                        const srcEntry = mergeCallContacts.find((c) => c.number === src);
+                        return (
+                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                            {src && tgt && src !== tgt && srcEntry
+                              ? `Moves ${srcEntry.count} call${srcEntry.count === 1 ? '' : 's'} into ${tgt}`
+                              : 'Select two different numbers to combine'}
+                          </p>
+                        );
+                      })()}
+                      <button
+                        type="button"
+                        disabled={
+                          (mergeSource || mergeCallContacts[0]?.number) ===
+                          (mergeTarget || mergeCallContacts[1]?.number)
+                        }
+                        onClick={() => {
+                          const src = mergeSource || mergeCallContacts[0]?.number || '';
+                          const tgt = mergeTarget || mergeCallContacts[1]?.number || '';
+                          if (!src || !tgt || src === tgt) return;
+                          mergeContacts(src, tgt, mergeName);
+                          setMergeSource('');
+                          setMergeTarget('');
+                          setMergeName('');
+                        }}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-40 text-xs font-semibold text-white whitespace-nowrap"
+                      >
+                        Merge contact history
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
       {/* Collapsible Unsaved Frequent Callers (3+ calls, not yet in Saved Contacts) */}
       {unsavedFrequentCallers.length > 0 && (
         <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
@@ -662,7 +800,7 @@ export function SavedContactsSection({
                 Unsaved frequent callers ({unsavedFrequentCallers.length})
               </p>
               <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Numbers with 3+ calls not saved yet · Tap to quick-tag or save
+                Unnamed numbers with 3+ calls · Tap to quick-tag or save
               </p>
             </div>
             <ChevronDown
@@ -836,14 +974,19 @@ export function SavedContactsSection({
                 .filter(Boolean)
                 .sort(
                   (a, b) =>
+                    Number(b.hasDaySpecialRecognition || b.hasSpecialRecognition) -
+                      Number(a.hasDaySpecialRecognition || a.hasSpecialRecognition) ||
                     b.currentStreak - a.currentStreak ||
-                    b.longestStreak - a.longestStreak ||
+                    b.totalTalkSeconds - a.totalTalkSeconds ||
+                    b.earnedDayBadgesCount +
+                      b.earnedBadgesCount -
+                      (a.earnedDayBadgesCount + a.earnedBadgesCount) ||
                     b.contactScore - a.contactScore,
                 )[0];
               const hasStatusMeta =
                 contactStatus &&
                 (contactStatus.currentStreak > 0 ||
-                  contactStatus.longestStreak >= 3 ||
+                  contactStatus.totalTalkSeconds > 0 ||
                   contactStatus.contactScore > 0);
 
               const displayNote =
@@ -880,17 +1023,33 @@ export function SavedContactsSection({
                 });
               };
               const isCompactLayout = savedContactsLayout === 'compact';
+              const totalContactBadges = contactStatus
+                ? contactStatus.earnedDayBadgesCount + contactStatus.earnedBadgesCount
+                : 0;
+              const hasAnySpecial = Boolean(
+                contactStatus &&
+                  (contactStatus.hasDaySpecialRecognition || contactStatus.hasSpecialRecognition),
+              );
               const statusSummary = hasStatusMeta
-                ? contactStatus.currentStreak >= 3
-                  ? `Active · ${contactStatus.currentStreak}d`
-                  : contactStatus.currentStreak > 0
-                    ? `${contactStatus.currentStreak}d streak`
-                    : contactStatus.longestStreak >= 3
-                      ? `Best ${contactStatus.longestStreak}d`
-                      : `${contactStatus.contactScore} pts`
+                ? contactStatus.hasDaySpecialRecognition && contactStatus.hasSpecialRecognition
+                  ? '★ 1+ mo · 3+ hrs'
+                  : contactStatus.hasDaySpecialRecognition
+                    ? '★ 1+ mo Special'
+                    : contactStatus.hasSpecialRecognition
+                      ? '★ 3+ hrs Special'
+                      : contactStatus.currentStreak > 0 && contactStatus.currentTierLabel
+                        ? `${contactStatus.currentStreak}d · ${contactStatus.currentTierLabel}`
+                        : contactStatus.currentStreak > 0
+                          ? `${contactStatus.currentStreak}d streak`
+                          : contactStatus.currentTierLabel
+                            ? `${contactStatus.currentTierLabel} tier`
+                            : contactStatus.totalTalkSeconds > 0
+                              ? formatDuration(contactStatus.totalTalkSeconds)
+                              : `${contactStatus.contactScore} pts`
                 : null;
-              const statusTone =
-                contactStatus && contactStatus.currentStreak >= 3
+              const statusTone = hasAnySpecial
+                ? 'text-amber-600 dark:text-amber-400'
+                : contactStatus && (contactStatus.currentStreak >= 3 || totalContactBadges > 0)
                   ? 'text-emerald-600 dark:text-emerald-400'
                   : 'text-[#FF6A00]';
               const handleDirectDial = (phoneNumber: string) => {
@@ -971,9 +1130,9 @@ export function SavedContactsSection({
                               No calls logged yet
                             </span>
                           )}
-                          {hasStatusMeta && contactStatus.earnedBadgesCount > 0 && (
+                          {hasStatusMeta && totalContactBadges > 0 && (
                             <span className="text-[#8A93A0] dark:text-[var(--dark-text-muted)] font-mono tabular-nums">
-                              · {contactStatus.earnedBadgesCount} badge{contactStatus.earnedBadgesCount === 1 ? '' : 's'}
+                              · {totalContactBadges} badge{totalContactBadges === 1 ? '' : 's'}
                             </span>
                           )}
                         </div>

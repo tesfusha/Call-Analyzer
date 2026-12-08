@@ -160,6 +160,8 @@ export function HelpSupportModal({
 }) {
   const {
     authUser,
+    isTelegramSession,
+    connectGoogleFromTelegram,
     profileName,
     userPhotoUrl,
     openAuthPrompt,
@@ -1089,22 +1091,28 @@ export function HelpSupportModal({
                     </div>
                     <div className="space-y-1 max-w-xs">
                       <p className="text-sm font-bold text-[#08246B] dark:text-white">
-                        Sign in to chat with Admin
+                        {isTelegramSession ? 'Connect Google to chat with Admin' : 'Sign in to chat with Admin'}
                       </p>
                       <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                        Sign in with a verified account so the admin can reply directly to your thread.
+                        {isTelegramSession
+                          ? 'Connect your Google account (your Telegram calls & contacts stay safe) so Admin Support can reply directly.'
+                          : 'Sign in with a verified account so the admin can reply directly to your thread.'}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => {
+                        if (isTelegramSession) {
+                          void connectGoogleFromTelegram();
+                          return;
+                        }
                         onClose();
                         openAuthPrompt('signin', 'Sign in to chat with Admin Support.');
                       }}
                       className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors"
                     >
                       <LogIn size={14} />
-                      <span>Login / Create Account</span>
+                      <span>{isTelegramSession ? 'Connect Google Account' : 'Login / Create Account'}</span>
                     </button>
                   </div>
                 ) : (
