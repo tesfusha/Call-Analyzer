@@ -27,6 +27,14 @@ import {
   isPromoHiggsfieldSceneId,
 } from '@/src/lib/promoHiggsfieldRenderer';
 import { AMHARIC_SCENE_LINES, ENGLISH_SCENE_LINES } from '@/src/lib/promoAudio';
+import {
+  buildRecordingShotListText,
+  computeClipVideoTime,
+  computeSceneRecordingTargetSec,
+  formatSceneTimeRange,
+  isPromoOutroSceneId,
+  resolveSceneScreenPlayback,
+} from '@/src/lib/promoScreenClips';
 import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
 import {
   INITIAL_SCROLL_DIRECTION_STATE,
@@ -599,10 +607,10 @@ test('promo voice-to-video sync maps one script line per scene and calculates pa
   assert.equal(computeSyncedSceneDuration(4.5), 5.02);
 });
 
-test('storytelling scenarios expose 6 4-act stories with synced Amharic and English narration scripts', () => {
+test('storytelling scenarios expose 7 4-act stories with synced Amharic and English narration scripts', () => {
   assert.deepEqual(
     PROMO_STORIES.map((story) => story.id),
-    ['interview', 'birthday', 'emergency', 'quietSelam', 'holiday', 'v109'],
+    ['interview', 'birthday', 'emergency', 'quietSelam', 'holiday', 'v109', 'curiosityReel'],
   );
 
   for (const story of PROMO_STORIES) {
@@ -3167,8 +3175,154 @@ test('per-contact day streaks unlock 3d, 5d, 1 week, 2 weeks, 1 month, and 1+ mo
   assert.equal(abebeTalk1h.milestoneKind, 'talk_time');
 });
 
+test('NotificationPopToast uses Option A (compact-inline) as the live default with swipe-up dismiss', () => {
+  const toastSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/NotificationPopToast.tsx'),
+    'utf8',
+  );
+  assert.match(toastSrc, /export const DEFAULT_POP_TOAST_STYLE: PopToastStyle = 'compact-inline';/);
+  assert.match(toastSrc, /item\?\.toastStyle \?\? DEFAULT_POP_TOAST_STYLE/);
+  assert.match(toastSrc, /info\.offset\.y < -28/);
 
+  const labSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/AdminPopToastStyleLab.tsx'),
+    'utf8',
+  );
+  assert.match(labSrc, /tag: 'Active Default · ~64px'/);
+});
 
+test('promo video scenes use only synthetic Ethiopian sample contacts and support new features + real screen across all 5 video modes', () => {
+  const rendererSrc = fs.readFileSync(path.join(ROOT, 'src/lib/promoSceneRenderer.ts'), 'utf8');
+  const explainerSrc = fs.readFileSync(path.join(ROOT, 'src/lib/promoExplainerRenderer.ts'), 'utf8');
+  const shotCraftSrc = fs.readFileSync(path.join(ROOT, 'src/lib/promoShotCraftRenderer.ts'), 'utf8');
+  const higgsfieldSrc = fs.readFileSync(path.join(ROOT, 'src/lib/promoHiggsfieldRenderer.ts'), 'utf8');
+  const storySrc = fs.readFileSync(path.join(ROOT, 'src/lib/promoStoryRenderer.ts'), 'utf8');
 
+  const combined = [rendererSrc, explainerSrc, shotCraftSrc, higgsfieldSrc, storySrc].join('\n');
+  for (const leaked of [
+    'Tesfish',
+    'Abdi Tariku',
+    'Abdu Insta',
+    'Gofere Sport',
+    'Zembel Promo',
+    'Ma Bro',
+    '911 234 567',
+    '638 1404',
+    '376 7447',
+    '009-3173',
+    '029 5070',
+  ]) {
+    assert.equal(combined.includes(leaked), false, `Found leaked contact string in promo renderers: ${leaked}`);
+  }
 
+  for (const src of [rendererSrc, explainerSrc, shotCraftSrc, higgsfieldSrc]) {
+    assert.match(src, /Dawit Bekele/);
+    assert.match(src, /42m 10s/);
+    assert.match(src, /8294/);
+    assert.match(src, /Selamawit/);
+    assert.match(src, /realScreenMedia/);
+    assert.match(src, /realScreenMaskPrivacy/);
+  }
+  assert.match(explainerSrc, /25 calls/);
+  assert.match(shotCraftSrc, /Instagram/);
+  assert.match(higgsfieldSrc, /8 AM/);
+
+  const studioSrc = fs.readFileSync(path.join(ROOT, 'src/components/PromoVideoStudio.tsx'), 'utf8');
+  assert.match(studioSrc, /Top Picks \(26s\)/);
+  assert.match(studioSrc, /Real App Screen/);
+  assert.match(studioSrc, /realScreenMaskPrivacy/);
+  assert.match(studioSrc, /Per-Scene Recording Guide/);
+  assert.match(studioSrc, /handleUploadSceneScreenClip/);
+  assert.match(studioSrc, /handleCopyRecordingShotList/);
+});
+
+test('per-scene screen recording resolver aligns clip times, trims, walkthrough fallback, outros, and copyable shot list', () => {
+  const scenes = [
+    { id: 'hook', indexLabel: '01', shortTitle: 'Brand Hook', startSec: 0, endSec: 3.5, durationSec: 3.5 },
+    { id: 'topCallers', indexLabel: '02', shortTitle: 'Top Callers', startSec: 3.5, endSec: 7.3, durationSec: 3.8 },
+    { id: 'missedReminders', indexLabel: '03', shortTitle: 'Callback & Quiet', startSec: 7.3, endSec: 11.3, durationSec: 4.0 },
+    { id: 'shotcraft_wordmark_outro', indexLabel: '04', shortTitle: 'Brand Outro', startSec: 11.3, endSec: 14.3, durationSec: 3.0 },
+  ];
+
+  assert.equal(isPromoOutroSceneId('hook'), false);
+  assert.equal(isPromoOutroSceneId('shotcraft_wordmark_outro'), true);
+  assert.equal(isPromoOutroSceneId('hf_ch_payoff'), true);
+  assert.equal(isPromoOutroSceneId('exp_def_close'), true);
+  assert.equal(computeSceneRecordingTargetSec(3.8), 5);
+  assert.equal(formatSceneTimeRange(3.5, 7.3), '0:04–0:07');
+
+  // Trim offset wraps smoothly within [trimStartSec, durationSec]
+  assert.ok(Math.abs(computeClipVideoTime(1.5, 10, 2.0) - 3.5) < 0.001);
+  assert.ok(Math.abs(computeClipVideoTime(9.0, 10, 2.0) - 3.0) < 0.001);
+
+  const sceneClips = {
+    topCallers: { kind: 'video' as const, name: 'talk_time.mp4', durationSec: 6.0, trimStartSec: 1.0 },
+  };
+  const globalClip = {
+    kind: 'video' as const,
+    name: 'full_demo.mp4',
+    durationSec: 20.0,
+    trimStartSec: 2.0,
+    enabled: true,
+  };
+
+  // Scene 1 disabled from walkthrough -> stays animated (null)
+  assert.equal(
+    resolveSceneScreenPlayback({
+      tSec: 1.2,
+      activeScenes: scenes,
+      sceneClips,
+      globalClip,
+      disabledGlobalSceneIds: { hook: true },
+    }),
+    null,
+  );
+
+  // Scene 2 uses dedicated per-scene clip starting from trimStartSec (1.0) + localElapsed (1.5) = 2.5s
+  const scene2 = resolveSceneScreenPlayback({
+    tSec: 5.0,
+    activeScenes: scenes,
+    sceneClips,
+    globalClip,
+  });
+  assert.ok(scene2);
+  assert.equal(scene2.sourceKey, 'topCallers');
+  assert.ok(Math.abs(scene2.targetVideoSec - 2.5) < 0.001);
+
+  // Scene 3 falls back to continuous walkthrough at trimStartSec (2.0) + tSec (8.0) = 10.0s
+  const scene3 = resolveSceneScreenPlayback({
+    tSec: 8.0,
+    activeScenes: scenes,
+    sceneClips,
+    globalClip,
+  });
+  assert.ok(scene3);
+  assert.equal(scene3.sourceKey, '__global__');
+  assert.ok(Math.abs(scene3.targetVideoSec - 10.0) < 0.001);
+
+  // Scene 4 outro never covered by global walkthrough
+  assert.equal(
+    resolveSceneScreenPlayback({
+      tSec: 12.5,
+      activeScenes: scenes,
+      sceneClips,
+      globalClip,
+    }),
+    null,
+  );
+
+  const shotList = buildRecordingShotListText({
+    title: 'Daily Calls Promo',
+    totalDurationSec: 14.3,
+    activeScenes: scenes,
+    englishScripts: { hook: 'See every call clearly.', topCallers: '42m 10s with Dawit Bekele.' },
+    amharicScripts: { hook: 'ጥሪዎን በግልጽ ይመልከቱ።' },
+    sceneClips,
+  });
+  assert.match(shotList, /01\. Brand Hook — 3\.5s/);
+  assert.match(shotList, /Record ~5s/);
+  assert.match(shotList, /Loaded: talk_time\.mp4/);
+  assert.match(shotList, /Auto QR Outro/);
+  assert.match(shotList, /EN: 42m 10s with Dawit Bekele\./);
+});
 

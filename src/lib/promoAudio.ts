@@ -51,16 +51,16 @@ export const PROMO_MUSIC_PRESETS: ReadonlyArray<{
 ];
 
 export const AMHARIC_SCENE_LINES: Record<string, string> = {
-  hook: 'እያንዳንዱን ጥሪ እና ወጪ፣ በግልጽ ይቆጣጠሩ! ኮል አናላይዘር ኢትዮጵያ።',
+  hook: 'እያንዳንዱን የዕለት ጥሪ እና የብር ወጪ፣ በግልጽ ይቆጣጠሩ! ኮል አናላይዘር ኢትዮጵያ።',
   tariffs: 'የኢትዮ ቴሌኮም እና የሳፋሪኮም ሲሞችዎን፣ የጥሪ ጊዜና የብር ወጪ በአንድ ቦታ ይከታተሉ።',
-  topCallers: 'በብዛት የሚደውሉልዎትን እና የሚያናግሯቸውን ሰዎች፣ በቀላሉ ይለዩ።',
+  topCallers: 'ከእያንዳንዱ ሰው ጋር ስንት ደቂቃ እንዳወሩ እና በብዛት የሚደውሉልዎትን በቀላሉ ይለዩ።',
   trends: 'የሳምንቱን እና የወሩን የጥሪ ጊዜ አዝማሚያ፣ በግልጽ ግራፍ ይመልከቱ።',
-  ussd: 'የኢትዮ ቴሌኮም እና ሳፋሪኮም፣ ዩ ኤስ ኤስ ዲ ኮዶችን በአንድ ንክኪ ይጠቀሙ!',
+  ussd: 'የኢትዮ ቴሌኮም እና ሳፋሪኮም USSD፣ ራይድ 8294፣ ያንጎ 8610 እና ዴሊቨሪ በአንድ ንክኪ ይደውሉ!',
   hotlines: 'የአደጋ ጊዜ ቁጥሮችን፣ ዘጠኝ መቶ ዘጠና አንድ እና ዘጠኝ መቶ ሰባትን በፍጥነት ያግኙ!',
-  streaks: 'የዕለት ተዕለት የጥሪ ልምድዎን እና ስኬቶችዎን፣ በደስታ ይከታተሉ።',
+  streaks: 'የዕለት ተዕለት የጥሪ ልምድዎን እና የሰዓት ማይልስቶኖችን በደስታ ይከታተሉ።',
   calendar: 'የኢትዮጵያ ካላንደር እና ዋና ዋና በዓላትን፣ ሁልጊዜ ያስታውሱ።',
-  birthdayWish: 'ለቤተሰብ እና ለጓደኞች፣ የልደት እና የበዓል መልካም ምኞት በአማርኛ ይላኩ!',
-  missedReminders: 'ያመለጡ ጥሪዎችን እና ረጅም ጊዜ ያላገኟቸውን ወዳጆች፣ እንዳይረሱ ያስታውስዎታል።',
+  birthdayWish: 'በ7 ሰዓት የበዓል ማስታወሻ ለቤተሰብ እና ለጓደኞች፣ በSMS፣ WhatsApp እና Telegram ምኞት ይላኩ!',
+  missedReminders: 'የትናንት ማጠቃለያን፣ ያመለጡ ጥሪዎችን፣ ቀጠሮ እና ረጅም ጊዜ ያላገኟቸውን ወዳጆች እንዳይረሱ ያስታውስዎታል።',
   reports: 'የጥሪ ሪፖርትዎን፣ በፒ ዲ ኤፍ እና በሲ ኤስ ቪ በቀላሉ ያውርዱ።',
   profileSetup: 'ስምዎን፣ ስልክዎን፣ አጭር ባዮ እና አቫታር በቅጽበት ያስቀምጡ — ከአምስት ደቂቃ በኋላ በራሱ በጣት አሻራ ወይም ፒን ይቆለፋል።',
   savedContacts: 'በSaved Contacts ላይ Wish፣ Schedule እና Details ከፊት ይገኛሉ — Compact ወይም Labeled መልክ በራስዎ ይምረጡ።',
@@ -72,16 +72,16 @@ export const AMHARIC_SCENE_LINES: Record<string, string> = {
 };
 
 export const ENGLISH_SCENE_LINES: Record<string, string> = {
-  hook: 'Understand every call and every Birr spent with Call Analyzer Ethiopia.',
+  hook: 'See today’s daily calls, talk time, and every Birr spent with Call Analyzer Ethiopia.',
   tariffs: 'Track Ethio Telecom and Safaricom talk time, airtime spend, and voice packages in one view.',
-  topCallers: 'See your most frequent callers and longest conversations at a glance.',
+  topCallers: 'See exact time talked with every contact plus day streaks and talk-time milestones.',
   trends: 'Explore daily and weekly talk-time trends with clear interactive charts.',
   ussd: 'Launch Ethio Telecom and Safaricom USSD codes plus Ride 8294, Yango 8610, and delivery calls in one tap.',
   hotlines: 'Access Ethiopian emergency hotlines like 991 and 907 instantly when it matters.',
-  streaks: 'Stay consistent with calling streaks and relationship milestones.',
+  streaks: 'Stay consistent with calling streaks and 1-hour plus talk-time milestones.',
   calendar: 'Keep Ethiopian calendar dates and upcoming holidays right beside your calls.',
-  birthdayWish: 'Send pre-filled Amharic or English birthday and holiday wishes over SMS, WhatsApp, Telegram, or Instagram.',
-  missedReminders: 'Never miss a callback or forget to reconnect with quiet contacts.',
+  birthdayWish: 'Get 7 AM holiday alerts and send pre-filled Amharic or English wishes over SMS, WhatsApp, Telegram, or Instagram.',
+  missedReminders: 'Check your 8 AM yesterday summary, 10-minute unanswered check-ins, scheduled callbacks, and quiet contacts.',
   reports: 'Export clean PDF statements, CSV files, and private backups anytime.',
   profileSetup: 'Set up your username, phone, short bio, and avatar with instant saving and automatic 5-minute Fingerprint or PIN app lock.',
   savedContacts: 'Access Wish, Schedule, and Details right up front on Saved Contacts — switch between Compact icons or Labeled buttons anytime.',
@@ -264,6 +264,15 @@ export const ENGLISH_INTERACTIVE_DUO_LINES: Record<string, string> = {
   story_v109_bundles:
     'Host: Plus the Wishes Bell opens instantly with horizontal Ethiopian holidays and pre-filled WhatsApp, Telegram, or SMS greetings! || CoHost: <gasp> Everything you need in one fast release.',
   story_v109_cta: `Host: Experience Call Analyzer Ethiopia v${APP_VERSION} Build ${APP_VERSION_CODE} today. || CoHost: Ride short calls, Usage Packages, pre-filled wishes, and 100% local privacy!`,
+
+  // Story 7: Daily Calls, Summaries & Smart Alerts
+  story_curiosity_daily:
+    'Host: Ever wonder the exact minutes you talked with your closest contacts? || CoHost: |yeah| Call Analyzer shows 42 minutes with Dawit Bekele, 14 daily calls today, and Dual-SIM usage packages.',
+  story_curiosity_recap:
+    'Host: Every morning at 8 AM you get a crisp recap of yesterday’s 25 calls and 5 missed! || CoHost: |mhm| Plus 1-tap Ride 8294, Yango 8610, and food delivery calls.',
+  story_curiosity_alerts:
+    'Host: Unanswered 10-minute check-in, scheduled callbacks, quiet contacts, and 7 AM holiday wishes! || CoHost: <gasp> Clean Option A banners right on your screen without clutter.',
+  story_curiosity_cta: `Host: Daily calls, exact talk time, Ride 8294, yesterday’s recap, and smart alerts all offline! || CoHost: Download Call Analyzer Ethiopia v${APP_VERSION} today.`,
 };
 
 export function buildInteractiveEnglishSceneScripts(

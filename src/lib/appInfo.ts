@@ -20,7 +20,7 @@ export const LATEST_RELEASE_NOTES = [
     id: 'unanswered-checkins-and-holiday-alerts',
     title: 'Unanswered Call Check-Ins & 7:00 AM Holiday Alerts',
     detail:
-      'Get automatic check-in reminders (5/10/15/30 min) when someone does not answer your outgoing call, plus 7:00 AM Ethiopian holiday system notifications.',
+      'Get automatic check-in reminders (5/10/15/30 min) when someone does not answer your outgoing call, 7:00 AM Ethiopian holiday alerts, and sleek compact swipe-up pop notifications.',
   },
   {
     id: 'dual-streaks-and-talk-milestones',

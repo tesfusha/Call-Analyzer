@@ -275,6 +275,21 @@ export function buildPromoSfxTimeline(
         at(0.60, 'success', 0.8);
         break;
 
+      // Story 7: Daily Calls, Summaries & Smart Alerts
+      case 'story_curiosity_daily':
+        at(0.18, 'whoosh', 0.65);
+        at(0.50, 'chime', 0.78);
+        break;
+      case 'story_curiosity_recap':
+        at(0.16, 'smsPop', 0.82);
+        at(0.58, 'dtmf', 0.76);
+        break;
+      case 'story_curiosity_alerts':
+        at(0.16, 'vibrate', 0.66);
+        at(0.42, 'tap', 0.8);
+        at(0.72, 'success', 0.8);
+        break;
+
       // Closing story CTA end-cards
       case 'story_interview_cta':
       case 'story_birthday_cta':
@@ -282,6 +297,7 @@ export function buildPromoSfxTimeline(
       case 'story_selam_cta':
       case 'story_holiday_cta':
       case 'story_v109_cta':
+      case 'story_curiosity_cta':
         at(0.22, 'success', 0.84);
         break;
 
@@ -637,6 +653,11 @@ const STORY_SOCIAL_COPY: Record<
     en: `🚀 Call Analyzer v${APP_VERSION} (Build ${APP_VERSION_CODE}) is live! 1-tap Ride (8294), Yango (8610) & Delivery calls, redesigned Usage Packages & SIM budgets, and pre-filled SMS/WhatsApp/Telegram/Instagram wishes.`,
     extraTags: ['#CallAnalyzer', `#v${APP_VERSION.replace(/\./g, '')}`, `#Build${APP_VERSION_CODE}`, '#EthiopiaTech'],
   },
+  curiosityReel: {
+    am: '📊 ከዳዊት ጋር ስንት ደቂቃ እንዳወሩ፣ የዛሬ ጥሪዎች፣ የUsage ወጪ፣ ራይድ 8294 እና ዴሊቨሪ፣ የ8 AM የትናንት ማጠቃለያ፣ ዝም ያሉ ወዳጆች፣ 7 AM ምኞት፣ ቀጠሮ (+15m) እና ያመለጡ ጥሪዎች በ1 አፕ!',
+    en: '📊 Exact minutes talked with loved ones, daily calls & usage, 1-tap Ride 8294 & delivery, 8 AM yesterday call summary, quiet contacts, 7 AM pre-filled wishes, call scheduling (+15m) & missed/unanswered check-ins!',
+    extraTags: ['#TalkTime', '#YesterdayRecap', '#RideEthiopia', '#SmartAlerts'],
+  },
 };
 
 const SHOTCRAFT_PACK_SOCIAL_COPY: Record<
@@ -793,3 +814,116 @@ export function buildSocialPostCaption(opts: {
   parts.push('', `📲 ${cta}`, `👉 ${safeUrl} (${handle})`, '', hashtags);
   return parts.join('\n');
 }
+
+/**
+ * Composites an optional uploaded Android screenshot or screen recording cleanly inside a framed
+ * titanium/orange-rimmed device card across ShotCraft, Explainers, and Higgsfield modes.
+ */
+export function drawFramedRealScreenOverlay(opts: {
+  ctx: CanvasRenderingContext2D;
+  width: number;
+  height: number;
+  media: CanvasImageSource;
+  maskPrivacy?: boolean;
+  isBright?: boolean;
+  localT?: number;
+}): void {
+  const { ctx, width: W, height: H, media, maskPrivacy = true, isBright = false, localT = 0.5 } = opts;
+  const unit = Math.min(W, H);
+
+  const mediaW =
+    typeof HTMLVideoElement !== 'undefined' && media instanceof HTMLVideoElement
+      ? media.videoWidth
+      : typeof HTMLImageElement !== 'undefined' && media instanceof HTMLImageElement
+        ? media.naturalWidth || media.width
+        : (media as { width?: number }).width ?? 0;
+  const mediaH =
+    typeof HTMLVideoElement !== 'undefined' && media instanceof HTMLVideoElement
+      ? media.videoHeight
+      : typeof HTMLImageElement !== 'undefined' && media instanceof HTMLImageElement
+        ? media.naturalHeight || media.height
+        : (media as { height?: number }).height ?? 0;
+  if (mediaW <= 0 || mediaH <= 0) return;
+
+  // Preserve 19.5:9 portrait showcase inside top header & bottom caption zone
+  const topSafe = Math.round(H * 0.11);
+  const botSafe = Math.round(H * 0.16);
+  const availH = Math.max(160, H - topSafe - botSafe);
+  const availW = Math.max(120, W * 0.86);
+  const targetAspect = 1080 / 2340;
+  const sw = Math.min(availW, Math.round(availH * targetAspect));
+  const sh = Math.round(sw / targetAspect);
+  const floatOffset = Math.sin(localT * Math.PI * 2) * Math.round(unit * 0.005);
+  const sx = Math.round((W - sw) / 2);
+  const sy = Math.round(topSafe + (availH - sh) / 2 + floatOffset);
+  const bezel = Math.max(5, Math.round(sw * 0.032));
+  const radius = Math.max(14, Math.round(sw * 0.092));
+
+  const traceRoundRect = (x: number, y: number, w: number, h: number, r: number) => {
+    const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.lineTo(x + rad, y + h);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.lineTo(x, y + rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  };
+
+  ctx.save();
+  ctx.shadowColor = isBright ? 'rgba(8, 36, 107, 0.24)' : 'rgba(0, 0, 0, 0.62)';
+  ctx.shadowBlur = Math.round(unit * 0.06);
+  ctx.shadowOffsetY = Math.round(unit * 0.02);
+  traceRoundRect(sx - bezel, sy - bezel, sw + bezel * 2, sh + bezel * 2, radius + bezel);
+  ctx.fillStyle = '#0D1422';
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = 'rgba(255, 106, 0, 0.72)';
+  ctx.lineWidth = Math.max(2, unit * 0.004);
+  ctx.stroke();
+
+  traceRoundRect(sx, sy, sw, sh, radius);
+  ctx.clip();
+
+  const srcRatio = mediaW / mediaH;
+  const dstRatio = sw / sh;
+  let drawW = sw;
+  let drawH = sh;
+  let drawX = sx;
+  let drawY = sy;
+  if (srcRatio > dstRatio) {
+    drawH = sh;
+    drawW = sh * srcRatio;
+    drawX = sx - (drawW - sw) / 2;
+  } else {
+    drawW = sw;
+    drawH = sw / srcRatio;
+    drawY = sy - (drawH - sh) / 2;
+  }
+  ctx.drawImage(media, drawX, drawY, drawW, drawH);
+
+  if (maskPrivacy) {
+    const maskH = Math.round(sh * 0.105);
+    const maskY = sy + Math.round(sh * 0.055);
+    traceRoundRect(sx + sw * 0.04, maskY, sw * 0.92, maskH, Math.round(sw * 0.032));
+    ctx.fillStyle = 'rgba(8, 36, 107, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 106, 0, 0.68)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `700 ${Math.max(10, Math.round(sw * 0.031))}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.fillText('Dawit Bekele · +251 911 000 101', sx + sw * 0.08, maskY + maskH * 0.36, sw * 0.84);
+    ctx.fillStyle = '#93C5FD';
+    ctx.font = `600 ${Math.max(9, Math.round(sw * 0.022))}px "JetBrains Mono", monospace`;
+    ctx.fillText('Sample Ethiopian Demo · 100% On-Device Privacy', sx + sw * 0.08, maskY + maskH * 0.72, sw * 0.84);
+  }
+  ctx.restore();
+}
+

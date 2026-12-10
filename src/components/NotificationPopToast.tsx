@@ -19,6 +19,7 @@ import { playUiSound } from '@/src/lib/uiSounds';
 import type { InAppNotificationPop, PopToastStyle } from '@/src/types/call';
 
 const AUTO_DISMISS_MS = 7500;
+export const DEFAULT_POP_TOAST_STYLE: PopToastStyle = 'compact-inline';
 
 function PopLeadingBadge({
   item,
@@ -501,7 +502,7 @@ export function NotificationPopToast({
   const [expanded, setExpanded] = useState(false);
   const lastSoundIdRef = useRef<string | null>(null);
 
-  const styleVariant: PopToastStyle = item?.toastStyle ?? 'classic';
+  const styleVariant: PopToastStyle = item?.toastStyle ?? DEFAULT_POP_TOAST_STYLE;
   const isModern = styleVariant !== 'classic';
 
   useEffect(() => {

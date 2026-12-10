@@ -24,7 +24,7 @@ const TOAST_OPTIONS: Array<{
     style: 'compact-inline',
     code: 'Option A',
     name: 'Compact Inline Toast',
-    tag: 'Recommended · ~64px',
+    tag: 'Active Default · ~64px',
     note: 'Single-row inline action + 2 clamped lines + bottom timer hairline. Swipe up to dismiss.',
   },
   {
@@ -43,10 +43,10 @@ const TOAST_OPTIONS: Array<{
   },
   {
     style: 'classic',
-    code: 'Current',
-    name: 'Classic Card (Baseline)',
-    tag: 'Current · ~170px',
-    note: 'Existing 4-row card for direct side-by-side comparison.',
+    code: 'Classic',
+    name: 'Classic Card (Legacy)',
+    tag: 'Legacy · ~170px',
+    note: 'Previous 4-row card kept here for side-by-side comparison.',
   },
 ];
 

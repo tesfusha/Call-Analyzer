@@ -10,6 +10,7 @@ import {
   Copy,
   Download,
   Film,
+  Image as ImageIcon,
   Maximize2,
   Minimize2,
   Music,
@@ -19,6 +20,10 @@ import {
   QrCode,
   RotateCcw,
   Share2,
+  Shield,
+  Trash2,
+  Upload,
+  Video,
   Volume2,
   VolumeX,
   X,
@@ -61,6 +66,14 @@ import {
   type PromoPaletteKey,
   type PromoSceneId,
 } from '@/src/lib/promoSceneRenderer';
+import {
+  buildRecordingShotListText,
+  computeSceneRecordingTargetSec,
+  formatSceneTimeRange,
+  isPromoOutroSceneId,
+  resolveSceneScreenPlayback,
+  type SceneScreenClipMeta,
+} from '@/src/lib/promoScreenClips';
 import {
   PROMO_SHOTCRAFT_PACKS,
   getPromoShotCraftPackById,
@@ -123,6 +136,11 @@ const PROMO_PRESETS: Array<{
   features: PromoFeatureId[];
 }> = [
   { id: 'all', label: `All (${FEATURE_CATALOG.length})`, features: ALL_FEATURE_IDS },
+  {
+    id: 'topPicks',
+    label: 'Top Picks (26s)',
+    features: ['hook', 'topCallers', 'tariffs', 'ussd', 'missedReminders', 'birthdayWish', 'privacy'],
+  },
   {
     id: 'v109',
     label: `v${APP_VERSION} B${APP_VERSION_CODE} New (19s)`,
@@ -456,9 +474,40 @@ export function PromoVideoStudio() {
     am: Record<string, string>;
   }>({ en: {}, am: {} });
 
+  // Optional real Android app screenshots or screen recordings (continuous walkthrough + per-scene clips)
+  const [realScreenName, setRealScreenName] = useState<string | null>(null);
+  const [realScreenKind, setRealScreenKind] = useState<'image' | 'video' | null>(null);
+  const [realScreenDurationSec, setRealScreenDurationSec] = useState<number | null>(null);
+  const [realScreenTrimStartSec, setRealScreenTrimStartSec] = useState<number>(0);
+  const [realScreenEnabled, setRealScreenEnabled] = useState<boolean>(true);
+  const [realScreenMaskPrivacy, setRealScreenMaskPrivacy] = useState<boolean>(true);
+  const [realScreenVersion, setRealScreenVersion] = useState<number>(0);
+  const [sceneScreenClips, setSceneScreenClips] = useState<Record<string, SceneScreenClipMeta>>({});
+  const [disabledGlobalSceneIds, setDisabledGlobalSceneIds] = useState<Record<string, boolean>>({});
+  const [screenManagerOpen, setScreenManagerOpen] = useState<boolean>(false);
+  const [shotListLang, setShotListLang] = useState<'en' | 'am'>('en');
+  const [copiedShotList, setCopiedShotList] = useState<boolean>(false);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const readyCardRef = useRef<HTMLDivElement | null>(null);
   const logoImgRef = useRef<HTMLImageElement | null>(null);
+  const realScreenObjectUrlRef = useRef<string | null>(null);
+  const realScreenImageRef = useRef<HTMLImageElement | null>(null);
+  const realScreenVideoRef = useRef<HTMLVideoElement | null>(null);
+  const realScreenInputRef = useRef<HTMLInputElement | null>(null);
+  const sceneScreenAssetsRef = useRef<
+    Record<
+      string,
+      {
+        url: string;
+        kind: 'image' | 'video';
+        image: HTMLImageElement | null;
+        video: HTMLVideoElement | null;
+      }
+    >
+  >({});
+  const sceneScreenInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingSceneUploadIdRef = useRef<string | null>(null);
   const [logoLoaded, setLogoLoaded] = useState<boolean>(false);
   const timeRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
@@ -846,6 +895,438 @@ export function PromoVideoStudio() {
     setCurrentTimeSec(0);
   }, []);
 
+  const globalScreenClipMeta = useMemo(
+    () =>
+      realScreenName && realScreenKind
+        ? {
+            kind: realScreenKind,
+            name: realScreenName,
+            durationSec: realScreenDurationSec,
+            trimStartSec: realScreenTrimStartSec,
+            enabled: realScreenEnabled,
+          }
+        : null,
+    [realScreenDurationSec, realScreenEnabled, realScreenKind, realScreenName, realScreenTrimStartSec],
+  );
+
+  const activePerSceneClipCount = useMemo(
+    () => activeScenes.filter((sc) => Boolean(sceneScreenClips[sc.id])).length,
+    [activeScenes, sceneScreenClips],
+  );
+
+  const recordableSceneCount = useMemo(
+    () => activeScenes.filter((sc) => !isPromoOutroSceneId(sc.id)).length,
+    [activeScenes],
+  );
+
+  const englishSceneScripts = useMemo(
+    () => ({ ...ENGLISH_SCENE_LINES, ...ENGLISH_INTERACTIVE_DUO_LINES, ...liveCaptionScripts.en }),
+    [liveCaptionScripts.en],
+  );
+
+  const amharicSceneScripts = useMemo(
+    () => ({ ...AMHARIC_SCENE_LINES, ...liveCaptionScripts.am }),
+    [liveCaptionScripts.am],
+  );
+
+  const pauseAllScreenVideos = useCallback((exceptKey?: string | null) => {
+    if (exceptKey !== '__global__' && realScreenVideoRef.current && !realScreenVideoRef.current.paused) {
+      try {
+        realScreenVideoRef.current.pause();
+      } catch {
+        // ignore pause errors
+      }
+    }
+    for (const [sceneId, asset] of Object.entries(sceneScreenAssetsRef.current)) {
+      if (sceneId !== exceptKey && asset.video && !asset.video.paused) {
+        try {
+          asset.video.pause();
+        } catch {
+          // ignore pause errors
+        }
+      }
+    }
+  }, []);
+
+  const clearRealScreenMedia = useCallback(() => {
+    const prevVideo = realScreenVideoRef.current;
+    if (prevVideo) {
+      try {
+        prevVideo.pause();
+        prevVideo.removeAttribute('src');
+        prevVideo.load();
+      } catch {
+        // ignore video cleanup errors
+      }
+      realScreenVideoRef.current = null;
+    }
+    realScreenImageRef.current = null;
+    if (realScreenObjectUrlRef.current) {
+      URL.revokeObjectURL(realScreenObjectUrlRef.current);
+      realScreenObjectUrlRef.current = null;
+    }
+    setRealScreenName(null);
+    setRealScreenKind(null);
+    setRealScreenDurationSec(null);
+    setRealScreenTrimStartSec(0);
+    setRealScreenVersion((v) => v + 1);
+  }, []);
+
+  const removeSceneScreenClip = useCallback((sceneId: string) => {
+    const prev = sceneScreenAssetsRef.current[sceneId];
+    if (prev) {
+      if (prev.video) {
+        try {
+          prev.video.pause();
+          prev.video.removeAttribute('src');
+          prev.video.load();
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+      if (prev.url) {
+        URL.revokeObjectURL(prev.url);
+      }
+      delete sceneScreenAssetsRef.current[sceneId];
+    }
+    setSceneScreenClips((curr) => {
+      if (!curr[sceneId]) return curr;
+      const next = { ...curr };
+      delete next[sceneId];
+      return next;
+    });
+    setRealScreenVersion((v) => v + 1);
+  }, []);
+
+  const clearAllSceneScreenClips = useCallback(() => {
+    for (const sceneId of Object.keys(sceneScreenAssetsRef.current)) {
+      const prev = sceneScreenAssetsRef.current[sceneId];
+      if (prev?.video) {
+        try {
+          prev.video.pause();
+          prev.video.removeAttribute('src');
+          prev.video.load();
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+      if (prev?.url) {
+        URL.revokeObjectURL(prev.url);
+      }
+    }
+    sceneScreenAssetsRef.current = {};
+    setSceneScreenClips({});
+    setDisabledGlobalSceneIds({});
+    clearRealScreenMedia();
+  }, [clearRealScreenMedia]);
+
+  const getVideoElementForSourceKey = useCallback((sourceKey: string): HTMLVideoElement | null => {
+    if (sourceKey === '__global__') {
+      return realScreenVideoRef.current;
+    }
+    return sceneScreenAssetsRef.current[sourceKey]?.video ?? null;
+  }, []);
+
+  const getMediaSourceForKey = useCallback(
+    (sourceKey: string, kind: 'image' | 'video'): CanvasImageSource | null => {
+      if (sourceKey === '__global__') {
+        if (kind === 'video') {
+          return realScreenVideoRef.current && realScreenVideoRef.current.readyState >= 2
+            ? realScreenVideoRef.current
+            : null;
+        }
+        return realScreenImageRef.current;
+      }
+      const asset = sceneScreenAssetsRef.current[sourceKey];
+      if (!asset) return null;
+      if (kind === 'video') {
+        return asset.video && asset.video.readyState >= 2 ? asset.video : null;
+      }
+      return asset.image;
+    },
+    [],
+  );
+
+  const seekRealScreenVideoTo = useCallback(
+    async (targetSec: number): Promise<void> => {
+      const resolved = resolveSceneScreenPlayback({
+        tSec: targetSec,
+        activeScenes,
+        sceneClips: sceneScreenClips,
+        globalClip: globalScreenClipMeta,
+        disabledGlobalSceneIds,
+      });
+      if (!resolved || resolved.kind !== 'video') return;
+      const video = getVideoElementForSourceKey(resolved.sourceKey);
+      if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+      const desired = Math.max(0, Math.min(Math.max(0, video.duration - 0.02), resolved.targetVideoSec));
+      if (Math.abs(video.currentTime - desired) < 0.014 && video.readyState >= 2) return;
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          video.removeEventListener('seeked', finish);
+          window.clearTimeout(timer);
+          resolve();
+        };
+        const timer = window.setTimeout(finish, 140);
+        video.addEventListener('seeked', finish, { once: true });
+        try {
+          video.currentTime = desired;
+        } catch {
+          finish();
+        }
+      });
+    },
+    [activeScenes, disabledGlobalSceneIds, getVideoElementForSourceKey, globalScreenClipMeta, sceneScreenClips],
+  );
+
+  const syncActiveScreenVideoForPlayback = useCallback(
+    (tSec: number, forceSeek = false) => {
+      const resolved = resolveSceneScreenPlayback({
+        tSec,
+        activeScenes,
+        sceneClips: sceneScreenClips,
+        globalClip: globalScreenClipMeta,
+        disabledGlobalSceneIds,
+      });
+      if (!resolved || resolved.kind !== 'video') {
+        pauseAllScreenVideos(null);
+        return;
+      }
+      pauseAllScreenVideos(resolved.sourceKey);
+      const video = getVideoElementForSourceKey(resolved.sourceKey);
+      if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+      const desired = Math.max(0, Math.min(Math.max(0, video.duration - 0.02), resolved.targetVideoSec));
+      if (forceSeek || Math.abs(video.currentTime - desired) > 0.36) {
+        try {
+          video.currentTime = desired;
+        } catch {
+          // ignore seek errors
+        }
+      }
+      if (video.paused) {
+        void video.play().catch(() => undefined);
+      }
+    },
+    [
+      activeScenes,
+      disabledGlobalSceneIds,
+      getVideoElementForSourceKey,
+      globalScreenClipMeta,
+      pauseAllScreenVideos,
+      sceneScreenClips,
+    ],
+  );
+
+  const handleUploadRealScreenMedia = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      const mime = (file.type || '').toLowerCase();
+      const isVideo = mime.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
+      const isImage = mime.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(file.name);
+      if (!isVideo && !isImage) {
+        showNotice('Select a PNG/JPG screenshot or MP4/WebM screen recording.');
+        return;
+      }
+      clearRealScreenMedia();
+      const url = URL.createObjectURL(file);
+      realScreenObjectUrlRef.current = url;
+
+      if (isImage) {
+        const img = new window.Image();
+        img.onload = () => {
+          if (!mountedRef.current || realScreenObjectUrlRef.current !== url) return;
+          realScreenImageRef.current = img;
+          setRealScreenName(file.name);
+          setRealScreenKind('image');
+          setRealScreenDurationSec(null);
+          setRealScreenTrimStartSec(0);
+          setRealScreenEnabled(true);
+          setRealScreenVersion((v) => v + 1);
+          showNotice(`Loaded walkthrough screenshot: ${file.name}`, 'success');
+        };
+        img.onerror = () => {
+          clearRealScreenMedia();
+          showNotice('Could not read that image file.');
+        };
+        img.src = url;
+        return;
+      }
+
+      const video = document.createElement('video');
+      video.muted = true;
+      video.playsInline = true;
+      video.loop = true;
+      video.preload = 'auto';
+      video.onloadeddata = () => {
+        if (!mountedRef.current || realScreenObjectUrlRef.current !== url) return;
+        realScreenVideoRef.current = video;
+        const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null;
+        setRealScreenName(file.name);
+        setRealScreenKind('video');
+        setRealScreenDurationSec(dur);
+        setRealScreenTrimStartSec(0);
+        setRealScreenEnabled(true);
+        setRealScreenVersion((v) => v + 1);
+        showNotice(
+          `Loaded walkthrough video: ${file.name}${dur ? ` (${dur.toFixed(1)}s)` : ''}`,
+          'success',
+        );
+      };
+      video.onerror = () => {
+        clearRealScreenMedia();
+        showNotice('Could not decode that screen recording.');
+      };
+      video.src = url;
+      video.load();
+    },
+    [clearRealScreenMedia, showNotice],
+  );
+
+  const handleUploadSceneScreenClip = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      const targetSceneId = pendingSceneUploadIdRef.current;
+      pendingSceneUploadIdRef.current = null;
+      if (!file || !targetSceneId) return;
+
+      const mime = (file.type || '').toLowerCase();
+      const isVideo = mime.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
+      const isImage = mime.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(file.name);
+      if (!isVideo && !isImage) {
+        showNotice('Select a PNG/JPG screenshot or MP4/WebM screen recording.');
+        return;
+      }
+
+      removeSceneScreenClip(targetSceneId);
+      const url = URL.createObjectURL(file);
+      const targetScene = activeScenes.find((sc) => sc.id === targetSceneId);
+      const sceneTitle = targetScene ? `${targetScene.indexLabel}. ${targetScene.shortTitle}` : targetSceneId;
+
+      if (isImage) {
+        const img = new window.Image();
+        img.onload = () => {
+          if (!mountedRef.current) {
+            URL.revokeObjectURL(url);
+            return;
+          }
+          sceneScreenAssetsRef.current[targetSceneId] = {
+            url,
+            kind: 'image',
+            image: img,
+            video: null,
+          };
+          setSceneScreenClips((curr) => ({
+            ...curr,
+            [targetSceneId]: {
+              kind: 'image',
+              name: file.name,
+              durationSec: null,
+              trimStartSec: 0,
+            },
+          }));
+          setRealScreenVersion((v) => v + 1);
+          showNotice(`Assigned screenshot to ${sceneTitle}`, 'success');
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          showNotice('Could not read that image file.');
+        };
+        img.src = url;
+        return;
+      }
+
+      const video = document.createElement('video');
+      video.muted = true;
+      video.playsInline = true;
+      video.loop = true;
+      video.preload = 'auto';
+      video.onloadeddata = () => {
+        if (!mountedRef.current) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null;
+        sceneScreenAssetsRef.current[targetSceneId] = {
+          url,
+          kind: 'video',
+          image: null,
+          video,
+        };
+        setSceneScreenClips((curr) => ({
+          ...curr,
+          [targetSceneId]: {
+            kind: 'video',
+            name: file.name,
+            durationSec: dur,
+            trimStartSec: 0,
+          },
+        }));
+        setRealScreenVersion((v) => v + 1);
+        showNotice(
+          `Assigned ${file.name}${dur ? ` (${dur.toFixed(1)}s)` : ''} to ${sceneTitle}`,
+          'success',
+        );
+      };
+      video.onerror = () => {
+        URL.revokeObjectURL(url);
+        showNotice('Could not decode that screen recording.');
+      };
+      video.src = url;
+      video.load();
+    },
+    [activeScenes, removeSceneScreenClip, showNotice],
+  );
+
+  const handleCopyRecordingShotList = useCallback(async () => {
+    triggerHaptic('tap');
+    const title =
+      contentType === 'story'
+        ? activeStory.title
+        : contentType === 'shotcraft'
+          ? activeShotCraftPack.title
+          : contentType === 'explainer'
+            ? activeExplainerPack.title
+            : contentType === 'higgsfield'
+              ? activeHiggsfieldPack.title
+              : `${APP_NAME} Feature Tour`;
+    const text = buildRecordingShotListText({
+      title,
+      totalDurationSec,
+      activeScenes,
+      englishScripts: englishSceneScripts,
+      amharicScripts: amharicSceneScripts,
+      sceneClips: sceneScreenClips,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedShotList(true);
+      showNotice('Copied per-scene recording timing & script list.', 'success');
+      window.setTimeout(() => {
+        if (mountedRef.current) setCopiedShotList(false);
+      }, 2200);
+    } catch {
+      showNotice('Could not copy automatically — try again from HTTPS.');
+    }
+  }, [
+    activeExplainerPack.title,
+    activeHiggsfieldPack.title,
+    activeScenes,
+    activeShotCraftPack.title,
+    activeStory.title,
+    amharicSceneScripts,
+    contentType,
+    englishSceneScripts,
+    sceneScreenClips,
+    showNotice,
+    totalDurationSec,
+  ]);
+
   const renderFrame = useCallback(
     (tSec: number) => {
       const canvas = canvasRef.current;
@@ -859,6 +1340,17 @@ export function PromoVideoStudio() {
         canvas.width = W;
         canvas.height = H;
       }
+
+      const resolvedScreen = resolveSceneScreenPlayback({
+        tSec,
+        activeScenes,
+        sceneClips: sceneScreenClips,
+        globalClip: globalScreenClipMeta,
+        disabledGlobalSceneIds,
+      });
+      const activeRealScreenSource = resolvedScreen
+        ? getMediaSourceForKey(resolvedScreen.sourceKey, resolvedScreen.kind)
+        : null;
 
       renderPromoFrame({
         ctx,
@@ -878,6 +1370,8 @@ export function PromoVideoStudio() {
         showEndCardQr,
         qrMatrix,
         qrLabel: qrDisplayLabel,
+        realScreenMedia: activeRealScreenSource,
+        realScreenMaskPrivacy,
       });
     },
     [
@@ -887,12 +1381,18 @@ export function PromoVideoStudio() {
       captionLinesByScene,
       captionMode,
       ctaText,
+      disabledGlobalSceneIds,
+      getMediaSourceForKey,
+      globalScreenClipMeta,
       headline,
       logoLoaded,
       palette,
       paletteKey,
       qrDisplayLabel,
       qrMatrix,
+      realScreenMaskPrivacy,
+      realScreenVersion,
+      sceneScreenClips,
       showEndCardQr,
       socialHandle,
       totalDurationSec,
@@ -1017,6 +1517,7 @@ export function PromoVideoStudio() {
   useEffect(() => {
     if (!playing || exporting) {
       stopPreviewAudio();
+      pauseAllScreenVideos(null);
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -1026,6 +1527,7 @@ export function PromoVideoStudio() {
     }
 
     startPreviewAudioAt(timeRef.current);
+    syncActiveScreenVideoForPlayback(timeRef.current, true);
 
     const tick = (now: number) => {
       const prev = lastFrameTsRef.current ?? now;
@@ -1046,6 +1548,7 @@ export function PromoVideoStudio() {
       const next = wrapped ? rawNext % totalDurationSec : rawNext;
       timeRef.current = next;
       setCurrentTimeSec(next);
+      syncActiveScreenVideoForPlayback(next, wrapped);
       renderFrame(next);
       if (wrapped) {
         startPreviewAudioAt(0);
@@ -1056,25 +1559,50 @@ export function PromoVideoStudio() {
     rafRef.current = requestAnimationFrame(tick);
     return () => {
       stopPreviewAudio();
+      pauseAllScreenVideos(null);
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
       lastFrameTsRef.current = null;
     };
-  }, [exporting, playing, renderFrame, startPreviewAudioAt, stopPreviewAudio, totalDurationSec]);
+  }, [
+    exporting,
+    pauseAllScreenVideos,
+    playing,
+    renderFrame,
+    startPreviewAudioAt,
+    stopPreviewAudio,
+    syncActiveScreenVideoForPlayback,
+    totalDurationSec,
+  ]);
 
   const handleSeek = useCallback(
     (nextSec: number) => {
       const clamped = Math.max(0, Math.min(totalDurationSec - 0.01, nextSec));
       timeRef.current = clamped;
       setCurrentTimeSec(clamped);
-      renderFrame(clamped);
+      if (!playing) {
+        void seekRealScreenVideoTo(clamped).then(() => {
+          if (mountedRef.current) renderFrame(clamped);
+        });
+      } else {
+        syncActiveScreenVideoForPlayback(clamped, true);
+        renderFrame(clamped);
+      }
       if (playing && !exporting) {
         startPreviewAudioAt(clamped);
       }
     },
-    [exporting, playing, renderFrame, startPreviewAudioAt, totalDurationSec],
+    [
+      exporting,
+      playing,
+      renderFrame,
+      seekRealScreenVideoTo,
+      startPreviewAudioAt,
+      syncActiveScreenVideoForPlayback,
+      totalDurationSec,
+    ],
   );
 
   const setReadyExportAsset = useCallback((next: ReadyExportAsset | null) => {
@@ -1338,6 +1866,7 @@ export function PromoVideoStudio() {
       }
 
       const cleanupStreams = () => {
+        pauseAllScreenVideos(null);
         combinedStream.getTracks().forEach((tr) => tr.stop());
         canvasStream.getTracks().forEach((tr) => tr.stop());
         if (audioSrcForExport) {
@@ -1451,6 +1980,7 @@ export function PromoVideoStudio() {
 
       timeRef.current = 0;
       setCurrentTimeSec(0);
+      syncActiveScreenVideoForPlayback(0, true);
       renderFrame(0);
 
       let audioStartCtxTime: number | null = null;
@@ -1486,6 +2016,7 @@ export function PromoVideoStudio() {
         timeRef.current = clamped;
         setCurrentTimeSec(clamped);
         setExportProgress(Math.round((clamped / durationSnapshot) * 100));
+        syncActiveScreenVideoForPlayback(clamped, false);
         renderFrame(clamped);
         videoTrack?.requestFrame?.();
 
@@ -1507,7 +2038,15 @@ export function PromoVideoStudio() {
       };
       rafRef.current = requestAnimationFrame(pump);
     },
-    [deliverExportBlob, exportFileStem, renderFrame, setReadyExportAsset, showNotice],
+    [
+      deliverExportBlob,
+      exportFileStem,
+      pauseAllScreenVideos,
+      renderFrame,
+      setReadyExportAsset,
+      showNotice,
+      syncActiveScreenVideoForPlayback,
+    ],
   );
 
   const handleExportVideo = useCallback(async () => {
@@ -1638,6 +2177,7 @@ export function PromoVideoStudio() {
           if (!mountedRef.current || exportCancelledRef.current || encoderError) break;
 
           const tSec = Math.min(durationSnapshot, frameIdx / captureFps);
+          await seekRealScreenVideoTo(tSec);
           renderFrame(tSec);
 
           const frame = new VideoFrame(canvas, {
@@ -1757,6 +2297,7 @@ export function PromoVideoStudio() {
     promoSfxEvents,
     renderFrame,
     scheduledNarrationClips,
+    seekRealScreenVideoTo,
     setReadyExportAsset,
     startMediaRecorderExport,
     stopPreviewAudio,
@@ -1820,6 +2361,33 @@ export function PromoVideoStudio() {
         URL.revokeObjectURL(readyExportUrlRef.current);
         readyExportUrlRef.current = null;
       }
+      if (realScreenVideoRef.current) {
+        try {
+          realScreenVideoRef.current.pause();
+          realScreenVideoRef.current.removeAttribute('src');
+        } catch {
+          // ignore
+        }
+        realScreenVideoRef.current = null;
+      }
+      if (realScreenObjectUrlRef.current) {
+        URL.revokeObjectURL(realScreenObjectUrlRef.current);
+        realScreenObjectUrlRef.current = null;
+      }
+      for (const asset of Object.values(sceneScreenAssetsRef.current)) {
+        if (asset.video) {
+          try {
+            asset.video.pause();
+            asset.video.removeAttribute('src');
+          } catch {
+            // ignore
+          }
+        }
+        if (asset.url) {
+          URL.revokeObjectURL(asset.url);
+        }
+      }
+      sceneScreenAssetsRef.current = {};
     };
   }, []);
 
@@ -2016,7 +2584,10 @@ export function PromoVideoStudio() {
                             onClick={() => {
                               triggerHaptic('tap');
                               ensurePreviewAudioUnlocked();
-                              handleSeek(sc.startSec);
+                              const jumpTo = playing
+                                ? sc.startSec + 0.05
+                                : Math.min(sc.endSec - 0.05, sc.startSec + Math.min(sc.durationSec * 0.42, 1.35));
+                              handleSeek(jumpTo);
                             }}
                             className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center justify-between gap-1 text-left transition-colors ${
                               active
@@ -2038,6 +2609,400 @@ export function PromoVideoStudio() {
                 </div>
               );
             })()}
+
+            {/* Quick Real Screen Recording Bar & Collapsible Per-Scene Timing Manager (visible on every tab) */}
+            <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] overflow-hidden">
+              <input
+                ref={realScreenInputRef}
+                type="file"
+                accept="image/*,video/*"
+                disabled={exporting}
+                onChange={handleUploadRealScreenMedia}
+                className="hidden"
+              />
+              <input
+                ref={sceneScreenInputRef}
+                type="file"
+                accept="image/*,video/*"
+                disabled={exporting}
+                onChange={handleUploadSceneScreenClip}
+                className="hidden"
+              />
+
+              <div className="min-h-[42px] px-3 py-1.5 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  aria-expanded={screenManagerOpen}
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    setScreenManagerOpen((v) => !v);
+                  }}
+                  className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Video size={14} className="text-[#FF6A00] shrink-0" />
+                    <span className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
+                      Screen Recordings
+                    </span>
+                  </span>
+                  <span className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] whitespace-nowrap shrink-0">
+                    {activePerSceneClipCount}/{recordableSceneCount} scenes
+                    {realScreenName && realScreenEnabled ? ' · Walkthrough' : ''}
+                  </span>
+                </button>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    disabled={exporting}
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      setScreenManagerOpen(true);
+                    }}
+                    className="min-h-[30px] px-2.5 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#e55f00] text-white text-[11px] font-semibold whitespace-nowrap transition-colors"
+                  >
+                    {activePerSceneClipCount > 0 || realScreenName ? 'Manage Clips' : 'Import Clips'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={screenManagerOpen ? 'Collapse screen recording manager' : 'Expand screen recording manager'}
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      setScreenManagerOpen((v) => !v);
+                    }}
+                    className="p-1.5 rounded-lg text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]"
+                  >
+                    <ChevronDown
+                      size={14}
+                      className={`transition-transform ${screenManagerOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {screenManagerOpen && (
+                <div className="p-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] space-y-3">
+                  {/* Top action row: continuous walkthrough + privacy mask + copy shot list */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#EEF2F6] dark:border-[var(--dark-border)]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={exporting}
+                        onClick={() => {
+                          triggerHaptic('tap');
+                          realScreenInputRef.current?.click();
+                        }}
+                        className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] hover:border-[#FF6A00] text-[11px] font-semibold text-[#08246B] dark:text-white inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                      >
+                        <Upload size={12} className="text-[#FF6A00]" />
+                        {realScreenName ? 'Replace Full Video' : '1 Continuous Video'}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={exporting}
+                        onClick={() => {
+                          triggerHaptic('tap');
+                          setRealScreenMaskPrivacy((v) => !v);
+                        }}
+                        className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                          realScreenMaskPrivacy
+                            ? 'bg-[#08246B] text-white'
+                            : 'bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                        }`}
+                      >
+                        <Shield size={12} />
+                        Mask Top Contact
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <div className="inline-flex items-center p-0.5 rounded-lg bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                        {(['en', 'am'] as const).map((langKey) => (
+                          <button
+                            key={langKey}
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              setShotListLang(langKey);
+                            }}
+                            className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold transition-colors ${
+                              shotListLang === langKey
+                                ? 'bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white'
+                                : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                            }`}
+                          >
+                            {langKey === 'en' ? 'EN' : 'አማ'}
+                          </button>
+                        ))}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleCopyRecordingShotList}
+                        className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] hover:border-[#FF6A00] text-[11px] font-semibold text-[#08246B] dark:text-white inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                      >
+                        {copiedShotList ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                        {copiedShotList ? 'Copied' : 'Shot List'}
+                      </button>
+
+                      {(activePerSceneClipCount > 0 || realScreenName) && (
+                        <button
+                          type="button"
+                          disabled={exporting}
+                          onClick={() => {
+                            triggerHaptic('tap');
+                            clearAllSceneScreenClips();
+                            showNotice('Cleared all imported screen recordings.');
+                          }}
+                          className="min-h-[32px] px-2 py-1 rounded-lg text-[11px] font-semibold text-[#EF4444] hover:bg-[#FEF2F2] dark:hover:bg-red-950/30 whitespace-nowrap transition-colors"
+                        >
+                          Clear All
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Continuous Walkthrough Trim Strip (shown when a full walkthrough is loaded) */}
+                  {realScreenName && (
+                    <div className="px-2.5 py-2 rounded-lg bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-[#08246B] dark:text-white truncate">
+                          Full Walkthrough: {realScreenName}
+                          {realScreenDurationSec ? ` · ${realScreenDurationSec.toFixed(1)}s` : ''}
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={exporting}
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              setRealScreenEnabled((v) => !v);
+                            }}
+                            className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold transition-colors ${
+                              realScreenEnabled
+                                ? 'bg-[#FF6A00] text-white'
+                                : 'bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                            }`}
+                          >
+                            {realScreenEnabled ? 'Active' : 'Paused'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={exporting}
+                            aria-label="Remove continuous walkthrough recording"
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              clearRealScreenMedia();
+                            }}
+                            className="p-1 rounded-md text-[#EF4444] hover:bg-[#FEF2F2] dark:hover:bg-red-950/30"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                      {realScreenKind === 'video' && realScreenDurationSec && realScreenDurationSec > 1 && (
+                        <div className="flex items-center gap-2 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                          <span className="font-mono tabular-nums whitespace-nowrap">
+                            Start at {realScreenTrimStartSec.toFixed(1)}s
+                          </span>
+                          <input
+                            type="range"
+                            aria-label="Continuous walkthrough start offset"
+                            min={0}
+                            max={Math.max(0, Number((realScreenDurationSec - 1).toFixed(1)))}
+                            step={0.5}
+                            disabled={exporting}
+                            value={realScreenTrimStartSec}
+                            onChange={(e) => {
+                              const nextStart = Number(e.target.value);
+                              setRealScreenTrimStartSec(nextStart);
+                              setRealScreenVersion((v) => v + 1);
+                            }}
+                            className="flex-1 accent-[#FF6A00] cursor-pointer"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Per-Scene Recording Checklist & Upload Slots */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      <span className="font-semibold text-[#08246B] dark:text-white">
+                        Per-Scene Recording Guide &amp; Clips
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        Total {totalDurationSec.toFixed(1)}s · Muted for voiceover
+                      </span>
+                    </div>
+
+                    <div className="divide-y divide-[#EEF2F6] dark:divide-[var(--dark-border)] border border-[#DDE4EA] dark:border-[var(--dark-border)] rounded-lg max-h-[300px] overflow-y-auto">
+                      {activeScenes.map((sc, idx) => {
+                        const isOutro = isPromoOutroSceneId(sc.id);
+                        const clip = sceneScreenClips[sc.id];
+                        const isCurrent = currentSceneIdx === idx;
+                        const recTargetSec = computeSceneRecordingTargetSec(sc.durationSec);
+                        const timeRange = formatSceneTimeRange(sc.startSec, sc.endSec);
+                        const scriptLine =
+                          shotListLang === 'am'
+                            ? amharicSceneScripts[sc.id] || englishSceneScripts[sc.id] || ''
+                            : englishSceneScripts[sc.id] || amharicSceneScripts[sc.id] || '';
+                        const usesGlobalWalkthrough =
+                          !clip && !isOutro && Boolean(realScreenName && realScreenEnabled && !disabledGlobalSceneIds[sc.id]);
+                        const clipTooShort =
+                          clip?.kind === 'video' &&
+                          clip.durationSec !== null &&
+                          clip.durationSec - clip.trimStartSec < sc.durationSec - 0.15;
+
+                        return (
+                          <div
+                            key={sc.id}
+                            className={`p-2.5 space-y-1.5 transition-colors ${
+                              isCurrent
+                                ? 'bg-[#FFF7F2] dark:bg-[#FF6A00]/10'
+                                : 'bg-white dark:bg-[var(--dark-surface)]'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <button
+                                type="button"
+                                disabled={exporting}
+                                onClick={() => {
+                                  triggerHaptic('tap');
+                                  const jumpTo = playing
+                                    ? sc.startSec + 0.05
+                                    : Math.min(sc.endSec - 0.05, sc.startSec + Math.min(sc.durationSec * 0.35, 1.0));
+                                  handleSeek(jumpTo);
+                                }}
+                                className="min-w-0 text-left flex-1"
+                              >
+                                <div className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug">
+                                  {sc.indexLabel}. {sc.shortTitle}
+                                </div>
+                                <div className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] mt-0.5">
+                                  {sc.durationSec.toFixed(1)}s · {timeRange} ·{' '}
+                                  {isOutro ? 'Auto QR Outro' : `Record ~${recTargetSec}s`}
+                                </div>
+                              </button>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                {!clip && !isOutro && realScreenName && realScreenEnabled && (
+                                  <button
+                                    type="button"
+                                    disabled={exporting}
+                                    onClick={() => {
+                                      triggerHaptic('tap');
+                                      setDisabledGlobalSceneIds((curr) => ({
+                                        ...curr,
+                                        [sc.id]: !curr[sc.id],
+                                      }));
+                                      setRealScreenVersion((v) => v + 1);
+                                    }}
+                                    className={`min-h-[30px] px-2 py-1 rounded-md text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
+                                      usesGlobalWalkthrough
+                                        ? 'bg-[#08246B] text-white'
+                                        : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                                    }`}
+                                  >
+                                    {usesGlobalWalkthrough ? 'Walkthrough' : 'Animated'}
+                                  </button>
+                                )}
+
+                                {!isOutro && (
+                                  <button
+                                    type="button"
+                                    disabled={exporting}
+                                    onClick={() => {
+                                      triggerHaptic('tap');
+                                      pendingSceneUploadIdRef.current = sc.id;
+                                      sceneScreenInputRef.current?.click();
+                                    }}
+                                    className={`min-h-[30px] px-2.5 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                                      clip
+                                        ? 'border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-canvas)] text-[#08246B] dark:text-white hover:border-[#FF6A00]'
+                                        : 'bg-[#FF6A00] hover:bg-[#e55f00] text-white'
+                                    }`}
+                                  >
+                                    <Upload size={11} />
+                                    {clip ? 'Replace' : 'Upload'}
+                                  </button>
+                                )}
+
+                                {clip && (
+                                  <button
+                                    type="button"
+                                    disabled={exporting}
+                                    aria-label={`Remove clip for ${sc.shortTitle}`}
+                                    onClick={() => {
+                                      triggerHaptic('tap');
+                                      removeSceneScreenClip(sc.id);
+                                    }}
+                                    className="p-1.5 rounded-md text-[#EF4444] hover:bg-[#FEF2F2] dark:hover:bg-red-950/30"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {scriptLine && (
+                              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug line-clamp-2">
+                                {scriptLine}
+                              </p>
+                            )}
+
+                            {clip && (
+                              <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <span className="font-medium text-emerald-700 dark:text-emerald-400 truncate max-w-[68%]">
+                                  {clip.kind === 'video' ? 'Video: ' : 'Photo: '}
+                                  {clip.name}
+                                  {clip.durationSec !== null ? ` (${clip.durationSec.toFixed(1)}s)` : ''}
+                                </span>
+                                {clipTooShort && (
+                                  <span className="text-amber-700 dark:text-amber-400 font-mono tabular-nums whitespace-nowrap">
+                                    Loops to fill {sc.durationSec.toFixed(1)}s
+                                  </span>
+                                )}
+                                {clip.kind === 'video' && clip.durationSec && clip.durationSec > 1 && (
+                                  <div className="w-full flex items-center gap-2 text-[10.5px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                                    <span className="font-mono tabular-nums whitespace-nowrap">
+                                      Start {clip.trimStartSec.toFixed(1)}s
+                                    </span>
+                                    <input
+                                      type="range"
+                                      aria-label={`Trim start offset for ${sc.shortTitle}`}
+                                      min={0}
+                                      max={Math.max(0, Number((clip.durationSec - 0.5).toFixed(1)))}
+                                      step={0.5}
+                                      disabled={exporting}
+                                      value={clip.trimStartSec}
+                                      onChange={(e) => {
+                                        const nextTrim = Number(e.target.value);
+                                        setSceneScreenClips((curr) => {
+                                          const prevClip = curr[sc.id];
+                                          if (!prevClip) return curr;
+                                          return {
+                                            ...curr,
+                                            [sc.id]: { ...prevClip, trimStartSec: nextTrim },
+                                          };
+                                        });
+                                        setRealScreenVersion((v) => v + 1);
+                                      }}
+                                      className="flex-1 accent-[#FF6A00] cursor-pointer"
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -2102,32 +3067,39 @@ export function PromoVideoStudio() {
                 <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
                   Video Mode
                 </span>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                <div
+                  role="tablist"
+                  aria-label="Promo video mode"
+                  className="grid grid-cols-2 sm:grid-cols-6 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]"
+                >
                   {(
                     [
-                      { id: 'story', label: 'Stories (5)' },
-                      { id: 'features', label: `Tour (${FEATURE_CATALOG.length})` },
-                      { id: 'shotcraft', label: `ShotCraft (${PROMO_SHOTCRAFT_PACKS.length})` },
-                      { id: 'explainer', label: `Explainers (${PROMO_EXPLAINER_PACKS.length})` },
-                      { id: 'higgsfield', label: `Higgsfield (${PROMO_HIGGSFIELD_PACKS.length})` },
+                      { id: 'story', label: `Stories (${PROMO_STORIES.length})`, span: 'sm:col-span-2' },
+                      { id: 'features', label: `Tour (${FEATURE_CATALOG.length})`, span: 'sm:col-span-2' },
+                      { id: 'shotcraft', label: `ShotCraft (${PROMO_SHOTCRAFT_PACKS.length})`, span: 'sm:col-span-2' },
+                      { id: 'explainer', label: `Explainers (${PROMO_EXPLAINER_PACKS.length})`, span: 'sm:col-span-3' },
+                      { id: 'higgsfield', label: `Higgsfield (${PROMO_HIGGSFIELD_PACKS.length})`, span: 'col-span-2 sm:col-span-3' },
                     ] as const
-                  ).map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      disabled={exporting}
-                      onClick={() => handleSelectContentType(tab.id)}
-                      className={`min-h-[36px] px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                        tab.id === 'higgsfield' ? 'col-span-2 sm:col-span-1' : ''
-                      } ${
-                        contentType === tab.id
-                          ? 'bg-[#08246B] text-white'
-                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
+                  ).map((tab) => {
+                    const isSelected = contentType === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        disabled={exporting}
+                        onClick={() => handleSelectContentType(tab.id)}
+                        className={`min-h-[36px] min-w-0 px-2 py-1.5 rounded-lg text-[11.5px] font-semibold truncate text-center transition-colors ${tab.span} ${
+                          isSelected
+                            ? 'bg-[#08246B] dark:bg-[#1E3A8A] text-white shadow-sm ring-1 ring-[#3B82F6]/30'
+                            : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white hover:bg-white/60 dark:hover:bg-[var(--dark-elevated)]/60'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2202,7 +3174,9 @@ export function PromoVideoStudio() {
                           onClick={() => {
                             if (!sceneTiming) return;
                             triggerHaptic('tap');
-                            const jumpTo = sceneTiming.startSec + 0.05;
+                            const jumpTo = playing
+                              ? sceneTiming.startSec + 0.05
+                              : Math.min(sceneTiming.endSec - 0.05, sceneTiming.startSec + Math.min(sceneTiming.durationSec * 0.42, 1.35));
                             timeRef.current = jumpTo;
                             setCurrentTimeSec(jumpTo);
                             renderFrame(jumpTo);
@@ -2271,7 +3245,9 @@ export function PromoVideoStudio() {
                           onClick={() => {
                             if (!sceneTiming) return;
                             triggerHaptic('tap');
-                            const jumpTo = sceneTiming.startSec + 0.05;
+                            const jumpTo = playing
+                              ? sceneTiming.startSec + 0.05
+                              : Math.min(sceneTiming.endSec - 0.05, sceneTiming.startSec + Math.min(sceneTiming.durationSec * 0.42, 1.35));
                             timeRef.current = jumpTo;
                             setCurrentTimeSec(jumpTo);
                             renderFrame(jumpTo);
@@ -2351,7 +3327,9 @@ export function PromoVideoStudio() {
                           onClick={() => {
                             if (!sceneTiming) return;
                             triggerHaptic('tap');
-                            const jumpTo = sceneTiming.startSec + 0.05;
+                            const jumpTo = playing
+                              ? sceneTiming.startSec + 0.05
+                              : Math.min(sceneTiming.endSec - 0.05, sceneTiming.startSec + Math.min(sceneTiming.durationSec * 0.42, 1.35));
                             timeRef.current = jumpTo;
                             setCurrentTimeSec(jumpTo);
                             renderFrame(jumpTo);
@@ -2417,42 +3395,42 @@ export function PromoVideoStudio() {
                             onClick={() =>
                               void handleCopyHiggsfieldCli('thumbnail', higgsfieldCliPack.thumbnailPrompt)
                             }
-                            className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
+                            className="inline-flex items-center justify-center gap-1 min-w-0 min-h-[36px] px-2 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
                           >
                             {copiedHiggsfieldKey === 'thumbnail' ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-500" />
+                              <Check className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
                             ) : (
-                              <Copy className="w-3.5 h-3.5 text-[#FF6A00]" />
+                              <Copy className="w-3.5 h-3.5 shrink-0 text-[#FF6A00]" />
                             )}
-                            Cover Prompt
+                            <span className="truncate">Cover Prompt</span>
                           </button>
                           <button
                             type="button"
                             onClick={() =>
                               void handleCopyHiggsfieldCli('photoshoot', higgsfieldCliPack.photoshootCmd)
                             }
-                            className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
+                            className="inline-flex items-center justify-center gap-1 min-w-0 min-h-[36px] px-2 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
                           >
                             {copiedHiggsfieldKey === 'photoshoot' ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-500" />
+                              <Check className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
                             ) : (
-                              <Copy className="w-3.5 h-3.5 text-[#FF6A00]" />
+                              <Copy className="w-3.5 h-3.5 shrink-0 text-[#FF6A00]" />
                             )}
-                            Photoshoot CLI
+                            <span className="truncate">Photoshoot</span>
                           </button>
                           <button
                             type="button"
                             onClick={() =>
                               void handleCopyHiggsfieldCli('script', higgsfieldCliPack.facelessScriptJson)
                             }
-                            className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
+                            className="inline-flex items-center justify-center gap-1 min-w-0 min-h-[36px] px-2 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
                           >
                             {copiedHiggsfieldKey === 'script' ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-500" />
+                              <Check className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
                             ) : (
-                              <Copy className="w-3.5 h-3.5 text-[#FF6A00]" />
+                              <Copy className="w-3.5 h-3.5 shrink-0 text-[#FF6A00]" />
                             )}
-                            script.json
+                            <span className="truncate">script.json</span>
                           </button>
                         </div>
                         <pre className="max-h-36 overflow-auto rounded-lg bg-[#0B1220] text-[#E2E8F0] p-2.5 text-[10px] font-mono leading-relaxed whitespace-pre-wrap break-words">
@@ -2650,6 +3628,87 @@ export function PromoVideoStudio() {
           {/* TAB 2: VISUALS, FORMAT, CAPTIONS & END-CARD QR */}
           {studioTab === 'visuals' && (
             <div className="space-y-4">
+              {/* Real App Screen Media (Optional Screenshot / Screen Recording) */}
+              <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] p-3 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-xs font-semibold text-[#08246B] dark:text-white flex items-center gap-1.5">
+                      <ImageIcon size={13} className="text-[#FF6A00] shrink-0" />
+                      Real App Screen (Photo / Recording)
+                    </span>
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] mt-0.5 leading-snug">
+                      Use 1 continuous recording or assign a separate phone clip per scene aligned to exact script times.
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)] whitespace-nowrap shrink-0">
+                    {activePerSceneClipCount}/{recordableSceneCount} scenes
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={exporting}
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      setScreenManagerOpen(true);
+                    }}
+                    className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#FF6A00] hover:bg-[#e55f00] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                  >
+                    <Video size={13} />
+                    Per-Scene Manager
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exporting}
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      realScreenInputRef.current?.click();
+                    }}
+                    className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] text-[11px] font-semibold text-[#08246B] dark:text-white inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                  >
+                    <Upload size={13} className="text-[#FF6A00]" />
+                    {realScreenName ? 'Replace Full Video' : '1 Full Video'}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {realScreenName && (
+                    <button
+                      type="button"
+                      disabled={exporting}
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        setRealScreenEnabled((v) => !v);
+                      }}
+                      className={`flex-1 min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                        realScreenEnabled
+                          ? 'bg-[#FF6A00] text-white'
+                          : 'bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                      }`}
+                    >
+                      {realScreenEnabled ? 'Walkthrough Active' : 'Walkthrough Paused'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={exporting}
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      setRealScreenMaskPrivacy((v) => !v);
+                    }}
+                    className={`${realScreenName ? '' : 'flex-1'} min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-colors ${
+                      realScreenMaskPrivacy
+                        ? 'bg-[#08246B] text-white'
+                        : 'bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                    }`}
+                  >
+                    <Shield size={12} />
+                    Mask Top Contact
+                  </button>
+                </div>
+              </div>
+
               {/* Format & Resolution */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -2872,7 +3931,9 @@ export function PromoVideoStudio() {
                 const target = activeScenes.find((sc) => sc.id === sceneId);
                 if (target) {
                   setPlaying(false);
-                  handleSeek(target.startSec + 0.05);
+                  handleSeek(
+                    Math.min(target.endSec - 0.05, target.startSec + Math.min(target.durationSec * 0.42, 1.35)),
+                  );
                 }
               }}
               videoDurationSec={totalDurationSec}

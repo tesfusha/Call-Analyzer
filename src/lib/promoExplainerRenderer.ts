@@ -1,5 +1,6 @@
 import { APP_NAME, APP_TELEGRAM_HANDLE, APP_VERSION } from '@/src/lib/appInfo';
 import {
+  drawFramedRealScreenOverlay,
   getActiveCaptionCue,
   type PromoCaptionMode,
   type PromoQrMatrix,
@@ -45,21 +46,21 @@ export const PROMO_EXPLAINER_SCENE_CATALOG: Record<PromoExplainerSceneId, PromoE
     shortTitle: 'Spark Flood & Slam',
     styleTag: '128 BPM · spark-flood',
     durationSec: 3.6,
-    summary: 'Dark technical grid ignites into a full-screen brand flood and masked wordmark slam',
+    summary: 'Dark technical grid ignites into Daily Calls, Exact Talk Time, Ride 8294 & Smart Alerts hook',
   },
   exp_he_triplet: {
     id: 'exp_he_triplet',
     shortTitle: 'Kinetic Triplet',
     styleTag: '128 BPM · beat-triplet',
     durationSec: 3.6,
-    summary: 'Beat-locked kinetic trio: TRACK CALLS, SAVE BIRR (viewfinder), and 100% LOCAL',
+    summary: 'Beat-locked trio: 42m w/ DAWIT & 14 CALLS, USAGE + RIDE 8294 / DELIVERY, and 8 AM RECAP + QUIET',
   },
   exp_he_signature: {
     id: 'exp_he_signature',
     shortTitle: '3D Field & UI Tap',
     styleTag: '128 BPM · micro-moment',
     durationSec: 4.0,
-    summary: 'Rippling 3D prism field + tilted floating UI card with live ETB progress toggle',
+    summary: 'Rippling 3D prism field + tilted card flipping Dual-SIM usage, 8 AM Recap, Schedule +15m & Wishes',
   },
   exp_he_outro: {
     id: 'exp_he_outro',
@@ -70,24 +71,24 @@ export const PROMO_EXPLAINER_SCENE_CATALOG: Record<PromoExplainerSceneId, PromoE
   },
   exp_eng_station_log: {
     id: 'exp_eng_station_log',
-    shortTitle: 'Station 1 · Call Orb',
+    shortTitle: 'Station 1 · Talk Time & Recap',
     styleTag: 'One-Take · station-1',
     durationSec: 4.0,
-    summary: 'Hero orange orb pops from toggle and activates incoming Dual-SIM call log card',
+    summary: 'Hero orange orb activates Dawit Bekele (42m 10s · 14 calls) + 8 AM Yesterday Recap & 10m Check-In',
   },
   exp_eng_station_birr: {
     id: 'exp_eng_station_birr',
-    shortTitle: 'Station 2 · ETB Slider',
+    shortTitle: 'Station 2 · Usage & Ride 8294',
     styleTag: 'One-Take · station-2',
     durationSec: 4.0,
-    summary: 'Hero orb glides across tariff track pushing ETC & Safaricom ETB breakdown live',
+    summary: 'Hero orb glides across ETC/Safaricom Usage Packages + 1-tap Ride 8294, Yango 8610 & Delivery',
   },
   exp_eng_station_wish: {
     id: 'exp_eng_station_wish',
-    shortTitle: 'Station 3 · Holiday Wish',
+    shortTitle: 'Station 3 · Wishes & Quiet +15m',
     styleTag: 'One-Take · station-3',
     durationSec: 4.0,
-    summary: 'Orb bounces onto Ethiopian Calendar Genna tag and triggers 1-tap Melkam Beal send',
+    summary: 'Orb bounces onto 7 AM Pre-Filled Social Wishes (SMS/WA/TG/IG), Selamawit 28d Quiet & +15m Schedule',
   },
   exp_eng_pullback: {
     id: 'exp_eng_pullback',
@@ -101,21 +102,21 @@ export const PROMO_EXPLAINER_SCENE_CATALOG: Record<PromoExplainerSceneId, PromoE
     shortTitle: 'Editorial Camera Push',
     styleTag: 'Demo · push-in',
     durationSec: 4.2,
-    summary: 'Clean editorial headline pushes straight into up-close Call Analyzer ETH dashboard',
+    summary: 'Editorial push into talk time per person, daily calls, Ride 8294, usage, recap & smart alerts',
   },
   exp_def_typing_search: {
     id: 'exp_def_typing_search',
-    shortTitle: 'Macro Search & Filter',
+    shortTitle: 'Macro Search & Talk Time',
     styleTag: 'Demo · macro-type',
     durationSec: 5.2,
-    summary: 'Close-up live search typing "Selam" filtering Ethio Telecom & Safaricom logs',
+    summary: 'Macro search reveals Dawit Bekele (42m 10s · 10m Check-In) & Selamawit Tadesse (28d Quiet)',
   },
   exp_def_schedule_wish: {
     id: 'exp_def_schedule_wish',
-    shortTitle: 'Macro Schedule & Wish',
+    shortTitle: 'Macro Schedule, Recap & Wish',
     styleTag: 'Demo · macro-action',
     durationSec: 5.2,
-    summary: 'Close-up callback reminder toggle + 13-month Ethiopian Calendar wish drawer',
+    summary: 'Up-close 8 AM Yesterday Recap, +15m callback schedule & 1-tap SMS/WhatsApp/TG/IG wishes',
   },
   exp_def_close: {
     id: 'exp_def_close',
@@ -180,32 +181,32 @@ export function isPromoExplainerSceneId(id: string): id is PromoExplainerSceneId
 }
 
 export const AMHARIC_EXPLAINER_SCENE_LINES: Record<PromoExplainerSceneId, string> = {
-  exp_he_spark: 'ኮል አናላይዘር ኢትዮጵያ — የጥሪ ታሪክዎን እና ወጪዎን በቅጽበት ይቆጣጠሩ!',
-  exp_he_triplet: 'ጥሪዎችን ይከታተሉ፣ ብር ይቆጥቡ፣ መቶ በመቶ በስልክዎ ላይ በደህንነት ይጠብቁ!',
-  exp_he_signature: 'የኢትዮ ቴሌኮም እና ሳፋሪኮም ሲሞችዎን ውጤት በአንድ ንክኪ በግልጽ ይመልከቱ።',
+  exp_he_spark: 'ኮል አናላይዘር ኢትዮጵያ — ከዳዊት በቀለ ጋር ያወሩትን ደቂቃ፣ የዕለት ጥሪ፣ ራይድ 8294 እና ወጪ በቅጽበት ይዩ!',
+  exp_he_triplet: '42 ደቂቃ የጥሪ ጊዜ፣ የUsage ፓኬጅ እና ራይድ 8294፣ በ8 AM የትናንት ማጠቃለያ እና ዝም ያሉ ወዳጆች!',
+  exp_he_signature: 'የኢትዮ ቴሌኮም እና ሳፋሪኮም Usage፣ የ10 ደቂቃ Check-In እና 1-ንክኪ ምኞት በአንድ ገጽታ።',
   exp_he_outro: 'ኮል አናላይዘር ኢትዮጵያ — ዛሬውኑ በቴሌግራም በነጻ ያውርዱት!',
-  exp_eng_station_log: 'ማንኛውም ጥሪ ሲገባ፣ ኮል አናላይዘር ሲሙን እና ቆይታውን ወዲያውኑ ይመዘግባል።',
-  exp_eng_station_birr: 'በመቀጠል የሁለቱንም ሲም የብር ወጪ እና ታሪፍ በትክክል ያሰላል።',
-  exp_eng_station_wish: 'የኢትዮጵያ በዓላት ሲደርሱም፣ መልካም ምኞት በአንድ ንክኪ ለወዳጆችዎ ይልካል።',
-  exp_eng_pullback: 'ከጥሪ እስከ ሪፖርት — ሁሉም በአንድ የተሳሰረ ዘመናዊ ገጽታ ላይ።',
-  exp_def_hook: 'እያንዳንዱን የኢትዮጵያ ጥሪ፣ በንጹህ እና በቀላል ገጽታ ይረዱ።',
-  exp_def_typing_search: 'ስም ወይም ቁጥር በመጻፍ የጥሪ ታሪክዎን እና የሲም ወጪዎን በሰከንድ ይፈልጉ።',
-  exp_def_schedule_wish: 'የመልሶ መደወያ ቀጠሮ ያስይዙ፤ ባለ 13 ወር የኢትዮጵያ ካላንደርም አብሮዎት አለ።',
+  exp_eng_station_log: 'ከዳዊት በቀለ ጋር 42m 10s እና 14 የዕለት ጥሪዎች፤ የ8 AM የትናንት ማጠቃለያ እና የ10m Check-In አብሮ ይታያል።',
+  exp_eng_station_birr: 'የሁለቱንም ሲም የUsage ብር ወጪ ሲከታተሉ፣ ራይድ 8294፣ ያንጎ 8610 እና ዴሊቨሪ በ1 ንክኪ ይደውሉ።',
+  exp_eng_station_wish: 'በ7 AM የተዘጋጀ ምኞት በSMS/WhatsApp/Telegram ይላኩ፤ የSelamawit 28d ዝምታ እና +15m ቀጠሮ አይርሱ።',
+  exp_eng_pullback: 'ከጥሪ ጊዜ እስከ ትናንት ማጠቃለያ፣ ራይድ እና ቀጠሮ — ሁሉም በአንድ የተሳሰረ ዘመናዊ ገጽታ።',
+  exp_def_hook: 'የጥሪ ጊዜ፣ የዕለት ጥሪዎች፣ ራይድ 8294፣ Usage፣ የ8 AM ማጠቃለያ እና ዝም ያሉ ወዳጆች በአንድ ቦታ።',
+  exp_def_typing_search: 'ዳዊት ወይም ሰላማዊትን ሲፈልጉ ትክክለኛ የንግግር ደቂቃ፣ 28d ዝምታ እና የUsage ብር ወዲያው ይታያል።',
+  exp_def_schedule_wish: 'ጠዋት 8:00 AM የትናንት ማጠቃለያ፣ +15 ደቂቃ ቀጠሮ እና 1-ንክኪ SMS/WhatsApp/TG ምኞት በቅጽበት።',
   exp_def_close: 'ኮል አናላይዘር ኢትዮጵያ — መቶ በመቶ የግል መረጃ ጥበቃ። አሁኑኑ ይጫኑት!',
 };
 
 export const ENGLISH_EXPLAINER_SCENE_LINES: Record<PromoExplainerSceneId, string> = {
-  exp_he_spark: 'Call Analyzer Ethiopia — every call and every Birr decoded at speed.',
-  exp_he_triplet: 'Track every call. Save more Birr. Keep 100% of your data on your device.',
-  exp_he_signature: 'Flip one switch to compare Ethio Telecom and Safaricom spend live.',
+  exp_he_spark: 'Call Analyzer Ethiopia — exact talk time, daily calls, Ride 8294, and smart alerts at speed.',
+  exp_he_triplet: '42m with Dawit & 14 daily calls. Usage packages & Ride 8294/Delivery. 8 AM recap & local vault.',
+  exp_he_signature: 'Compare ETC & Safaricom usage, check yesterday’s 25 calls, and arm +15m callbacks in one view.',
   exp_he_outro: `Download Call Analyzer Ethiopia v${APP_VERSION} free on Telegram today.`,
-  exp_eng_station_log: 'Every incoming call lands cleanly with SIM 1 or SIM 2 tagged automatically.',
-  exp_eng_station_birr: 'Slide straight into real-time Ethiopian Birr cost and bundle tracking.',
-  exp_eng_station_wish: 'Jump seamlessly to Ethiopian Calendar holidays and send wishes in one tap.',
-  exp_eng_pullback: 'One connected workflow — calls, tariffs, and relationships in sync.',
-  exp_def_hook: 'Every Ethiopian call, decoded inside one calm, lightning-fast workspace.',
-  exp_def_typing_search: 'Type any name to filter Dual-SIM calls, durations, and Birr spend instantly.',
-  exp_def_schedule_wish: 'Lock a callback reminder and check Ethiopian holidays without switching apps.',
+  exp_eng_station_log: 'See 42m 10s with Dawit Bekele, 14 daily calls, 8 AM yesterday recap & 10m unanswered check-in.',
+  exp_eng_station_birr: 'Slide through Dual-SIM ETB usage while calling Ride 8294, Yango 8610, or food delivery in one tap.',
+  exp_eng_station_wish: 'Spot 28-day quiet contacts like Selamawit, schedule +15m callbacks & send pre-filled SMS/WA/TG wishes.',
+  exp_eng_pullback: 'Talk time, daily calls, Ride, yesterday recap, quiet friends & smart alerts in one workflow.',
+  exp_def_hook: 'Every answer decoded: talk time per person, daily calls, Ride 8294, usage, recap & smart alerts.',
+  exp_def_typing_search: 'Search Dawit or Selamawit to see 42m 10s talked, 28d quiet status & 10m missed check-ins.',
+  exp_def_schedule_wish: 'Check 8 AM yesterday recap (25 calls · 5 missed), schedule +15m & send SMS/WhatsApp/TG/IG wishes.',
   exp_def_close: `Call Analyzer Ethiopia v${APP_VERSION} — 100% private on-device. Scan to get started.`,
 };
 
@@ -229,6 +230,8 @@ export interface RenderExplainerFrameParams {
   showEndCardQr?: boolean;
   qrMatrix?: PromoQrMatrix | null;
   qrLabel?: string;
+  realScreenMedia?: CanvasImageSource | null;
+  realScreenMaskPrivacy?: boolean;
 }
 
 const SANS = '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
@@ -538,12 +541,12 @@ function drawHighEnergySpark(
     ctx.fillStyle = '#CBD5E1';
     drawFittedText(
       ctx,
-      'Ethio Telecom · Safaricom · Ethiopian Calendar',
+      'Daily Calls · Talk Time · Ride 8294 · 8 AM Recap · Wishes',
       W / 2,
       H * 0.57 + yShift,
-      W * 0.84,
+      W * 0.86,
       600,
-      Math.round(unit * 0.03),
+      Math.round(unit * 0.028),
       SANS,
     );
 
@@ -588,12 +591,14 @@ function drawHighEnergyTriplet(
     ctx.textBaseline = 'middle';
     for (let row = -2; row <= 2; row += 1) {
       if (row === 0) continue;
-      ctx.strokeText('TRACK EVERY CALL', W / 2, H / 2 + row * unit * 0.155);
+      ctx.strokeText('42m WITH DAWIT', W / 2, H / 2 + row * unit * 0.155);
     }
     ctx.translate(W / 2, H / 2);
     ctx.scale(lerp(1.18, 1, punch), lerp(1.18, 1, punch));
     ctx.fillStyle = '#FF6A00';
-    drawFittedText(ctx, 'TRACK EVERY CALL', 0, 0, W * 0.88, 900, Math.round(unit * 0.12), SANS);
+    drawFittedText(ctx, '42m WITH DAWIT', 0, -unit * 0.02, W * 0.88, 900, Math.round(unit * 0.12), SANS);
+    ctx.fillStyle = '#E2E8F0';
+    drawFittedText(ctx, '14 Daily Calls · 1h / 3h+ Milestones', 0, unit * 0.095, W * 0.84, 700, Math.round(unit * 0.032), SANS);
     ctx.restore();
   } else if (beatIndex === 1) {
     // Beat 2: Electric Navy with camera viewfinder corner brackets
@@ -622,14 +627,14 @@ function drawHighEnergyTriplet(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FFB37A';
-    drawFittedText(ctx, `${W} × ${H} · DUAL-SIM`, W / 2, pad + arm * 0.45, W * 0.65, 700, Math.round(unit * 0.021), MONO);
+    drawFittedText(ctx, `${W} × ${H} · USAGE & SHORT CALLS`, W / 2, pad + arm * 0.45, W * 0.65, 700, Math.round(unit * 0.021), MONO);
 
     ctx.translate(W / 2, H / 2);
     ctx.scale(lerp(0.86, 1, punch), lerp(0.86, 1, punch));
     ctx.fillStyle = '#FFFFFF';
-    drawFittedText(ctx, 'SAVE BIRR', 0, -unit * 0.02, W * 0.84, 900, Math.round(unit * 0.145), SANS);
+    drawFittedText(ctx, 'USAGE + RIDE', 0, -unit * 0.02, W * 0.84, 900, Math.round(unit * 0.135), SANS);
     ctx.fillStyle = '#4FA3F7';
-    drawFittedText(ctx, 'Ethio Telecom & Safaricom', 0, unit * 0.095, W * 0.8, 700, Math.round(unit * 0.036), SANS);
+    drawFittedText(ctx, 'Ride 8294 · Yango 8610 · Delivery · ETC/SFC', 0, unit * 0.095, W * 0.84, 700, Math.round(unit * 0.032), SANS);
     ctx.restore();
   } else {
     // Beat 3: Clean crisp light cream with deep navy & green check bar
@@ -641,9 +646,9 @@ function drawHighEnergyTriplet(
     ctx.translate(W / 2, H / 2);
     ctx.scale(lerp(0.88, 1, punch), lerp(0.88, 1, punch));
     ctx.fillStyle = '#08246B';
-    drawFittedText(ctx, '100% LOCAL', 0, -unit * 0.02, W * 0.86, 900, Math.round(unit * 0.14), SANS);
+    drawFittedText(ctx, '8 AM RECAP', 0, -unit * 0.02, W * 0.86, 900, Math.round(unit * 0.135), SANS);
     ctx.fillStyle = '#059669';
-    drawFittedText(ctx, 'PIN + Biometric Vault · Zero Cloud', 0, unit * 0.095, W * 0.82, 700, Math.round(unit * 0.032), SANS);
+    drawFittedText(ctx, 'Quiet Ties · +15m Schedule · 7 AM Wishes · Local', 0, unit * 0.095, W * 0.86, 700, Math.round(unit * 0.029), SANS);
     ctx.restore();
   }
 }
@@ -714,7 +719,7 @@ function drawHighEnergySignature(
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#94A3B8';
-  drawFittedText(ctx, 'DUAL-SIM BIRR TRACKER', cardX + pad, cardY + pad * 0.9, cardW * 0.65, 700, Math.round(unit * 0.02), MONO);
+  drawFittedText(ctx, 'CALL USAGE + SMART ALERTS', cardX + pad, cardY + pad * 0.9, cardW * 0.65, 700, Math.round(unit * 0.02), MONO);
 
   // Interactive toggle switch on top right
   const swW = Math.round(unit * 0.095);
@@ -733,7 +738,7 @@ function drawHighEnergySignature(
   // Spend headline + bar
   const etbVal = (fillP * 142.8).toFixed(2);
   ctx.fillStyle = '#FFFFFF';
-  drawFittedText(ctx, `${etbVal} ETB tracked`, cardX + pad, cardY + cardH * 0.45, cardW - pad * 2, 900, Math.round(unit * 0.062), SANS);
+  drawFittedText(ctx, `14 calls · ${etbVal} ETB`, cardX + pad, cardY + cardH * 0.45, cardW - pad * 2, 900, Math.round(unit * 0.056), SANS);
 
   const barW = cardW - pad * 2;
   const barH = Math.round(unit * 0.026);
@@ -749,12 +754,12 @@ function drawHighEnergySignature(
   ctx.fillStyle = doneToast ? '#10B981' : '#94A3B8';
   drawFittedText(
     ctx,
-    doneToast ? 'Done ✓  ETC + Safaricom synced' : 'Calculating per-second & bundle rates...',
+    doneToast ? 'Done ✓  42m w/ Dawit, Ride 8294 & 8 AM Recap' : 'Syncing 10m Check-In & Quiet Contacts...',
     cardX + pad,
     cardY + cardH * 0.83,
     cardW - pad * 2,
     700,
-    Math.round(unit * 0.025),
+    Math.round(unit * 0.024),
     SANS,
   );
   ctx.restore();
@@ -927,9 +932,9 @@ function drawOneTakeJourney(
       ctx.setLineDash([]);
 
       [
-        { x: W * 0.22, y: H * 0.32, label: '1. Call Log' },
-        { x: W * 0.5, y: H * 0.5, label: '2. ETB Tariff' },
-        { x: W * 0.78, y: H * 0.48, label: '3. Holiday Wish' },
+        { x: W * 0.22, y: H * 0.32, label: '1. Talk & Recap' },
+        { x: W * 0.5, y: H * 0.5, label: '2. Usage & Ride' },
+        { x: W * 0.78, y: H * 0.48, label: '3. Wishes & +15m' },
       ].forEach((st) => {
         roundRectPath(ctx, st.x - unit * 0.16, st.y - unit * 0.09, unit * 0.32, unit * 0.18, 22);
         ctx.fillStyle = isBright ? '#FFFFFF' : '#161D2F';
@@ -1021,33 +1026,33 @@ function drawOneTakeJourney(
 
   if (sceneId === 'exp_eng_station_log') {
     ctx.fillStyle = '#FF6A00';
-    drawFittedText(ctx, 'STATION 01 · INCOMING CALL LOG', cardX + pad, cardY + pad * 0.85, cardW - pad * 2, 700, Math.round(unit * 0.022), MONO);
+    drawFittedText(ctx, 'STATION 01 · TALK TIME & 8 AM RECAP', cardX + pad, cardY + pad * 0.85, cardW - pad * 2, 700, Math.round(unit * 0.021), MONO);
     ctx.fillStyle = isBright ? '#08246B' : '#FFFFFF';
-    drawFittedText(ctx, 'Ma Bro · SIM1 (Ethio Telecom)', cardX + pad, cardY + cardH * 0.36, cardW - pad * 2, 800, Math.round(unit * 0.042), SANS);
+    drawFittedText(ctx, 'Dawit Bekele · 42m 10s (14 Calls)', cardX + pad, cardY + cardH * 0.36, cardW - pad * 2, 800, Math.round(unit * 0.038), SANS);
     ctx.fillStyle = isBright ? '#4B5563' : '#94A3B8';
-    drawFittedText(ctx, 'Incoming · 4m 18s · Tagged Family', cardX + pad, cardY + cardH * 0.51, cardW - pad * 2, 600, Math.round(unit * 0.028), SANS);
+    drawFittedText(ctx, 'Yesterday 8 AM: 25 calls · 5 missed · 10m Check-In', cardX + pad, cardY + cardH * 0.51, cardW - pad * 2, 600, Math.round(unit * 0.025), SANS);
   } else if (sceneId === 'exp_eng_station_birr') {
     ctx.fillStyle = '#FF6A00';
-    drawFittedText(ctx, 'STATION 02 · DUAL-SIM ETB SLIDER', cardX + pad, cardY + pad * 0.85, cardW - pad * 2, 700, Math.round(unit * 0.022), MONO);
+    drawFittedText(ctx, 'STATION 02 · USAGE + RIDE & DELIVERY', cardX + pad, cardY + pad * 0.85, cardW - pad * 2, 700, Math.round(unit * 0.021), MONO);
     const liveBirr = (orbP * 42.5).toFixed(2);
     ctx.fillStyle = isBright ? '#08246B' : '#FFFFFF';
-    drawFittedText(ctx, `${liveBirr} ETB · Today's Airtime`, cardX + pad, cardY + cardH * 0.36, cardW - pad * 2, 900, Math.round(unit * 0.048), SANS);
+    drawFittedText(ctx, `${liveBirr} ETB · Ride 8294 · Yango 8610`, cardX + pad, cardY + cardH * 0.36, cardW - pad * 2, 900, Math.round(unit * 0.041), SANS);
     ctx.fillStyle = '#10B981';
-    drawFittedText(ctx, 'ETC 28.00 ETB  |  Safaricom 14.50 ETB', cardX + pad, cardY + cardH * 0.52, cardW - pad * 2, 700, Math.round(unit * 0.026), MONO);
+    drawFittedText(ctx, 'ETC 28.00 ETB | SFC 14.50 ETB | BeU Delivery', cardX + pad, cardY + cardH * 0.52, cardW - pad * 2, 700, Math.round(unit * 0.023), MONO);
   } else {
     ctx.fillStyle = '#FF6A00';
-    drawFittedText(ctx, 'STATION 03 · ETHIOPIAN HOLIDAY WISH', cardX + pad, cardY + pad * 0.85, cardW - pad * 2, 700, Math.round(unit * 0.022), MONO);
+    drawFittedText(ctx, 'STATION 03 · WISHES, QUIET & SCHEDULE', cardX + pad, cardY + pad * 0.85, cardW - pad * 2, 700, Math.round(unit * 0.021), MONO);
     ctx.fillStyle = isBright ? '#08246B' : '#FFFFFF';
-    drawFittedText(ctx, 'Tahsas 29 · Melkam Genna!', cardX + pad, cardY + cardH * 0.36, cardW - pad * 2, 800, Math.round(unit * 0.045), SANS);
+    drawFittedText(ctx, '7 AM Holiday · Selamawit (28d Quiet)', cardX + pad, cardY + cardH * 0.36, cardW - pad * 2, 800, Math.round(unit * 0.039), SANS);
     ctx.fillStyle = orbP > 0.65 ? '#10B981' : isBright ? '#4B5563' : '#94A3B8';
     drawFittedText(
       ctx,
-      orbP > 0.65 ? 'Wish sent via Telegram ✓' : 'Preparing Amharic greeting card...',
+      orbP > 0.65 ? 'Pre-filled SMS/WA/TG/IG + Schedule +15m ✓' : 'Preparing Option A inline wish & callback...',
       cardX + pad,
       cardY + cardH * 0.52,
       cardW - pad * 2,
       700,
-      Math.round(unit * 0.027),
+      Math.round(unit * 0.024),
       SANS,
     );
   }
@@ -1151,12 +1156,12 @@ function drawDefaultDemo(
     ctx.fillStyle = isBright ? '#4B5563' : '#94A3B8';
     drawFittedText(
       ctx,
-      'Dual-SIM tariffs, Ethiopian calendar & local lock — zero clutter.',
+      'Talk time, daily calls, Ride 8294, usage, recap & quiet alerts.',
       W / 2,
       H * 0.57,
-      W * 0.82,
+      W * 0.84,
       600,
-      Math.round(unit * 0.028),
+      Math.round(unit * 0.026),
       SANS,
     );
     ctx.restore();
@@ -1184,7 +1189,7 @@ function drawDefaultDemo(
   ctx.stroke();
 
   if (sceneId === 'exp_def_typing_search') {
-    const queryTarget = 'Selam';
+    const queryTarget = 'Dawit';
     const typedCount = Math.min(
       queryTarget.length,
       Math.floor(clamp01((localT - 0.14) / 0.42) * (queryTarget.length + 1)),
@@ -1217,8 +1222,8 @@ function drawDefaultDemo(
 
     const resultsReveal = easeOutCubic(clamp01((localT - 0.45) / 0.35));
     const rows = [
-      { name: 'Selamawit T.', sub: 'SIM1 ETC · 42m talk time · 63.00 ETB' },
-      { name: 'Selam Tech Hub', sub: 'SIM2 Safaricom · 14m · Today 10:15 AM' },
+      { name: 'Dawit Bekele', sub: '42m 10s talked · 14 calls · 10m Check-In' },
+      { name: 'Selamawit Tadesse', sub: '28d Quiet · Usage: ETC + Safaricom · +15m' },
     ];
     rows.forEach((row, idx) => {
       const ry = cardY + pad + sH + unit * 0.04 + idx * unit * 0.125;
@@ -1230,21 +1235,21 @@ function drawDefaultDemo(
       ctx.fillStyle = isBright ? '#08246B' : '#FFFFFF';
       drawFittedText(ctx, row.name, cardX + pad * 1.4, ry + unit * 0.036, cardW - pad * 3, 800, Math.round(unit * 0.031), SANS);
       ctx.fillStyle = '#FF6A00';
-      drawFittedText(ctx, row.sub, cardX + pad * 1.4, ry + unit * 0.072, cardW - pad * 3, 600, Math.round(unit * 0.022), MONO);
+      drawFittedText(ctx, row.sub, cardX + pad * 1.4, ry + unit * 0.072, cardW - pad * 3, 600, Math.round(unit * 0.021), MONO);
       ctx.restore();
     });
   } else {
-    // Macro Schedule & 13-Month Calendar Drawer
+    // Macro Yesterday Recap, Callback Scheduling & Wish Alert Drawer
     const locked = localT > 0.48;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FF6A00';
-    drawFittedText(ctx, 'UP-CLOSE · CALLBACK & ETHIOPIAN CALENDAR', cardX + pad, cardY + pad * 0.9, cardW - pad * 2, 700, Math.round(unit * 0.021), MONO);
+    drawFittedText(ctx, '8 AM RECAP · 7 AM WISHES · +15M SCHEDULE', cardX + pad, cardY + pad * 0.9, cardW - pad * 2, 700, Math.round(unit * 0.02), MONO);
 
     ctx.fillStyle = isBright ? '#08246B' : '#FFFFFF';
-    drawFittedText(ctx, 'Tahsas 29 · Genna Holiday', cardX + pad, cardY + cardH * 0.34, cardW - pad * 2, 800, Math.round(unit * 0.045), SANS);
+    drawFittedText(ctx, 'Yesterday: 25 calls · 5 missed', cardX + pad, cardY + cardH * 0.34, cardW - pad * 2, 800, Math.round(unit * 0.041), SANS);
     ctx.fillStyle = isBright ? '#4B5563' : '#94A3B8';
-    drawFittedText(ctx, '8:00 AM Birthday & Holiday Morning Alert', cardX + pad, cardY + cardH * 0.48, cardW - pad * 2, 600, Math.round(unit * 0.026), SANS);
+    drawFittedText(ctx, 'Ride 8294 · SMS / WhatsApp / TG / IG Wishes', cardX + pad, cardY + cardH * 0.48, cardW - pad * 2, 600, Math.round(unit * 0.024), SANS);
 
     const btnW = cardW - pad * 2;
     const btnH = Math.round(unit * 0.095);
@@ -1256,12 +1261,12 @@ function drawDefaultDemo(
     ctx.fillStyle = '#FFFFFF';
     drawFittedText(
       ctx,
-      locked ? 'Reminder Scheduled & Ready ✓' : 'Schedule Callback & Send Wish',
+      locked ? 'Scheduled +15m & Wish Ready ✓' : 'Schedule +15m & Send Pre-Filled Wish',
       W / 2,
       btnY + btnH / 2,
       btnW * 0.88,
       800,
-      Math.round(unit * 0.03),
+      Math.round(unit * 0.028),
       SANS,
     );
   }
@@ -1289,82 +1294,99 @@ export function renderExplainerFrame(params: RenderExplainerFrameParams): void {
     showEndCardQr = false,
     qrMatrix = null,
     qrLabel = '',
+    realScreenMedia = null,
+    realScreenMaskPrivacy = true,
   } = params;
 
   const unit = Math.min(W, H);
   const enter = sceneIndex === 0 && localT < 0.005 ? 1 : easeOutCubic(clamp01(localT / 0.1));
   const exit = 1 - easeOutCubic(clamp01((localT - 0.94) / 0.06));
   const alpha = sceneIndex === sceneCount - 1 ? enter : enter * exit;
+  const isOutroScene =
+    sceneId === 'exp_he_outro' || sceneId === 'exp_eng_pullback' || sceneId === 'exp_def_close';
 
   ctx.save();
-  switch (sceneId) {
-    case 'exp_he_spark':
-      drawHighEnergySpark(ctx, W, H, unit, localT, headline);
-      break;
-    case 'exp_he_triplet':
-      drawHighEnergyTriplet(ctx, W, H, unit, localT);
-      break;
-    case 'exp_he_signature':
-      drawHighEnergySignature(ctx, W, H, unit, localT);
-      break;
-    case 'exp_he_outro':
-      drawExplainerOutro(
-        ctx,
-        W,
-        H,
-        unit,
-        localT,
-        isBrightPalette,
-        ctaText,
-        socialHandle,
-        logoImage,
-        showEndCardQr,
-        qrMatrix,
-        qrLabel,
-      );
-      break;
-    case 'exp_eng_station_log':
-    case 'exp_eng_station_birr':
-    case 'exp_eng_station_wish':
-    case 'exp_eng_pullback':
-      drawOneTakeJourney(
-        ctx,
-        W,
-        H,
-        unit,
-        sceneId,
-        localT,
-        isBrightPalette,
-        headline,
-        ctaText,
-        socialHandle,
-        logoImage,
-        showEndCardQr,
-        qrMatrix,
-        qrLabel,
-      );
-      break;
-    case 'exp_def_hook':
-    case 'exp_def_typing_search':
-    case 'exp_def_schedule_wish':
-    case 'exp_def_close':
-      drawDefaultDemo(
-        ctx,
-        W,
-        H,
-        unit,
-        sceneId,
-        localT,
-        isBrightPalette,
-        headline,
-        ctaText,
-        socialHandle,
-        logoImage,
-        showEndCardQr,
-        qrMatrix,
-        qrLabel,
-      );
-      break;
+  if (realScreenMedia && !isOutroScene) {
+    drawGridStage(ctx, W, H, !isBrightPalette, 0.06);
+    drawFramedRealScreenOverlay({
+      ctx,
+      width: W,
+      height: H,
+      media: realScreenMedia,
+      maskPrivacy: realScreenMaskPrivacy,
+      isBright: isBrightPalette,
+      localT,
+    });
+  } else {
+    switch (sceneId) {
+      case 'exp_he_spark':
+        drawHighEnergySpark(ctx, W, H, unit, localT, headline);
+        break;
+      case 'exp_he_triplet':
+        drawHighEnergyTriplet(ctx, W, H, unit, localT);
+        break;
+      case 'exp_he_signature':
+        drawHighEnergySignature(ctx, W, H, unit, localT);
+        break;
+      case 'exp_he_outro':
+        drawExplainerOutro(
+          ctx,
+          W,
+          H,
+          unit,
+          localT,
+          isBrightPalette,
+          ctaText,
+          socialHandle,
+          logoImage,
+          showEndCardQr,
+          qrMatrix,
+          qrLabel,
+        );
+        break;
+      case 'exp_eng_station_log':
+      case 'exp_eng_station_birr':
+      case 'exp_eng_station_wish':
+      case 'exp_eng_pullback':
+        drawOneTakeJourney(
+          ctx,
+          W,
+          H,
+          unit,
+          sceneId,
+          localT,
+          isBrightPalette,
+          headline,
+          ctaText,
+          socialHandle,
+          logoImage,
+          showEndCardQr,
+          qrMatrix,
+          qrLabel,
+        );
+        break;
+      case 'exp_def_hook':
+      case 'exp_def_typing_search':
+      case 'exp_def_schedule_wish':
+      case 'exp_def_close':
+        drawDefaultDemo(
+          ctx,
+          W,
+          H,
+          unit,
+          sceneId,
+          localT,
+          isBrightPalette,
+          headline,
+          ctaText,
+          socialHandle,
+          logoImage,
+          showEndCardQr,
+          qrMatrix,
+          qrLabel,
+        );
+        break;
+    }
   }
 
   if (alpha < 0.995) {

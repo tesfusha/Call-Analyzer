@@ -66,3 +66,8 @@ Installed at `.agents/skills/playwright-skill/SKILL.md` for Playwright E2E brows
 ## Higgsfield AI Promo & Creative Skills (`higgsfield-ai/skills`)
 
 All 9 Higgsfield skills (`higgsfield-brandkit`, `higgsfield-faceless-video`, `higgsfield-generate`, `higgsfield-marketplace-cards`, `higgsfield-product-photoshoot`, `higgsfield-soul-id`, `higgsfield-video-explainer`, `higgsfield-websites`, and `higgsfield-youtube-thumbnail`) are installed under `.agents/skills/higgsfield-*/SKILL.md` for Promo assets, thumbnails, reels, and brand creatives.
+
+## Marketing Skills (`coreyhaines31/marketingskills`)
+
+All 53 marketing & promotion skills (`video`, `social`, `content-strategy`, `copywriting`, `copy-editing`, `ad-creative`, `ads`, `aso`, `launch`, `product-marketing`, `marketing-plan`, `marketing-ideas`, `marketing-psychology`, `influencer-marketing`, `community-marketing`, `referrals`, `sms`, `emails`, `ab-testing`, `analytics`, `cro`, `onboarding`, `seo-audit`, etc.) are installed under `.agents/skills/<skill-name>/SKILL.md`. Use them for promo scripts, launch strategy, TikTok/Reels/Telegram content creation, and conversion optimization.
+

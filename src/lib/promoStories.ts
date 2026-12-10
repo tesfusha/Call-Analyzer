@@ -1,6 +1,13 @@
 import { APP_VERSION, APP_VERSION_CODE } from '@/src/lib/appInfo';
 
-export type PromoStoryId = 'interview' | 'birthday' | 'emergency' | 'quietSelam' | 'holiday' | 'v109';
+export type PromoStoryId =
+  | 'interview'
+  | 'birthday'
+  | 'emergency'
+  | 'quietSelam'
+  | 'holiday'
+  | 'v109'
+  | 'curiosityReel';
 
 export type PromoStorySceneId =
   | 'story_interview_call'
@@ -26,7 +33,11 @@ export type PromoStorySceneId =
   | 'story_v109_widget'
   | 'story_v109_bilingual'
   | 'story_v109_bundles'
-  | 'story_v109_cta';
+  | 'story_v109_cta'
+  | 'story_curiosity_daily'
+  | 'story_curiosity_recap'
+  | 'story_curiosity_alerts'
+  | 'story_curiosity_cta';
 
 export interface PromoStorySceneTemplate {
   id: PromoStorySceneId;
@@ -129,6 +140,20 @@ export const PROMO_STORIES: ReadonlyArray<PromoStoryDefinition> = [
       { id: 'story_v109_bilingual', shortTitle: 'Usage Packages & SIMs', durationSec: 4.4 },
       { id: 'story_v109_bundles', shortTitle: 'Wishes & Talent Hub', durationSec: 4.6 },
       { id: 'story_v109_cta', shortTitle: `Get v${APP_VERSION} B${APP_VERSION_CODE}`, durationSec: 4.0 },
+    ],
+  },
+  {
+    id: 'curiosityReel',
+    title: '07. Daily Calls, Summaries & Smart Alerts',
+    shortLabel: 'Daily & Smart Alerts',
+    tagline:
+      'Exact time talked with Dawit, daily calls & usage, Ride 8294/Delivery, 8 AM yesterday recap, quiet contacts, 7 AM wishes, scheduling & missed-call check-ins.',
+    defaultHeadline: 'Who did you talk to most — and for how long?',
+    scenes: [
+      { id: 'story_curiosity_daily', shortTitle: 'Talk Time & Usage', durationSec: 4.3 },
+      { id: 'story_curiosity_recap', shortTitle: 'Yesterday Recap & Ride', durationSec: 4.4 },
+      { id: 'story_curiosity_alerts', shortTitle: 'Wishes, Schedule & Missed', durationSec: 4.6 },
+      { id: 'story_curiosity_cta', shortTitle: 'Every Answer Offline', durationSec: 4.0 },
     ],
   },
 ];
@@ -355,6 +380,44 @@ export function getStoryScenePromoCopy(id: PromoStorySceneId, headline: string):
         bullet1: 'Private on-device call logs, contacts & PIN/Biometric lock',
         bullet2: `Download Call Analyzer - ETH v${APP_VERSION} (B${APP_VERSION_CODE}) today`,
       };
+
+    // Story 7: Daily Calls, Summaries & Smart Alerts (curiosityReel)
+    case 'story_curiosity_daily':
+      return {
+        kicker: 'Story 07 · Exact Talk Time & Call Usage',
+        title: customHook || 'See Exact Talk Time & Daily Calls in 1 View',
+        subtitle:
+          'Check 42m 10s talked with Dawit Bekele, 14 daily calls today, Dual-SIM ETC/SFC usage packages, and live talk-time milestones.',
+        bullet1: 'Exact minutes & seconds per person with 1h / 3h+ milestones',
+        bullet2: 'SIM 1 & SIM 2 voice packages & Birr usage clarity',
+      };
+    case 'story_curiosity_recap':
+      return {
+        kicker: 'Act 02 · 8 AM Recap & Ride / Delivery Dialer',
+        title: 'Yesterday’s Summary + 1-Tap Ride 8294 & Delivery',
+        subtitle:
+          'Wake up at 8 AM to yesterday’s recap (25 calls · 11m · ~2.00 ETB · 5 missed) and dial Ride 8294, Yango 8610 or delivery in one tap.',
+        bullet1: 'Automatic 8:00 AM daily recap banner right on your phone',
+        bullet2: 'One-tap Ride, Yango, food delivery & Addis couriers',
+      };
+    case 'story_curiosity_alerts':
+      return {
+        kicker: 'Act 03 · Wishes, Scheduling, Quiet & Missed Alerts',
+        title: 'Compact Option A Alerts That Keep Ties Strong',
+        subtitle:
+          'Spot 28-day quiet contacts like Selamawit, send 7 AM pre-filled SMS/WhatsApp/TG wishes, schedule callbacks (+15m), and get 10m missed check-ins.',
+        bullet1: 'Unanswered 10m check-in & missed-call compact banner',
+        bullet2: 'Scheduled call alerts + 1-tap social wishes & reconnects',
+      };
+    case 'story_curiosity_cta':
+      return {
+        kicker: `Call Analyzer - ETH v${APP_VERSION} B${APP_VERSION_CODE}`,
+        title: 'Every Answer You’re Curious About — On-Device',
+        subtitle:
+          'Daily calls, talk time per contact, Ride 8294, usage, yesterday’s recap, quiet friends, wishes & scheduling — 100% private.',
+        bullet1: 'Zero cloud tracking — only synthetic sample contacts in demos',
+        bullet2: 'Download Call Analyzer Ethiopia on Telegram today',
+      };
   }
 }
 
@@ -417,6 +480,15 @@ export const AMHARIC_STORY_SCENE_LINES: Record<PromoStorySceneId, string> = {
   story_v109_bundles:
     'በፈጣን የምኞት ደወል የኢትዮጵያ በዓላትን መርጠው በSMS፣ WhatsApp፣ Telegram እና Instagram የተዘጋጀ ምኞት ይላኩ፤ የሥራ ባለሙያዎችንም ያግኙ።',
   story_v109_cta: `የራይድ ጥሪ፣ የUsage ፓኬጆች እና የበዓል ምኞቶች በአንድ አፕ! ኮል አናላይዘር ኢትዮጵያ v${APP_VERSION} (Build ${APP_VERSION_CODE}) አሁኑኑ ያውርዱ!`,
+
+  // Story 7: Daily Calls, Summaries & Smart Alerts
+  story_curiosity_daily:
+    'ከዳዊት በቀለ ጋር አርባ ሁለት ደቂቃ እንዳወሩ፣ የዛሬን አሥራ አራት ጥሪዎች እና የሁለቱን ሲም የUsage ወጪ በቅጽበት ይዩ።',
+  story_curiosity_recap:
+    'ጠዋት ሁለት ሰዓት የትናንትን ማጠቃለያ 25 ጥሪዎችና 5 ያመለጡን ያግኙ፤ ራይድ 8294፣ ያንጎ 8610 እና ዴሊቨሪ በ1 ንክኪ ይደውሉ።',
+  story_curiosity_alerts:
+    'ረጅም ጊዜ የጠፉ ወዳጆችን ያስታውሱ፣ በ7 ሰዓት የበዓል ምኞት በWhatsApp/TG ይላኩ፣ ቀጠሮ (+15 ደቂቃ) እና ያመለጡ ጥሪዎችን ይከታተሉ።',
+  story_curiosity_cta: `የዕለት ጥሪዎች፣ የትናንት ማጠቃለያ፣ ራይድ እና ዘመናዊ ማስታወሻዎች በአንድ አፕ! ኮል አናላይዘር v${APP_VERSION} አሁኑኑ ይጫኑ!`,
 };
 
 export const ENGLISH_STORY_SCENE_LINES: Record<PromoStorySceneId, string> = {
@@ -478,4 +550,13 @@ export const ENGLISH_STORY_SCENE_LINES: Record<PromoStorySceneId, string> = {
   story_v109_bundles:
     'Open the instant Wishes Bell, scroll Ethiopian holidays horizontally, send pre-filled WhatsApp, Telegram, or SMS greetings, and explore Ethiopian Talent Hub.',
   story_v109_cta: `Experience Call Analyzer - ETH v${APP_VERSION} Build ${APP_VERSION_CODE} — Ride short calls, Usage Packages, and pre-filled social wishes.`,
+
+  // Story 7: Daily Calls, Summaries & Smart Alerts
+  story_curiosity_daily:
+    'See exact time talked like 42 minutes with Dawit Bekele, today’s 14 daily calls, and Dual-SIM usage packages in one clear view.',
+  story_curiosity_recap:
+    'Wake up at 8 AM to yesterday’s call summary — 25 calls, 11 minutes, 5 missed — plus 1-tap Ride 8294, Yango 8610, and food delivery calls.',
+  story_curiosity_alerts:
+    'Send 7 AM pre-filled holiday wishes on SMS or WhatsApp, spot 28-day quiet contacts like Selamawit, schedule callbacks, and get 10-minute missed check-ins.',
+  story_curiosity_cta: `Daily calls, exact talk time, Ride 8294, yesterday’s recap, wishes, and scheduling — get Call Analyzer Ethiopia v${APP_VERSION} today.`,
 };

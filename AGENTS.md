@@ -93,3 +93,12 @@ All 9 Higgsfield skills are installed under `.agents/skills/higgsfield-*/SKILL.m
 
 - Use alongside `video-shotcraft` and `remotion-*` when creating promo reels, thumbnails, brand kits, or social/product creatives for **Admin → Promo**.
 
+## Marketing Skills (`coreyhaines31/marketingskills`)
+
+All 53 marketing skills are installed under `.agents/skills/<skill-name>/SKILL.md`, covering content creation, video, social distribution, app launches, copywriting, and growth:
+
+- **Content, Video & Social Promotion:** `video`, `social`, `content-strategy`, `copywriting`, `copy-editing`, `ad-creative`, `ads`, `image`, `short` / hooks, `influencer-marketing`, `community-marketing`, `co-marketing`, `emails`, `sms`, `events`, and `public-relations`.
+- **Launches, App Store & Positioning:** `launch`, `aso` (App Store / Play Store Optimization), `product-marketing`, `marketing-plan`, `marketing-ideas`, `marketing-psychology`, `marketing-council`, `marketing-loops`, `offers`, `competitors`, `competitor-profiling`, `customer-research`, and `referrals`.
+- **Funnel, Conversion & Analytics:** `ab-testing`, `analytics`, `attribution`, `conversion-tracking`, `cro`, `onboarding`, `paywalls`, `popups`, `pricing`, `signup`, `churn-prevention`, `ai-seo`, `seo-audit`, `programmatic-seo`, `site-architecture`, `schema`, `link-building`, `directory-submissions`, `free-tools`, `lead-magnets`, `cold-email`, `prospecting`, `revops`, `sales-enablement`, and `reverse-engineer-marketing`.
+- When planning campaigns, writing TikTok/Reels/Telegram promo scripts, optimizing **Call Analyzer - ETH** store/channel copy, or designing launches inside **Admin → Promo**, read the matching `.agents/skills/<skill>/SKILL.md` first.
+

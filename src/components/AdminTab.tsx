@@ -2899,7 +2899,7 @@ const AdminTabContent = memo(function AdminTabContent({
             {/* Collapsible 2: In-App Pop Notification Style Lab (Admin Only) */}
             <CollapsibleSection
               title="Pop Notification Style Lab (Options A / B / C)"
-              summary="Compare Compact Inline, Dynamic Pill & Slim Expandable toasts live before picking one"
+              summary="Compact Inline (Option A) is live — preview & compare all styles anytime"
               icon={Sparkles}
               open={toastStyleLabExpanded}
               onToggle={() => setToastStyleLabExpanded((v) => !v)}

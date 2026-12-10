@@ -101,6 +101,8 @@ export interface RenderPromoFrameParams {
   showEndCardQr?: boolean;
   qrMatrix?: PromoQrMatrix | null;
   qrLabel?: string;
+  realScreenMedia?: CanvasImageSource | null;
+  realScreenMaskPrivacy?: boolean;
 }
 
 const SANS = '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
@@ -555,27 +557,27 @@ function getScenePromoCopy(id: PromoSceneId, headline: string): ScenePromoCopy {
   switch (id) {
     case 'hook':
       return {
-        kicker: 'Built for Ethio Telecom & Safaricom',
-        title: headline.trim() || 'Know every call. Track every Birr.',
-        subtitle: 'Live Dual-SIM call analytics, real Birr cost tracking & Ethiopian calendar built in.',
-        bullet1: 'Auto-detects SIM 1 (ETC) & SIM 2 (Safaricom)',
+        kicker: 'Daily Calls & Usage',
+        title: headline.trim() || 'Every Daily Call. Every Birr.',
+        subtitle: 'Live Dual-SIM daily call log, exact talk time per contact & Birr spend built in.',
+        bullet1: '14 calls today · 1h 12m · SIM 1 (ETC) & SIM 2 (SFC)',
         bullet2: '100% private on-device call intelligence',
       };
     case 'tariffs':
       return {
-        kicker: 'Dual-SIM & Voice Bundles',
-        title: 'Track Every Birr & Bundle Minute',
-        subtitle: 'Watch per-second & per-minute tariffs update automatically across both SIMs.',
+        kicker: 'Dual-SIM & Voice Packages',
+        title: 'Track Every Birr & SIM Package',
+        subtitle: 'Watch per-second tariffs & SIM 1 / SIM 2 packages update automatically across both SIMs.',
         bullet1: 'Live Ethio Telecom & Safaricom ETB spend',
-        bullet2: 'Remaining voice bundle progress in real time',
+        bullet2: 'Collapsible budgets & package progress in real time',
       };
     case 'topCallers':
       return {
-        kicker: 'Top Callers Leaderboard',
-        title: 'Tap Any Contact for Deep Insights',
-        subtitle: 'Rank frequent callers by talk time, call count, SIM split, and total Birr.',
-        bullet1: 'Instant contact sheet with call & wish actions',
-        bullet2: 'Smart Work, Family & VIP contact tags',
+        kicker: 'Exact Time Talked & Milestones',
+        title: 'See Exact Time Talked Per Person',
+        subtitle: 'Unlock Dual Day Streaks & Talk-Time Milestones (1h / 3h+ Special) for frequent callers.',
+        bullet1: 'Dawit Bekele · 42m 10s · 14d Streak Milestone',
+        bullet2: 'One-tap Call Now, Schedule, or Send Wish',
       };
     case 'trends':
       return {
@@ -587,11 +589,11 @@ function getScenePromoCopy(id: PromoSceneId, headline: string): ScenePromoCopy {
       };
     case 'ussd':
       return {
-        kicker: 'One-Tap Carrier USSD',
-        title: 'Dial *804#, *999# & *704# Instantly',
-        subtitle: 'Check airtime balance, buy packages, or recharge without memorizing codes.',
-        bullet1: 'Preloaded Ethio Telecom & Safaricom codes',
-        bullet2: 'Launches native SIM dialer in one tap',
+        kicker: 'Ride, Delivery & Carrier USSD',
+        title: '1-Tap Ride 8294, Yango & USSD',
+        subtitle: 'Dial Ride 8294, Yango 8610, food delivery, *804# & *704# without memorizing numbers.',
+        bullet1: 'Ride 8294, Yango 8610 & Addis delivery couriers',
+        bullet2: 'Ethio Telecom & Safaricom USSD in one tap',
       };
     case 'hotlines':
       return {
@@ -603,11 +605,11 @@ function getScenePromoCopy(id: PromoSceneId, headline: string): ScenePromoCopy {
       };
     case 'streaks':
       return {
-        kicker: 'Streaks & Milestones',
-        title: 'Stay Consistent & Unlock Badges',
-        subtitle: 'Build daily calling streaks, complete weekly goals, and celebrate milestones.',
+        kicker: 'Dual Day & Talk-Time Streaks',
+        title: 'Unlock 1h & 3h+ Talk Milestones',
+        subtitle: 'Build daily calling streaks, hit talk-time milestones, and celebrate special ties.',
         bullet1: 'Daily streak tracker tuned to EAT timezone',
-        bullet2: 'Unlockable Inner Circle & Greeter badges',
+        bullet2: 'Dual Day & Talk-Time milestone celebrations',
       };
     case 'calendar':
       return {
@@ -619,19 +621,19 @@ function getScenePromoCopy(id: PromoSceneId, headline: string): ScenePromoCopy {
       };
     case 'birthdayWish':
       return {
-        kicker: 'Birthday Alerts & Wishes',
-        title: 'Never Forget a Birthday Again',
-        subtitle: 'Get 8:00 AM reminders and send Amharic or English wishes in one tap.',
-        bullet1: 'Morning birthday & Ethiopian holiday alerts',
-        bullet2: 'Direct share to Telegram, WhatsApp & SMS',
+        kicker: '7 AM Holiday & Birthday Wishes',
+        title: 'Send Pre-Filled Wishes in 1 Tap',
+        subtitle: 'Compact 7 AM holiday & 8 AM birthday alerts with instant SMS, WhatsApp, TG & IG templates.',
+        bullet1: 'Horizontal Ethiopian holiday picker & 1-tap share',
+        bullet2: 'Pre-filled SMS, WhatsApp, Telegram & Instagram wishes',
       };
     case 'missedReminders':
       return {
-        kicker: 'Missed-Call & Quiet Reconnects',
-        title: 'Follow Up Before Ties Fade',
-        subtitle: 'Smart 5/7/10-minute callback nudges plus gentle weekly quiet-contact reminders.',
-        bullet1: 'Saved contacts only · respects quiet hours',
-        bullet2: 'One-tap callback right from the alert drawer',
+        kicker: 'Yesterday Recap, Check-Ins & Quiet Ties',
+        title: 'Smart Summaries & Callback Alerts',
+        subtitle: '8 AM Yesterday Call Summary, 10m Unanswered Check-In, Scheduled Calls & Quiet Contacts.',
+        bullet1: 'Option A compact alerts with 1-tap Schedule +15m / Call',
+        bullet2: 'Saved contacts only · respects quiet hours',
       };
     case 'reports':
       return {
@@ -687,6 +689,8 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
     showEndCardQr = false,
     qrMatrix = null,
     qrLabel = '',
+    realScreenMedia = null,
+    realScreenMaskPrivacy = false,
   } = params;
 
   const isLandscape = W > H;
@@ -717,6 +721,8 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
       showEndCardQr,
       qrMatrix,
       qrLabel,
+      realScreenMedia,
+      realScreenMaskPrivacy,
     });
     return;
   }
@@ -742,6 +748,8 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
       showEndCardQr,
       qrMatrix,
       qrLabel,
+      realScreenMedia,
+      realScreenMaskPrivacy,
     });
     return;
   }
@@ -767,11 +775,13 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
       showEndCardQr,
       qrMatrix,
       qrLabel,
+      realScreenMedia,
+      realScreenMaskPrivacy,
     });
     return;
   }
 
-  const enter = easeOutCubic(clamp01(localT / 0.18));
+  const enter = sceneIndex === 0 && localT < 0.005 ? 1 : easeOutCubic(clamp01(localT / 0.18));
   const exit = 1 - easeInOutCubic(clamp01((localT - 0.9) / 0.1));
   const sceneAlpha = sceneIndex === activeScenes.length - 1 ? enter : enter * exit;
   const copy = getScenePromoCopy(scene.id, headline);
@@ -1199,8 +1209,92 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
   ctx.fill();
   ctx.clip();
 
+  const useRealScreenCapture =
+    Boolean(realScreenMedia) && !(scene.id === 'privacy' && localT >= 0.58);
+
+  if (useRealScreenCapture && realScreenMedia) {
+    const mediaW =
+      realScreenMedia instanceof HTMLVideoElement
+        ? realScreenMedia.videoWidth
+        : realScreenMedia instanceof HTMLImageElement
+          ? realScreenMedia.naturalWidth || realScreenMedia.width
+          : (realScreenMedia as { width?: number }).width ?? 0;
+    const mediaH =
+      realScreenMedia instanceof HTMLVideoElement
+        ? realScreenMedia.videoHeight
+        : realScreenMedia instanceof HTMLImageElement
+          ? realScreenMedia.naturalHeight || realScreenMedia.height
+          : (realScreenMedia as { height?: number }).height ?? 0;
+
+    if (mediaW > 0 && mediaH > 0) {
+      const targetRatio = sw / sh;
+      const srcRatio = mediaW / mediaH;
+      let drawW = sw;
+      let drawH = sh;
+      let drawX = sx;
+      let drawY = sy;
+      if (srcRatio > targetRatio) {
+        drawH = sh;
+        drawW = sh * srcRatio;
+        drawX = sx - (drawW - sw) / 2;
+      } else {
+        drawW = sw;
+        drawH = sw / srcRatio;
+        drawY = sy - (drawH - sh) / 2;
+      }
+      ctx.drawImage(realScreenMedia, drawX, drawY, drawW, drawH);
+
+      if (realScreenMaskPrivacy) {
+        const maskH = Math.round(sh * 0.105);
+        const maskY = sy + Math.round(sh * 0.055);
+        ctx.fillStyle = 'rgba(8, 36, 107, 0.92)';
+        roundRectPath(ctx, sx + sw * 0.04, maskY, sw * 0.92, maskH, Math.round(sw * 0.032));
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 106, 0, 0.65)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#FFFFFF';
+        drawFittedLine(
+          ctx,
+          'Dawit Bekele · +251 911 000 101',
+          sx + sw * 0.08,
+          maskY + maskH * 0.36,
+          sw * 0.84,
+          700,
+          sw * 0.032,
+          SANS,
+        );
+        ctx.fillStyle = '#93C5FD';
+        drawFittedLine(
+          ctx,
+          'Sample Ethiopian Demo · 100% On-Device Privacy',
+          sx + sw * 0.08,
+          maskY + maskH * 0.72,
+          sw * 0.84,
+          600,
+          sw * 0.023,
+          MONO,
+        );
+      }
+
+      const realSheen = ctx.createLinearGradient(sx, sy, sx + sw * 0.75, sy + sh * 0.35);
+      realSheen.addColorStop(0, 'rgba(255, 255, 255, 0.07)');
+      realSheen.addColorStop(0.5, 'rgba(255, 255, 255, 0.01)');
+      realSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = realSheen;
+      ctx.fillRect(sx, sy, sw, sh * 0.4);
+    }
+  }
+
   // --- Samsung One UI 8 / 9 Status Bar (Clock · Punch-Hole · Wi-Fi · Signal · Pill Battery) ---
   const statusH = Math.round(u * 0.068);
+  const navH = Math.round(u * 0.135);
+  const gestureH = Math.round(u * 0.056);
+  const navY = sy + sh - navH - gestureH;
+
+  if (!useRealScreenCapture) {
   const statusMidY = sy + statusH * 0.52;
   const statusTextColor = palette.isLightShell ? '#111827' : '#FFFFFF';
   const statusInverseColor = palette.isLightShell ? '#FFFFFF' : '#0F172A';
@@ -1298,10 +1392,6 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
   ctx.restore();
 
   // --- Helper: Draw Samsung One UI 3-Button System Navigation Bar (|||  ○  <) ---
-  const navH = Math.round(u * 0.135);
-  const gestureH = Math.round(u * 0.056);
-  const navY = sy + sh - navH - gestureH;
-
   const drawSamsungNavBar = (color: string) => {
     const cy = sy + sh - gestureH * 0.52;
     const strokeW = Math.max(1.4, u * 0.0042);
@@ -1951,9 +2041,9 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillStyle = palette.textPrimary;
-      drawFittedLine(ctx, 'Dawit Bekele', tx, rect.y + u * 0.01, rect.w - avS - u * 0.04, 800, u * 0.044, SANS);
+      drawFittedLine(ctx, 'Dawit Bekele', tx, rect.y + u * 0.008, rect.w - avS - u * 0.04, 800, u * 0.044, SANS);
       ctx.fillStyle = palette.textSecondary;
-      drawFittedLine(ctx, '+251 911 ••• 482 · Work · SIM 1 (ETC)', tx, rect.y + u * 0.064, rect.w - avS - u * 0.04, 500, u * 0.025, MONO);
+      drawFittedLine(ctx, '+251 911 000 101 · 14d Streak · 1h Milestone', tx, rect.y + u * 0.062, rect.w - avS - u * 0.04, 600, u * 0.023, MONO);
 
       // 3 KPI stats inside sheet
       const statsY = rect.y + avS + u * 0.04;
@@ -2176,31 +2266,38 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
   }
 
   // =========================================================================
-  // SCENE 05: CARRIER USSD — TAP *804# LAUNCHES LIVE USSD DIALER RESPONSE
+  // SCENE 05: RIDE, DELIVERY & CARRIER USSD — TAP *804# LAUNCHES LIVE DIALER
   // =========================================================================
   if (scene.id === 'ussd') {
     const { bodyX, bodyY, bodyW, bodyH } = drawPhoneAppChrome({
       activeTab: 'Usage',
-      pageTitle: 'Carrier USSD',
-      pageSub: 'One-tap Ethio Telecom & Safaricom codes',
-      subTabs: ['Ethio Telecom', 'Safaricom'],
+      pageTitle: 'Ride, Delivery & USSD',
+      pageSub: '1-tap Ride 8294, Yango 8610, Delivery & Carrier',
+      subTabs: ['Ride & USSD', 'Safaricom'],
       activeSubTabFloat: 0,
     });
 
-    const codes = ETHIOPIAN_USSD_CODES.slice(0, 6);
+    const quickCodes: Array<{ carrierLabel: string; code: string; label: string; color: string }> = [
+      { carrierLabel: 'ETC · SIM 1', code: ETHIOPIAN_USSD_CODES[0]?.code ?? '*804#', label: 'Check Balance', color: palette.accent },
+      { carrierLabel: 'RIDE · 1-TAP', code: '8294', label: 'Ride Addis Dispatch', color: palette.emerald },
+      { carrierLabel: 'YANGO · CAB', code: '8610', label: 'Yango Ethiopia', color: palette.blue },
+      { carrierLabel: 'DELIVERY', code: 'BeU / Zmall', label: 'Addis Food & Courier', color: palette.accent },
+      { carrierLabel: 'ETC · BUNDLES', code: ETHIOPIAN_USSD_CODES[1]?.code ?? '*999#', label: 'Voice Packages', color: palette.accent },
+      { carrierLabel: 'SFC · SIM 2', code: ETHIOPIAN_USSD_CODES[4]?.code ?? '*704#', label: 'Safaricom Balance', color: palette.blue },
+    ];
     const gap = Math.round(u * 0.022);
     const cellW = (bodyW - gap) / 2;
     const cellH = (bodyH - gap * 2) / 3;
     const dialOpen = clamp01((localT - 0.42) / 0.16);
     const resolvedBalance = clamp01((localT - 0.62) / 0.14);
 
-    codes.forEach((code, idx) => {
+    quickCodes.forEach((code, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
       const cx = bodyX + col * (cellW + gap);
       const cy = bodyY + row * (cellH + gap);
       const rev = easeOutCubic(clamp01((localT - idx * 0.05) / 0.26));
-      const cColor = code.carrier === 'ETC' ? palette.accent : palette.blue;
+      const cColor = code.color;
       const isTapped = idx === 0 && localT >= 0.36 && localT <= 0.46;
 
       ctx.save();
@@ -2221,7 +2318,7 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillStyle = cColor;
-      drawFittedLine(ctx, code.carrier === 'ETC' ? 'ETC · SIM 1' : 'SFC · SIM 2', cx + cp, cy + cp, cellW - cp * 2, 700, u * 0.021, SANS);
+      drawFittedLine(ctx, code.carrierLabel, cx + cp, cy + cp, cellW - cp * 2, 700, u * 0.021, SANS);
       ctx.fillStyle = palette.textPrimary;
       drawFittedLine(ctx, code.code, cx + cp, cy + cp + u * 0.032, cellW - cp * 2, 800, u * 0.04, MONO);
       ctx.fillStyle = palette.textSecondary;
@@ -2723,20 +2820,20 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
     ctx.font = `600 ${Math.round(u * 0.034)}px ${SANS}`;
     drawWrappedBlock(ctx, fullWish.slice(0, charsVis), bodyX + ip * 1.4, msgY + ip * 0.8, iw - ip * 0.8, Math.round(u * 0.05), 4);
 
-    // 2x2 Channel Buttons (Telegram gets tapped!)
-    const channels = ['Telegram', 'WhatsApp', 'SMS', 'Copy'];
+    // 2x2 Pre-Filled Social Channels (SMS, WhatsApp, Telegram, Instagram)
+    const channels = ['SMS', 'WhatsApp', 'Telegram', 'Instagram'];
     const bGap = Math.round(u * 0.02);
     const bW = (iw - bGap) / 2;
     const gridY = bodyY + bodyH - ip - btnH * 2 - bGap;
-    let tgBtnCenterX = bodyX + ip + bW / 2;
-    let tgBtnCenterY = gridY + btnH / 2;
+    const tgBtnCenterX = bodyX + ip + bW / 2;
+    const tgBtnCenterY = gridY + btnH + bGap + btnH / 2;
 
     channels.forEach((ch, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
       const bx = bodyX + ip + col * (bW + bGap);
       const by = gridY + row * (btnH + bGap);
-      const isTg = idx === 0;
+      const isTg = idx === 2;
       const bg = isTg ? (sentState ? palette.emerald : palette.accent) : palette.elevatedBg;
       const fg = isTg ? '#FFFFFF' : palette.textPrimary;
 
@@ -2751,28 +2848,45 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
 
     drawBottomNavAndGesture('Calendar');
 
-    // Morning Heads-Up Birthday Notification dropping briefly at top
+    // Morning Heads-Up Option A Compact Inline Alert dropping briefly at top
     const notifIn = easeOutBack(clamp01(localT / 0.16));
-    const notifOut = 1 - easeOutCubic(clamp01((localT - 0.34) / 0.12));
+    const notifOut = 1 - easeOutCubic(clamp01((localT - 0.36) / 0.12));
     if (notifOut > 0.01) {
-      const nH = u * 0.125;
-      const nY = lerp(headerBottomY - nH - 12, headerBottomY + u * 0.015, clamp01(notifIn));
+      const nH = u * 0.11;
+      const nY = lerp(headerBottomY - nH - 12, headerBottomY + u * 0.014, clamp01(notifIn));
       ctx.save();
       ctx.globalAlpha *= notifOut;
-      ctx.shadowColor = 'rgba(0,0,0,0.28)';
-      ctx.shadowBlur = u * 0.04;
-      roundRectPath(ctx, bodyX, nY, bodyW, nH, Math.round(u * 0.032));
-      ctx.fillStyle = palette.navy;
+      ctx.shadowColor = 'rgba(0,0,0,0.32)';
+      ctx.shadowBlur = u * 0.038;
+      roundRectPath(ctx, bodyX, nY, bodyW, nH, Math.round(u * 0.024));
+      ctx.fillStyle = '#0F172A';
       ctx.fill();
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1;
       ctx.stroke();
+
+      // Left 3.5px emerald Option-A accent bar
+      roundRectPath(ctx, bodyX, nY + 4, 4, nH - 8, 2);
+      ctx.fillStyle = palette.emerald;
+      ctx.fill();
+
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillStyle = palette.accent;
-      drawFittedLine(ctx, '8:00 AM BIRTHDAY ALERT', bodyX + u * 0.036, nY + nH * 0.18, bodyW - u * 0.07, 800, u * 0.022, SANS);
+      ctx.fillStyle = palette.emerald;
+      drawFittedLine(ctx, '7 AM HOLIDAY · 8 AM BIRTHDAY', bodyX + u * 0.032, nY + nH * 0.16, bodyW - u * 0.24, 800, u * 0.02, SANS);
       ctx.fillStyle = '#FFFFFF';
-      drawFittedLine(ctx, 'Hanna Girma\'s Birthday Today!', bodyX + u * 0.036, nY + nH * 0.52, bodyW - u * 0.07, 700, u * 0.032, SANS);
+      drawFittedLine(ctx, 'Hanna Girma · Pre-filled wishes ready', bodyX + u * 0.032, nY + nH * 0.5, bodyW - u * 0.24, 700, u * 0.028, SANS);
+
+      // Compact inline action chip
+      const cW = u * 0.17;
+      const cH = nH * 0.54;
+      roundRectPath(ctx, bodyX + bodyW - u * 0.024 - cW, nY + (nH - cH) / 2, cW, cH, cH / 2);
+      ctx.fillStyle = palette.emerald;
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFFFFF';
+      drawFittedLine(ctx, 'Send Wish', bodyX + bodyW - u * 0.024 - cW / 2, nY + nH / 2, cW - 8, 800, u * 0.022, SANS);
       ctx.restore();
     }
 
@@ -2794,64 +2908,80 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
   }
 
   // =========================================================================
-  // SCENE 10: MISSED-CALL REMINDERS & QUIET RECONNECTS — TAP CALL BACK
+  // SCENE 10: YESTERDAY RECAP, UNANSWERED CHECK-IN, SCHEDULE & QUIET CONTACTS
   // =========================================================================
   if (scene.id === 'missedReminders') {
-    const { bodyX, bodyY, bodyW, bodyH } = drawPhoneAppChrome({
+    const { bodyX, bodyY, bodyW, bodyH, headerBottomY } = drawPhoneAppChrome({
       activeTab: 'Calls',
-      pageTitle: 'Alerts & Reminders',
-      pageSub: 'Missed-call nudges & quiet reconnects',
-      subTabs: ['Action (2)', 'Quiet', 'Done'],
+      pageTitle: 'Alerts, Recaps & Schedule',
+      pageSub: 'Yesterday recap, check-ins & quiet contacts',
+      subTabs: ['Check-In', 'Scheduled', 'Quiet'],
       activeSubTabFloat: 0,
     });
 
     const calledBack = localT >= 0.50;
-    const gap = Math.round(u * 0.028);
-    const cardH = Math.round((bodyH - gap) / 2);
+    const gap = Math.round(u * 0.022);
+    const recapH = Math.round(u * 0.112);
+    const cardAreaY = bodyY + recapH + gap;
+    const cardH = Math.round((bodyH - recapH - gap * 2) / 2);
     let callBtnX = bodyX;
-    let callBtnY = bodyY;
+    let callBtnY = cardAreaY;
+
+    // Top 8:00 AM Yesterday Summary Bar (Option A Compact Dark Banner)
+    roundRectPath(ctx, bodyX, bodyY, bodyW, recapH, Math.round(u * 0.024));
+    ctx.fillStyle = '#0F172A';
+    ctx.fill();
+    roundRectPath(ctx, bodyX, bodyY + 4, 4, recapH - 8, 2);
+    ctx.fillStyle = '#38BDF8';
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#38BDF8';
+    drawFittedLine(ctx, '8:00 AM · YESTERDAY CALL RECAP', bodyX + u * 0.03, bodyY + recapH * 0.15, bodyW - u * 0.06, 800, u * 0.02, MONO);
+    ctx.fillStyle = '#FFFFFF';
+    drawFittedLine(ctx, '25 calls · 11m talked · ~2.00 ETB · 5 missed', bodyX + u * 0.03, bodyY + recapH * 0.5, bodyW - u * 0.06, 700, u * 0.027, SANS);
 
     const cards = [
       {
-        kicker: calledBack ? 'CALLING BACK · SIM 1 (ETC)' : 'MISSED 7 MIN AGO · SAVED CONTACT',
+        kicker: calledBack ? 'CALLING BACK · SIM 1 (ETC)' : 'UNANSWERED 10M CHECK-IN · SCHEDULED',
         color: calledBack ? palette.emerald : palette.accent,
-        title: 'Dawit Bekele',
-        sub: calledBack ? 'Connected · 00:04 · Reminder cleared ✓' : 'Ethio Telecom · Quiet hours respected',
+        title: 'Dawit Bekele · +251 911 000 101',
+        sub: calledBack ? 'Connected · +15m reminder cleared ✓' : 'Missed callback or unanswered outgoing · Call / +15m',
         cta: calledBack ? 'Calling… 00:04' : 'Call Back',
       },
       {
-        kicker: calledBack ? 'WEEKLY RECONNECT GOAL · 3 / 3 ✓' : 'QUIET CONTACT · WEEKLY GOAL 2 / 3',
+        kicker: calledBack ? 'RECONNECT LOGGED · STREAK UPDATED ✓' : 'QUIET CONTACT · 28 DAYS QUIET',
         color: palette.blue,
-        title: 'Mom · Last talked 18d ago',
-        sub: 'Reconnect before ties fade · Respects 10 PM – 7 AM',
+        title: 'Selamawit Tadesse',
+        sub: 'Reconnect before ties fade · Respects quiet hours',
         cta: 'Call Now',
       },
     ];
 
     cards.forEach((c, idx) => {
-      const cy = bodyY + idx * (cardH + gap);
+      const cy = cardAreaY + idx * (cardH + gap);
       const rev = easeOutCubic(clamp01((localT - idx * 0.1) / 0.28));
       ctx.save();
       ctx.globalAlpha *= rev;
-      roundRectPath(ctx, bodyX, cy, bodyW, cardH, Math.round(u * 0.036));
+      roundRectPath(ctx, bodyX, cy, bodyW, cardH, Math.round(u * 0.034));
       ctx.fillStyle = palette.cardBg;
       ctx.fill();
       ctx.strokeStyle = c.color;
       ctx.lineWidth = idx === 0 && calledBack ? 2.2 : 1.4;
       ctx.stroke();
 
-      const ip = Math.round(u * 0.038);
+      const ip = Math.round(u * 0.032);
       const iw = bodyW - ip * 2;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillStyle = c.color;
-      drawFittedLine(ctx, c.kicker, bodyX + ip, cy + ip, iw, 700, u * 0.023, SANS);
+      drawFittedLine(ctx, c.kicker, bodyX + ip, cy + ip, iw, 700, u * 0.021, SANS);
       ctx.fillStyle = palette.textPrimary;
-      drawFittedLine(ctx, c.title, bodyX + ip, cy + ip + u * 0.04, iw, 800, u * 0.042, SANS);
+      drawFittedLine(ctx, c.title, bodyX + ip, cy + ip + u * 0.035, iw, 800, u * 0.038, SANS);
       ctx.fillStyle = palette.textSecondary;
-      drawFittedLine(ctx, c.sub, bodyX + ip, cy + ip + u * 0.098, iw, 500, u * 0.025, SANS);
+      drawFittedLine(ctx, c.sub, bodyX + ip, cy + ip + u * 0.084, iw, 500, u * 0.023, SANS);
 
-      const btnH = Math.round(u * 0.092);
+      const btnH = Math.round(u * 0.084);
       const btnY = cy + cardH - ip - btnH;
       const bW = iw * 0.56;
       if (idx === 0) {
@@ -2864,25 +2994,52 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#FFFFFF';
-      drawFittedLine(ctx, c.cta, bodyX + ip + bW / 2, btnY + btnH / 2, bW - 10, 700, u * 0.03, SANS);
+      drawFittedLine(ctx, c.cta, bodyX + ip + bW / 2, btnY + btnH / 2, bW - 10, 700, u * 0.029, SANS);
 
-      // Secondary Snooze/Schedule button
       const sX = bodyX + ip + bW + u * 0.02;
       const sW = iw - bW - u * 0.02;
       roundRectPath(ctx, sX, btnY, sW, btnH, Math.round(u * 0.024));
       ctx.fillStyle = palette.elevatedBg;
       ctx.fill();
       ctx.fillStyle = palette.textPrimary;
-      drawFittedLine(ctx, idx === 0 ? 'Schedule' : 'Snooze', sX + sW / 2, btnY + btnH / 2, sW - 8, 600, u * 0.028, SANS);
+      drawFittedLine(ctx, idx === 0 ? 'Schedule +15m' : 'Snooze', sX + sW / 2, btnY + btnH / 2, sW - 8, 600, u * 0.026, SANS);
       ctx.restore();
     });
 
     drawBottomNavAndGesture('Calls');
 
+    // Slide-in Option A Compact Toast preview briefly after 10 min unanswered trigger
+    if (localT >= 0.14 && localT <= 0.44) {
+      const popP = easeOutBack(clamp01((localT - 0.14) / 0.12));
+      const popOut = 1 - easeOutCubic(clamp01((localT - 0.34) / 0.1));
+      const pH = u * 0.105;
+      const pY = lerp(headerBottomY - pH - 10, headerBottomY + u * 0.01, popP);
+      ctx.save();
+      ctx.globalAlpha *= popOut;
+      roundRectPath(ctx, bodyX, pY, bodyW, pH, Math.round(u * 0.022));
+      ctx.fillStyle = '#0F172A';
+      ctx.fill();
+      roundRectPath(ctx, bodyX, pY + 4, 4, pH - 8, 2);
+      ctx.fillStyle = '#F59E0B';
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFFFFF';
+      drawFittedLine(ctx, 'No reply from Dawit (10m) — Retry?', bodyX + u * 0.028, pY + pH / 2, bodyW - u * 0.2, 700, u * 0.025, SANS);
+      const aW = u * 0.13;
+      const aH = pH * 0.56;
+      roundRectPath(ctx, bodyX + bodyW - u * 0.02 - aW, pY + (pH - aH) / 2, aW, aH, aH / 2);
+      ctx.fillStyle = '#F59E0B';
+      ctx.fill();
+      ctx.textAlign = 'center';
+      drawFittedLine(ctx, 'Call', bodyX + bodyW - u * 0.02 - aW / 2, pY + pH / 2, aW - 6, 800, u * 0.023, SANS);
+      ctx.restore();
+    }
+
     const touch = computeTouchMotion(
       localT,
       bodyX + bodyW * 0.72,
-      bodyY + cardH * 1.4,
+      cardAreaY + cardH * 1.4,
       callBtnX,
       callBtnY,
       0.26,
@@ -3057,16 +3214,16 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FFFFFF';
-    drawFittedLine(ctx, 'TS', avX + avS / 2, avY + avS / 2, avS * 0.72, 800, avS * 0.42, SANS);
+    drawFittedLine(ctx, 'DB', avX + avS / 2, avY + avS / 2, avS * 0.72, 800, avS * 0.42, SANS);
 
     const tx = avX + avS + u * 0.032;
     const tw = bodyW - pad * 2 - avS - u * 0.032;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillStyle = palette.textPrimary;
-    drawFittedLine(ctx, 'Tesfish · +251 911 234 567', tx, avY + u * 0.01, tw, 800, u * 0.034, SANS);
+    drawFittedLine(ctx, 'Dawit Bekele · +251 911 000 101', tx, avY + u * 0.01, tw, 800, u * 0.034, SANS);
     ctx.fillStyle = palette.textSecondary;
-    drawFittedLine(ctx, 'Digital Creator · Addis Ababa', tx, avY + u * 0.06, tw, 500, u * 0.026, SANS);
+    drawFittedLine(ctx, 'Product Designer · Addis Ababa', tx, avY + u * 0.06, tw, 500, u * 0.026, SANS);
     ctx.fillStyle = palette.accent;
     drawFittedLine(ctx, 'Outfit · Large · Smooth 1-Tap Dial', tx, avY + u * 0.102, tw, 700, u * 0.022, MONO);
 
@@ -3209,10 +3366,10 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
     drawFittedLine(ctx, 'Labeled (Text Row)', bodyX + segPad + segW * 1.5, bodyY + togH / 2, segW - 10, 700, u * 0.024, SANS);
 
     const contactsDemo = [
-      { initials: 'AT', name: 'Abdi Tariku', phone: '+251 94 638 1404 · ETC', stat: '4 calls (8m 12s)', bg: '#14B8A6' },
-      { initials: 'AI', name: 'Abdu Insta', phone: '+251 98 376 7447 · ETC', stat: '12 calls (26m)', bg: '#2563EB' },
-      { initials: 'AG', name: 'Abel · Gofere Sport', phone: '094-009-3173 · ETC', stat: 'Birthday in 3d', bg: '#1D4ED8' },
-      { initials: 'AZ', name: 'Abel · Zembel Promo', phone: '+251 93 029 5070 · ETC', stat: 'No calls logged yet', bg: '#65A30D' },
+      { initials: 'DB', name: 'Dawit Bekele', phone: '+251 911 000 101 · ETC', stat: '42m talked (18 calls)', bg: '#14B8A6' },
+      { initials: 'ST', name: 'Selamawit Tadesse', phone: '+251 912 000 202 · SFC', stat: '28d quiet · Reconnect', bg: '#2563EB' },
+      { initials: 'AK', name: 'Abebe Kebede', phone: '+251 711 000 303 · SFC', stat: 'Birthday in 3d', bg: '#1D4ED8' },
+      { initials: 'HG', name: 'Hanna Girma', phone: '+251 913 000 404 · ETC', stat: 'Scheduled 4:00 PM', bg: '#65A30D' },
     ];
 
     const listTop = bodyY + togH + u * 0.022;
@@ -3531,13 +3688,17 @@ export function renderPromoFrame(params: RenderPromoFrameParams): void {
     }
   }
 
+  } // End !useRealScreenCapture
+
   // Subtle top glass specular reflection sheen on the smartphone screen
-  const sheen = ctx.createLinearGradient(sx, sy, sx + sw * 0.75, sy + sh * 0.35);
-  sheen.addColorStop(0, 'rgba(255, 255, 255, 0.07)');
-  sheen.addColorStop(0.5, 'rgba(255, 255, 255, 0.01)');
-  sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = sheen;
-  ctx.fillRect(sx, sy, sw, sh * 0.4);
+  if (!useRealScreenCapture) {
+    const sheen = ctx.createLinearGradient(sx, sy, sx + sw * 0.75, sy + sh * 0.35);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.07)');
+    sheen.addColorStop(0.5, 'rgba(255, 255, 255, 0.01)');
+    sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(sx, sy, sw, sh * 0.4);
+  }
 
   ctx.restore(); // End inner screen clip
   ctx.restore(); // End phone alpha

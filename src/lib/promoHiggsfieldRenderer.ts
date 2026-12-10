@@ -1,5 +1,6 @@
 import { APP_NAME, APP_TELEGRAM_HANDLE, APP_VERSION, APP_VERSION_CODE } from '@/src/lib/appInfo';
 import {
+  drawFramedRealScreenOverlay,
   getActiveCaptionCue,
   type PromoCaptionMode,
   type PromoQrMatrix,
@@ -59,27 +60,27 @@ export const PROMO_HIGGSFIELD_SCENE_CATALOG: Record<
   // Pack 1: Editorial Collage Explainer (higgsfield-faceless-video · editorial-collage)
   hf_col_hook: {
     id: 'hf_col_hook',
-    shortTitle: 'Paper Cutout Hook',
+    shortTitle: 'Talk Time & Daily Calls',
     styleTag: 'Editorial Collage · Hook',
     skillSource: 'higgsfield-faceless-video',
     durationSec: 4.0,
-    summary: 'Warm cream fiber paper, halftone cutout phone card & hand-stamped airtime hook',
+    summary: 'Exact talk time with Dawit Bekele (42m 10s), 14 daily calls & 1h/3h+ milestones',
   },
   hf_col_dualsim: {
     id: 'hf_col_dualsim',
-    shortTitle: 'Dual-SIM Diagram',
+    shortTitle: 'Dual-SIM & Delivery Hub',
     styleTag: 'Editorial Collage · Diagram',
     skillSource: 'higgsfield-faceless-video',
     durationSec: 4.0,
-    summary: 'Staggered paper-flip diagram comparing Ethio Telecom & Safaricom ETB bundles',
+    summary: 'Ethio Telecom & Safaricom call usage alongside Ride 8294, Yango 8610 & BeU/Zmall delivery',
   },
   hf_col_calendar: {
     id: 'hf_col_calendar',
-    shortTitle: '13-Month Cutout',
+    shortTitle: '13-Month & 7 AM Wishes',
     styleTag: 'Editorial Collage · Cutout',
     skillSource: 'higgsfield-faceless-video',
     durationSec: 4.0,
-    summary: 'Torn-edge Ethiopian Calendar cutout with 1-tap Melkam Beal wish stamp',
+    summary: '7 AM pre-filled Ethiopian holiday wishes across SMS, WhatsApp, Telegram & Instagram',
   },
   hf_col_outro: {
     id: 'hf_col_outro',
@@ -93,27 +94,27 @@ export const PROMO_HIGGSFIELD_SCENE_CATALOG: Record<
   // Pack 2: Paper Diorama Story (higgsfield-faceless-video · paper-diorama)
   hf_dio_morning: {
     id: 'hf_dio_morning',
-    shortTitle: 'Addis Paper Sunrise',
+    shortTitle: '8 AM Yesterday Recap',
     styleTag: 'Paper Diorama · Layer 1',
     skillSource: 'higgsfield-faceless-video',
     durationSec: 4.0,
-    summary: 'Layered cardboard skyline stage with stop-motion 8:00 AM Morning Call Recap',
+    summary: '8:00 AM digest: 25 calls, 11m talk time, ~2.00 ETB & 5 missed callbacks',
   },
   hf_dio_spend: {
     id: 'hf_dio_spend',
-    shortTitle: 'Dual-SIM & Ride Stage',
+    shortTitle: 'Usage, Ride & Delivery',
     styleTag: 'Paper Diorama · Layer 2',
     skillSource: 'higgsfield-faceless-video',
     durationSec: 4.0,
-    summary: 'Directional rim-lit paper cards for Birr clarity + Ride (8294) & Yango (8610) 1-tap',
+    summary: 'Dual-SIM call usage clarity plus Ride 8294, Yango 8610 & BeU/Zmall 1-tap dial',
   },
   hf_dio_vault: {
     id: 'hf_dio_vault',
-    shortTitle: 'Private Paper Vault',
+    shortTitle: 'Schedule & 10m Check-In',
     styleTag: 'Paper Diorama · Layer 3',
     skillSource: 'higgsfield-faceless-video',
     durationSec: 4.0,
-    summary: 'Layered vault doors parting to reveal 100% On-Device storage & Fingerprint/PIN lock',
+    summary: '+15m scheduled calls, 10m unanswered check-in banner & 100% on-device Fingerprint/PIN lock',
   },
   hf_dio_outro: {
     id: 'hf_dio_outro',
@@ -127,27 +128,27 @@ export const PROMO_HIGGSFIELD_SCENE_CATALOG: Record<
   // Pack 3: Channel-Motion Fast Cut (higgsfield-faceless-video · channel-motion)
   hf_ch_hook: {
     id: 'hf_ch_hook',
-    shortTitle: 'WIDE · Opening Hook',
+    shortTitle: 'WIDE · Talk Time Curiosity',
     styleTag: 'Channel-Motion · WIDE',
     skillSource: 'higgsfield-faceless-video',
     durationSec: 3.6,
-    summary: 'Fast-cut WIDE 24mm frame calling out hidden monthly airtime drain',
+    summary: 'Fast-cut WIDE 24mm hook showing Dawit Bekele 42m 10s, 14 daily calls & 1h/3h+ badges',
   },
   hf_ch_build: {
     id: 'hf_ch_build',
-    shortTitle: 'MEDIUM · Dual-SIM & Ride',
+    shortTitle: 'MEDIUM · Usage, Ride & BeU',
     styleTag: 'Channel-Motion · MEDIUM',
     skillSource: 'higgsfield-faceless-video',
     durationSec: 3.6,
-    summary: 'MEDIUM 50mm split cadence cycling ETC/Safaricom spend & 1-tap short calls',
+    summary: 'MEDIUM 50mm split cycling ETC/SFC call usage, Ride 8294, Yango 8610 & BeU/Zmall Delivery',
   },
   hf_ch_turn: {
     id: 'hf_ch_turn',
-    shortTitle: 'CU · Quiet Ties & Wishes',
+    shortTitle: 'CU · Quiet Contacts & Alerts',
     styleTag: 'Channel-Motion · CU',
     skillSource: 'higgsfield-faceless-video',
     durationSec: 3.8,
-    summary: 'Tight CU 85mm turn spotlighting Quiet Contacts reconnect & Amharic holiday wishes',
+    summary: 'CU 85mm spotlight on Selamawit Tadesse (28d quiet), 7 AM SMS/WA/TG/IG wishes & +15m check-in',
   },
   hf_ch_payoff: {
     id: 'hf_ch_payoff',
@@ -161,11 +162,11 @@ export const PROMO_HIGGSFIELD_SCENE_CATALOG: Record<
   // Pack 4: Product Photoshoot & High-CTR Cover (higgsfield-product-photoshoot + higgsfield-youtube-thumbnail)
   hf_st_cover: {
     id: 'hf_st_cover',
-    shortTitle: 'High-CTR Info-Gap Cover',
+    shortTitle: 'High-CTR Call Curiosity Cover',
     styleTag: 'Thumbnail · Before/After',
     skillSource: 'higgsfield-youtube-thumbnail',
     durationSec: 3.8,
-    summary: 'Poster-punchy Before/After ETB info-gap cover frame (snap PNG for YouTube/Reels)',
+    summary: 'Before/After info-gap cover turning hidden airtime & missed calls into clear talk-time insights',
   },
   hf_st_float: {
     id: 'hf_st_float',
@@ -173,7 +174,7 @@ export const PROMO_HIGGSFIELD_SCENE_CATALOG: Record<
     styleTag: 'Photoshoot · Conceptual',
     skillSource: 'higgsfield-product-photoshoot',
     durationSec: 3.8,
-    summary: 'Dual-tone rim-lit levitating phone hero with orbiting Dual-SIM & Calendar chips',
+    summary: 'Rim-lit phone hero showing Dawit Bekele 42m 10s, 14 daily calls & Dual-SIM ETB usage',
   },
   hf_st_carousel: {
     id: 'hf_st_carousel',
@@ -181,7 +182,7 @@ export const PROMO_HIGGSFIELD_SCENE_CATALOG: Record<
     styleTag: 'Photoshoot · Carousel',
     skillSource: 'higgsfield-product-photoshoot',
     durationSec: 3.8,
-    summary: 'Connected 3-slide ad carousel covering Voice Packages, Ride/Yango & Zero-Cloud Privacy',
+    summary: '3-slide strip covering 8 AM Recap (25 calls), Ride/Delivery shortcuts & Quiet Ties + 10m Check-In',
   },
   hf_st_outro: {
     id: 'hf_st_outro',
@@ -265,40 +266,40 @@ export function isPromoHiggsfieldSceneId(id: string): id is PromoHiggsfieldScene
 }
 
 export const AMHARIC_HIGGSFIELD_SCENE_LINES: Record<PromoHiggsfieldSceneId, string> = {
-  hf_col_hook: 'በየወሩ ከአንድ ሺህ አራት መቶ ብር በላይ የስልክ ሂሳብዎ የት እንደሚሄድ ያውቃሉ?',
-  hf_col_dualsim: 'የኢትዮ ቴሌኮም እና ሳፋሪኮም ሲሞችዎን እና የድምጽ ፓኬጆችዎን በአንድ ግልጽ ገበታ ይከታተሉ።',
-  hf_col_calendar: 'ባለ አሥራ ሦስት ወር የኢትዮጵያ ካላንደር እና የበዓል መልካም ምኞት በአንድ ንክኪ ይላኩ!',
+  hf_col_hook: 'ከአንድ ሰው ጋር በትክክል ስንት ደቂቃ እንዳወሩ ወይም በቀን ስንት ጥሪ እንዳደረጉ ያውቃሉ? የ1 ሰዓት እና 3+ ሰዓት ባጆችን ይከታተሉ።',
+  hf_col_dualsim: 'የኢትዮ ቴሌኮም እና ሳፋሪኮም የጥሪ ወጪዎን፣ ራይድ 8294፣ ያንጎ 8610 እና የBeU እና Zmall ዴሊቨሪ ቁጥሮችን በአንድ ንክኪ ይደውሉ።',
+  hf_col_calendar: 'ጠዋት 1 ሰዓት ላይ የተዘጋጁ የበዓል ምኞቶችን በSMS፣ በዋትስአፕ፣ በቴሌግራም እና በኢንስታግራም በሰከንዶች ይላኩ!',
   hf_col_outro: 'ኮል አናላይዘር ኢትዮጵያ — ዛሬውኑ በቴሌግራም ያውርዱ!',
-  hf_dio_morning: 'ጠዋት ሁለት ሰዓት ሲሆን የትናንት ጥሪዎችዎን እና ያመለጡ ቁጥሮችን በሰከንዶች ይመልከቱ።',
-  hf_dio_spend: 'የሁለቱንም ሲም ወጪ በብር ይለዩ፤ ራይድ 8294 እና ያንጎ 8610ን በአንድ ንክኪ ይደውሉ።',
-  hf_dio_vault: 'መረጃዎ ሙሉ በሙሉ በስልክዎ ላይ ብቻ በጣት አሻራ እና በፒን ተቆልፎ ይቀመጣል።',
+  hf_dio_morning: 'ጠዋት 2 ሰዓት የትናንት ማጠቃለያ — 25 ጥሪዎች፣ 11 ደቂቃ፣ ~2.00 ብር እና 5 ያመለጡ ጥሪዎችን በአንዴ ይመልከቱ።',
+  hf_dio_spend: 'የሁለቱንም ሲም የጥሪ አጠቃቀም በብር ይለዩ፤ ራይድ 8294፣ ያንጎ 8610 እና BeU/Zmall ዴሊቨሪን በአንድ ንክኪ ይደውሉ።',
+  hf_dio_vault: 'ጥሪዎን ከ15 ደቂቃ በኋላ ያስይዙ፤ የ10 ደቂቃ ያልተመለሰ ጥሪ ማስታወሻ በሙሉ በስልክዎ ላይ በፒን እና በጣት አሻራ ተጠብቆ ይሰራል።',
   hf_dio_outro: 'ንጹህ ቁጥጥር፣ ሙሉ ግላዊነት — ኮል አናላይዘር ኢትዮጵያን አሁን ይጫኑ!',
-  hf_ch_hook: 'የስልክ ሂሳብዎን መገመት ያቁሙ! እያንዳንዱ ደቂቃ እና ብር በግልጽ ይታይ።',
-  hf_ch_build: 'ኢትዮ ቴሌኮም እና ሳፋሪኮም ጎን ለጎን — ከUSSD እና ራይድ ፈጣን ጥሪዎች ጋር።',
-  hf_ch_turn: 'ረጅም ጊዜ ያላገኟቸውን ወዳጆች ያስታውሱ፤ የአማርኛ መልካም ምኞት በቅጽበት ይላኩ።',
+  hf_ch_hook: 'ከዳዊት በቀለ ጋር 42 ደቂቃ ከ10 ሰከንድ፣ በቀን 14 ጥሪዎች — እያንዳንዱ ደቂቃ እና ባጅ በግልጽ ይታያል!',
+  hf_ch_build: 'የኢትዮ ቴሌኮም እና ሳፋሪኮም ጥሪ አጠቃቀም፣ ራይድ 8294፣ ያንጎ 8610 እና BeU/Zmall ዴሊቨሪ በቅጽበት!',
+  hf_ch_turn: '28 ቀን ያልተገናኙትን ሰላማዊትን ያስታውሱ፤ ከ15 ደቂቃ በኋላ ጥሪ ያስይዙ ወይም የ7 AM መልካም ምኞት በSMS እና ኢንስታግራም ይላኩ።',
   hf_ch_payoff: 'ኮል አናላይዘር ኢትዮጵያ — ኪው አር ኮዱን ስካን አድርገው ዛሬውኑ ይጀምሩ!',
-  hf_st_cover: 'ከግምት ወደ ግልጽነት — በየወሩ ከ1,420 ብር በላይ ይቆጥቡ!',
-  hf_st_float: 'ለኢትዮጵያ ስልኮች የተሰራ ዘመናዊ የጥሪ እና የካላንደር መቆጣጠሪያ።',
-  hf_st_carousel: 'የድምጽ ፓኬጆች፣ ራይድ እና ዴሊቨሪ ፈጣን ጥሪዎች፣ 100% በስልክዎ የሚቀመጥ ሚስጥራዊነት።',
+  hf_st_cover: 'ከግምት ወደ ግልጽነት — የቀን ጥሪዎን፣ ከሰዎች ጋር ያወሩትን ደቂቃ እና ወጪዎን በትክክል ይወቁ!',
+  hf_st_float: 'ለኢትዮጵያ የተሰራ — ከዳዊት በቀለ ጋር ያወሩት ደቂቃ፣ 14 የቀን ጥሪዎች እና የሁለት ሲም አጠቃቀም በአንድ ላይ።',
+  hf_st_carousel: 'የ2 ሰዓት የትናንት ማጠቃለያ (25 ጥሪዎች)፣ ራይድ እና ዴሊቨሪ ቁጥሮች፣ እና የ10 ደቂቃ ያልተመለሰ ጥሪ ማስታወሻ!',
   hf_st_outro: 'ኮል አናላይዘር ኢትዮጵያ — በነጻ በቴሌግራም ያውርዱ!',
 };
 
 export const ENGLISH_HIGGSFIELD_SCENE_LINES: Record<PromoHiggsfieldSceneId, string> = {
-  hf_col_hook: 'Ever wonder where 1,400 Birr in monthly airtime disappears?',
-  hf_col_dualsim: 'See Ethio Telecom and Safaricom call spend and voice bundles side-by-side.',
-  hf_col_calendar: 'Keep the 13-month Ethiopian Calendar and 1-tap holiday wishes right beside your calls.',
+  hf_col_hook: 'Curious how long you talked with Dawit Bekele (42m 10s) or today’s 14 calls? Track every minute and 1h/3h+ milestone.',
+  hf_col_dualsim: 'See Ethio Telecom & Safaricom call usage alongside 1-tap Ride 8294, Yango 8610, and BeU or Zmall delivery numbers.',
+  hf_col_calendar: 'Wake up to 7 AM pre-filled holiday wishes and send via SMS, WhatsApp, Telegram, or Instagram in seconds.',
   hf_col_outro: 'Call Analyzer Ethiopia — download free on Telegram today.',
-  hf_dio_morning: 'Wake up at 8 AM to a calm, layered recap of yesterday’s calls and callbacks.',
-  hf_dio_spend: 'Track Dual-SIM Birr spend and dial Ride 8294 or Yango 8610 in a single tap.',
-  hf_dio_vault: 'Every log stays 100% on your phone behind Fingerprint and PIN lock.',
+  hf_dio_morning: 'Your 8 AM Yesterday Call Summary: 25 calls, 11m talk time, ~2.00 ETB spend, and 5 missed callbacks in one calm card.',
+  hf_dio_spend: 'Track Dual-SIM call usage live and dial Ride 8294, Yango 8610, or BeU and Zmall delivery with a single tap.',
+  hf_dio_vault: 'Schedule calls +15m ahead and catch 10m unanswered check-ins inside a 100% on-device Fingerprint & PIN vault.',
   hf_dio_outro: 'Clear numbers, total privacy — get Call Analyzer Ethiopia now.',
-  hf_ch_hook: 'Stop guessing your airtime bill. Decode every call and every Birr.',
-  hf_ch_build: 'Compare Ethio Telecom vs Safaricom live, plus 1-tap USSD and Ride shortcuts.',
-  hf_ch_turn: 'Spot quiet friends automatically and send pre-filled Amharic wishes in seconds.',
+  hf_ch_hook: '42m 10s with Dawit Bekele and 14 daily calls decoded — unlock 1h and 3h+ milestones automatically.',
+  hf_ch_build: 'Compare Ethio Telecom vs Safaricom call usage plus 1-tap Ride 8294, Yango 8610, and BeU/Zmall delivery calls.',
+  hf_ch_turn: 'Spot quiet contacts like Selamawit Tadesse (28d), schedule +15m callbacks, get 10m alerts, and send 7 AM wishes.',
   hf_ch_payoff: 'Scan the QR or tap Telegram to install Call Analyzer Ethiopia.',
-  hf_st_cover: 'Before vs after: turn airtime guesswork into 1,420 Birr saved every month.',
-  hf_st_float: 'Built for Dual-SIM life in Ethiopia — call analytics, bundles, and calendar in one.',
-  hf_st_carousel: 'Voice package tracking, 1-tap Ride & Yango calls, and zero-cloud local privacy.',
+  hf_st_cover: 'Turn missed calls and airtime guesswork into exact talk-time totals, daily call counts, and Birr clarity.',
+  hf_st_float: 'Dawit Bekele · 42m 10s, 14 daily calls, and Ethio Telecom & Safaricom call usage on one calm screen.',
+  hf_st_carousel: '8 AM yesterday summary (25 calls), Ride & BeU delivery shortcuts, plus quiet contact nudges & 10m check-in alerts.',
   hf_st_outro: 'Call Analyzer Ethiopia — scan or visit Telegram to download free.',
 };
 
@@ -350,7 +351,7 @@ export function buildHiggsfieldCliPack(opts: {
     through_line: {
       name: `${APP_NAME} smartphone dashboard`,
       asset: 'app_phone_hero.png',
-      progression: 'Moves from airtime guesswork to clear Dual-SIM ETB control and local privacy',
+      progression: 'Reveals exact talk time (Dawit Bekele 42m 10s), 14 daily calls, Dual-SIM usage, Ride 8294/delivery shortcuts, 8 AM Yesterday Summary, quiet ties & smart alerts',
       resolution: `Clean brand lockup with ${handle} download QR`,
     },
     arc: {
@@ -403,6 +404,8 @@ export interface RenderHiggsfieldFrameParams {
   showEndCardQr?: boolean;
   qrMatrix?: PromoQrMatrix | null;
   qrLabel?: string;
+  realScreenMedia?: CanvasImageSource | null;
+  realScreenMaskPrivacy?: boolean;
 }
 
 const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -740,7 +743,7 @@ function drawEditorialCollageScene(
     ctx.fillStyle = '#FF6A00';
     drawFittedText(
       ctx,
-      'EDITORIAL EDITION · ETHIOPIA',
+      'EXACT TALK TIME · DAILY CALLS',
       cx,
       cardY + cardH * 0.16,
       cardW * 0.84,
@@ -753,12 +756,12 @@ function drawEditorialCollageScene(
     ctx.fillStyle = ink;
     drawFittedText(
       ctx,
-      headline.trim() || 'Where Did Every Birr Go?',
+      headline.trim() || '14 Calls · 42m 10s Today',
       cx,
       cardY + cardH * 0.34,
       cardW * 0.86,
       900,
-      Math.round(unit * 0.062),
+      Math.round(unit * 0.056),
       SANS,
     );
 
@@ -767,10 +770,10 @@ function drawEditorialCollageScene(
     ctx.fillStyle = '#FF6A00';
     ctx.fillRect(cx - lineW / 2, cardY + cardH * 0.425, lineW, Math.max(5, unit * 0.008));
 
-    // Cutout receipt figure
-    const chipW = cardW * 0.74;
-    const chipH = cardH * 0.28;
-    const chipY = cardY + cardH * 0.54;
+    // Cutout synthetic Ethiopian sample contact talk-time receipt
+    const chipW = cardW * 0.78;
+    const chipH = cardH * 0.3;
+    const chipY = cardY + cardH * 0.53;
     roundRectPath(ctx, cx - chipW / 2, chipY, chipW, chipH, 16);
     ctx.fillStyle = isDark ? '#2B2620' : '#F3EBDC';
     ctx.fill();
@@ -778,27 +781,28 @@ function drawEditorialCollageScene(
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    const etbVal = Math.round(1420 * p3);
+    const mins = Math.round(42 * p3);
+    const secs = Math.round(10 * p3);
     ctx.fillStyle = '#FF6A00';
     drawFittedText(
       ctx,
-      `${etbVal.toLocaleString()} ETB / mo`,
+      `Dawit Bekele · ${mins}m ${String(secs).padStart(2, '0')}s`,
       cx,
-      chipY + chipH * 0.38,
-      chipW * 0.86,
+      chipY + chipH * 0.36,
+      chipW * 0.88,
       900,
-      Math.round(unit * 0.056),
+      Math.round(unit * 0.044),
       MONO,
     );
     ctx.fillStyle = muted;
     drawFittedText(
       ctx,
-      'Tracked per-second across Dual-SIM calls',
+      '1h & 3h+ milestones · Selamawit 28d Quiet',
       cx,
       chipY + chipH * 0.74,
       chipW * 0.88,
       600,
-      Math.round(unit * 0.024),
+      Math.round(unit * 0.022),
       SANS,
     );
     ctx.restore();
@@ -817,24 +821,24 @@ function drawEditorialCollageScene(
     ctx.textBaseline = 'middle';
     const pad = cardW * 0.08;
     ctx.fillStyle = '#FF6A00';
-    drawFittedText(ctx, 'DUAL-SIM DIAGRAM', cardX + pad, cardY + cardH * 0.13, cardW * 0.8, 800, Math.round(unit * 0.022), MONO);
+    drawFittedText(ctx, 'CALL USAGE · RIDE & DELIVERY', cardX + pad, cardY + cardH * 0.13, cardW * 0.84, 800, Math.round(unit * 0.022), MONO);
     ctx.fillStyle = ink;
-    drawFittedText(ctx, 'Ethio Telecom vs Safaricom', cardX + pad, cardY + cardH * 0.23, cardW * 0.84, 900, Math.round(unit * 0.044), SANS);
+    drawFittedText(ctx, 'Dual-SIM + Short Codes', cardX + pad, cardY + cardH * 0.23, cardW * 0.84, 900, Math.round(unit * 0.044), SANS);
 
     const rows = [
-      { label: 'SIM 1 · Ethio Telecom', meta: '248 min · 612 ETB', fill: 0.74, color: '#08246B' },
-      { label: 'SIM 2 · Safaricom ET', meta: '134 min · 348 ETB', fill: 0.48, color: '#10B981' },
-      { label: 'Voice Bundle Saved', meta: '460 ETB protected', fill: 0.62, color: '#FF6A00' },
+      { label: 'SIM 1 · Ethio Telecom', meta: '248 min · ~612 ETB', fill: 0.74, color: '#08246B' },
+      { label: 'SIM 2 · Safaricom ET', meta: '134 min · ~348 ETB', fill: 0.48, color: '#10B981' },
+      { label: 'Ride 8294 · Yango 8610 · BeU', meta: '1-Tap Ride & Delivery', fill: 0.68, color: '#FF6A00' },
     ];
     rows.forEach((row, idx) => {
       const rowP = easeOutCubic(clamp01((localT - (0.14 + idx * 0.14)) / 0.3));
       const ry = cardY + cardH * (0.38 + idx * 0.19);
       const barW = cardW - pad * 2;
       ctx.fillStyle = ink;
-      drawFittedText(ctx, row.label, cardX + pad, ry, barW * 0.58, 800, Math.round(unit * 0.026), SANS);
+      drawFittedText(ctx, row.label, cardX + pad, ry, barW * 0.56, 800, Math.round(unit * 0.025), SANS);
       ctx.textAlign = 'right';
       ctx.fillStyle = muted;
-      drawFittedText(ctx, row.meta, cardX + cardW - pad, ry, barW * 0.42, 700, Math.round(unit * 0.022), MONO);
+      drawFittedText(ctx, row.meta, cardX + cardW - pad, ry, barW * 0.44, 700, Math.round(unit * 0.021), MONO);
       ctx.textAlign = 'left';
 
       const trackY = ry + unit * 0.026;
@@ -861,15 +865,15 @@ function drawEditorialCollageScene(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#FF6A00';
-  drawFittedText(ctx, '13-MONTH ETHIOPIAN CALENDAR', cx, cardY + cardH * 0.15, cardW * 0.84, 800, Math.round(unit * 0.022), MONO);
+  drawFittedText(ctx, '7 AM PRE-FILLED WISHES · SCHEDULE', cx, cardY + cardH * 0.15, cardW * 0.86, 800, Math.round(unit * 0.022), MONO);
   ctx.fillStyle = ink;
-  drawFittedText(ctx, 'Holidays & 1-Tap Wishes', cx, cardY + cardH * 0.27, cardW * 0.84, 900, Math.round(unit * 0.048), SANS);
+  drawFittedText(ctx, 'Holidays & Easy Wishes', cx, cardY + cardH * 0.27, cardW * 0.84, 900, Math.round(unit * 0.048), SANS);
 
-  // Holiday date stamps
+  // Holiday & reminder stamps
   const holidays = [
-    { name: 'Enkutatash', date: 'Meskerem 1' },
-    { name: 'Meskel', date: 'Meskerem 17' },
-    { name: 'Genna', date: 'Tahsas 29' },
+    { name: 'Enkutatash', date: '7 AM Ready' },
+    { name: 'Abebe Kebede', date: '+15m Call' },
+    { name: 'Hanna Girma', date: '10m Check-In' },
   ];
   const tileW = (cardW * 0.84) / 3 - 8;
   const tileH = cardH * 0.24;
@@ -881,13 +885,13 @@ function drawEditorialCollageScene(
     ctx.fillStyle = idx === 1 ? '#FF6A00' : isDark ? '#2B2620' : '#F2E9DA';
     ctx.fill();
     ctx.fillStyle = idx === 1 ? '#FFFFFF' : ink;
-    drawFittedText(ctx, h.name, tx + tileW / 2, ty + tileH * 0.38, tileW * 0.86, 800, Math.round(unit * 0.023), SANS);
+    drawFittedText(ctx, h.name, tx + tileW / 2, ty + tileH * 0.38, tileW * 0.86, 800, Math.round(unit * 0.022), SANS);
     ctx.fillStyle = idx === 1 ? 'rgba(255,255,255,0.88)' : muted;
     drawFittedText(ctx, h.date, tx + tileW / 2, ty + tileH * 0.72, tileW * 0.86, 600, Math.round(unit * 0.018), MONO);
   });
 
   // Wish pill stamp
-  const pillW = cardW * 0.82 * p3;
+  const pillW = cardW * 0.86 * p3;
   const pillH = Math.round(unit * 0.064);
   if (pillW > 20) {
     roundRectPath(ctx, cx - pillW / 2, cardY + cardH * 0.74, pillW, pillH, 14);
@@ -896,12 +900,12 @@ function drawEditorialCollageScene(
     ctx.fillStyle = '#FFFFFF';
     drawFittedText(
       ctx,
-      'Melkam Beal → SMS · WhatsApp · Telegram',
+      'SMS · WhatsApp · Telegram · Instagram',
       cx,
       cardY + cardH * 0.74 + pillH / 2,
       pillW * 0.9,
       700,
-      Math.round(unit * 0.022),
+      Math.round(unit * 0.021),
       SANS,
     );
   }
@@ -989,14 +993,14 @@ function drawPaperDioramaScene(
 
   if (sceneId === 'hf_dio_morning') {
     ctx.fillStyle = '#FF6A00';
-    drawFittedText(ctx, '8:00 AM · MORNING RECAP', cx, cardY + cardH * 0.18, cardW * 0.84, 800, Math.round(unit * 0.024), MONO);
+    drawFittedText(ctx, '8:00 AM · YESTERDAY CALL SUMMARY', cx, cardY + cardH * 0.18, cardW * 0.86, 800, Math.round(unit * 0.023), MONO);
     ctx.fillStyle = ink;
-    drawFittedText(ctx, headline.trim() || 'Your Calls, Crafted Clearly', cx, cardY + cardH * 0.34, cardW * 0.86, 900, Math.round(unit * 0.048), SANS);
+    drawFittedText(ctx, headline.trim() || '25 Calls · 11m · ~2.00 ETB', cx, cardY + cardH * 0.34, cardW * 0.86, 900, Math.round(unit * 0.044), SANS);
 
     const stats = [
-      { val: '14', lbl: 'Calls' },
-      { val: '2', lbl: 'Missed' },
-      { val: '48 ETB', lbl: 'Yesterday' },
+      { val: '25', lbl: 'Yesterday' },
+      { val: '5', lbl: 'Missed' },
+      { val: '11m · 2 ETB', lbl: 'Talk & Spend' },
     ];
     const bw = (cardW * 0.82) / 3 - 8;
     const bh = cardH * 0.32;
@@ -1008,21 +1012,21 @@ function drawPaperDioramaScene(
       ctx.fillStyle = i === 1 ? '#FF6A00' : isDark ? '#322822' : '#F3E6D4';
       ctx.fill();
       ctx.fillStyle = i === 1 ? '#FFFFFF' : ink;
-      drawFittedText(ctx, st.val, bx + bw / 2, by + bh * 0.4, bw * 0.84, 900, Math.round(unit * 0.036), MONO);
+      drawFittedText(ctx, st.val, bx + bw / 2, by + bh * 0.4, bw * 0.86, 900, Math.round(unit * 0.03), MONO);
       ctx.fillStyle = i === 1 ? 'rgba(255,255,255,0.9)' : muted;
-      drawFittedText(ctx, st.lbl, bx + bw / 2, by + bh * 0.74, bw * 0.84, 700, Math.round(unit * 0.02), SANS);
+      drawFittedText(ctx, st.lbl, bx + bw / 2, by + bh * 0.74, bw * 0.86, 700, Math.round(unit * 0.02), SANS);
     });
   } else if (sceneId === 'hf_dio_spend') {
     ctx.fillStyle = '#FF6A00';
-    drawFittedText(ctx, 'DUAL-SIM + 1-TAP SHORT CALLS', cx, cardY + cardH * 0.16, cardW * 0.84, 800, Math.round(unit * 0.023), MONO);
+    drawFittedText(ctx, 'CALL USAGE · RIDE & DELIVERY', cx, cardY + cardH * 0.16, cardW * 0.86, 800, Math.round(unit * 0.023), MONO);
     ctx.fillStyle = ink;
-    drawFittedText(ctx, 'Birr Clarity & Instant Rides', cx, cardY + cardH * 0.31, cardW * 0.86, 900, Math.round(unit * 0.046), SANS);
+    drawFittedText(ctx, 'Dual-SIM + 1-Tap Essential Numbers', cx, cardY + cardH * 0.31, cardW * 0.86, 900, Math.round(unit * 0.042), SANS);
 
     const pills = [
-      { title: 'Ride · 8294', sub: '1-Tap Dial', accent: '#08246B' },
-      { title: 'Yango · 8610', sub: '1-Tap Dial', accent: '#FF6A00' },
-      { title: 'ETC *804#', sub: 'Balance', accent: '#10B981' },
-      { title: 'SFC *704#', sub: 'Bundle', accent: '#0EA5E9' },
+      { title: 'Ride · 8294', sub: '1-Tap Taxi', accent: '#08246B' },
+      { title: 'Yango · 8610', sub: '1-Tap Taxi', accent: '#FF6A00' },
+      { title: 'BeU / Zmall', sub: 'Food & Delivery', accent: '#10B981' },
+      { title: 'ETC & SFC', sub: 'Call Usage ETB', accent: '#0EA5E9' },
     ];
     const pw = (cardW * 0.84) / 2 - 6;
     const ph = cardH * 0.2;
@@ -1035,7 +1039,7 @@ function drawPaperDioramaScene(
       ctx.fillStyle = pill.accent;
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
-      drawFittedText(ctx, pill.title, px + pw / 2, py + ph * 0.4, pw * 0.86, 800, Math.round(unit * 0.026), SANS);
+      drawFittedText(ctx, pill.title, px + pw / 2, py + ph * 0.4, pw * 0.86, 800, Math.round(unit * 0.025), SANS);
       ctx.fillStyle = 'rgba(255,255,255,0.82)';
       drawFittedText(ctx, pill.sub, px + pw / 2, py + ph * 0.74, pw * 0.86, 600, Math.round(unit * 0.018), MONO);
     });
@@ -1043,11 +1047,11 @@ function drawPaperDioramaScene(
     // hf_dio_vault
     const doorOpen = easeInOutCubic(clamp01((stepT - 0.14) / 0.45));
     ctx.fillStyle = '#10B981';
-    drawFittedText(ctx, 'ZERO-CLOUD LOCAL VAULT', cx, cardY + cardH * 0.18, cardW * 0.84, 800, Math.round(unit * 0.024), MONO);
+    drawFittedText(ctx, '+15m SCHEDULE · 10m CHECK-IN · PIN VAULT', cx, cardY + cardH * 0.18, cardW * 0.88, 800, Math.round(unit * 0.022), MONO);
     ctx.fillStyle = ink;
-    drawFittedText(ctx, '100% Private On Your Phone', cx, cardY + cardH * 0.34, cardW * 0.86, 900, Math.round(unit * 0.048), SANS);
+    drawFittedText(ctx, 'Smart Alerts On Your Device', cx, cardY + cardH * 0.34, cardW * 0.86, 900, Math.round(unit * 0.044), SANS);
 
-    // Animated vault shield ring
+    // Animated compact Option-A alert + vault shield ring
     const r = unit * 0.095 * (0.75 + 0.25 * doorOpen);
     const shieldY = cardY + cardH * 0.66;
     ctx.beginPath();
@@ -1059,9 +1063,9 @@ function drawPaperDioramaScene(
     ctx.stroke();
 
     ctx.fillStyle = '#10B981';
-    drawFittedText(ctx, 'PIN + BIO', cx, shieldY - unit * 0.01, r * 1.6, 900, Math.round(unit * 0.028), MONO);
+    drawFittedText(ctx, '10m · +15m', cx, shieldY - unit * 0.01, r * 1.6, 900, Math.round(unit * 0.026), MONO);
     ctx.fillStyle = muted;
-    drawFittedText(ctx, '5-Min Auto-Lock', cx, shieldY + unit * 0.028, r * 1.7, 700, Math.round(unit * 0.019), SANS);
+    drawFittedText(ctx, 'Zero Cloud · PIN + Bio', cx, shieldY + unit * 0.028, r * 1.8, 700, Math.round(unit * 0.018), SANS);
   }
   ctx.restore();
 }
@@ -1142,41 +1146,41 @@ function drawChannelMotionScene(
     ctx.fillStyle = '#FFFFFF';
     drawFittedText(
       ctx,
-      headline.trim() || 'Stop Losing 1,400 ETB/Month',
+      headline.trim() || 'Dawit Bekele · 42m 10s',
       0,
       -unit * 0.04,
       W * 0.84,
       900,
-      Math.round(unit * 0.072),
+      Math.round(unit * 0.068),
       SANS,
     );
     ctx.fillStyle = '#FF6A00';
     drawFittedText(
       ctx,
-      'DECODE EVERY CALL · EVERY BIRR',
+      '14 DAILY CALLS · 1H & 3H+ MILESTONES',
       0,
       unit * 0.06,
-      W * 0.8,
+      W * 0.82,
       800,
-      Math.round(unit * 0.032),
+      Math.round(unit * 0.03),
       MONO,
     );
     ctx.restore();
 
     // Fast-cut ticker bar
-    const barW = W * 0.8 * p2;
+    const barW = W * 0.82 * p2;
     if (barW > 20) {
       roundRectPath(ctx, cx - barW / 2, H * 0.64, barW, unit * 0.074, 16);
       ctx.fillStyle = 'rgba(255,255,255,0.08)';
       ctx.fill();
       ctx.fillStyle = '#E2E8F0';
-      drawFittedText(ctx, 'Ethio Telecom · Safaricom · Ride · Ethiopian Calendar', cx, H * 0.64 + unit * 0.037, barW * 0.9, 700, Math.round(unit * 0.024), SANS);
+      drawFittedText(ctx, 'Exact Talk Time · 8 AM Recap · Quiet Contacts', cx, H * 0.64 + unit * 0.037, barW * 0.9, 700, Math.round(unit * 0.023), SANS);
     }
   } else if (sceneId === 'hf_ch_build') {
     const cards = [
-      { k: 'SIM 1 · ETC', v: '0.72 ETB/min', c: '#3B82F6' },
-      { k: 'SIM 2 · SFC', v: '0.65 ETB/min', c: '#10B981' },
-      { k: 'RIDE / YANGO', v: '8294 · 8610', c: '#FF6A00' },
+      { k: 'SIM 1 · ETC USAGE', v: '0.72 ETB/min · 248m', c: '#3B82F6' },
+      { k: 'SIM 2 · SFC USAGE', v: '0.65 ETB/min · 134m', c: '#10B981' },
+      { k: 'RIDE & DELIVERY', v: '8294 · 8610 · BeU/Zmall', c: '#FF6A00' },
     ];
     const cardW = Math.min(W * 0.84, unit * 0.8);
     const cardH = Math.round(unit * 0.125);
@@ -1194,9 +1198,9 @@ function drawChannelMotionScene(
 
       ctx.textAlign = 'left';
       ctx.fillStyle = item.c;
-      drawFittedText(ctx, item.k, x + cardW * 0.07, y + cardH * 0.36, cardW * 0.5, 800, Math.round(unit * 0.024), MONO);
+      drawFittedText(ctx, item.k, x + cardW * 0.07, y + cardH * 0.36, cardW * 0.56, 800, Math.round(unit * 0.023), MONO);
       ctx.fillStyle = '#FFFFFF';
-      drawFittedText(ctx, item.v, x + cardW * 0.07, y + cardH * 0.7, cardW * 0.6, 900, Math.round(unit * 0.038), SANS);
+      drawFittedText(ctx, item.v, x + cardW * 0.07, y + cardH * 0.7, cardW * 0.68, 900, Math.round(unit * 0.035), SANS);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = 'rgba(255,255,255,0.5)';
@@ -1217,19 +1221,19 @@ function drawChannelMotionScene(
     ctx.stroke();
 
     ctx.fillStyle = '#FF6A00';
-    drawFittedText(ctx, 'QUIET CONTACT · 45 DAYS OVERDUE', cx, cardY + cardH * 0.2, cardW * 0.86, 800, Math.round(unit * 0.023), MONO);
+    drawFittedText(ctx, 'QUIET 28D: SELAMAWIT TADESSE', cx, cardY + cardH * 0.2, cardW * 0.86, 800, Math.round(unit * 0.022), MONO);
     ctx.fillStyle = '#FFFFFF';
-    drawFittedText(ctx, 'Reconnect & Send Wish', cx, cardY + cardH * 0.42, cardW * 0.86, 900, Math.round(unit * 0.052), SANS);
+    drawFittedText(ctx, 'Schedule +15m · 10m Check-In', cx, cardY + cardH * 0.42, cardW * 0.86, 900, Math.round(unit * 0.046), SANS);
     ctx.fillStyle = '#CBD5E1';
-    drawFittedText(ctx, 'Pre-filled Amharic & English wishes in 1 tap', cx, cardY + cardH * 0.6, cardW * 0.86, 600, Math.round(unit * 0.025), SANS);
+    drawFittedText(ctx, '7 AM pre-filled holiday wishes in 1 tap', cx, cardY + cardH * 0.6, cardW * 0.86, 600, Math.round(unit * 0.024), SANS);
 
-    const bw = cardW * 0.68 * p2;
+    const bw = cardW * 0.78 * p2;
     if (bw > 20) {
       roundRectPath(ctx, cx - bw / 2, cardY + cardH * 0.74, bw, unit * 0.064, 14);
       ctx.fillStyle = '#10B981';
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
-      drawFittedText(ctx, 'SMS · WhatsApp · Telegram · IG', cx, cardY + cardH * 0.74 + unit * 0.032, bw * 0.9, 800, Math.round(unit * 0.022), SANS);
+      drawFittedText(ctx, 'SMS · WhatsApp · Telegram · Instagram', cx, cardY + cardH * 0.74 + unit * 0.032, bw * 0.92, 800, Math.round(unit * 0.021), SANS);
     }
   }
   ctx.restore();
@@ -1292,9 +1296,9 @@ function drawStudioCoverScene(
     drawFittedText(ctx, 'BEFORE', W * 0.25, H * 0.24 + badgeH / 2, badgeW * 0.82, 900, Math.round(unit * 0.03), SANS);
 
     ctx.fillStyle = '#FCA5A5';
-    drawFittedText(ctx, '??? ETB', W * 0.25, H * 0.41, W * 0.4, 900, Math.round(unit * 0.068), MONO);
+    drawFittedText(ctx, '??? MIN', W * 0.25, H * 0.41, W * 0.4, 900, Math.round(unit * 0.064), MONO);
     ctx.fillStyle = 'rgba(255,255,255,0.78)';
-    drawFittedText(ctx, 'Hidden Drain', W * 0.25, H * 0.5, W * 0.4, 700, Math.round(unit * 0.028), SANS);
+    drawFittedText(ctx, 'Guessing Talk & Spend', W * 0.25, H * 0.5, W * 0.4, 700, Math.round(unit * 0.025), SANS);
 
     // AFTER badge (right)
     roundRectPath(ctx, W * 0.75 - badgeW / 2, H * 0.24, badgeW, badgeH, 12);
@@ -1304,9 +1308,9 @@ function drawStudioCoverScene(
     drawFittedText(ctx, 'AFTER', W * 0.75, H * 0.24 + badgeH / 2, badgeW * 0.82, 900, Math.round(unit * 0.03), SANS);
 
     ctx.fillStyle = '#34D399';
-    drawFittedText(ctx, '1,420 ETB', W * 0.75, H * 0.41, W * 0.42, 900, Math.round(unit * 0.068), MONO);
+    drawFittedText(ctx, '42m 10s', W * 0.75, H * 0.41, W * 0.42, 900, Math.round(unit * 0.064), MONO);
     ctx.fillStyle = '#FFFFFF';
-    drawFittedText(ctx, 'Saved / Month', W * 0.75, H * 0.5, W * 0.42, 700, Math.round(unit * 0.028), SANS);
+    drawFittedText(ctx, '14 Calls · 8 AM Recap', W * 0.75, H * 0.5, W * 0.42, 700, Math.round(unit * 0.025), SANS);
 
     // Massive ultra-legible poster headline banner (reads even at 120px)
     const bannerW = W * 0.9 * (0.9 + 0.1 * p);
@@ -1322,23 +1326,23 @@ function drawStudioCoverScene(
     ctx.fillStyle = '#FFFFFF';
     drawFittedText(
       ctx,
-      (headline.trim() || 'BEFORE vs AFTER: 1,420 ETB SAVED').toUpperCase(),
+      (headline.trim() || 'EXACT TALK TIME & DAILY CALLS').toUpperCase(),
       cx,
       bannerY + bannerH * 0.46,
       bannerW * 0.9,
       900,
-      Math.round(unit * 0.048),
+      Math.round(unit * 0.046),
       SANS,
     );
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
     drawFittedText(
       ctx,
-      `${APP_NAME} · ETHIO TELECOM & SAFARICOM`,
+      `${APP_NAME} · RIDE 8294 · QUIET CONTACTS · 10M CHECK-IN`,
       cx,
       bannerY + bannerH * 0.8,
       bannerW * 0.88,
       800,
-      Math.round(unit * 0.021),
+      Math.round(unit * 0.019),
       MONO,
     );
     ctx.restore();
@@ -1364,7 +1368,7 @@ function drawStudioCoverScene(
     ctx.fillRect(0, 0, W, H);
 
     // Floating phone chassis
-    const phoneW = Math.round(unit * 0.42);
+    const phoneW = Math.round(unit * 0.44);
     const phoneH = Math.round(unit * 0.62);
     const px = cx - phoneW / 2;
     const py = H * 0.5 - phoneH / 2 + floatY + (1 - p) * 40;
@@ -1381,11 +1385,11 @@ function drawStudioCoverScene(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FF9447';
-    drawFittedText(ctx, 'CALL ANALYZER · ETH', cx, py + phoneH * 0.14, phoneW * 0.84, 800, Math.round(unit * 0.022), MONO);
+    drawFittedText(ctx, 'DAWIT BEKELE · SAMPLE ETHIOPIA', cx, py + phoneH * 0.14, phoneW * 0.86, 800, Math.round(unit * 0.019), MONO);
     ctx.fillStyle = '#FFFFFF';
-    drawFittedText(ctx, '960 ETB', cx, py + phoneH * 0.3, phoneW * 0.84, 900, Math.round(unit * 0.062), MONO);
+    drawFittedText(ctx, '42m 10s', cx, py + phoneH * 0.29, phoneW * 0.84, 900, Math.round(unit * 0.06), MONO);
     ctx.fillStyle = '#94A3B8';
-    drawFittedText(ctx, 'This Month · Dual-SIM', cx, py + phoneH * 0.39, phoneW * 0.84, 600, Math.round(unit * 0.021), SANS);
+    drawFittedText(ctx, '14 Daily Calls · 1h & 3h+ Badges', cx, py + phoneH * 0.39, phoneW * 0.86, 600, Math.round(unit * 0.02), SANS);
 
     // Dual-SIM bars inside phone
     const innerPad = phoneW * 0.1;
@@ -1394,21 +1398,21 @@ function drawStudioCoverScene(
     ctx.fillStyle = 'rgba(59,130,246,0.22)';
     ctx.fill();
     ctx.fillStyle = '#93C5FD';
-    drawFittedText(ctx, 'ETC SIM 1 · 612 ETB', cx, py + phoneH * 0.57, bw * 0.9, 800, Math.round(unit * 0.022), MONO);
+    drawFittedText(ctx, 'ETC SIM 1 · 612 ETB Usage', cx, py + phoneH * 0.57, bw * 0.9, 800, Math.round(unit * 0.021), MONO);
 
     roundRectPath(ctx, px + innerPad, py + phoneH * 0.68, bw, phoneH * 0.14, 14);
     ctx.fillStyle = 'rgba(16,185,129,0.22)';
     ctx.fill();
     ctx.fillStyle = '#6EE7B7';
-    drawFittedText(ctx, 'SFC SIM 2 · 348 ETB', cx, py + phoneH * 0.75, bw * 0.9, 800, Math.round(unit * 0.022), MONO);
+    drawFittedText(ctx, 'SFC SIM 2 · 348 ETB Usage', cx, py + phoneH * 0.75, bw * 0.9, 800, Math.round(unit * 0.021), MONO);
 
     // Floating side callout tags
     const chips = [
-      { label: '13-Month Calendar', x: cx - phoneW * 0.62, y: py + phoneH * 0.25 },
-      { label: '100% Local Vault', x: cx + phoneW * 0.62, y: py + phoneH * 0.72 },
+      { label: '8 AM Recap · 25 Calls', x: cx - phoneW * 0.62, y: py + phoneH * 0.25 },
+      { label: 'Ride 8294 · 10m Check-In', x: cx + phoneW * 0.62, y: py + phoneH * 0.72 },
     ];
     chips.forEach((chip) => {
-      const cw = Math.min(W * 0.36, unit * 0.3);
+      const cw = Math.min(W * 0.38, unit * 0.32);
       const ch = Math.round(unit * 0.056);
       const clampedX = Math.max(cw / 2 + 12, Math.min(W - cw / 2 - 12, chip.x));
       ctx.globalAlpha = p2;
@@ -1416,7 +1420,7 @@ function drawStudioCoverScene(
       ctx.fillStyle = 'rgba(255,106,0,0.92)';
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
-      drawFittedText(ctx, chip.label, clampedX, chip.y + ch / 2, cw * 0.88, 800, Math.round(unit * 0.02), SANS);
+      drawFittedText(ctx, chip.label, clampedX, chip.y + ch / 2, cw * 0.88, 800, Math.round(unit * 0.019), SANS);
     });
     ctx.restore();
     return;
@@ -1424,9 +1428,9 @@ function drawStudioCoverScene(
 
   // hf_st_carousel (Paid-Social 3-Card Strip)
   const slides = [
-    { badge: '01 · PACKAGES', title: 'Voice Bundles', body: 'Track SIM 1 & SIM 2 minutes live', accent: '#3B82F6' },
-    { badge: '02 · SHORT CALLS', title: 'Ride & Yango', body: '1-tap 8294, 8610 & courier calls', accent: '#FF6A00' },
-    { badge: '03 · PRIVACY', title: 'Zero Cloud', body: 'Logs stay strictly on your phone', accent: '#10B981' },
+    { badge: '01 · 8 AM SUMMARY', title: '25 Calls · 11m · ~2 ETB', body: 'Plus 5 missed callbacks queued calmly', accent: '#3B82F6' },
+    { badge: '02 · RIDE & DELIVERY', title: 'Ride 8294 · Yango 8610', body: 'Plus BeU, Zmall & Dual-SIM call usage', accent: '#FF6A00' },
+    { badge: '03 · WISHES & ALERTS', title: 'Quiet Ties & 10m Check-In', body: '7 AM SMS/WA/TG/IG wishes + +15m schedule', accent: '#10B981' },
   ];
   const cardW = Math.min(W * 0.82, unit * 0.78);
   const cardH = Math.round(unit * 0.16);
@@ -1434,9 +1438,9 @@ function drawStudioCoverScene(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#FF9447';
-  drawFittedText(ctx, 'PAID-SOCIAL CAROUSEL PACK', cx, H * 0.16, W * 0.84, 800, Math.round(unit * 0.023), MONO);
+  drawFittedText(ctx, 'NEW UPDATE HIGHLIGHTS', cx, H * 0.16, W * 0.84, 800, Math.round(unit * 0.023), MONO);
   ctx.fillStyle = '#FFFFFF';
-  drawFittedText(ctx, '3 Reasons Ethiopians Switch', cx, H * 0.23, W * 0.86, 900, Math.round(unit * 0.048), SANS);
+  drawFittedText(ctx, 'Everything Daily Callers Want', cx, H * 0.23, W * 0.86, 900, Math.round(unit * 0.046), SANS);
 
   slides.forEach((s, idx) => {
     const sp = easeOutBack(clamp01((localT - idx * 0.15) / 0.25));
@@ -1511,103 +1515,140 @@ export function renderHiggsfieldFrame(params: RenderHiggsfieldFrameParams): void
     showEndCardQr = false,
     qrMatrix = null,
     qrLabel = '',
+    realScreenMedia = null,
+    realScreenMaskPrivacy = false,
   } = params;
 
   const unit = Math.min(W, H);
   const enter = sceneIndex === 0 && localT < 0.005 ? 1 : easeOutCubic(clamp01(localT / 0.1));
   const exit = 1 - easeOutCubic(clamp01((localT - 0.94) / 0.06));
   const alpha = sceneIndex === sceneCount - 1 ? enter : enter * exit;
+  const isOutroScene =
+    sceneId === 'hf_col_outro' ||
+    sceneId === 'hf_dio_outro' ||
+    sceneId === 'hf_ch_payoff' ||
+    sceneId === 'hf_st_outro';
 
   ctx.save();
-  switch (sceneId) {
-    case 'hf_col_hook':
-    case 'hf_col_dualsim':
-    case 'hf_col_calendar':
-      drawEditorialCollageScene(ctx, W, H, unit, sceneId, localT, isBrightPalette, headline);
-      break;
-    case 'hf_col_outro':
-      drawSharedLockupOutro(
-        ctx,
-        W,
-        H,
-        unit,
-        localT,
-        'editorial',
-        isBrightPalette,
-        ctaText,
-        socialHandle,
-        logoImage,
-        showEndCardQr,
-        qrMatrix,
-        qrLabel,
-      );
-      break;
-    case 'hf_dio_morning':
-    case 'hf_dio_spend':
-    case 'hf_dio_vault':
-      drawPaperDioramaScene(ctx, W, H, unit, sceneId, localT, isBrightPalette, headline);
-      break;
-    case 'hf_dio_outro':
-      drawSharedLockupOutro(
-        ctx,
-        W,
-        H,
-        unit,
-        localT,
-        'diorama',
-        isBrightPalette,
-        ctaText,
-        socialHandle,
-        logoImage,
-        showEndCardQr,
-        qrMatrix,
-        qrLabel,
-      );
-      break;
-    case 'hf_ch_hook':
-    case 'hf_ch_build':
-    case 'hf_ch_turn':
-      drawChannelMotionScene(ctx, W, H, unit, sceneId, localT, headline);
-      break;
-    case 'hf_ch_payoff':
-      drawSharedLockupOutro(
-        ctx,
-        W,
-        H,
-        unit,
-        localT,
-        'channel',
-        false,
-        ctaText,
-        socialHandle,
-        logoImage,
-        showEndCardQr,
-        qrMatrix,
-        qrLabel,
-      );
-      break;
-    case 'hf_st_cover':
-    case 'hf_st_float':
-    case 'hf_st_carousel':
-      drawStudioCoverScene(ctx, W, H, unit, sceneId, localT, headline);
-      break;
-    case 'hf_st_outro':
-      drawSharedLockupOutro(
-        ctx,
-        W,
-        H,
-        unit,
-        localT,
-        'studio',
-        false,
-        ctaText,
-        socialHandle,
-        logoImage,
-        showEndCardQr,
-        qrMatrix,
-        qrLabel,
-      );
-      break;
+  if (realScreenMedia && !isOutroScene) {
+    const isEditorial = sceneId.startsWith('hf_col_');
+    const isDiorama = sceneId.startsWith('hf_dio_');
+    if (isEditorial) {
+      drawPaperTexture(ctx, W, H, !isBrightPalette);
+    } else if (isDiorama) {
+      const bg = ctx.createLinearGradient(0, 0, W * 0.6, H);
+      bg.addColorStop(0, isBrightPalette ? '#FAF1E4' : '#1F1814');
+      bg.addColorStop(1, isBrightPalette ? '#E7D5BC' : '#0D0A09');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+    } else {
+      const bg = ctx.createRadialGradient(W * 0.5, H * 0.42, unit * 0.06, W * 0.5, H * 0.5, Math.max(W, H) * 0.82);
+      bg.addColorStop(0, '#13317B');
+      bg.addColorStop(0.55, '#07122E');
+      bg.addColorStop(1, '#030712');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+    }
+    drawFramedRealScreenOverlay({
+      ctx,
+      width: W,
+      height: H,
+      media: realScreenMedia,
+      maskPrivacy: realScreenMaskPrivacy,
+      isBright: (isEditorial || isDiorama) && isBrightPalette,
+      localT,
+    });
+  } else {
+    switch (sceneId) {
+      case 'hf_col_hook':
+      case 'hf_col_dualsim':
+      case 'hf_col_calendar':
+        drawEditorialCollageScene(ctx, W, H, unit, sceneId, localT, isBrightPalette, headline);
+        break;
+      case 'hf_col_outro':
+        drawSharedLockupOutro(
+          ctx,
+          W,
+          H,
+          unit,
+          localT,
+          'editorial',
+          isBrightPalette,
+          ctaText,
+          socialHandle,
+          logoImage,
+          showEndCardQr,
+          qrMatrix,
+          qrLabel,
+        );
+        break;
+      case 'hf_dio_morning':
+      case 'hf_dio_spend':
+      case 'hf_dio_vault':
+        drawPaperDioramaScene(ctx, W, H, unit, sceneId, localT, isBrightPalette, headline);
+        break;
+      case 'hf_dio_outro':
+        drawSharedLockupOutro(
+          ctx,
+          W,
+          H,
+          unit,
+          localT,
+          'diorama',
+          isBrightPalette,
+          ctaText,
+          socialHandle,
+          logoImage,
+          showEndCardQr,
+          qrMatrix,
+          qrLabel,
+        );
+        break;
+      case 'hf_ch_hook':
+      case 'hf_ch_build':
+      case 'hf_ch_turn':
+        drawChannelMotionScene(ctx, W, H, unit, sceneId, localT, headline);
+        break;
+      case 'hf_ch_payoff':
+        drawSharedLockupOutro(
+          ctx,
+          W,
+          H,
+          unit,
+          localT,
+          'channel',
+          false,
+          ctaText,
+          socialHandle,
+          logoImage,
+          showEndCardQr,
+          qrMatrix,
+          qrLabel,
+        );
+        break;
+      case 'hf_st_cover':
+      case 'hf_st_float':
+      case 'hf_st_carousel':
+        drawStudioCoverScene(ctx, W, H, unit, sceneId, localT, headline);
+        break;
+      case 'hf_st_outro':
+        drawSharedLockupOutro(
+          ctx,
+          W,
+          H,
+          unit,
+          localT,
+          'studio',
+          false,
+          ctaText,
+          socialHandle,
+          logoImage,
+          showEndCardQr,
+          qrMatrix,
+          qrLabel,
+        );
+        break;
+    }
   }
 
   if (alpha < 0.995) {

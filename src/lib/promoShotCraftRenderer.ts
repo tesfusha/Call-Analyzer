@@ -1,5 +1,6 @@
 import { APP_NAME, APP_TELEGRAM_HANDLE, APP_VERSION, APP_VERSION_CODE } from '@/src/lib/appInfo';
 import {
+  drawFramedRealScreenOverlay,
   getActiveCaptionCue,
   type PromoCaptionMode,
   type PromoQrMatrix,
@@ -133,24 +134,24 @@ export const PROMO_SHOTCRAFT_SCENE_CATALOG: Record<PromoShotCraftSceneId, PromoS
   },
   shotcraft_update_hero: {
     id: 'shotcraft_update_hero',
-    shortTitle: `v${APP_VERSION} B${APP_VERSION_CODE} Hero`,
+    shortTitle: `Talk Time, Daily & Ride`,
     recipeName: 'kinetic-badge-burst',
     durationSec: 4.0,
-    summary: `Kinetic v${APP_VERSION} Build ${APP_VERSION_CODE} badge introducing Ride/Delivery 1-tap calls, Usage Packages & Pre-filled Wishes`,
+    summary: `Exact talk time per contact (42m w/ Dawit), 14 daily calls, Dual-SIM usage & Ride 8294 / Delivery`,
   },
   shotcraft_update_speed: {
     id: 'shotcraft_update_speed',
-    shortTitle: 'Instant Bell & Ride Dial',
+    shortTitle: 'Yesterday Recap & Alerts',
     recipeName: 'split-speed-wipe',
     durationSec: 4.0,
-    summary: 'Zero-delay Wishes & Alerts Bell, horizontal holiday picker & 1-tap Ride (8294) / Yango (8610) dialing',
+    summary: '8 AM Yesterday Call Summary (25 calls · 11m · ~2 ETB), 10m Unanswered Check-In & Scheduled Calls',
   },
   shotcraft_update_ui: {
     id: 'shotcraft_update_ui',
-    shortTitle: 'Packages, Wishes & Talent',
+    shortTitle: 'Quiet, Wishes & Missed',
     recipeName: 'staggered-feature-cards',
     durationSec: 4.0,
-    summary: 'Staggered release cards highlighting Usage Packages, Pre-filled Social Wishes & Ethiopian Talent Hub',
+    summary: 'Quiet Contacts (Selamawit · 28d), 7 AM Pre-Filled Social Wishes (SMS/WA/TG/IG) & Missed Alerts',
   },
 };
 
@@ -234,39 +235,39 @@ export function getPromoShotCraftPackById(id: PromoShotCraftPackId): PromoShotCr
 }
 
 export const AMHARIC_SHOTCRAFT_SCENE_LINES: Record<PromoShotCraftSceneId, string> = {
-  shotcraft_spotlight: 'በየጠዋቱ ሁለት ሰዓት፣ የትናንት የጥሪ ማጠቃለያዎን በሰከንዶች ይመልከቱ።',
-  shotcraft_deck_deal: 'ኢትዮ ቴሌኮም እና ሳፋሪኮም፣ የብር ወጪ፣ የበዓል ምኞት እና ፒን ቆልፍ በአንድ አፕ!',
-  shotcraft_gauge_etb: 'የሁለቱንም ሲም የብር ወጪ እና ወርሃዊ በጀትዎን በግልጽ ይቆጣጠሩ።',
-  shotcraft_crash_holiday: 'በእያንዳንዱ የኢትዮጵያ በዓል፣ መልካም ምኞት በአንድ ንክኪ ለወዳጆችዎ ይላኩ።',
+  shotcraft_spotlight: 'በየጠዋቱ 8:00 AM፣ የትናንት የ25 ጥሪዎች ማጠቃለያ (11m · ~2.00 ETB · 5 ያመለጡ) በሰከንዶች ይመልከቱ።',
+  shotcraft_deck_deal: '42m ከዳዊት ጋር፣ 14 የዕለት ጥሪ፣ ራይድ 8294 እና ዴሊቨሪ፣ 8 AM ማጠቃለያ፣ 28d ዝምታ እና 1-ንክኪ ምኞት በአንድ አፕ!',
+  shotcraft_gauge_etb: 'የሁለቱንም ሲም የUsage ብር ወጪ እና ወርሃዊ በጀትዎን በግልጽ ይቆጣጠሩ።',
+  shotcraft_crash_holiday: 'በ7 AM የበዓል ማስታወሻ በSMS፣ WhatsApp፣ Telegram እና Instagram የተዘጋጀ ምኞት በ1 ንክኪ ይላኩ!',
   shotcraft_wordmark_outro: 'ኮል አናላይዘር ኢትዮጵያ — መቶ በመቶ በስልክዎ ላይ። ዛሬውኑ ይጫኑት!',
   shotcraft_bill_slider: 'የካርድ ወጪዎ የት እንደገባ አይገምቱ — በሰከንድ እና በደቂቃ ትክክለኛውን ብር ይወቁ!',
-  shotcraft_dual_sim_orbit: 'ሲም አንድ ኢትዮ ቴሌኮም እና ሲም ሁለት ሳፋሪኮምን ከዩ ኤስ ኤስ ዲ ጋር በአንድ ቦታ ያስተዳድሩ።',
+  shotcraft_dual_sim_orbit: 'ሲም 1 ኢትዮ ቴሌኮም እና ሲም 2 ሳፋሪኮምን ከUSSD፣ ራይድ 8294 እና ዴሊቨሪ ጋር በአንድ ቦታ ያስተዳድሩ።',
   shotcraft_calendar_crane: 'ባለ አስራ ሶስት ወር የኢትዮጵያ ካላንደር ከነበዓላቱ ከጥሪ ታሪክዎ ጎን ይመልከቱ።',
   shotcraft_emergency_radar: 'ያለ ኢንተርኔት ዘጠኝ መቶ ዘጠና አንድ ፖሊስ እና ዘጠኝ መቶ ሰባት አምቡላንስ በአንድ ንክኪ ይደውሉ!',
-  shotcraft_quiet_stack: 'ያመለጡ ጥሪዎችን እና ረጅም ጊዜ ያላገኟቸውን ወዳጆች እንዳይረሱ ወዲያው ያስታውስዎታል።',
-  shotcraft_top_callers: 'በብዛት የሚያናግሯቸውን ሰዎች እና የጥሪ ልምድዎን በግልጽ ደረጃ ይመልከቱ።',
+  shotcraft_quiet_stack: 'የ10 ደቂቃ Check-In፣ የSelamawit 28 ቀን ዝምታ እና +15 ደቂቃ የጥሪ ቀጠሮ እንዳይረሱ ወዲያው ያስታውስዎታል።',
+  shotcraft_top_callers: 'ከዳዊት በቀለ ጋር 42m 10s እና የ14-ቀን ልምድ — ከእያንዳንዱ ሰው ጋር ያወሩትን ደቂቃ በግልጽ ይዩ።',
   shotcraft_privacy_vault: 'የጥሪ ታሪክዎ መቶ በመቶ በስልክዎ ላይ ብቻ በፒን እና በጣት አሻራ ተጠብቆ ይቀመጣል።',
-  shotcraft_update_hero: `አዲሱ ቨርዥን ${APP_VERSION} Build ${APP_VERSION_CODE} ደርሷል — የራይድ 8294 እና ዴሊቨሪ ፈጣን ጥሪ፣ የተሻሻለ የUsage ፓኬጆች እና ፈጣን የበዓል ምኞት!`,
-  shotcraft_update_speed: 'የማሳወቂያ ደወሉ በቅጽበት ይከፈታል — የኢትዮጵያ በዓላትን መርጠው በSMS፣ WhatsApp፣ Telegram እና Instagram የተዘጋጀ ምኞት ይላኩ።',
-  shotcraft_update_ui: 'የSIM 1 እና SIM 2 ፓኬጆችንና በጀትን በቀላሉ ያስተዳድሩ፣ ራይድ እና ያንጎ በአንድ ንክኪ ይደውሉ፣ የኢትዮጵያ ባለሙያዎችንም ያግኙ።',
+  shotcraft_update_hero: `አዲሱ v${APP_VERSION} Build ${APP_VERSION_CODE} — ከዳዊት ጋር ያወሩትን ደቂቃ፣ የዕለት ጥሪ፣ የUsage ወጪ እና ራይድ 8294/ዴሊቨሪ በአንድ ቦታ ይመልከቱ!`,
+  shotcraft_update_speed: 'ጠዋት 8:00 AM የትናንት ማጠቃለያ (25 ጥሪ · 5 ያመለጡ)፣ የ10 ደቂቃ Check-In እና የጥሪ ቀጠሮን በቅጽበት ያግኙ።',
+  shotcraft_update_ui: 'ዝም ያሉ ወዳጆችን (Selamawit · 28 ቀን) ያስታውሱ፣ በ7 AM የበዓል ምኞት በWhatsApp/TG ይላኩ እና ያመለጡ ጥሪዎችን ይከታተሉ።',
 };
 
 export const ENGLISH_SHOTCRAFT_SCENE_LINES: Record<PromoShotCraftSceneId, string> = {
-  shotcraft_spotlight: 'Wake up at 8 AM to a private, 3-second recap of yesterday’s calls and Birr spent.',
-  shotcraft_deck_deal: 'Dual-SIM Ethio Telecom and Safaricom, voice packages, holiday wishes, and PIN lock in one app.',
+  shotcraft_spotlight: 'Wake up at 8 AM to yesterday’s private call recap: 25 calls, 11m talked, ~2.00 ETB & 5 missed.',
+  shotcraft_deck_deal: '42m with Dawit, 14 daily calls, Ride 8294 & Delivery, 8 AM recap, 28d quiet ties, +15m scheduling & 1-tap wishes.',
   shotcraft_gauge_etb: 'Watch every Birr across both SIMs with live tariff tracking and monthly budget clarity.',
-  shotcraft_crash_holiday: 'Celebrate every Ethiopian holiday with 1-tap Amharic and English greetings.',
+  shotcraft_crash_holiday: 'Get 7 AM holiday alerts and send pre-filled greetings on SMS, WhatsApp, Telegram, or Instagram in 1 tap.',
   shotcraft_wordmark_outro: 'Call Analyzer Ethiopia — 100% private on your phone. Download now on Telegram.',
   shotcraft_bill_slider: 'Stop guessing where your airtime went — see exact per-second Birr spend across every call.',
-  shotcraft_dual_sim_orbit: 'Compare Ethio Telecom SIM 1 and Safaricom SIM 2 side by side with 1-tap USSD codes.',
+  shotcraft_dual_sim_orbit: 'Compare Ethio Telecom SIM 1 and Safaricom SIM 2 side by side plus USSD, Ride 8294, Yango 8610 & Delivery.',
   shotcraft_calendar_crane: 'Navigate all 13 Ethiopian months and national holidays right beside your daily call log.',
   shotcraft_emergency_radar: 'Dial 991 Police, 907 Ambulance, or 939 Fire in one tap — even completely offline.',
-  shotcraft_quiet_stack: 'Clear missed callbacks fast and get gentle nudges to reconnect with quiet friends.',
-  shotcraft_top_callers: 'Discover your top callers, talk-time leaders, and keep your calling streak alive.',
+  shotcraft_quiet_stack: 'Clear 10m unanswered check-ins, reconnect with 28-day quiet contacts like Selamawit, and lock +15m callbacks.',
+  shotcraft_top_callers: 'See exact time talked per contact like 42m 10s with Dawit Bekele plus your 14-day calling streak.',
   shotcraft_privacy_vault: 'Zero cloud call uploads — protected strictly on your phone with 4-digit PIN and biometrics.',
-  shotcraft_update_hero: `Version ${APP_VERSION} Build ${APP_VERSION_CODE} is out now — 1-tap Ride 8294 and Delivery calls, cleaner Usage Packages, and pre-filled social wishes.`,
-  shotcraft_update_speed: 'Open the Wishes & Alerts Bell instantly, scroll Ethiopian holidays horizontally, and send pre-filled WhatsApp, Telegram, or SMS greetings.',
-  shotcraft_update_ui: 'Manage collapsible SIM 1 and SIM 2 packages & budgets, merge duplicate numbers cleanly, and connect on Ethiopian Talent Hub.',
+  shotcraft_update_hero: `Version ${APP_VERSION} Build ${APP_VERSION_CODE} — track exact talk time per person, daily phone calls, Dual-SIM usage, and 1-tap Ride 8294 or Delivery.`,
+  shotcraft_update_speed: 'Get 8 AM Yesterday Call Summaries, 10-minute unanswered check-ins, and scheduled callback alerts instantly.',
+  shotcraft_update_ui: 'Reconnect with 28-day quiet contacts like Selamawit, send 7 AM pre-filled social wishes, and never miss a callback.',
 };
 
 const SHOTCRAFT_SET = new Set<string>(Object.keys(PROMO_SHOTCRAFT_SCENE_CATALOG));
@@ -307,6 +308,8 @@ export interface RenderShotCraftFrameParams {
   showEndCardQr?: boolean;
   qrMatrix?: PromoQrMatrix | null;
   qrLabel?: string;
+  realScreenMedia?: CanvasImageSource | null;
+  realScreenMaskPrivacy?: boolean;
 }
 
 const SANS = '"Plus Jakarta Sans", "Noto Sans Ethiopic", system-ui, -apple-system, sans-serif';
@@ -619,9 +622,9 @@ function drawShotSpotlight(
   drawFittedText(ctx, 'Yesterday’s Call Recap', leftX, topCardY + unit * 0.064, cardW - pad * 2, 800, Math.round(unit * 0.041), SANS);
 
   const metrics = [
-    { label: 'CALLS', value: '14', accent: '#4FA3F7' },
-    { label: 'TALK TIME', value: '42m', accent: '#10B981' },
-    { label: 'EST. SPEND', value: '19.8 ETB', accent: '#FF6A00' },
+    { label: 'YESTERDAY', value: '25 Calls', accent: '#4FA3F7' },
+    { label: 'TALK TIME', value: '11m · 42m Max', accent: '#10B981' },
+    { label: 'SPEND / MISSED', value: '~2 ETB · 5 Miss', accent: '#FF6A00' },
   ];
   const gap = Math.round(cardW * 0.032);
   const tileW = (cardW - pad * 2 - gap * 2) / 3;
@@ -686,12 +689,12 @@ function drawShotDeckDeal(
   );
 
   const cards = [
-    { tag: 'SIM 1', title: 'Ethio Telecom', stat: '198.2 ETB', color: '#FF6A00' },
-    { tag: 'SIM 2', title: 'Safaricom ETH', stat: '86.3 ETB', color: '#10B981' },
-    { tag: '08:00', title: 'Morning Recap', stat: 'Daily Pop', color: '#4FA3F7' },
-    { tag: 'በዓል', title: 'Holiday Wishes', stat: '1-Tap Send', color: '#F59E0B' },
-    { tag: '991', title: 'Emergency Dial', stat: 'Offline Ready', color: '#EF4444' },
-    { tag: 'PIN', title: 'On-Device Lock', stat: '100% Private', color: '#8B5CF6' },
+    { tag: 'TALK TIME', title: '42m 10s · Dawit', stat: '14 Daily Calls', color: '#FF6A00' },
+    { tag: 'USAGE SIMs', title: 'ETC & Safaricom', stat: 'Voice Bundles', color: '#10B981' },
+    { tag: 'DISPATCH', title: 'Ride & Delivery', stat: '8294 · 8610 · BeU', color: '#4FA3F7' },
+    { tag: '08:00 AM', title: 'Yesterday Recap', stat: '25 Calls · 5 Miss', color: '#F59E0B' },
+    { tag: 'QUIET 28D', title: 'Selamawit +15m', stat: 'Schedule & Retry', color: '#EF4444' },
+    { tag: '7 AM WISH', title: '1-Tap Social', stat: 'SMS · WA · TG · IG', color: '#8B5CF6' },
   ];
 
   ctx.save();
@@ -947,16 +950,16 @@ function drawShotCrashHoliday(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#FFB366';
-  drawFittedText(ctx, 'ETHIOPIAN HOLIDAY POP WISH', 0, -cardH * 0.22, cardW * 0.86, 800, Math.round(unit * 0.021), MONO);
+  drawFittedText(ctx, '7 AM PRE-FILLED WISH · OPTION A ALERT', 0, -cardH * 0.22, cardW * 0.86, 800, Math.round(unit * 0.021), MONO);
   ctx.fillStyle = '#FFFFFF';
   drawFittedText(ctx, 'መልካም በዓል! 🎉', 0, -cardH * 0.04, cardW * 0.86, 800, Math.round(unit * 0.062), SANS);
   ctx.fillStyle = 'rgba(226, 232, 240, 0.9)';
-  drawFittedText(ctx, 'Greet family & clients in Amharic or English in 1 tap', 0, cardH * 0.13, cardW * 0.84, 600, Math.round(unit * 0.024), SANS);
+  drawFittedText(ctx, 'Pre-filled wishes in 1 tap · SMS, WhatsApp, Telegram & IG', 0, cardH * 0.13, cardW * 0.86, 600, Math.round(unit * 0.022), SANS);
 
-  const chips = ['Telegram', 'SMS', 'WhatsApp'];
-  const chipW = cardW * 0.26;
-  const chipH = Math.round(unit * 0.062);
-  const chipGap = cardW * 0.035;
+  const chips = ['Telegram', 'SMS', 'WhatsApp', 'Instagram'];
+  const chipW = cardW * 0.205;
+  const chipH = Math.round(unit * 0.058);
+  const chipGap = cardW * 0.022;
   const totalChipsW = chips.length * chipW + (chips.length - 1) * chipGap;
   chips.forEach((label, idx) => {
     const cT = easeOutBack(clamp01((localT - 0.24 - idx * 0.06) / 0.22), 0.9);
@@ -1163,6 +1166,32 @@ function drawShotDualSimOrbit(
     drawFittedText(ctx, sim.ussd, lx, cardH * 0.37, cardW * 0.84, 700, Math.round(unit * 0.019), MONO);
     ctx.restore();
   });
+
+  // Quick-Dial Ride 8294, Yango 8610 & Delivery banner at bottom
+  const footW = isWide ? Math.min(W * 0.84, unit * 1.24) : Math.min(W * 0.84, unit * 0.82);
+  const footH = Math.round(unit * 0.072);
+  const footY = isWide ? H * 0.84 : H * 0.83;
+  ctx.save();
+  roundRectPath(ctx, W / 2 - footW / 2, footY, footW, footH, Math.round(unit * 0.02));
+  ctx.fillStyle = isBright ? '#FFFFFF' : 'rgba(255,255,255,0.08)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 106, 0, 0.55)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = isBright ? '#08246B' : '#FFFFFF';
+  drawFittedText(
+    ctx,
+    '1-Tap Dispatch: Ride 8294 · Yango 8610 · BeU / Zmall Delivery',
+    W / 2,
+    footY + footH / 2,
+    footW * 0.9,
+    700,
+    Math.round(unit * 0.021),
+    SANS,
+  );
+  ctx.restore();
 }
 
 function drawShotCalendarCrane(
@@ -1330,9 +1359,9 @@ function drawShotQuietStack(
   ctx.restore();
 
   const stack = [
-    { badge: 'MISSED 10m AGO', name: 'Dawit Kebede', sub: 'Callback reminder active · 1 tap to dial', color: '#EF4444' },
-    { badge: '45 DAYS QUIET', name: 'Meron Tadesse', sub: 'You usually call every 14 days — reconnect today', color: '#F59E0B' },
-    { badge: 'SCHEDULED 10:00 AM', name: 'Ethio Tech HR', sub: '15-min heads-up alert armed', color: '#10B981' },
+    { badge: '10M CHECK-IN · NO REPLY', name: 'Dawit Bekele', sub: 'Unanswered outgoing alert · Call or +15m Schedule', color: '#EF4444' },
+    { badge: '28 DAYS QUIET', name: 'Selamawit Tadesse', sub: 'You usually call every 14 days — reconnect in 1 tap', color: '#F59E0B' },
+    { badge: 'SCHEDULED +15M', name: 'Abebe Kebede', sub: 'Callback reminder armed · Option A inline alert', color: '#10B981' },
   ];
 
   const cardW = Math.min(W * 0.86, unit * 0.84);
@@ -1401,10 +1430,10 @@ function drawShotTopCallers(
   ctx.restore();
 
   const leaders = [
-    { name: 'Mom (እማዬ)', mins: 142, pct: 0.94, color: '#FF6A00' },
-    { name: 'Dawit Work', mins: 98, pct: 0.7, color: '#4FA3F7' },
-    { name: 'Hanna Family', mins: 76, pct: 0.54, color: '#10B981' },
-    { name: 'Samuel Office', mins: 54, pct: 0.4, color: '#F59E0B' },
+    { name: 'Dawit Bekele · 1h Tier', mins: 42, label: '42m 10s', pct: 0.94, color: '#FF6A00' },
+    { name: 'Selamawit Tadesse', mins: 31, label: '31m 40s', pct: 0.72, color: '#4FA3F7' },
+    { name: 'Abebe Kebede', mins: 26, label: '26m 05s', pct: 0.58, color: '#10B981' },
+    { name: 'Hanna Girma · Sample', mins: 18, label: '18m 50s', pct: 0.42, color: '#F59E0B' },
   ];
 
   const panelW = Math.min(W * 0.86, unit * 0.84);
@@ -1433,7 +1462,7 @@ function drawShotTopCallers(
 
     ctx.textAlign = 'right';
     ctx.fillStyle = row.color;
-    drawFittedText(ctx, `${Math.round(row.mins * barT)} min`, px + panelW - pad, ry + rowH * 0.28, panelW * 0.28, 800, Math.round(unit * 0.024), MONO);
+    drawFittedText(ctx, barT >= 0.96 ? row.label : `${Math.round(row.mins * barT)} min`, px + panelW - pad, ry + rowH * 0.28, panelW * 0.28, 800, Math.round(unit * 0.024), MONO);
 
     const trackW = panelW - pad * 2;
     const trackH = Math.max(10, Math.round(unit * 0.018));
@@ -1601,9 +1630,9 @@ function drawShotUpdateHero(
   ctx.stroke();
 
   const items = [
-    { tag: 'RIDE', label: '1-Tap 8294, Yango 8610 & Delivery', accent: '#FF6A00' },
-    { tag: 'SIM', label: 'Usage Packages & SIM Budgets', accent: '#4FA3F7' },
-    { tag: 'WISH', label: 'Pre-Filled WhatsApp, TG & SMS', accent: '#10B981' },
+    { tag: 'TALK', label: 'Dawit Bekele · 42m 10s · 14 Daily Calls', accent: '#FF6A00' },
+    { tag: 'RIDE', label: '1-Tap Ride 8294, Yango 8610 & Delivery', accent: '#4FA3F7' },
+    { tag: 'USAGE', label: 'SIM 1 & SIM 2 Packages & Birr Clarity', accent: '#10B981' },
   ];
   const pad = Math.round(cardW * 0.068);
   const rowGap = Math.round(cardH * 0.06);
@@ -1655,9 +1684,9 @@ function drawShotUpdateSpeed(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#10B981';
-  drawFittedText(ctx, 'OFFLINE-FIRST ENGINE', W / 2, Math.round(H * 0.145), W * 0.84, 800, Math.round(unit * 0.021), MONO);
+  drawFittedText(ctx, '8 AM RECAP · UNANSWERED CHECK-IN', W / 2, Math.round(H * 0.145), W * 0.84, 800, Math.round(unit * 0.021), MONO);
   ctx.fillStyle = isBright ? '#08246B' : '#FFFFFF';
-  drawFittedText(ctx, 'Instant Open. Zero Wait.', W / 2, Math.round(H * 0.21), W * 0.86, 800, Math.round(unit * 0.054), SANS);
+  drawFittedText(ctx, 'Yesterday Recap & Alerts.', W / 2, Math.round(H * 0.21), W * 0.86, 800, Math.round(unit * 0.052), SANS);
   ctx.restore();
 
   const cardW = Math.min(W * 0.86, unit * 0.82);
@@ -1677,9 +1706,9 @@ function drawShotUpdateSpeed(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#10B981';
-  drawFittedText(ctx, '0ms', W / 2, meterY, cardW * 0.72, 900, Math.round(unit * 0.13), MONO);
+  drawFittedText(ctx, '25 calls', W / 2, meterY, cardW * 0.78, 900, Math.round(unit * 0.108), MONO);
   ctx.fillStyle = isBright ? '#4B5563' : '#94A3B8';
-  drawFittedText(ctx, 'Instant Wishes Bell & 1-Tap Ride Dial', W / 2, meterY + unit * 0.095, cardW * 0.84, 700, Math.round(unit * 0.025), SANS);
+  drawFittedText(ctx, '11m talked · ~2.00 ETB · 5 missed yesterday', W / 2, meterY + unit * 0.095, cardW * 0.84, 700, Math.round(unit * 0.024), SANS);
 
   // Sync progress track
   const barW = cardW * 0.78;
@@ -1696,12 +1725,12 @@ function drawShotUpdateSpeed(
   ctx.fillStyle = isBright ? '#08246B' : '#ECFDF5';
   drawFittedText(
     ctx,
-    wipeT > 0.78 ? '✓ Pre-Filled WhatsApp, TG & SMS Ready' : 'Works 100% Private On-Device',
+    wipeT > 0.78 ? '✓ 10m Unanswered Check-In & Schedule +15m' : 'Option A Compact Inline Pop Banner',
     W / 2,
     barY + unit * 0.068,
     cardW * 0.84,
     700,
-    Math.round(unit * 0.024),
+    Math.round(unit * 0.023),
     SANS,
   );
   ctx.restore();
@@ -1724,13 +1753,13 @@ function drawShotUpdateUi(
   ctx.fillStyle = '#FF6A00';
   drawFittedText(ctx, `CRAFTED FOR v${APP_VERSION} B${APP_VERSION_CODE}`, W / 2, Math.round(H * 0.145), W * 0.84, 800, Math.round(unit * 0.021), MONO);
   ctx.fillStyle = isBright ? '#08246B' : '#FFFFFF';
-  drawFittedText(ctx, 'Cleaner. Simpler. Faster.', W / 2, Math.round(H * 0.21), W * 0.86, 800, Math.round(unit * 0.052), SANS);
+  drawFittedText(ctx, 'Quiet Ties. Easy Wishes.', W / 2, Math.round(H * 0.21), W * 0.86, 800, Math.round(unit * 0.052), SANS);
   ctx.restore();
 
   const cards = [
-    { icon: '🚕', title: 'Ride 8294 & Delivery', detail: '1-tap Yango 8610, food delivery & Addis couriers', color: '#FF6A00' },
-    { icon: '📶', title: 'Usage Packages & SIMs', detail: 'Collapsible SIM 1/SIM 2 budgets & 3-tile Carrier', color: '#4FA3F7' },
-    { icon: '🎉', title: 'Wishes & Talent Hub', detail: 'Horizontal holidays, social pre-fill & Career Chat', color: '#10B981' },
+    { icon: '🤝', title: 'Quiet Contacts · 28d', detail: 'Selamawit Tadesse · Reconnect in 1 tap', color: '#FF6A00' },
+    { icon: '🎉', title: '7 AM Pre-Filled Wishes', detail: '1-tap SMS, WhatsApp, Telegram & Instagram', color: '#4FA3F7' },
+    { icon: '📅', title: 'Schedule & Missed Alerts', detail: '+15m callback reminders & 10m check-in toast', color: '#10B981' },
   ];
   const cardW = Math.min(W * 0.88, unit * 0.84);
   const cardH = Math.round(unit * 0.142);
@@ -1888,6 +1917,8 @@ export function renderShotCraftFrame(params: RenderShotCraftFrameParams): void {
     showEndCardQr = false,
     qrMatrix = null,
     qrLabel = '',
+    realScreenMedia = null,
+    realScreenMaskPrivacy = true,
   } = params;
 
   const unit = Math.min(W, H);
@@ -1895,67 +1926,81 @@ export function renderShotCraftFrame(params: RenderShotCraftFrameParams): void {
   const enter = sceneIndex === 0 && localT < 0.005 ? 1 : easeOutCubic(clamp01(localT / 0.12));
   const exit = 1 - easeOutCubic(clamp01((localT - 0.93) / 0.07));
   const alpha = sceneIndex === sceneCount - 1 ? enter : enter * exit;
+  const isOutroScene = sceneId === 'shotcraft_wordmark_outro';
 
   ctx.save();
-  switch (sceneId) {
-    case 'shotcraft_spotlight':
-      drawShotSpotlight(ctx, W, H, unit, localT, isBrightPalette, headline);
-      break;
-    case 'shotcraft_deck_deal':
-      drawShotDeckDeal(ctx, W, H, unit, localT, isBrightPalette);
-      break;
-    case 'shotcraft_gauge_etb':
-      drawShotGaugeEtb(ctx, W, H, unit, localT, isBrightPalette);
-      break;
-    case 'shotcraft_crash_holiday':
-      drawShotCrashHoliday(ctx, W, H, unit, localT, isBrightPalette);
-      break;
-    case 'shotcraft_bill_slider':
-      drawShotBillSlider(ctx, W, H, unit, localT, isBrightPalette, headline);
-      break;
-    case 'shotcraft_dual_sim_orbit':
-      drawShotDualSimOrbit(ctx, W, H, unit, localT, isBrightPalette);
-      break;
-    case 'shotcraft_calendar_crane':
-      drawShotCalendarCrane(ctx, W, H, unit, localT, isBrightPalette, headline);
-      break;
-    case 'shotcraft_emergency_radar':
-      drawShotEmergencyRadar(ctx, W, H, unit, localT, isBrightPalette);
-      break;
-    case 'shotcraft_quiet_stack':
-      drawShotQuietStack(ctx, W, H, unit, localT, isBrightPalette, headline);
-      break;
-    case 'shotcraft_top_callers':
-      drawShotTopCallers(ctx, W, H, unit, localT, isBrightPalette);
-      break;
-    case 'shotcraft_privacy_vault':
-      drawShotPrivacyVault(ctx, W, H, unit, localT, isBrightPalette);
-      break;
-    case 'shotcraft_update_hero':
-      drawShotUpdateHero(ctx, W, H, unit, localT, isBrightPalette, headline);
-      break;
-    case 'shotcraft_update_speed':
-      drawShotUpdateSpeed(ctx, W, H, unit, localT, isBrightPalette);
-      break;
-    case 'shotcraft_update_ui':
-      drawShotUpdateUi(ctx, W, H, unit, localT, isBrightPalette);
-      break;
-    case 'shotcraft_wordmark_outro':
-      drawShotWordmarkOutro(
-        ctx,
-        W,
-        H,
-        unit,
-        localT,
-        isBrightPalette,
-        ctaText,
-        socialHandle,
-        logoImage,
-        showEndCardQr,
-        qrMatrix,
-        qrLabel,
-      );
-      break;
+  if (realScreenMedia && !isOutroScene) {
+    drawBrushedGraphiteStage(ctx, W, H, isBrightPalette, W * 0.5, H * 0.48, unit * 0.85, 0.95);
+    drawFramedRealScreenOverlay({
+      ctx,
+      width: W,
+      height: H,
+      media: realScreenMedia,
+      maskPrivacy: realScreenMaskPrivacy,
+      isBright: isBrightPalette,
+      localT,
+    });
+  } else {
+    switch (sceneId) {
+      case 'shotcraft_spotlight':
+        drawShotSpotlight(ctx, W, H, unit, localT, isBrightPalette, headline);
+        break;
+      case 'shotcraft_deck_deal':
+        drawShotDeckDeal(ctx, W, H, unit, localT, isBrightPalette);
+        break;
+      case 'shotcraft_gauge_etb':
+        drawShotGaugeEtb(ctx, W, H, unit, localT, isBrightPalette);
+        break;
+      case 'shotcraft_crash_holiday':
+        drawShotCrashHoliday(ctx, W, H, unit, localT, isBrightPalette);
+        break;
+      case 'shotcraft_bill_slider':
+        drawShotBillSlider(ctx, W, H, unit, localT, isBrightPalette, headline);
+        break;
+      case 'shotcraft_dual_sim_orbit':
+        drawShotDualSimOrbit(ctx, W, H, unit, localT, isBrightPalette);
+        break;
+      case 'shotcraft_calendar_crane':
+        drawShotCalendarCrane(ctx, W, H, unit, localT, isBrightPalette, headline);
+        break;
+      case 'shotcraft_emergency_radar':
+        drawShotEmergencyRadar(ctx, W, H, unit, localT, isBrightPalette);
+        break;
+      case 'shotcraft_quiet_stack':
+        drawShotQuietStack(ctx, W, H, unit, localT, isBrightPalette, headline);
+        break;
+      case 'shotcraft_top_callers':
+        drawShotTopCallers(ctx, W, H, unit, localT, isBrightPalette);
+        break;
+      case 'shotcraft_privacy_vault':
+        drawShotPrivacyVault(ctx, W, H, unit, localT, isBrightPalette);
+        break;
+      case 'shotcraft_update_hero':
+        drawShotUpdateHero(ctx, W, H, unit, localT, isBrightPalette, headline);
+        break;
+      case 'shotcraft_update_speed':
+        drawShotUpdateSpeed(ctx, W, H, unit, localT, isBrightPalette);
+        break;
+      case 'shotcraft_update_ui':
+        drawShotUpdateUi(ctx, W, H, unit, localT, isBrightPalette);
+        break;
+      case 'shotcraft_wordmark_outro':
+        drawShotWordmarkOutro(
+          ctx,
+          W,
+          H,
+          unit,
+          localT,
+          isBrightPalette,
+          ctaText,
+          socialHandle,
+          logoImage,
+          showEndCardQr,
+          qrMatrix,
+          qrLabel,
+        );
+        break;
+    }
   }
 
   if (alpha < 0.995) {

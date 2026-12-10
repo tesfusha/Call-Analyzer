@@ -1905,6 +1905,161 @@ export function renderStorySceneContent(sceneId: PromoStorySceneId, h: StoryRend
     return;
   }
 
+  if (sceneId === 'story_curiosity_daily') {
+    const { bodyX, bodyY, bodyW, bodyH } = drawPhoneAppChrome({
+      activeTab: 'Analytics',
+      pageTitle: 'Daily Calls & Talk Time',
+      pageSub: 'Today: 14 calls · 1h 12m · Dual-SIM Usage',
+      subTabs: ['Today (14)', 'Talk Time', 'Usage'],
+      activeSubTabFloat: p > 0.45 ? 1 : 0,
+      bellCount: 2,
+    });
+
+    const boxY = bodyY + u * 0.02;
+    const cardH = Math.min(u * 0.25, bodyH * 0.44);
+    roundRectPath(ctx, bodyX, boxY, bodyW, cardH, Math.round(u * 0.036));
+    ctx.fillStyle = palette.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = palette.accent;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = palette.accent;
+    drawFittedLine(ctx, 'EXACT TIME TALKED · MILESTONE 1H+', bodyX + u * 0.036, boxY + u * 0.028, bodyW - u * 0.072, 700, u * 0.021, MONO);
+    ctx.fillStyle = palette.textPrimary;
+    drawFittedLine(ctx, 'Dawit Bekele · 42m 10s', bodyX + u * 0.036, boxY + u * 0.072, bodyW - u * 0.072, 800, u * 0.042, SANS);
+    ctx.fillStyle = palette.textSecondary;
+    drawFittedLine(ctx, 'Selamawit Tadesse · 31m 40s · 14d Streak', bodyX + u * 0.036, boxY + u * 0.132, bodyW - u * 0.072, 600, u * 0.026, SANS);
+
+    const useY = boxY + cardH + u * 0.024;
+    const useH = Math.min(u * 0.22, bodyH - cardH - u * 0.05);
+    roundRectPath(ctx, bodyX, useY, bodyW, useH, Math.round(u * 0.034));
+    ctx.fillStyle = palette.navy;
+    ctx.fill();
+    ctx.fillStyle = '#38BDF8';
+    drawFittedLine(ctx, 'CALL USAGE · ETC & SAFARICOM', bodyX + u * 0.036, useY + u * 0.026, bodyW - u * 0.072, 700, u * 0.021, MONO);
+    ctx.fillStyle = '#FFFFFF';
+    drawFittedLine(ctx, 'SIM 1: 142 min left · SIM 2: 84 min left', bodyX + u * 0.036, useY + u * 0.072, bodyW - u * 0.072, 800, u * 0.031, SANS);
+    ctx.fillStyle = '#FF9B42';
+    drawFittedLine(ctx, 'Total Today: 24.80 ETB tracked privately', bodyX + u * 0.036, useY + u * 0.124, bodyW - u * 0.072, 600, u * 0.024, MONO);
+
+    drawBottomNavAndGesture('Analytics');
+    return;
+  }
+
+  if (sceneId === 'story_curiosity_recap') {
+    const { bodyX, bodyY, bodyW } = drawPhoneAppChrome({
+      activeTab: 'Calls',
+      pageTitle: 'Recap, Ride & Delivery',
+      pageSub: '8 AM Summary + Instant Short Calls',
+      subTabs: ['Summary', 'Ride / Food'],
+      activeSubTabFloat: p > 0.5 ? 1 : 0,
+      bellCount: 1,
+    });
+
+    // Option A Compact Dark Banner for Yesterday Summary
+    const bY = bodyY + u * 0.02;
+    const bH = u * 0.145;
+    roundRectPath(ctx, bodyX, bY, bodyW, bH, Math.round(u * 0.028));
+    ctx.fillStyle = '#0F172A';
+    ctx.fill();
+    roundRectPath(ctx, bodyX, bY + 6, 4, bH - 12, 2);
+    ctx.fillStyle = '#38BDF8';
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#38BDF8';
+    drawFittedLine(ctx, '8:00 AM · YESTERDAY CALL SUMMARY', bodyX + u * 0.032, bY + u * 0.024, bodyW - u * 0.064, 800, u * 0.02, MONO);
+    ctx.fillStyle = '#FFFFFF';
+    drawFittedLine(ctx, '25 calls · 11m · ~2.00 ETB · 5 missed', bodyX + u * 0.032, bY + u * 0.066, bodyW - u * 0.064, 800, u * 0.031, SANS);
+
+    // Ride & Delivery card grid
+    const rY = bY + bH + u * 0.032;
+    const rH = u * 0.25;
+    roundRectPath(ctx, bodyX, rY, bodyW, rH, Math.round(u * 0.034));
+    ctx.fillStyle = palette.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = palette.accent;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.fillStyle = palette.accent;
+    drawFittedLine(ctx, 'RIDE · YANGO · ADDIS DELIVERY', bodyX + u * 0.036, rY + u * 0.028, bodyW - u * 0.072, 700, u * 0.021, MONO);
+    ctx.fillStyle = palette.textPrimary;
+    drawFittedLine(ctx, 'Ride 8294 · Yango 8610', bodyX + u * 0.036, rY + u * 0.072, bodyW - u * 0.072, 800, u * 0.04, SANS);
+    ctx.fillStyle = palette.textSecondary;
+    drawFittedLine(ctx, 'BeU / Zmall Delivery · Instant 1-tap dialer', bodyX + u * 0.036, rY + u * 0.132, bodyW - u * 0.072, 600, u * 0.025, SANS);
+
+    drawBottomNavAndGesture('Calls');
+    return;
+  }
+
+  if (sceneId === 'story_curiosity_alerts') {
+    const { bodyX, bodyY, bodyW } = drawPhoneAppChrome({
+      activeTab: 'Calendar',
+      pageTitle: 'Smart Alerts & Wishes',
+      pageSub: 'Quiet contacts, schedules & missed check-ins',
+      subTabs: ['Check-In', 'Wishes', 'Quiet'],
+      activeSubTabFloat: 1,
+      bellCount: 3,
+    });
+
+    const rows = [
+      { accent: '#F59E0B', tag: 'UNANSWERED 10M CHECK-IN', text: 'Dawit Bekele — Call / +15m Schedule', cta: '+15m' },
+      { accent: palette.blue, tag: 'QUIET CONTACT · 28 DAYS', text: 'Selamawit Tadesse — Reconnect', cta: 'Call' },
+      { accent: palette.emerald, tag: '7 AM HOLIDAY · PRE-FILLED WISH', text: 'Hanna Girma — SMS / WA / TG / IG', cta: 'Wish' },
+    ];
+    const gap = u * 0.022;
+    const rowH = u * 0.148;
+    rows.forEach((row, idx) => {
+      const ry = bodyY + u * 0.014 + idx * (rowH + gap);
+      const rev = easeOutCubic(clamp01((p - idx * 0.12) / 0.3));
+      ctx.save();
+      ctx.globalAlpha *= rev;
+      roundRectPath(ctx, bodyX, ry, bodyW, rowH, Math.round(u * 0.026));
+      ctx.fillStyle = '#0F172A';
+      ctx.fill();
+      roundRectPath(ctx, bodyX, ry + 5, 4, rowH - 10, 2);
+      ctx.fillStyle = row.accent;
+      ctx.fill();
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = row.accent;
+      drawFittedLine(ctx, row.tag, bodyX + u * 0.03, ry + u * 0.022, bodyW - u * 0.2, 800, u * 0.02, MONO);
+      ctx.fillStyle = '#FFFFFF';
+      drawFittedLine(ctx, row.text, bodyX + u * 0.03, ry + u * 0.068, bodyW - u * 0.2, 700, u * 0.028, SANS);
+
+      const chipW = u * 0.12;
+      const chipH = rowH * 0.5;
+      roundRectPath(ctx, bodyX + bodyW - u * 0.022 - chipW, ry + (rowH - chipH) / 2, chipW, chipH, chipH / 2);
+      ctx.fillStyle = row.accent;
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFFFFF';
+      drawFittedLine(ctx, row.cta, bodyX + bodyW - u * 0.022 - chipW / 2, ry + rowH / 2, chipW - 8, 800, u * 0.022, SANS);
+      ctx.restore();
+    });
+
+    drawBottomNavAndGesture('Calendar');
+    return;
+  }
+
+  if (sceneId === 'story_curiosity_cta') {
+    drawStoryOutcomeCtaScreen(h, {
+      eyebrow: `ALL-IN-ONE ETHIOPIAN CALL COMPANION`,
+      headline: 'Every Answer in 1 App',
+      highlightValue: 'Talk Time · Ride 8294 · Yesterday Recap',
+      highlightSub: 'Quiet contacts · 7 AM wishes · Scheduling · Missed alerts',
+      detailLine: '100% private on-device — demo names are sample Ethiopian contacts.',
+      accentColor: palette.accent,
+    });
+    return;
+  }
+
   // story_holiday_cta or story_v109_cta
   if (sceneId === 'story_v109_cta') {
     drawStoryOutcomeCtaScreen(h, {
