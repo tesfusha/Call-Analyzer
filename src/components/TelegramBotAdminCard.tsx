@@ -187,9 +187,21 @@ export function TelegramBotAdminCard({
           <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 flex flex-wrap items-center justify-between gap-2">
             <div className="space-y-0.5 min-w-0">
               <div className="flex items-center gap-1.5 text-xs font-bold text-[#08246B] dark:text-white">
-                <CheckCircle2 size={14} className="text-[#10B981] shrink-0" />
-                <span>{botUsername ? `@${botUsername}` : status.bot?.firstName ?? 'Bot connected'}</span>
+                <CheckCircle2
+                  size={14}
+                  className={status.bot ? 'text-[#10B981] shrink-0' : 'text-[#F59E0B] shrink-0'}
+                />
+                <span>
+                  {botUsername
+                    ? `@${botUsername}`
+                    : status.bot?.firstName ?? (status.error ? 'Token check failed' : 'Bot connected')}
+                </span>
               </div>
+              {status.error && (
+                <p className="text-[11px] font-medium text-[#EF4444] break-words">
+                  Telegram API: {status.error} — verify your active token in Settings → Secrets.
+                </p>
+              )}
               <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] break-all">
                 {status.pollingActive
                   ? 'Mode: Live Polling (Dev testing active)'

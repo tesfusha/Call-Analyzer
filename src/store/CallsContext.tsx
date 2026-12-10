@@ -193,7 +193,11 @@ import {
   type CloudCallSyncProgress,
 } from '@/src/lib/callLogCloudSync';
 import { fetchFirestoreReleaseConfig, isSafeHttpsUrl } from '@/src/lib/updateChecker';
-import { resolveApiUrl } from '@/src/lib/apiBase';
+import {
+  getConfiguredApiBaseUrl,
+  isStaticOnlyClient,
+  resolveApiUrl,
+} from '@/src/lib/apiBase';
 import firebaseConfig from '@/firebase-applet-config.json';
 import {
   clearLegacyUserLocalStorage,
@@ -5082,9 +5086,19 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         showNotice(msg);
         return { ok: false, error: msg };
       }
+      if (
+        lower.includes('invalid idp response') ||
+        lower.includes('audience') ||
+        (isNativeCapacitor() && code === 'auth/invalid-credential')
+      ) {
+        const msg =
+          `Google Sign-In project mismatch for "${firebaseConfig.projectId}": update android/app/google-services.json + Android SHA-1 in Firebase Console, or use Email Login below.`;
+        showNotice(msg);
+        return { ok: false, error: msg };
+      }
       const detail =
         isNativeCapacitor() && rawMsg
-          ? ` (${rawMsg.slice(0, 120)})`
+          ? ` (${rawMsg.slice(0, 240)})`
           : code
             ? ` (${String(code)})`
             : '';
@@ -5096,6 +5110,15 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   const startTelegramLogin = useCallback(
     async (mode: 'login' | 'link' = 'login'): Promise<TelegramLoginStartResult> => {
+      if (isStaticOnlyClient() && !getConfiguredApiBaseUrl()) {
+        return {
+          ok: false,
+          error:
+            uiLang === 'am'
+              ? 'ይህ APK የCloud Run Server URL አልተገናኘም። ከታች Server URL ያስገቡ ወይም በኢሜይል ይግቡ።'
+              : 'No backend server URL is configured in this APK yet. Connect your Cloud Run URL below or use Email Login.',
+        };
+      }
       try {
         const res = await fetch(resolveApiUrl('/api/auth/telegram/start'), {
           method: 'POST',
@@ -5149,7 +5172,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           error:
             uiLang === 'am'
               ? 'ኢንተርኔት አልተገኘም። ከTelegram ጋር ለመግባት ግንኙነትዎን ያረጋግጡ።'
-              : 'Network error starting Telegram login. Check your internet connection and try again.',
+              : 'Network error starting Telegram login. Check your internet connection and API Server URL.',
         };
       }
     },

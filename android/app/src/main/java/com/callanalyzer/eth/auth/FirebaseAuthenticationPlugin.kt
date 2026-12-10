@@ -33,14 +33,30 @@ class FirebaseAuthenticationPlugin : Plugin() {
         }
     }
 
+    private fun extractOAuthProjectNumber(clientId: String?): String? {
+        val raw = clientId?.trim() ?: return null
+        val dashIdx = raw.indexOf('-')
+        if (dashIdx <= 0) return null
+        val prefix = raw.substring(0, dashIdx)
+        return prefix.takeIf { it.all(Char::isDigit) }
+    }
+
     private fun resolveWebClientId(call: PluginCall?): String? {
-        val fromGoogleServices = resolveStringResource("default_web_client_id")
-        if (fromGoogleServices != null) return fromGoogleServices
-
         val explicit = call?.getString("serverClientId")?.trim()?.takeIf { it.isNotEmpty() }
-        if (explicit != null) return explicit
+        val fromGoogleServices = resolveStringResource("default_web_client_id")
+        val fallbackResource = resolveStringResource("firebase_web_client_id")
 
-        return resolveStringResource("firebase_web_client_id")
+        if (fromGoogleServices != null) {
+            val gsProject = extractOAuthProjectNumber(fromGoogleServices)
+            val explicitProject = extractOAuthProjectNumber(explicit)
+            // Only prefer google-services.json when it matches the active Firebase project;
+            // otherwise avoid issuing an ID token for an older/other Firebase project.
+            if (explicitProject == null || gsProject == explicitProject) {
+                return fromGoogleServices
+            }
+        }
+
+        return explicit ?: fallbackResource ?: fromGoogleServices
     }
 
     private fun buildClient(webClientId: String?): GoogleSignInClient? {

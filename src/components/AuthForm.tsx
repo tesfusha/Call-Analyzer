@@ -19,6 +19,12 @@ import {
   X,
 } from 'lucide-react';
 import { hasNativeGoogleAuth, isNativeCapacitor } from '@/src/lib/capacitor';
+import {
+  getConfiguredApiBaseUrl,
+  isStaticOnlyClient,
+  setConfiguredApiBaseUrl,
+  testApiServerHealth,
+} from '@/src/lib/apiBase';
 import { useCalls } from '@/src/store/CallsContext';
 import { PrivacyPolicyModal } from '@/src/components/PrivacyPolicyModal';
 
@@ -78,11 +84,17 @@ export function AuthForm({
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [formInfo, setFormInfo] = useState<string | null>(null);
+  const [showServerUrlSetup, setShowServerUrlSetup] = useState(false);
+  const [serverUrlInput, setServerUrlInput] = useState(() => getConfiguredApiBaseUrl());
+  const [serverUrlBusy, setServerUrlBusy] = useState(false);
+  const [serverUrlError, setServerUrlError] = useState<string | null>(null);
 
   useEffect(() => {
     setMode(initialMode);
     setFormError(null);
     setFormInfo(null);
+    setShowServerUrlSetup(false);
+    setServerUrlError(null);
     setGoogleBusy(false);
     setTgStarting(false);
     setTgChecking(false);
@@ -236,15 +248,22 @@ export function AuthForm({
   const handleTelegram = async () => {
     setFormError(null);
     setFormInfo(null);
+    setServerUrlError(null);
     setTgStarting(true);
     setTgCopied(false);
     try {
       const res = await startTelegramLogin('login');
       if (!res.ok || !res.nonce || !res.pollToken || !res.deepLinkUrl) {
-        setFormError(
+        const errMsg =
           res.error ||
-            (isAm ? 'የTelegram መግቢያ አልተጀመረም።' : 'Could not start Telegram login.'),
-        );
+          (isAm ? 'የTelegram መግቢያ አልተጀመረም።' : 'Could not start Telegram login.');
+        setFormError(errMsg);
+        if (
+          isStaticOnlyClient() &&
+          /server url|unreachable|network error|telegram bot is not configured/i.test(errMsg)
+        ) {
+          setShowServerUrlSetup(true);
+        }
         return;
       }
       setTgChallenge({
@@ -262,6 +281,35 @@ export function AuthForm({
       anchor.click();
     } finally {
       setTgStarting(false);
+    }
+  };
+
+  const handleSaveServerUrl = async () => {
+    setServerUrlError(null);
+    setServerUrlBusy(true);
+    try {
+      const health = await testApiServerHealth(serverUrlInput);
+      if (!health.ok || !health.origin) {
+        setServerUrlError(health.error || 'Could not verify backend server URL.');
+        return;
+      }
+      if (health.telegramConfigured === false) {
+        setServerUrlError(
+          'Server responded, but TELEGRAM_BOT_TOKEN is not configured on that server yet.',
+        );
+        return;
+      }
+      const saved = setConfiguredApiBaseUrl(health.origin);
+      setServerUrlInput(saved);
+      setShowServerUrlSetup(false);
+      setFormError(null);
+      setFormInfo(
+        isAm
+          ? 'የTelegram Server ተገናኝቷል! አሁን «በTelegram ይቀጥሉ» ይንኩ።'
+          : 'Backend connected! Tap Continue with Telegram to sign in.',
+      );
+    } finally {
+      setServerUrlBusy(false);
     }
   };
 
@@ -761,9 +809,57 @@ export function AuthForm({
           )}
 
           {formError && (
-            <p className="rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 px-3 py-2 text-[11.5px] font-medium text-[#DC2626] dark:text-[#F28B82]">
-              {formError}
-            </p>
+            <div className="rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 px-3 py-2 space-y-2">
+              <p className="text-[11.5px] font-medium text-[#DC2626] dark:text-[#F28B82]">
+                {formError}
+              </p>
+              {isStaticOnlyClient() && (
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowServerUrlSetup((prev) => !prev);
+                      setServerUrlError(null);
+                    }}
+                    className="text-[11px] font-semibold text-[#08246B] dark:text-white underline"
+                  >
+                    {showServerUrlSetup
+                      ? isAm
+                        ? 'የServer URL ዝጋ'
+                        : 'Hide Cloud Run Server URL'
+                      : isAm
+                        ? 'የCloud Run Server URL ያስገቡ'
+                        : 'Set Cloud Run Server URL'}
+                  </button>
+                  {showServerUrlSetup && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="url"
+                          value={serverUrlInput}
+                          onChange={(e) => setServerUrlInput(e.target.value)}
+                          placeholder="https://your-service.run.app"
+                          className="flex-1 min-w-0 min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[11.5px] text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                        />
+                        <button
+                          type="button"
+                          disabled={serverUrlBusy || !serverUrlInput.trim()}
+                          onClick={() => void handleSaveServerUrl()}
+                          className="min-h-[34px] px-2.5 rounded-lg bg-[#08246B] hover:bg-[#0B308F] disabled:opacity-50 text-[11px] font-semibold text-white shrink-0"
+                        >
+                          {serverUrlBusy ? 'Testing...' : 'Connect'}
+                        </button>
+                      </div>
+                      {serverUrlError && (
+                        <p className="text-[10.5px] text-[#DC2626] dark:text-[#F28B82]">
+                          {serverUrlError}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           )}
 
           {formInfo && (

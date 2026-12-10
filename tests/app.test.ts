@@ -3326,3 +3326,20 @@ test('per-scene screen recording resolver aligns clip times, trims, walkthrough 
   assert.match(shotList, /EN: 42m 10s with Dawit Bekele\./);
 });
 
+test('native Google Sign-In guards against stale google-services.json project mismatches and APK Telegram login exposes inline Cloud Run URL setup', () => {
+  const pluginSrc = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/callanalyzer/eth/auth/FirebaseAuthenticationPlugin.kt'),
+    'utf8',
+  );
+  assert.match(pluginSrc, /extractOAuthProjectNumber/);
+  assert.match(pluginSrc, /gsProject == explicitProject/);
+
+  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  assert.match(ctxSrc, /Google Sign-In project mismatch/);
+  assert.match(ctxSrc, /isStaticOnlyClient\(\) && !getConfiguredApiBaseUrl\(\)/);
+
+  const authFormSrc = fs.readFileSync(path.join(ROOT, 'src/components/AuthForm.tsx'), 'utf8');
+  assert.match(authFormSrc, /Set Cloud Run Server URL/);
+  assert.match(authFormSrc, /testApiServerHealth/);
+  assert.match(authFormSrc, /setConfiguredApiBaseUrl/);
+});
