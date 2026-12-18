@@ -170,9 +170,11 @@ test('morning and holiday trigger timestamps schedule accurately', () => {
   assert.equal(holidayTrigger.getDate(), 11);
   assert.equal(holidayTrigger.getHours(), 8);
 
-  assert.equal(clampMorningSummaryHour(2), 5);
+  assert.equal(clampMorningSummaryHour(0), 2);
+  assert.equal(clampMorningSummaryHour(2), 2);
   assert.equal(clampMorningSummaryHour(22), 12);
-  assert.equal(clampMorningSummaryHour(undefined), 8);
+  assert.equal(clampMorningSummaryHour(undefined), 2);
+  assert.equal(formatMorningHourLabel(2), '2:00 AM');
   assert.equal(formatMorningHourLabel(7), '7:00 AM');
   assert.equal(formatMorningHourLabel(8), '8:00 AM');
   assert.equal(formatMorningHourLabel(12), '12:00 PM');
@@ -216,5 +218,5 @@ test('backup import preserves and clamps morningSummary alert settings', () => {
   });
   const parsedDefault = parseBackupImport(defaultPayload);
   assert.equal(parsedDefault.settings?.alertTypePrefs?.morningSummary, true);
-  assert.equal(parsedDefault.settings?.alertTypePrefs?.morningSummaryHour, 8);
+  assert.equal(parsedDefault.settings?.alertTypePrefs?.morningSummaryHour, 2);
 });

@@ -79,6 +79,7 @@ export function AuthForm({
   } | null>(null);
   const [tgCopied, setTgCopied] = useState(false);
   const [tgChecking, setTgChecking] = useState(false);
+  const [tgCheckHint, setTgCheckHint] = useState<string | null>(null);
   const [emailBusy, setEmailBusy] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
@@ -98,6 +99,7 @@ export function AuthForm({
     setGoogleBusy(false);
     setTgStarting(false);
     setTgChecking(false);
+    setTgCheckHint(null);
     setTgChallenge(null);
   }, [initialMode]);
 
@@ -139,6 +141,7 @@ export function AuthForm({
         if (cancelled) return;
         if (res.status === 'approved' && res.user) {
           consecutiveErrors = 0;
+          setTgCheckHint(null);
           setTgChallenge(null);
           const done = await completeTelegramSignIn(res.user, res.sessionToken);
           if (!done.ok && done.error) {
@@ -213,9 +216,11 @@ export function AuthForm({
     if (!tgChallenge || tgChecking) return;
     setTgChecking(true);
     setFormError(null);
+    setTgCheckHint(null);
     try {
       const res = await pollTelegramLogin(tgChallenge.nonce, tgChallenge.pollToken);
       if (res.status === 'approved' && res.user) {
+        setTgCheckHint(null);
         setTgChallenge(null);
         const done = await completeTelegramSignIn(res.user, res.sessionToken);
         if (!done.ok && done.error) {
@@ -224,11 +229,13 @@ export function AuthForm({
         return;
       }
       if (res.status === 'cancelled') {
+        setTgCheckHint(null);
         setTgChallenge(null);
         setFormError(isAm ? 'በTelegram መግቢያ ተሰርዟል።' : 'Telegram sign-in was cancelled.');
         return;
       }
       if (res.status === 'expired') {
+        setTgCheckHint(null);
         setTgChallenge(null);
         setFormError(
           isAm
@@ -239,7 +246,13 @@ export function AuthForm({
       }
       if (res.status === 'error') {
         setFormError(res.error || 'Could not verify Telegram status.');
+        return;
       }
+      setTgCheckHint(
+        isAm
+          ? 'ገና አልተረጋገጠም — Telegram ውስጥ Start ይጫኑ፣ ከዚያ "✅ አዎ ግባ" ይንኩ።'
+          : 'Still waiting — inside Telegram tap Start first, then tap "✅ Confirm Sign-In".',
+      );
     } finally {
       setTgChecking(false);
     }
@@ -249,6 +262,7 @@ export function AuthForm({
     setFormError(null);
     setFormInfo(null);
     setServerUrlError(null);
+    setTgCheckHint(null);
     setTgStarting(true);
     setTgCopied(false);
     try {
@@ -513,7 +527,10 @@ export function AuthForm({
               </div>
               <button
                 type="button"
-                onClick={() => setTgChallenge(null)}
+                onClick={() => {
+                  setTgCheckHint(null);
+                  setTgChallenge(null);
+                }}
                 aria-label={isAm ? 'ሰርዝ' : 'Cancel Telegram login'}
                 className="min-h-[30px] min-w-[30px] rounded-lg text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center shrink-0"
               >
@@ -523,7 +540,7 @@ export function AuthForm({
 
             <div className="flex items-center gap-2">
               <a
-                href={tgChallenge.deepLinkUrl}
+                href={isNative && tgChallenge.nativeAppUrl ? tgChallenge.nativeAppUrl : tgChallenge.deepLinkUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#0088CC] hover:bg-[#0077B5] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors"
@@ -550,6 +567,11 @@ export function AuthForm({
                 {tgCopied ? <Check size={13} className="text-[#10B981]" /> : <Copy size={13} />}
               </button>
             </div>
+            {tgCheckHint && (
+              <p className="text-[11px] font-medium text-[#08246B] dark:text-[#7DD3FC] leading-snug">
+                {tgCheckHint}
+              </p>
+            )}
           </div>
         ) : (
           <button

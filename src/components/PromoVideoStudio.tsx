@@ -11,6 +11,7 @@ import {
   Download,
   Film,
   Image as ImageIcon,
+  Loader2,
   Maximize2,
   Minimize2,
   Music,
@@ -21,6 +22,7 @@ import {
   RotateCcw,
   Share2,
   Shield,
+  Sparkles,
   Trash2,
   Upload,
   Video,
@@ -95,6 +97,12 @@ import {
   getPromoStoryById,
   type PromoStoryId,
 } from '@/src/lib/promoStories';
+import {
+  analyzeReferenceVideoWithGemini,
+  extractReferenceKeyframes,
+  type ExtractedReferenceVideo,
+  type ReferenceStoryboardResult,
+} from '@/src/lib/promoVideoAnalyzer';
 import { useCalls } from '@/src/store/CallsContext';
 
 type AspectKey = '19.5:9' | '9:16' | '1:1' | '16:9';
@@ -421,7 +429,10 @@ export function PromoVideoStudio() {
     useState<PromoExplainerPackId>('highEnergy');
   const [selectedHiggsfieldPackId, setSelectedHiggsfieldPackId] =
     useState<PromoHiggsfieldPackId>('editorialCollage');
-  const [higgsfieldCliOpen, setHiggsfieldCliOpen] = useState<boolean>(false);
+  const [openStageDrawer, setOpenStageDrawer] = useState<'scenes' | 'screens' | null>(null);
+  const [openStudioDrawer, setOpenStudioDrawer] = useState<
+    'higgsfield_cli' | 'checklist' | 'copy' | 'reference' | 'covers' | 'social_caption' | null
+  >(null);
   const [copiedHiggsfieldKey, setCopiedHiggsfieldKey] = useState<
     'thumbnail' | 'photoshoot' | 'script' | null
   >(null);
@@ -441,11 +452,6 @@ export function PromoVideoStudio() {
   const [exportStageLabel, setExportStageLabel] = useState<'Mixing Audio' | 'Encoding MP4' | 'Recording'>('Encoding MP4');
   const [exportError, setExportError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [scenesDrawerOpen, setScenesDrawerOpen] = useState<boolean>(false);
-  const [copyDrawerOpen, setCopyDrawerOpen] = useState<boolean>(false);
-  const [featureChecklistOpen, setFeatureChecklistOpen] = useState<boolean>(false);
-  const [coversDrawerOpen, setCoversDrawerOpen] = useState<boolean>(false);
-  const [socialCaptionDrawerOpen, setSocialCaptionDrawerOpen] = useState<boolean>(false);
   const [readyExport, setReadyExport] = useState<ReadyExportAsset | null>(null);
 
   // Audio studio state (background music + Addis AI / mic / uploaded narration)
@@ -474,6 +480,22 @@ export function PromoVideoStudio() {
     am: Record<string, string>;
   }>({ en: {}, am: {} });
 
+  // Reference Video -> Auto Storyboard analyzer (MAD keyframe extraction + Gemini multimodal)
+  const [refFile, setRefFile] = useState<File | null>(null);
+  const [refLang, setRefLang] = useState<'en' | 'am' | 'both'>('both');
+  const [refGoal, setRefGoal] = useState<string>('');
+  const [refAnalyzing, setRefAnalyzing] = useState<boolean>(false);
+  const [refProgressPct, setRefProgressPct] = useState<number>(0);
+  const [refStatusText, setRefStatusText] = useState<string>('');
+  const [refError, setRefError] = useState<string | null>(null);
+  const [refExtracted, setRefExtracted] = useState<ExtractedReferenceVideo | null>(null);
+  const [refResult, setRefResult] = useState<ReferenceStoryboardResult | null>(null);
+  const [analyzedAudioScripts, setAnalyzedAudioScripts] = useState<{
+    version: number;
+    en: Record<string, string>;
+    am: Record<string, string>;
+  } | null>(null);
+
   // Optional real Android app screenshots or screen recordings (continuous walkthrough + per-scene clips)
   const [realScreenName, setRealScreenName] = useState<string | null>(null);
   const [realScreenKind, setRealScreenKind] = useState<'image' | 'video' | null>(null);
@@ -484,7 +506,6 @@ export function PromoVideoStudio() {
   const [realScreenVersion, setRealScreenVersion] = useState<number>(0);
   const [sceneScreenClips, setSceneScreenClips] = useState<Record<string, SceneScreenClipMeta>>({});
   const [disabledGlobalSceneIds, setDisabledGlobalSceneIds] = useState<Record<string, boolean>>({});
-  const [screenManagerOpen, setScreenManagerOpen] = useState<boolean>(false);
   const [shotListLang, setShotListLang] = useState<'en' | 'am'>('en');
   const [copiedShotList, setCopiedShotList] = useState<boolean>(false);
 
@@ -828,6 +849,129 @@ export function PromoVideoStudio() {
     },
     [showNotice],
   );
+
+  const handleAnalyzeReferenceVideo = useCallback(async () => {
+    if (!refFile || refAnalyzing) return;
+    triggerHaptic('tap');
+    setRefAnalyzing(true);
+    setRefError(null);
+    setRefResult(null);
+    setRefProgressPct(5);
+    setRefStatusText('Extracting scene keyframes...');
+
+    try {
+      const extracted = await extractReferenceKeyframes(refFile, {
+        maxFrames: 8,
+        candidateSamples: 14,
+        onProgress: (pct, status) => {
+          if (!mountedRef.current) return;
+          setRefProgressPct(pct);
+          setRefStatusText(status);
+        },
+      });
+      if (!mountedRef.current) return;
+      setRefExtracted(extracted);
+      setRefProgressPct(82);
+      setRefStatusText('Analyzing hooks, pacing & writing storyboard...');
+
+      const catalogMap = new Map<string, string>();
+      for (const f of FEATURE_CATALOG) catalogMap.set(f.id, f.shortTitle);
+      for (const sc of activeScenes) {
+        if (!catalogMap.has(sc.id)) catalogMap.set(sc.id, sc.shortTitle);
+      }
+
+      const storyboard = await analyzeReferenceVideoWithGemini({
+        extracted,
+        language: refLang,
+        goal: refGoal,
+        sceneCatalog: Array.from(catalogMap.entries())
+          .slice(0, 36)
+          .map(([id, shortTitle]) => ({ id, shortTitle })),
+      });
+      if (!mountedRef.current) return;
+      setRefResult(storyboard);
+      setRefProgressPct(100);
+      setRefStatusText('Storyboard ready.');
+      triggerHaptic('success');
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setRefError(err instanceof Error ? err.message : 'Reference video analysis failed.');
+    } finally {
+      if (mountedRef.current) {
+        setRefAnalyzing(false);
+      }
+    }
+  }, [activeScenes, refAnalyzing, refFile, refGoal, refLang]);
+
+  const handleApplyReferenceStoryboard = useCallback(() => {
+    if (!refResult) return;
+    triggerHaptic('tap');
+    setPlaying(false);
+
+    const mode = refResult.recommendedMode;
+    setContentType(mode);
+
+    if (mode === 'story' && PROMO_STORIES.some((s) => s.id === refResult.recommendedPackId)) {
+      setSelectedStoryId(refResult.recommendedPackId as PromoStoryId);
+    } else if (
+      mode === 'shotcraft' &&
+      PROMO_SHOTCRAFT_PACKS.some((p) => p.id === refResult.recommendedPackId)
+    ) {
+      setSelectedShotCraftPackId(refResult.recommendedPackId as PromoShotCraftPackId);
+    } else if (
+      mode === 'explainer' &&
+      PROMO_EXPLAINER_PACKS.some((p) => p.id === refResult.recommendedPackId)
+    ) {
+      setSelectedExplainerPackId(refResult.recommendedPackId as PromoExplainerPackId);
+    } else if (
+      mode === 'higgsfield' &&
+      PROMO_HIGGSFIELD_PACKS.some((p) => p.id === refResult.recommendedPackId)
+    ) {
+      setSelectedHiggsfieldPackId(refResult.recommendedPackId as PromoHiggsfieldPackId);
+    }
+
+    if (refResult.recommendedFeatureIds.length > 0) {
+      const validIds = refResult.recommendedFeatureIds.filter((id) =>
+        ALL_FEATURE_IDS.includes(id as PromoFeatureId),
+      ) as PromoFeatureId[];
+      if (validIds.length > 0) {
+        setSelectedFeatures(validIds);
+      }
+    }
+
+    setHeadline(refResult.hookHeadline);
+    setCtaText(refResult.ctaText);
+    setPaletteKey(refResult.recommendedPalette);
+    setAspect(refResult.recommendedAspect);
+
+    setNarrationBuffer(null);
+    setNarrationLabel(null);
+    setSceneNarrationClips(null);
+
+    if (
+      Object.keys(refResult.sceneScriptsEn).length > 0 ||
+      Object.keys(refResult.sceneScriptsAm).length > 0
+    ) {
+      setLiveCaptionScripts((prev) => ({
+        en: { ...prev.en, ...refResult.sceneScriptsEn },
+        am: { ...prev.am, ...refResult.sceneScriptsAm },
+      }));
+      setAnalyzedAudioScripts((prev) => ({
+        version: (prev?.version ?? 0) + 1,
+        en: refResult.sceneScriptsEn,
+        am: refResult.sceneScriptsAm,
+      }));
+    }
+
+    if (captionMode === 'off') {
+      setCaptionMode(refLang === 'am' ? 'am' : 'en');
+    }
+
+    timeRef.current = 0;
+    setCurrentTimeSec(0);
+    triggerHaptic('success');
+    showNotice('Applied reference storyboard to Studio & Audio scripts!', 'success');
+  }, [captionMode, refLang, refResult, showNotice]);
 
   const scheduledNarrationClips = useMemo<ScheduledNarrationClip[] | null>(() => {
     if (!isSceneSyncedVoice || !sceneNarrationClips) return null;
@@ -2544,10 +2688,10 @@ export function PromoVideoStudio() {
                 <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] overflow-hidden">
                   <button
                     type="button"
-                    aria-expanded={scenesDrawerOpen}
+                    aria-expanded={openStageDrawer === 'scenes'}
                     onClick={() => {
                       triggerHaptic('tap');
-                      setScenesDrawerOpen((v) => !v);
+                      setOpenStageDrawer((prev) => (prev === 'scenes' ? null : 'scenes'));
                     }}
                     className="w-full min-h-[38px] px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                   >
@@ -2565,14 +2709,14 @@ export function PromoVideoStudio() {
                       </span>
                       <ChevronDown
                         size={14}
-                        className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform ${
-                          scenesDrawerOpen ? 'rotate-180' : ''
+                        className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform duration-200 ${
+                          openStageDrawer === 'scenes' ? 'rotate-180' : ''
                         }`}
                       />
                     </span>
                   </button>
 
-                  {scenesDrawerOpen && (
+                  {openStageDrawer === 'scenes' && (
                     <div className="p-1.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] grid grid-cols-2 sm:grid-cols-4 gap-1">
                       {activeScenes.map((sc, idx) => {
                         const active = currentSceneIdx === idx;
@@ -2632,10 +2776,10 @@ export function PromoVideoStudio() {
               <div className="min-h-[42px] px-3 py-1.5 flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  aria-expanded={screenManagerOpen}
+                  aria-expanded={openStageDrawer === 'screens'}
                   onClick={() => {
                     triggerHaptic('tap');
-                    setScreenManagerOpen((v) => !v);
+                    setOpenStageDrawer((prev) => (prev === 'screens' ? null : 'screens'));
                   }}
                   className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left"
                 >
@@ -2657,7 +2801,7 @@ export function PromoVideoStudio() {
                     disabled={exporting}
                     onClick={() => {
                       triggerHaptic('tap');
-                      setScreenManagerOpen(true);
+                      setOpenStageDrawer('screens');
                     }}
                     className="min-h-[30px] px-2.5 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#e55f00] text-white text-[11px] font-semibold whitespace-nowrap transition-colors"
                   >
@@ -2665,22 +2809,22 @@ export function PromoVideoStudio() {
                   </button>
                   <button
                     type="button"
-                    aria-label={screenManagerOpen ? 'Collapse screen recording manager' : 'Expand screen recording manager'}
+                    aria-label={openStageDrawer === 'screens' ? 'Collapse screen recording manager' : 'Expand screen recording manager'}
                     onClick={() => {
                       triggerHaptic('tap');
-                      setScreenManagerOpen((v) => !v);
+                      setOpenStageDrawer((prev) => (prev === 'screens' ? null : 'screens'));
                     }}
                     className="p-1.5 rounded-lg text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]"
                   >
                     <ChevronDown
                       size={14}
-                      className={`transition-transform ${screenManagerOpen ? 'rotate-180' : ''}`}
+                      className={`transition-transform duration-200 ${openStageDrawer === 'screens' ? 'rotate-180' : ''}`}
                     />
                   </button>
                 </div>
               </div>
 
-              {screenManagerOpen && (
+              {openStageDrawer === 'screens' && (
                 <div className="p-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] space-y-3">
                   {/* Top action row: continuous walkthrough + privacy mask + copy shot list */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#EEF2F6] dark:border-[var(--dark-border)]">
@@ -3360,10 +3504,12 @@ export function PromoVideoStudio() {
                   <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] overflow-hidden">
                     <button
                       type="button"
-                      aria-expanded={higgsfieldCliOpen}
+                      aria-expanded={openStudioDrawer === 'higgsfield_cli'}
                       onClick={() => {
                         triggerHaptic('tap');
-                        setHiggsfieldCliOpen((v) => !v);
+                        setOpenStudioDrawer((prev) =>
+                          prev === 'higgsfield_cli' ? null : 'higgsfield_cli',
+                        );
                       }}
                       className="w-full min-h-[38px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#F5F7FA] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                     >
@@ -3371,19 +3517,19 @@ export function PromoVideoStudio() {
                         <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
                           Higgsfield CLI Prompt &amp; Script Pack
                         </span>
-                        {!higgsfieldCliOpen && (
+                        {openStudioDrawer !== 'higgsfield_cli' && (
                           <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] truncate">
                             Copy ready-to-run Thumbnail, Photoshoot &amp; script.json commands
                           </span>
                         )}
                       </span>
                       <ChevronDown
-                        className={`w-4 h-4 shrink-0 text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform duration-150 ${
-                          higgsfieldCliOpen ? 'rotate-180' : ''
+                        className={`w-4 h-4 shrink-0 text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform duration-200 ${
+                          openStudioDrawer === 'higgsfield_cli' ? 'rotate-180' : ''
                         }`}
                       />
                     </button>
-                    {higgsfieldCliOpen && (
+                    {openStudioDrawer === 'higgsfield_cli' && (
                       <div className="px-3 pb-3 pt-1 space-y-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)]">
                         <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-relaxed">
                           Pre-filled with your current headline, CTA &amp; aspect ratio for running{' '}
@@ -3444,10 +3590,10 @@ export function PromoVideoStudio() {
                 <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] overflow-hidden">
                   <button
                     type="button"
-                    aria-expanded={featureChecklistOpen}
+                    aria-expanded={openStudioDrawer === 'checklist'}
                     onClick={() => {
                       triggerHaptic('tap');
-                      setFeatureChecklistOpen((v) => !v);
+                      setOpenStudioDrawer((prev) => (prev === 'checklist' ? null : 'checklist'));
                     }}
                     className="w-full min-h-[40px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                   >
@@ -3455,22 +3601,22 @@ export function PromoVideoStudio() {
                       <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
                         Scenes &amp; Presets
                       </span>
-                      {!featureChecklistOpen && (
+                      {openStudioDrawer !== 'checklist' && (
                         <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words tabular-nums">
                           {activeScenes.length}/{FEATURE_CATALOG.length} selected · {totalDurationSec.toFixed(0)}s total
                         </span>
                       )}
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      <span>{featureChecklistOpen ? 'Hide' : 'Pick'}</span>
+                      <span>{openStudioDrawer === 'checklist' ? 'Hide' : 'Pick'}</span>
                       <ChevronDown
                         size={14}
-                        className={`transition-transform ${featureChecklistOpen ? 'rotate-180' : ''}`}
+                        className={`transition-transform duration-200 ${openStudioDrawer === 'checklist' ? 'rotate-180' : ''}`}
                       />
                     </span>
                   </button>
 
-                  {featureChecklistOpen && (
+                  {openStudioDrawer === 'checklist' && (
                     <div className="p-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] space-y-2.5">
                       <div className="grid grid-cols-3 gap-1.5">
                         {PROMO_PRESETS.map((preset) => {
@@ -3535,10 +3681,10 @@ export function PromoVideoStudio() {
                 <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] overflow-hidden">
                   <button
                     type="button"
-                    aria-expanded={copyDrawerOpen}
+                    aria-expanded={openStudioDrawer === 'copy'}
                     onClick={() => {
                       triggerHaptic('tap');
-                      setCopyDrawerOpen((v) => !v);
+                      setOpenStudioDrawer((prev) => (prev === 'copy' ? null : 'copy'));
                     }}
                     className="w-full min-h-[40px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                   >
@@ -3546,22 +3692,22 @@ export function PromoVideoStudio() {
                       <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
                         Hook, CTA &amp; Channel
                       </span>
-                      {!copyDrawerOpen && (
+                      {openStudioDrawer !== 'copy' && (
                         <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                           {headline || 'Opening hook'} · {socialHandle || '@handle'}
                         </span>
                       )}
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      <span>{copyDrawerOpen ? 'Hide' : 'Edit'}</span>
+                      <span>{openStudioDrawer === 'copy' ? 'Hide' : 'Edit'}</span>
                       <ChevronDown
                         size={14}
-                        className={`transition-transform ${copyDrawerOpen ? 'rotate-180' : ''}`}
+                        className={`transition-transform duration-200 ${openStudioDrawer === 'copy' ? 'rotate-180' : ''}`}
                       />
                     </span>
                   </button>
 
-                  {copyDrawerOpen && (
+                  {openStudioDrawer === 'copy' && (
                     <div className="p-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] space-y-2.5">
                       <div className="space-y-1">
                         <label
@@ -3621,6 +3767,218 @@ export function PromoVideoStudio() {
                     </div>
                   )}
                 </div>
+
+                {/* Collapsible Watch Reference Video -> Auto Storyboard */}
+                <div className="mt-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] overflow-hidden">
+                  <button
+                    type="button"
+                    aria-expanded={openStudioDrawer === 'reference'}
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      setOpenStudioDrawer((prev) => (prev === 'reference' ? null : 'reference'));
+                    }}
+                    className="w-full min-h-[40px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="text-xs font-semibold text-[#08246B] dark:text-white flex items-center gap-1.5">
+                        <Sparkles size={13} className="text-[#FF6A00] shrink-0" />
+                        Watch Reference Video → Storyboard
+                      </span>
+                      {openStudioDrawer !== 'reference' && (
+                        <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug truncate">
+                          Upload a reference clip to extract keyframes, pacing &amp; scripts
+                        </span>
+                      )}
+                    </span>
+                    <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      <span>{openStudioDrawer === 'reference' ? 'Hide' : 'Open'}</span>
+                      <ChevronDown
+                        size={14}
+                        className={`transition-transform duration-200 ${openStudioDrawer === 'reference' ? 'rotate-180' : ''}`}
+                      />
+                    </span>
+                  </button>
+
+                  {openStudioDrawer === 'reference' && (
+                    <div className="p-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] space-y-3">
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-relaxed">
+                        Upload any short promo or app recording (`.mp4`, `.mov`, `.webm`). Smart scene detection extracts key frames and builds a matching storyboard + voiceover scripts for Call Analyzer - ETH.
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          id="promo-ref-video-input"
+                          type="file"
+                          accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"
+                          className="hidden"
+                          disabled={refAnalyzing || exporting}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0] ?? null;
+                            e.target.value = '';
+                            if (!f) return;
+                            setRefFile(f);
+                            setRefResult(null);
+                            setRefExtracted(null);
+                            setRefError(null);
+                          }}
+                        />
+                        <label
+                          htmlFor="promo-ref-video-input"
+                          className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors ${
+                            refAnalyzing || exporting ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                          }`}
+                        >
+                          <Upload size={13} className="text-[#FF6A00]" />
+                          <span className="truncate max-w-[180px]">
+                            {refFile ? refFile.name : 'Choose Video Clip'}
+                          </span>
+                        </label>
+
+                        <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
+                          {(
+                            [
+                              { id: 'both', label: 'EN + AM' },
+                              { id: 'en', label: 'EN' },
+                              { id: 'am', label: 'AM' },
+                            ] as const
+                          ).map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              disabled={refAnalyzing}
+                              onClick={() => setRefLang(item.id)}
+                              className={`min-h-[30px] px-2 rounded-md text-[11px] font-semibold transition-colors ${
+                                refLang === item.id
+                                  ? 'bg-[#08246B] text-white'
+                                  : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                              }`}
+                            >
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <input
+                          type="text"
+                          value={refGoal}
+                          onChange={(e) => setRefGoal(e.target.value)}
+                          maxLength={240}
+                          disabled={refAnalyzing}
+                          placeholder="Optional focus (e.g. Copy hook pace, highlight Dual-SIM Birr savings & APK)"
+                          className="w-full min-h-[38px] px-3 rounded-xl bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!refFile || refAnalyzing || exporting}
+                        onClick={() => void handleAnalyzeReferenceVideo()}
+                        className="w-full min-h-[38px] px-3.5 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-50 text-xs font-semibold text-white inline-flex items-center justify-center gap-2 transition-colors"
+                      >
+                        {refAnalyzing ? (
+                          <>
+                            <Loader2 size={14} className="animate-spin" />
+                            <span>{refStatusText || `Analyzing (${refProgressPct}%)`}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles size={14} />
+                            <span>Analyze Video Frames</span>
+                          </>
+                        )}
+                      </button>
+
+                      {refAnalyzing && (
+                        <div className="w-full h-1.5 rounded-full bg-[#E5E7EB] dark:bg-[var(--dark-canvas)] overflow-hidden">
+                          <div
+                            className="h-full bg-[#FF6A00] transition-all duration-200 rounded-full"
+                            style={{ width: `${refProgressPct}%` }}
+                          />
+                        </div>
+                      )}
+
+                      {refError && (
+                        <p className="text-xs text-[#DC2626] dark:text-[#FCA5A5] rounded-lg bg-[#FEF2F2] dark:bg-[#EF4444]/10 border border-[#EF4444]/30 px-2.5 py-2">
+                          {refError}
+                        </p>
+                      )}
+
+                      {refExtracted && refExtracted.frames.length > 0 && (
+                        <div className="space-y-1">
+                          <p className="text-[10px] font-mono text-[#64748B] dark:text-[var(--dark-text-muted)]">
+                            {refExtracted.frames.length} deduplicated scenes from {refExtracted.durationSec}s clip
+                          </p>
+                          <div className="flex gap-1.5 overflow-x-auto pb-1">
+                            {refExtracted.frames.map((fr, idx) => (
+                              <div key={`${fr.timestampSec}-${idx}`} className="shrink-0 space-y-0.5">
+                                <img
+                                  src={fr.previewDataUrl}
+                                  alt={`Frame ${idx + 1} at ${fr.timestampSec}s`}
+                                  className="w-14 h-20 object-cover rounded-md border border-[#DDE4EA] dark:border-[var(--dark-border)]"
+                                />
+                                <p className="text-[9px] font-mono text-center text-[#64748B] dark:text-[var(--dark-text-muted)]">
+                                  {fr.timestampSec}s
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {refResult && (
+                        <div className="rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25 p-3 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-xs font-bold text-[#08246B] dark:text-white">
+                              Storyboard Ready
+                            </span>
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white">
+                              {refResult.recommendedMode} · {refResult.recommendedPalette} · {refResult.recommendedAspect}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#08246B] dark:text-white leading-snug">
+                            <span className="font-semibold">Hook:</span> {refResult.hookHeadline}
+                          </p>
+                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                            {refResult.summary}
+                          </p>
+                          {refResult.shots.length > 0 && (
+                            <div className="space-y-1 max-h-40 overflow-y-auto pr-0.5">
+                              {refResult.shots.map((sh, i) => (
+                                <div
+                                  key={`${sh.timestampLabel}-${i}`}
+                                  className="rounded-lg bg-white/90 dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-1.5 text-[11px]"
+                                >
+                                  <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-[#FF6A00]">
+                                    <span>{sh.timestampLabel}</span>
+                                    <span>→ {sh.mappedSceneId}</span>
+                                  </div>
+                                  <p className="text-[#08246B] dark:text-white font-medium leading-snug">
+                                    {sh.visualCue}
+                                  </p>
+                                  {(sh.voiceoverEn || sh.voiceoverAm) && (
+                                    <p className="text-[10px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] mt-0.5 leading-snug">
+                                      {sh.voiceoverEn || sh.voiceoverAm}
+                                    </p>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={handleApplyReferenceStoryboard}
+                            className="w-full min-h-[38px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <Check size={14} />
+                            <span>Apply Storyboard to Studio &amp; Audio</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -3651,7 +4009,7 @@ export function PromoVideoStudio() {
                     disabled={exporting}
                     onClick={() => {
                       triggerHaptic('tap');
-                      setScreenManagerOpen(true);
+                      setOpenStageDrawer('screens');
                     }}
                     className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#FF6A00] hover:bg-[#e55f00] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
                   >
@@ -3977,6 +4335,7 @@ export function PromoVideoStudio() {
               narrationVolume={narrationVolume}
               onNarrationVolumeChange={setNarrationVolume}
               onCaptionScriptsChange={setLiveCaptionScripts}
+              analyzedScripts={analyzedAudioScripts}
               onNotify={showNotice}
             />
           </div>
@@ -4124,10 +4483,10 @@ export function PromoVideoStudio() {
               <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] overflow-hidden">
                 <button
                   type="button"
-                  aria-expanded={coversDrawerOpen}
+                  aria-expanded={openStudioDrawer === 'covers'}
                   onClick={() => {
                     triggerHaptic('tap');
-                    setCoversDrawerOpen((v) => !v);
+                    setOpenStudioDrawer((prev) => (prev === 'covers' ? null : 'covers'));
                   }}
                   className="w-full min-h-[40px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                 >
@@ -4135,22 +4494,22 @@ export function PromoVideoStudio() {
                     <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
                       Cover Poster PNG
                     </span>
-                    {!coversDrawerOpen && (
+                    {openStudioDrawer !== 'covers' && (
                       <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                         Hero cover &amp; current frame
                       </span>
                     )}
                   </span>
                   <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    <span>{coversDrawerOpen ? 'Hide' : 'Open'}</span>
+                    <span>{openStudioDrawer === 'covers' ? 'Hide' : 'Open'}</span>
                     <ChevronDown
                       size={14}
-                      className={`transition-transform ${coversDrawerOpen ? 'rotate-180' : ''}`}
+                      className={`transition-transform duration-200 ${openStudioDrawer === 'covers' ? 'rotate-180' : ''}`}
                     />
                   </span>
                 </button>
 
-                {coversDrawerOpen && (
+                {openStudioDrawer === 'covers' && (
                   <div className="p-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -4179,10 +4538,12 @@ export function PromoVideoStudio() {
               <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] overflow-hidden">
                 <button
                   type="button"
-                  aria-expanded={socialCaptionDrawerOpen}
+                  aria-expanded={openStudioDrawer === 'social_caption'}
                   onClick={() => {
                     triggerHaptic('tap');
-                    setSocialCaptionDrawerOpen((v) => !v);
+                    setOpenStudioDrawer((prev) =>
+                      prev === 'social_caption' ? null : 'social_caption',
+                    );
                   }}
                   className="w-full min-h-[40px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                 >
@@ -4190,22 +4551,22 @@ export function PromoVideoStudio() {
                     <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
                       Social Caption &amp; Hashtags
                     </span>
-                    {!socialCaptionDrawerOpen && (
+                    {openStudioDrawer !== 'social_caption' && (
                       <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                         {socialCaptionLang === 'both' ? 'AM+EN' : socialCaptionLang === 'am' ? 'አማርኛ' : 'English'} ready to copy
                       </span>
                     )}
                   </span>
                   <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    <span>{socialCaptionDrawerOpen ? 'Hide' : 'Open'}</span>
+                    <span>{openStudioDrawer === 'social_caption' ? 'Hide' : 'Open'}</span>
                     <ChevronDown
                       size={14}
-                      className={`transition-transform ${socialCaptionDrawerOpen ? 'rotate-180' : ''}`}
+                      className={`transition-transform duration-200 ${openStudioDrawer === 'social_caption' ? 'rotate-180' : ''}`}
                     />
                   </span>
                 </button>
 
-                {socialCaptionDrawerOpen && (
+                {openStudioDrawer === 'social_caption' && (
                   <div className="p-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] space-y-2.5">
                     <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                       {(

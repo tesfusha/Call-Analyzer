@@ -29,8 +29,11 @@ import {
   X,
 } from 'lucide-react';
 import { CategoryPanel, CategoryTabs, type CategoryItem } from '@/src/components/CategoryTabs';
+import { CompactSegmentedPills } from '@/src/components/CompactSegmentedPills';
+import { CompactToggleRow } from '@/src/components/CompactToggleRow';
 import { ContactAvatar } from '@/src/components/ContactAvatar';
 import { CustomSelect } from '@/src/components/CustomSelect';
+import { InlineSettingRow } from '@/src/components/InlineSettingRow';
 import { SimpleScheduleTimePicker } from '@/src/components/SimpleScheduleTimePicker';
 import { SpecialEventsEditor } from '@/src/components/SpecialEventsEditor';
 import {
@@ -307,20 +310,14 @@ export const ContactDetailModal = memo(function ContactDetailModal({
   const [statusCardOpen, setStatusCardOpen] = useState(false);
   const [milestoneTrack, setMilestoneTrack] = useState<'days' | 'talk_time'>('days');
   const [historyLimit, setHistoryLimit] = useState(50);
-  const [addingPhoneOpen, setAddingPhoneOpen] = useState(false);
   const [newPhoneInput, setNewPhoneInput] = useState('');
   const [newPhoneRole, setNewPhoneRole] = useState<'secondary' | 'primary'>('secondary');
   const [newPhoneNameInput, setNewPhoneNameInput] = useState('');
   const [editingPhoneKey, setEditingPhoneKey] = useState<string | null>(null);
   const [editPhoneValue, setEditPhoneValue] = useState('');
   const [confirmDeletePhoneKey, setConfirmDeletePhoneKey] = useState<string | null>(null);
-  const [profileSectionsOpen, setProfileSectionsOpen] = useState({
-    phones: false,
-    profile: false,
-    birthday: false,
-    events: false,
-    social: false,
-  });
+  type ProfileSectionId = 'phones' | 'profile' | 'birthday' | 'events' | 'social';
+  const [openProfileSection, setOpenProfileSection] = useState<ProfileSectionId | null>(null);
 
   useEffect(() => {
     if (!contactNumber) return;
@@ -328,20 +325,13 @@ export const ContactDetailModal = memo(function ContactDetailModal({
     setStatusCardOpen(false);
     setMilestoneTrack('days');
     setHistoryLimit(50);
-    setAddingPhoneOpen(false);
     setNewPhoneInput('');
     setNewPhoneRole('secondary');
     setNewPhoneNameInput('');
     setEditingPhoneKey(null);
     setEditPhoneValue('');
     setConfirmDeletePhoneKey(null);
-    setProfileSectionsOpen({
-      phones: false,
-      profile: false,
-      birthday: false,
-      events: false,
-      social: false,
-    });
+    setOpenProfileSection(null);
   }, [contactNumber]);
 
   useEffect(() => {
@@ -539,7 +529,6 @@ export const ContactDetailModal = memo(function ContactDetailModal({
     setNewPhoneInput('');
     setNewPhoneNameInput('');
     setNewPhoneRole('secondary');
-    setAddingPhoneOpen(false);
     if (newPhoneRole === 'primary' && onOpenContact) {
       onOpenContact(created.number);
     }
@@ -1225,413 +1214,6 @@ export const ContactDetailModal = memo(function ContactDetailModal({
           </div>
         )}
 
-        {/* Phone Numbers Manager (Add, Edit, Delete & Primary / Secondary) */}
-        {phoneSummaries.length > 0 && (() => {
-          const totalCombinedCalls = phoneSummaries.reduce((sum, p) => sum + p.totalCalls, 0);
-          const detectedNewCarrier = newPhoneInput.trim() ? detectCarrier(newPhoneInput.trim()) : null;
-          return (
-            <div className="rounded-2xl bg-[#EEF2F6]/80 dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#08246B] dark:text-white leading-snug">
-                    {phoneSummaries.length > 1
-                      ? `Phone Numbers (${phoneSummaries.length})`
-                      : 'Phone Numbers'}
-                  </p>
-                  <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                    {phoneSummaries.length > 1 && totalCombinedCalls > 0
-                      ? phoneSummaries
-                          .map((p) => {
-                            const share = Math.round((p.totalCalls / totalCombinedCalls) * 100);
-                            return `${p.carrier} ${share}%`;
-                          })
-                          .join(' · ')
-                      : 'Add, edit, or choose primary & secondary'}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {numberFilter !== 'all' && (
-                    <button
-                      type="button"
-                      onClick={() => setNumberFilter('all')}
-                      className="min-h-[34px] px-2 text-[11px] font-semibold text-[#FF6A00] hover:underline whitespace-nowrap"
-                    >
-                      Show all
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAddingPhoneOpen((prev) => !prev);
-                      setEditingPhoneKey(null);
-                      setConfirmDeletePhoneKey(null);
-                    }}
-                    className={`min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 whitespace-nowrap transition-colors ${
-                      addingPhoneOpen
-                        ? 'bg-[#FF6A00] border-[#FF6A00] text-white'
-                        : 'bg-white dark:bg-[var(--dark-surface)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#FF6A00] hover:border-[#FF6A00]'
-                    }`}
-                  >
-                    <Plus size={13} />
-                    <span>{addingPhoneOpen ? 'Close' : 'Add number'}</span>
-                  </button>
-                </div>
-              </div>
-
-              <AnimatePresence initial={false}>
-                {addingPhoneOpen && (
-                  <motion.div
-                    initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                    animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
-                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                    transition={{ duration: prefersReducedMotion ? 0.1 : 0.15 }}
-                    className="overflow-hidden"
-                  >
-                    <div className="rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-2.5">
-                      {!hasRealContactName && (
-                        <label className="block space-y-1">
-                          <span className="text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                            Contact name (links both numbers together)
-                          </span>
-                          <input
-                            type="text"
-                            value={newPhoneNameInput}
-                            onChange={(e) => setNewPhoneNameInput(e.target.value)}
-                            placeholder="e.g. Abel Tesfaye"
-                            className="w-full rounded-lg bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                          />
-                        </label>
-                      )}
-
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                            New phone number
-                          </span>
-                          {detectedNewCarrier && (
-                            <span
-                              className={`text-[11px] font-bold ${
-                                detectedNewCarrier === 'ETC'
-                                  ? 'text-[#FF6A00]'
-                                  : detectedNewCarrier === 'SFC'
-                                    ? 'text-emerald-600 dark:text-emerald-400'
-                                    : 'text-[#4FA3F7]'
-                              }`}
-                            >
-                              {detectedNewCarrier}
-                            </span>
-                          )}
-                        </div>
-                        <input
-                          type="tel"
-                          value={newPhoneInput}
-                          onChange={(e) => setNewPhoneInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleAddPhoneSubmit();
-                            }
-                          }}
-                          placeholder="09… or 07… / +251…"
-                          className="w-full rounded-lg bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                        />
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div
-                          role="radiogroup"
-                          aria-label="New phone number priority"
-                          className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]"
-                        >
-                          <button
-                            type="button"
-                            role="radio"
-                            aria-checked={newPhoneRole === 'secondary'}
-                            onClick={() => setNewPhoneRole('secondary')}
-                            className={`min-h-[32px] px-2.5 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                              newPhoneRole === 'secondary'
-                                ? 'bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white shadow-xs'
-                                : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                            }`}
-                          >
-                            Secondary
-                          </button>
-                          <button
-                            type="button"
-                            role="radio"
-                            aria-checked={newPhoneRole === 'primary'}
-                            onClick={() => setNewPhoneRole('primary')}
-                            className={`min-h-[32px] px-2.5 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                              newPhoneRole === 'primary'
-                                ? 'bg-white dark:bg-[var(--dark-surface)] text-[#FF6A00] shadow-xs'
-                                : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                            }`}
-                          >
-                            Primary
-                          </button>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 ml-auto">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAddingPhoneOpen(false);
-                              setNewPhoneInput('');
-                            }}
-                            className="min-h-[38px] px-3 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] whitespace-nowrap"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleAddPhoneSubmit}
-                            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap transition-colors"
-                          >
-                            Save number
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {phoneSummaries.length > 1 && totalCombinedCalls > 0 && (
-                <div
-                  className="h-2 w-full rounded-full bg-white dark:bg-[var(--dark-surface)] overflow-hidden flex gap-0.5"
-                  aria-hidden="true"
-                >
-                  {phoneSummaries.map((item, idx) => {
-                    const share = (item.totalCalls / totalCombinedCalls) * 100;
-                    if (share <= 0) return null;
-                    const barColor =
-                      item.carrier === 'ETC'
-                        ? 'bg-[#FF6A00]'
-                        : item.carrier === 'SFC'
-                          ? 'bg-emerald-500'
-                          : idx % 2 === 0
-                            ? 'bg-[#4FA3F7]'
-                            : 'bg-[#08246B] dark:bg-slate-400';
-                    return (
-                      <div
-                        key={item.key}
-                        className={`h-full transition-[width] duration-200 ${barColor} ${
-                          numberFilter !== 'all' && numberFilter !== item.key ? 'opacity-35' : ''
-                        }`}
-                        style={{ width: `${Math.max(4, share)}%` }}
-                      />
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
-                {phoneSummaries.map((item) => {
-                  const isSelected = phoneSummaries.length > 1 && numberFilter === item.key;
-                  const isRowPrimary = item.key === primaryPhoneKey;
-                  const isEditingThis = editingPhoneKey === item.key;
-                  const isConfirmingDelete = confirmDeletePhoneKey === item.key;
-                  const sharePct =
-                    totalCombinedCalls > 0
-                      ? Math.round((item.totalCalls / totalCombinedCalls) * 100)
-                      : 0;
-                  const carrierColor =
-                    item.carrier === 'ETC'
-                      ? 'text-[#FF6A00]'
-                      : item.carrier === 'SFC'
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-[#4FA3F7]';
-                  return (
-                    <div
-                      key={item.key}
-                      className={`transition-colors ${
-                        isSelected ? 'bg-[#FFF0E6]/60 dark:bg-[#FF6A00]/12' : ''
-                      }`}
-                    >
-                      <div className="px-3 py-2.5 flex items-center justify-between gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (phoneSummaries.length > 1) {
-                              setNumberFilter(isSelected ? 'all' : item.key);
-                            }
-                          }}
-                          className="min-w-0 flex-1 text-left space-y-0.5 py-0.5"
-                        >
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <span className={`text-[11px] font-bold uppercase tracking-wide ${carrierColor}`}>
-                              {item.carrier}
-                            </span>
-                            <span className="text-xs font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
-                              {item.number}
-                            </span>
-                            <span
-                              className={`text-[10px] font-semibold ${
-                                isRowPrimary
-                                  ? 'text-[#FF6A00]'
-                                  : 'text-[#8A93A0] dark:text-[var(--dark-text-muted)]'
-                              }`}
-                            >
-                              · {isRowPrimary ? 'Primary' : 'Secondary'}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                            {item.totalCalls} {item.totalCalls === 1 ? 'call' : 'calls'}
-                            {phoneSummaries.length > 1 && totalCombinedCalls > 0 ? ` (${sharePct}%)` : ''}
-                            {item.totalDuration > 0 ? ` · ${formatDuration(item.totalDuration)}` : ''}
-                            {item.spendEtb > 0 ? ` · ${formatEtb(item.spendEtb)}` : ''}
-                          </p>
-                          {item.totalCalls > 0 && (
-                            <p className="text-[10px] text-[#8A93A0] dark:text-[var(--dark-text-muted)] tabular-nums">
-                              {item.incoming} in · {item.outgoing} out · {item.missed} missed
-                              {item.lastTimestamp > 0 ? ` · Last ${formatDateTime(item.lastTimestamp)}` : ''}
-                            </p>
-                          )}
-                        </button>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (isEditingThis) {
-                                setEditingPhoneKey(null);
-                                setConfirmDeletePhoneKey(null);
-                              } else {
-                                setEditingPhoneKey(item.key);
-                                setEditPhoneValue(item.number);
-                                setConfirmDeletePhoneKey(null);
-                                setAddingPhoneOpen(false);
-                              }
-                            }}
-                            aria-expanded={isEditingThis}
-                            aria-label={`Manage ${item.number}`}
-                            className={`min-h-[38px] min-w-[38px] px-2 rounded-lg border flex items-center justify-center transition-colors ${
-                              isEditingThis
-                                ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
-                                : 'border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:border-[#FF6A00] hover:text-[#FF6A00]'
-                            }`}
-                            title="Edit, set primary/secondary, or delete"
-                          >
-                            <Pencil size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onCallBack(item.number)}
-                            aria-label={`Call ${item.number}`}
-                            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] hover:bg-[#FF6A00] hover:text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors"
-                          >
-                            <Phone size={12} />
-                            Call
-                          </button>
-                        </div>
-                      </div>
-
-                      <AnimatePresence initial={false}>
-                        {isEditingThis && (
-                          <motion.div
-                            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
-                            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                            transition={{ duration: prefersReducedMotion ? 0.1 : 0.15 }}
-                            className="overflow-hidden"
-                          >
-                            <div className="px-3 pb-3 pt-2.5 border-t border-[#DDE4EA]/80 dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)]/70 space-y-2.5">
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="tel"
-                                  value={editPhoneValue}
-                                  aria-label={`Edit phone number ${item.number}`}
-                                  onChange={(e) => setEditPhoneValue(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault();
-                                      handleSaveEditedPhone(item.key);
-                                    }
-                                  }}
-                                  className="flex-1 min-w-0 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleSaveEditedPhone(item.key)}
-                                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
-                                >
-                                  Save
-                                </button>
-                              </div>
-
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5">
-                                  {!isRowPrimary ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleTogglePhonePrimary(item.key, true)}
-                                      className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[#FF6A00]/50 bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] hover:bg-[#FF6A00] hover:text-white text-xs font-semibold whitespace-nowrap transition-colors"
-                                    >
-                                      Make Primary
-                                    </button>
-                                  ) : phoneSummaries.length > 1 ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleTogglePhonePrimary(item.key, false)}
-                                      className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white hover:border-[#FF6A00] text-xs font-semibold whitespace-nowrap transition-colors"
-                                    >
-                                      Make Secondary
-                                    </button>
-                                  ) : (
-                                    <span className="text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
-                                      Primary number
-                                    </span>
-                                  )}
-                                </div>
-
-                                <div className="flex items-center gap-1.5">
-                                  {item.profile ? (
-                                    isConfirmingDelete ? (
-                                      <>
-                                        <button
-                                          type="button"
-                                          onClick={() => handleDeletePhoneEntry(item.key)}
-                                          className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-xs font-semibold text-white whitespace-nowrap transition-colors"
-                                        >
-                                          Confirm delete
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => setConfirmDeletePhoneKey(null)}
-                                          className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] whitespace-nowrap"
-                                        >
-                                          Cancel
-                                        </button>
-                                      </>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={() => setConfirmDeletePhoneKey(item.key)}
-                                        className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#FCA5A5] dark:border-[#EF4444]/40 text-xs font-semibold text-[#DC2626] dark:text-[#F28B82] hover:bg-[#FEE2E2]/40 dark:hover:bg-[#EF4444]/10 inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-                                      >
-                                        <Trash2 size={12} />
-                                        <span>Delete</span>
-                                      </button>
-                                    )
-                                  ) : (
-                                    <span className="text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
-                                      Call log only · Save to edit
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })()}
-
         {/* Relationship Status Strip: Day Streaks, Talk Milestones, Score & Badges (Collapsible by default) */}
         {(() => {
           const hasAnySpecial =
@@ -1791,40 +1373,27 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                       </div>
 
                       {/* Clean 2-track switcher: Day Streaks | Talk Time */}
-                      <div
-                        role="tablist"
-                        aria-label="Contact milestone track"
-                        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]"
-                      >
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={milestoneTrack === 'days'}
-                          onClick={() => setMilestoneTrack('days')}
-                          className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
-                            milestoneTrack === 'days'
-                              ? 'bg-[#FF6A00] text-white'
-                              : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
-                          }`}
-                        >
-                          <Flame size={12} />
-                          <span>Day Streaks ({contactStatus.earnedDayBadgesCount}/{contactStatus.dayBadges.length})</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={milestoneTrack === 'talk_time'}
-                          onClick={() => setMilestoneTrack('talk_time')}
-                          className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
-                            milestoneTrack === 'talk_time'
-                              ? 'bg-[#FF6A00] text-white'
-                              : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
-                          }`}
-                        >
-                          <Clock size={12} />
-                          <span>Talk Time ({contactStatus.earnedBadgesCount}/{contactStatus.badges.length})</span>
-                        </button>
-                      </div>
+                      <CompactSegmentedPills<'days' | 'talk_time'>
+                        ariaLabel="Contact milestone track"
+                        surface="card"
+                        fullWidth
+                        value={milestoneTrack}
+                        onChange={setMilestoneTrack}
+                        options={[
+                          {
+                            value: 'days',
+                            label: 'Day Streaks',
+                            leading: <Flame size={12} />,
+                            count: `${contactStatus.earnedDayBadgesCount}/${contactStatus.dayBadges.length}`,
+                          },
+                          {
+                            value: 'talk_time',
+                            label: 'Talk Time',
+                            leading: <Clock size={12} />,
+                            count: `${contactStatus.earnedBadgesCount}/${contactStatus.badges.length}`,
+                          },
+                        ]}
+                      />
 
                       {milestoneTrack === 'days' ? (
                         contactStatus.hasDaySpecialRecognition ? (
@@ -2021,16 +1590,10 @@ export const ContactDetailModal = memo(function ContactDetailModal({
           </div>
         )}
 
-        {/* Profile, Tags, Birthday & Events Editor (Collapsible Accordion Sections) */}
+        {/* Profile, Tags, Birthday & Events Editor (Single-Open Collapsible Accordion Sections) */}
         {activeCategory === 'profile' && (() => {
-          const allProfileOpen =
-            profileSectionsOpen.phones &&
-            profileSectionsOpen.profile &&
-            profileSectionsOpen.birthday &&
-            profileSectionsOpen.events &&
-            profileSectionsOpen.social;
-          const toggleProfileSection = (key: keyof typeof profileSectionsOpen) =>
-            setProfileSectionsOpen((prev) => ({ ...prev, [key]: !prev[key] }));
+          const toggleProfileSection = (key: 'phones' | 'profile' | 'birthday' | 'events' | 'social') =>
+            setOpenProfileSection((prev) => (prev === key ? null : key));
           const bdaySummary = hasBirthday
             ? `${bdayCalendar === 'ethiopian' ? getEthiopianMonthName(bdayMonth, 'english') : GREGORIAN_MONTHS[bdayMonth - 1]} ${bdayDay}${bdayCountdown !== null ? (bdayCountdown === 0 ? ' · Today!' : ` · In ${bdayCountdown}d`) : ''}`
             : 'Not set';
@@ -2047,28 +1610,22 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                 <span className="text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
                   Tap any section below to expand or collapse
                 </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setProfileSectionsOpen({
-                      phones: !allProfileOpen,
-                      profile: !allProfileOpen,
-                      birthday: !allProfileOpen,
-                      events: !allProfileOpen,
-                      social: !allProfileOpen,
-                    })
-                  }
-                  className="min-h-[28px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors shrink-0"
-                >
-                  {allProfileOpen ? 'Collapse all' : 'Expand all'}
-                </button>
+                {openProfileSection !== null && (
+                  <button
+                    type="button"
+                    onClick={() => setOpenProfileSection(null)}
+                    className="min-h-[28px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors shrink-0"
+                  >
+                    Collapse
+                  </button>
+                )}
               </div>
 
               {/* Section 0: Phone Numbers (Add, Edit, Primary/Secondary, Delete) */}
               <div className="rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
                 <button
                   type="button"
-                  aria-expanded={profileSectionsOpen.phones}
+                  aria-expanded={openProfileSection === 'phones'}
                   onClick={() => toggleProfileSection('phones')}
                   className="w-full px-4 py-3 flex items-center justify-between gap-2.5 text-left hover:bg-[#DDE4EA]/45 dark:hover:bg-[var(--dark-elevated)]/40 transition-colors"
                 >
@@ -2087,13 +1644,13 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                   <ChevronDown
                     size={16}
                     className={`text-[#8A93A0] dark:text-[var(--dark-text-muted)] shrink-0 transition-transform duration-200 ${
-                      profileSectionsOpen.phones ? 'rotate-180' : ''
+                      openProfileSection === 'phones' ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
 
                 <AnimatePresence initial={false}>
-                  {profileSectionsOpen.phones && (
+                  {openProfileSection === 'phones' && (
                     <motion.div
                       initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
                       animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
@@ -2234,11 +1791,31 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                         </div>
 
                         <div className="space-y-2 pt-1">
+                          {!hasRealContactName && (
+                            <label className="block space-y-1">
+                              <span className="text-[11px] font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                                Contact name (links both numbers together)
+                              </span>
+                              <input
+                                type="text"
+                                value={newPhoneNameInput}
+                                onChange={(e) => setNewPhoneNameInput(e.target.value)}
+                                placeholder="e.g. Abel Tesfaye"
+                                className="w-full rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
+                              />
+                            </label>
+                          )}
                           <div className="flex items-center gap-2">
                             <input
                               type="tel"
                               value={newPhoneInput}
                               onChange={(e) => setNewPhoneInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleAddPhoneSubmit();
+                                }
+                              }}
                               placeholder="Add phone number (09… or 07…)"
                               className="flex-1 min-w-0 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
                             />
@@ -2249,37 +1826,21 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                               className="min-h-[38px] px-3 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-45 text-xs font-semibold text-white flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
                             >
                               <Plus size={13} />
-                              <span>Add</span>
+                              <span>Add number</span>
                             </button>
                           </div>
-                          <div className="flex items-center gap-2 text-[11px]">
-                            <span className="text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                              Save new number as:
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setNewPhoneRole('secondary')}
-                              className={`font-semibold transition-colors ${
-                                newPhoneRole === 'secondary'
-                                  ? 'text-[#08246B] dark:text-white underline'
-                                  : 'text-[#8A93A0] dark:text-[var(--dark-text-muted)]'
-                              }`}
-                            >
-                              Secondary
-                            </button>
-                            <span className="text-[#8A93A0]" aria-hidden="true">·</span>
-                            <button
-                              type="button"
-                              onClick={() => setNewPhoneRole('primary')}
-                              className={`font-semibold transition-colors ${
-                                newPhoneRole === 'primary'
-                                  ? 'text-[#FF6A00] underline'
-                                  : 'text-[#8A93A0] dark:text-[var(--dark-text-muted)]'
-                              }`}
-                            >
-                              Primary
-                            </button>
-                          </div>
+                          <InlineSettingRow label="Priority" noBorder>
+                            <CompactSegmentedPills<'secondary' | 'primary'>
+                              ariaLabel="Save new number priority"
+                              surface="card"
+                              value={newPhoneRole}
+                              onChange={setNewPhoneRole}
+                              options={[
+                                { value: 'secondary', label: 'Secondary' },
+                                { value: 'primary', label: 'Primary' },
+                              ]}
+                            />
+                          </InlineSettingRow>
                         </div>
                       </div>
                     </motion.div>
@@ -2291,7 +1852,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
               <div className="rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
                 <button
                   type="button"
-                  aria-expanded={profileSectionsOpen.profile}
+                  aria-expanded={openProfileSection === 'profile'}
                   onClick={() => toggleProfileSection('profile')}
                   className="w-full px-4 py-3 flex items-center justify-between gap-2.5 text-left hover:bg-[#DDE4EA]/45 dark:hover:bg-[var(--dark-elevated)]/40 transition-colors"
                 >
@@ -2310,13 +1871,13 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                   <ChevronDown
                     size={16}
                     className={`text-[#8A93A0] dark:text-[var(--dark-text-muted)] shrink-0 transition-transform duration-200 ${
-                      profileSectionsOpen.profile ? 'rotate-180' : ''
+                      openProfileSection === 'profile' ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
 
                 <AnimatePresence initial={false}>
-                  {profileSectionsOpen.profile && (
+                  {openProfileSection === 'profile' && (
                     <motion.div
                       initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
                       animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
@@ -2339,51 +1900,25 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                         </label>
 
                         <div className="space-y-2 sm:col-span-2">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                              Relationship / role tag
-                            </span>
-                            {tag.trim() ? (
-                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF6A00]">
-                                <Tag size={12} className="shrink-0" />
-                                <span>Selected: {tag.trim()}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => setTag('')}
-                                  aria-label="Clear selected tag"
-                                  className="ml-0.5 p-0.5 rounded hover:bg-[#FF6A00]/15"
-                                >
-                                  <X size={12} />
-                                </button>
-                              </span>
-                            ) : (
-                              <span className="text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
-                                No tag selected
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {displayedTagChips.map((preset) => {
-                              const selected = tag.trim().toLowerCase() === preset.toLowerCase();
-                              return (
-                                <button
-                                  key={preset}
-                                  type="button"
-                                  onClick={() => setTag(selected ? '' : preset)}
-                                  className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                                    selected
-                                      ? 'bg-[#FF6A00] text-white'
-                                      : 'bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]'
-                                  }`}
-                                >
-                                  <Tag size={11} className="shrink-0" />
-                                  <span>{preset}</span>
-                                  {selected && <Check size={12} className="shrink-0" />}
-                                </button>
-                              );
-                            })}
-                          </div>
+                          <InlineSettingRow label="Tag" icon={Tag} noBorder>
+                            <CompactSegmentedPills
+                              ariaLabel="Relationship or role tag"
+                              surface="card"
+                              value={
+                                displayedTagChips.find(
+                                  (preset) => preset.toLowerCase() === tag.trim().toLowerCase(),
+                                ) ?? ''
+                              }
+                              onChange={(val) => setTag(val)}
+                              options={[
+                                { value: '', label: 'None' },
+                                ...displayedTagChips.map((preset) => ({
+                                  value: preset,
+                                  label: preset,
+                                })),
+                              ]}
+                            />
+                          </InlineSettingRow>
 
                           <div className="flex items-center gap-2">
                             <input
@@ -2428,7 +1963,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
               <div className="rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
                 <button
                   type="button"
-                  aria-expanded={profileSectionsOpen.birthday}
+                  aria-expanded={openProfileSection === 'birthday'}
                   onClick={() => toggleProfileSection('birthday')}
                   className="w-full px-4 py-3 flex items-center justify-between gap-2.5 text-left hover:bg-[#DDE4EA]/45 dark:hover:bg-[var(--dark-elevated)]/40 transition-colors"
                 >
@@ -2446,13 +1981,13 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                   <ChevronDown
                     size={16}
                     className={`text-[#8A93A0] dark:text-[var(--dark-text-muted)] shrink-0 transition-transform duration-200 ${
-                      profileSectionsOpen.birthday ? 'rotate-180' : ''
+                      openProfileSection === 'birthday' ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
 
                 <AnimatePresence initial={false}>
-                  {profileSectionsOpen.birthday && (
+                  {openProfileSection === 'birthday' && (
                     <motion.div
                       initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
                       animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
@@ -2460,98 +1995,95 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                       transition={{ duration: prefersReducedMotion ? 0.1 : 0.18 }}
                       className="overflow-hidden"
                     >
-                      <div className="px-4 pb-4 pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          {bdayCountdown !== null ? (
-                            <span className="text-xs font-medium text-[#FF6A00] tabular-nums">
-                              {bdayCountdown === 0 ? 'Today!' : `In ${bdayCountdown} days`}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                              No birthday saved yet
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setHasBirthday((prev) => !prev)}
-                            className="min-h-[34px] px-3 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white"
-                          >
-                            {hasBirthday ? 'Remove birthday' : 'Set birthday'}
-                          </button>
-                        </div>
+                      <div className="px-4 pb-4 pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2">
+                        <CompactToggleRow
+                          label="Birthday reminder"
+                          icon={Cake}
+                          hint={
+                            bdayCountdown !== null
+                              ? bdayCountdown === 0
+                                ? 'Today!'
+                                : `In ${bdayCountdown} days`
+                              : undefined
+                          }
+                          checked={hasBirthday}
+                          onChange={setHasBirthday}
+                          noBorder={!hasBirthday}
+                        />
 
                         {hasBirthday && (
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                            <CustomSelect
-                              ariaLabel="Birthday calendar system"
-                              value={bdayCalendar}
-                              variant="surface"
-                              fullWidth
-                              compact
-                              options={[
-                                { value: 'gregorian', label: 'Gregorian' },
-                                { value: 'ethiopian', label: 'Ethiopian' },
-                              ]}
-                              onChange={(val) => {
-                                const nextCal = val as CalendarKind;
-                                setBdayCalendar(nextCal);
-                                if (nextCal === 'gregorian' && bdayMonth > 12) setBdayMonth(12);
-                                const nextMax = nextCal === 'ethiopian' ? 30 : 31;
-                                if (bdayDay > nextMax) {
-                                  setBdayDay(nextMax);
-                                  setBdayDayText(String(nextMax));
-                                }
-                              }}
-                            />
-                            <CustomSelect
-                              ariaLabel="Birthday month"
-                              value={String(bdayMonth)}
-                              variant="surface"
-                              fullWidth
-                              compact
-                              options={Array.from({ length: maxBdayMonth }, (_, idx) => idx + 1).map((m) => ({
-                                value: String(m),
-                                label:
-                                  bdayCalendar === 'ethiopian'
-                                    ? getEthiopianMonthName(m, 'english')
-                                    : GREGORIAN_MONTHS[m - 1],
-                              }))}
-                              onChange={(val) => setBdayMonth(Number(val))}
-                            />
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              pattern="[0-9]*"
-                              maxLength={2}
-                              value={bdayDayText}
-                              onChange={(e) => {
-                                const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
-                                setBdayDayText(digits);
-                                if (digits !== '') {
+                          <div className="space-y-2">
+                            <InlineSettingRow label="Calendar" noBorder>
+                              <CompactSegmentedPills<CalendarKind>
+                                ariaLabel="Birthday calendar system"
+                                surface="card"
+                                value={bdayCalendar}
+                                onChange={(nextCal) => {
+                                  setBdayCalendar(nextCal);
+                                  if (nextCal === 'gregorian' && bdayMonth > 12) setBdayMonth(12);
+                                  const nextMax = nextCal === 'ethiopian' ? 30 : 31;
+                                  if (bdayDay > nextMax) {
+                                    setBdayDay(nextMax);
+                                    setBdayDayText(String(nextMax));
+                                  }
+                                }}
+                                options={[
+                                  { value: 'ethiopian', label: 'Ethiopian' },
+                                  { value: 'gregorian', label: 'Gregorian' },
+                                ]}
+                              />
+                            </InlineSettingRow>
+                            <div className="grid grid-cols-3 gap-2">
+                              <CustomSelect
+                                ariaLabel="Birthday month"
+                                value={String(bdayMonth)}
+                                variant="surface"
+                                fullWidth
+                                compact
+                                options={Array.from({ length: maxBdayMonth }, (_, idx) => idx + 1).map((m) => ({
+                                  value: String(m),
+                                  label:
+                                    bdayCalendar === 'ethiopian'
+                                      ? getEthiopianMonthName(m, 'english')
+                                      : GREGORIAN_MONTHS[m - 1],
+                                }))}
+                                onChange={(val) => setBdayMonth(Number(val))}
+                              />
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                maxLength={2}
+                                value={bdayDayText}
+                                onChange={(e) => {
+                                  const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
+                                  setBdayDayText(digits);
+                                  if (digits !== '') {
+                                    const maxD = bdayCalendar === 'ethiopian' ? (bdayMonth === 13 ? 6 : 30) : 31;
+                                    const clamped = Math.max(1, Math.min(maxD, Number(digits)));
+                                    setBdayDay(clamped);
+                                  }
+                                }}
+                                onBlur={() => {
                                   const maxD = bdayCalendar === 'ethiopian' ? (bdayMonth === 13 ? 6 : 30) : 31;
-                                  const clamped = Math.max(1, Math.min(maxD, Number(digits)));
-                                  setBdayDay(clamped);
-                                }
-                              }}
-                              onBlur={() => {
-                                const maxD = bdayCalendar === 'ethiopian' ? (bdayMonth === 13 ? 6 : 30) : 31;
-                                const parsed = Number(bdayDayText);
-                                const safe = parsed >= 1 ? Math.min(maxD, parsed) : Math.max(1, Math.min(maxD, bdayDay));
-                                setBdayDay(safe);
-                                setBdayDayText(String(safe));
-                              }}
-                              aria-label="Birthday day"
-                              placeholder="Day"
-                              className="rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white"
-                            />
-                            <input
-                              type="number"
-                              value={bdayYear}
-                              onChange={(e) => setBdayYear(e.target.value)}
-                              aria-label="Birth year optional"
-                              placeholder="Year (opt.)"
-                              className="rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white"
-                            />
+                                  const parsed = Number(bdayDayText);
+                                  const safe = parsed >= 1 ? Math.min(maxD, parsed) : Math.max(1, Math.min(maxD, bdayDay));
+                                  setBdayDay(safe);
+                                  setBdayDayText(String(safe));
+                                }}
+                                aria-label="Birthday day"
+                                placeholder="Day"
+                                className="rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white"
+                              />
+                              <input
+                                type="number"
+                                value={bdayYear}
+                                onChange={(e) => setBdayYear(e.target.value)}
+                                aria-label="Birth year optional"
+                                placeholder="Year (opt.)"
+                                className="rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white"
+                              />
+                            </div>
                           </div>
                         )}
                       </div>
@@ -2564,7 +2096,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
               <div className="rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
                 <button
                   type="button"
-                  aria-expanded={profileSectionsOpen.events}
+                  aria-expanded={openProfileSection === 'events'}
                   onClick={() => toggleProfileSection('events')}
                   className="w-full px-4 py-3 flex items-center justify-between gap-2.5 text-left hover:bg-[#DDE4EA]/45 dark:hover:bg-[var(--dark-elevated)]/40 transition-colors"
                 >
@@ -2584,13 +2116,13 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                   <ChevronDown
                     size={16}
                     className={`text-[#8A93A0] dark:text-[var(--dark-text-muted)] shrink-0 transition-transform duration-200 ${
-                      profileSectionsOpen.events ? 'rotate-180' : ''
+                      openProfileSection === 'events' ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
 
                 <AnimatePresence initial={false}>
-                  {profileSectionsOpen.events && (
+                  {openProfileSection === 'events' && (
                     <motion.div
                       initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
                       animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
@@ -2624,7 +2156,7 @@ export const ContactDetailModal = memo(function ContactDetailModal({
               <div className="rounded-2xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
                 <button
                   type="button"
-                  aria-expanded={profileSectionsOpen.social}
+                  aria-expanded={openProfileSection === 'social'}
                   onClick={() => toggleProfileSection('social')}
                   className="w-full px-4 py-3 flex items-center justify-between gap-2.5 text-left hover:bg-[#DDE4EA]/45 dark:hover:bg-[var(--dark-elevated)]/40 transition-colors"
                 >
@@ -2642,13 +2174,13 @@ export const ContactDetailModal = memo(function ContactDetailModal({
                   <ChevronDown
                     size={16}
                     className={`text-[#8A93A0] dark:text-[var(--dark-text-muted)] shrink-0 transition-transform duration-200 ${
-                      profileSectionsOpen.social ? 'rotate-180' : ''
+                      openProfileSection === 'social' ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
 
                 <AnimatePresence initial={false}>
-                  {profileSectionsOpen.social && (
+                  {openProfileSection === 'social' && (
                     <motion.div
                       initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
                       animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}

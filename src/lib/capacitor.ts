@@ -348,6 +348,14 @@ type NativePhoneContactsPlugin = {
   }>;
 };
 
+type NativeApkInstallerPlugin = {
+  installApk?: (opts: {
+    filePath?: string;
+    fileName?: string;
+    base64Data?: string;
+  }) => Promise<{ launched?: boolean; error?: string }>;
+};
+
 type CapacitorGlobal = {
   isNativePlatform?: () => boolean;
   getPlatform?: () => string;
@@ -365,6 +373,7 @@ type CapacitorGlobal = {
     PhoneContacts?: NativePhoneContactsPlugin;
     AppNotifications?: NativeAppNotificationsPlugin;
     FileExport?: NativeFileExportPlugin;
+    ApkInstaller?: NativeApkInstallerPlugin;
     [key: string]: unknown;
   };
 };
@@ -1535,6 +1544,97 @@ export async function runNativeChunkedFileExport(opts: {
     shareTitle: opts.shareTitle,
     openShare: opts.openShare,
   });
+}
+
+export async function installDownloadedNativeApk(opts: {
+  fileName: string;
+  bytes?: Uint8Array | null;
+}): Promise<{
+  launched: boolean;
+  method: 'apk-installer' | 'file-export' | 'browser';
+  error?: string;
+}> {
+  const cap = getCapacitor();
+  const apkPlugin = cap?.Plugins?.ApkInstaller;
+
+  try {
+    // 1. Save APK to native app storage via chunked FileExport bridge when bytes exist
+    let savedPath: string | undefined;
+    if (opts.bytes && opts.bytes.length > 0 && hasNativeChunkedFileExportPlugin()) {
+      const exportResult = await runNativeChunkedFileExport({
+        filename: opts.fileName,
+        mimeType: 'application/vnd.android.package-archive',
+        bytes: opts.bytes,
+        shareTitle: 'Install Call Analyzer Update',
+        openShare: typeof apkPlugin?.installApk !== 'function',
+      });
+      savedPath = exportResult?.path;
+
+      if (typeof apkPlugin?.installApk === 'function') {
+        const installRes = await apkPlugin.installApk({
+          filePath: savedPath,
+          fileName: opts.fileName,
+        });
+        if (installRes?.launched) {
+          return { launched: true, method: 'apk-installer' };
+        }
+        return {
+          launched: false,
+          method: 'apk-installer',
+          error: installRes?.error,
+        };
+      }
+
+      if (exportResult?.saved || exportResult?.shared) {
+        return { launched: true, method: 'file-export' };
+      }
+    }
+
+    // 2. If native ApkInstaller plugin exists without chunked FileExport
+    if (typeof apkPlugin?.installApk === 'function') {
+      const smallBase64 =
+        opts.bytes && opts.bytes.length > 0 && opts.bytes.length <= 256 * 1024
+          ? bytesToBase64(opts.bytes)
+          : undefined;
+      const installRes = await apkPlugin.installApk({
+        filePath: savedPath,
+        fileName: opts.fileName,
+        base64Data: smallBase64,
+      });
+      return {
+        launched: Boolean(installRes?.launched),
+        method: 'apk-installer',
+        error: installRes?.error,
+      };
+    }
+
+    // 3. Fallback single-call FileExport saveAndShare for smaller APKs
+    if (
+      isNativeCapacitor() &&
+      opts.bytes &&
+      opts.bytes.length > 0 &&
+      hasNativeFileExportPlugin()
+    ) {
+      const exportRes = await runNativeFileExport({
+        filename: opts.fileName,
+        mimeType: 'application/vnd.android.package-archive',
+        base64Data: bytesToBase64(opts.bytes),
+        shareTitle: 'Install Call Analyzer Update',
+        openShare: true,
+      });
+      if (exportRes?.saved || exportRes?.shared) {
+        return { launched: true, method: 'file-export' };
+      }
+    }
+  } catch (err) {
+    return {
+      launched: false,
+      method: isNativeCapacitor() ? 'file-export' : 'browser',
+      error: err instanceof Error ? err.message : 'Native APK installer handoff failed.',
+    };
+  }
+
+  return { launched: false, method: 'browser' };
 }
 
 export function hasNativePhoneContactsPlugin(): boolean {

@@ -8,12 +8,15 @@ import {
   formatContactMilestoneLabel,
 } from '@/src/lib/gamificationConstants';
 import { triggerHaptic } from '@/src/lib/haptics';
+import { CompactToggleRow } from '@/src/components/CompactToggleRow';
+import { MilestoneShareCardPreview } from '@/src/components/MilestoneShareCardPreview';
 import {
   downloadMilestoneCardPng,
   drawMilestoneCardCanvas,
   formatMilestoneDateRange,
   looksLikePhoneNumber,
   shareMilestoneCardImage,
+  type MilestoneCardRenderOptions,
 } from '@/src/lib/milestoneShare';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { useBackHandler } from '@/src/lib/backNavigation';
@@ -37,6 +40,10 @@ export function ContactMilestoneModal({
   const [nickname, setNickname] = useState('');
   const [sharing, setSharing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savedFeedback, setSavedFeedback] = useState(false);
+  const [forceStaticCard, setForceStaticCard] = useState(false);
+  const [openCycle, setOpenCycle] = useState(0);
+  const savedTimerRef = useRef<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const contactStatus = milestone ? contactStatuses[milestone.contactKey] ?? null : null;
@@ -107,10 +114,29 @@ export function ContactMilestoneModal({
   ]);
 
   useEffect(() => {
-    if (!milestone) return;
+    if (savedTimerRef.current !== null) {
+      window.clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = null;
+    }
+    if (!milestone) {
+      setSavedFeedback(false);
+      setForceStaticCard(false);
+      return;
+    }
     setIncludeName(true);
     setNickname('');
+    setSavedFeedback(false);
+    setForceStaticCard(false);
+    setOpenCycle((prev) => prev + 1);
   }, [milestone?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!milestone) return;
@@ -152,9 +178,9 @@ export function ContactMilestoneModal({
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '') || `${milestone?.days ?? 0}${isDays ? 'd' : 'm'}`;
 
-  useEffect(() => {
-    if (!milestone || !canvasRef.current) return;
-    drawMilestoneCardCanvas(canvasRef.current, {
+  const cardRenderOptions: MilestoneCardRenderOptions | null = useMemo(() => {
+    if (!milestone) return null;
+    return {
       milestoneDays: milestone.days,
       milestoneLabel,
       milestoneKind,
@@ -169,7 +195,7 @@ export function ContactMilestoneModal({
       totalDurationSeconds,
       dateRangeLabel,
       isStreakOnly,
-    });
+    };
   }, [
     milestone,
     milestoneLabel,
@@ -184,27 +210,19 @@ export function ContactMilestoneModal({
     isStreakOnly,
   ]);
 
+  useEffect(() => {
+    if (!cardRenderOptions || !canvasRef.current) return;
+    drawMilestoneCardCanvas(canvasRef.current, cardRenderOptions);
+  }, [cardRenderOptions]);
+
   const handleShare = async () => {
-    if (!milestone || !canvasRef.current || sharing) return;
+    if (!milestone || !cardRenderOptions || !canvasRef.current || sharing) return;
     triggerHaptic('tap');
+    // Force-complete any active preview animations into crisp final static frame before capture
+    setForceStaticCard(true);
     setSharing(true);
     try {
-      drawMilestoneCardCanvas(canvasRef.current, {
-        milestoneDays: milestone.days,
-        milestoneLabel,
-        milestoneKind,
-        isSpecialRecognition: isSpecial,
-        milestoneTitle: milestone.badgeTitle,
-        reachedDate: milestone.reachedDate,
-        pointsAwarded: milestone.points,
-        includeName,
-        contactName: rawSavedName,
-        nickname,
-        relationshipTag,
-        totalDurationSeconds,
-        dateRangeLabel,
-        isStreakOnly,
-      });
+      drawMilestoneCardCanvas(canvasRef.current, cardRenderOptions);
       const filename = `call-analyzer-${milestoneFileSlug}-milestone.png`;
       const trackWord = isDays ? 'day streak' : 'talk time';
       const result = await shareMilestoneCardImage(canvasRef.current, {
@@ -229,30 +247,25 @@ export function ContactMilestoneModal({
   };
 
   const handleDownload = async () => {
-    if (!milestone || !canvasRef.current || saving) return;
+    if (!milestone || !cardRenderOptions || !canvasRef.current || saving) return;
     triggerHaptic('tap');
+    // Force-complete any active preview animations into crisp final static frame before capture
+    setForceStaticCard(true);
     setSaving(true);
     try {
-      drawMilestoneCardCanvas(canvasRef.current, {
-        milestoneDays: milestone.days,
-        milestoneLabel,
-        milestoneKind,
-        isSpecialRecognition: isSpecial,
-        milestoneTitle: milestone.badgeTitle,
-        reachedDate: milestone.reachedDate,
-        pointsAwarded: milestone.points,
-        includeName,
-        contactName: rawSavedName,
-        nickname,
-        relationshipTag,
-        totalDurationSeconds,
-        dateRangeLabel,
-        isStreakOnly,
-      });
+      drawMilestoneCardCanvas(canvasRef.current, cardRenderOptions);
       const delivery = await downloadMilestoneCardPng(
         canvasRef.current,
         `call-analyzer-${milestoneFileSlug}-milestone.png`,
       );
+      setSavedFeedback(true);
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+      savedTimerRef.current = window.setTimeout(() => {
+        setSavedFeedback(false);
+        savedTimerRef.current = null;
+      }, 2200);
       showNotice(
         delivery === 'native'
           ? 'PNG saved to Pictures/Call Analyzer - ETH.'
@@ -276,16 +289,16 @@ export function ContactMilestoneModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: prefersReducedMotion ? 0.1 : 0.16 }}
+          transition={{ duration: prefersReducedMotion ? 0.1 : 0.24, ease: [0.16, 1, 0.3, 1] }}
           onClick={onClose}
-          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#08246B]/60 dark:bg-black/75 p-0 sm:p-4 overscroll-contain"
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#08246B]/60 dark:bg-black/75 backdrop-blur-sm p-0 sm:p-4 overscroll-contain"
         >
           <motion.div
             key="contact-milestone-dialog"
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 20, scale: 0.97 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.96 }}
             animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.98 }}
-            transition={{ duration: prefersReducedMotion ? 0.12 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
+            transition={{ duration: prefersReducedMotion ? 0.12 : 0.32, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -376,7 +389,7 @@ export function ContactMilestoneModal({
                 </div>
               </div>
 
-              {/* Canvas Share Card Preview */}
+              {/* Motion-Graphics Share Card Preview + Offscreen Static 1080x1080 PNG Canvas */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-[#08246B] dark:text-white">
@@ -387,51 +400,38 @@ export function ContactMilestoneModal({
                     <span>Phone number never shown</span>
                   </span>
                 </div>
-                <div className="rounded-2xl overflow-hidden border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#0D1B3E] flex items-center justify-center">
+                <div className="rounded-2xl overflow-hidden border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#0D1B3E] flex items-center justify-center relative">
+                  {cardRenderOptions && (
+                    <MilestoneShareCardPreview
+                      options={cardRenderOptions}
+                      animationKey={`${milestone.id}-${openCycle}`}
+                      forceStatic={forceStaticCard}
+                      reducedMotion={Boolean(prefersReducedMotion)}
+                      ariaLabel={`${milestone.badgeTitle} share card preview`}
+                    />
+                  )}
                   <canvas
                     ref={canvasRef}
-                    className="w-full max-w-[260px] sm:max-w-[300px] aspect-square block"
-                    aria-label={`${milestone.badgeTitle} share card preview`}
+                    aria-hidden="true"
+                    className="hidden"
                   />
                 </div>
               </div>
 
               {/* Card Customization & Privacy Toggle */}
-              <div className="space-y-3 pt-1">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                      Include name
-                    </p>
-                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      {!rawSavedName
-                        ? 'No saved contact name — using tag or nickname instead'
-                        : 'Picked by default — toggle off to hide the contact name'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={includeName}
-                    aria-label="Include contact name on share card"
-                    disabled={!canIncludeRealName}
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      setIncludeName((prev) => !prev);
-                    }}
-                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-45 ${
-                      includeName && canIncludeRealName
-                        ? 'bg-[#FF6A00]'
-                        : 'bg-[#DDE4EA] dark:bg-[var(--dark-border)]'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                        includeName && canIncludeRealName ? 'translate-x-6' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
-                </div>
+              <div className="space-y-2.5 pt-1">
+                <CompactToggleRow
+                  label="Include name"
+                  infoTooltip={
+                    !rawSavedName
+                      ? 'No saved contact name — using tag or nickname instead.'
+                      : 'Picked by default — toggle off to hide the contact name on the card.'
+                  }
+                  checked={includeName && canIncludeRealName}
+                  disabled={!canIncludeRealName}
+                  ariaLabel="Include contact name on share card"
+                  onChange={setIncludeName}
+                />
 
                 <label className="block space-y-1">
                   <span className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
@@ -459,10 +459,29 @@ export function ContactMilestoneModal({
                 type="button"
                 disabled={saving}
                 onClick={() => void handleDownload()}
-                className="min-h-[44px] px-2.5 sm:px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] disabled:opacity-50 flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                className={`min-h-[44px] px-2.5 sm:px-3.5 py-2 rounded-xl border text-xs font-semibold disabled:opacity-50 flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 ${
+                  savedFeedback
+                    ? 'border-[#10B981] bg-[#10B981]/10 text-[#10B981]'
+                    : 'border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white hover:border-[#FF6A00]'
+                }`}
               >
-                <Download size={14} className="text-[#FF6A00] shrink-0" />
-                <span>{saving ? 'Saving…' : 'Save PNG'}</span>
+                {savedFeedback ? (
+                  <motion.span
+                    key="saved-check"
+                    initial={prefersReducedMotion ? false : { scale: 0.6, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="inline-flex items-center gap-1.5"
+                  >
+                    <Check size={14} className="text-[#10B981] shrink-0" />
+                    <span>Saved</span>
+                  </motion.span>
+                ) : (
+                  <>
+                    <Download size={14} className="text-[#FF6A00] shrink-0" />
+                    <span>{saving ? 'Saving…' : 'Save PNG'}</span>
+                  </>
+                )}
               </button>
 
               <div className="contents sm:flex sm:items-center sm:gap-2 sm:ml-auto">

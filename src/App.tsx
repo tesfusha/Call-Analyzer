@@ -48,6 +48,12 @@ import { OfflineIndicator } from '@/src/components/OfflineIndicator';
 import { ProfileEditModal } from '@/src/components/ProfileEditModal';
 import { ProfileSetupModal } from '@/src/components/ProfileSetupModal';
 import { PWAInstallButton } from '@/src/components/PWAInstallButton';
+import {
+  RecordScreenButton,
+  ScreenRecorderPolicyPrompt,
+  ScreenRecordingPill,
+  useScreenRecorder,
+} from '@/src/components/ScreenRecorderControl';
 import { useDesignVersion } from '@/src/preview/designVersion';
 import { VersionSwitcherBar } from '@/src/preview/VersionSwitcherBar';
 import { App as CapacitorApp } from '@capacitor/app';
@@ -204,10 +210,16 @@ import {
   useDiscardPrompt,
 } from '@/src/lib/backNavigation';
 import {
+  extractVersionHintFromApkName,
+  fetchLatestHostedApk,
+} from '@/src/lib/apkUploader';
+import {
   checkForAppUpdate,
   checkForAppUpdateDetailed,
   dismissUpdateVersionCode,
+  fetchFirestoreReleaseConfig,
   isUpdateCheckDue,
+  pauseUpdateForSession,
 } from '@/src/lib/updateChecker';
 import {
   getCallLogSyncPermissionStatus,
@@ -325,6 +337,7 @@ function AppShell() {
     checkEmailVerification,
     signOutAccount,
     isAdmin,
+    isDemoRecordingAccount,
     notificationsEnabled,
     deliverSystemNotification,
     popNotifications,
@@ -353,6 +366,7 @@ function AppShell() {
     reminderPrefs,
     activeBroadcasts,
     refreshActiveBroadcasts,
+    saveLatestReleaseConfig,
     notice,
     showNotice,
   } = useCalls();
@@ -365,6 +379,7 @@ function AppShell() {
   }, [designVersion]);
   const prefersReducedMotion = useReducedMotion();
   useLockBodyScroll(authPromptMode !== 'closed');
+  const screenRecorder = useScreenRecorder(isAdmin);
 
   const [activeTab, setActiveTab] = useState<TabKey>('calls');
   const [pendingNavTab, setPendingNavTab] = useState<TabKey | null>(null);
@@ -511,13 +526,42 @@ function AppShell() {
     };
   }, [authUser?.uid, authUser?.emailVerified, notifyUpdateAvailableSystem]);
 
-  const handleDismissUpdate = useCallback(() => {
+  const handleDismissUpdate = useCallback((force = false) => {
     setUpdateNotice((prev) => {
-      if (!prev || prev.mandatory) return prev;
+      if (!prev) return null;
+      if (prev.mandatory && !force) return prev;
       dismissUpdateVersionCode(prev.versionCode);
       return null;
     });
   }, []);
+
+  const handlePauseRequiredUpdate = useCallback(async () => {
+    const current = updateNotice;
+    if (!current || !isAdmin) return;
+    pauseUpdateForSession(current.versionCode);
+    setUpdateNotice(null);
+
+    if (!current.fromBroadcast && /^https:\/\//i.test(current.apkUrl)) {
+      try {
+        const cloud = await fetchFirestoreReleaseConfig({ preferServer: true });
+        if (cloud && cloud.versionCode >= current.versionCode) {
+          await saveLatestReleaseConfig({
+            versionCode: cloud.versionCode,
+            versionName: cloud.versionName,
+            apkUrl: cloud.apkUrl,
+            notes: cloud.notes,
+            mandatory: cloud.mandatory,
+            paused: true,
+          });
+          showNotice('Required update paused for all users. Resume anytime in Admin → Updates.', 'success');
+          return;
+        }
+      } catch {
+        // Session pause still keeps header unblocked for Admin
+      }
+    }
+    showNotice('Update prompt paused for this session.');
+  }, [isAdmin, saveLatestReleaseConfig, showNotice, updateNotice]);
 
   // Fast auto-sync & update check the moment internet reconnects
   useEffect(() => {
@@ -692,6 +736,40 @@ function AppShell() {
 
     showNotice(`You're up to date (v${APP_VERSION}).`, 'success');
   }, [activeBroadcasts, refreshActiveBroadcasts, showNotice]);
+
+  const handleDownloadAndroidApp = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showNotice('You are offline. Connect to the internet to download the Android APK.', 'warning');
+      return;
+    }
+
+    const [latestHosted, cloudRelease] = await Promise.all([
+      fetchLatestHostedApk().catch(() => null),
+      fetchFirestoreReleaseConfig({ preferServer: true }).catch(() => null),
+    ]);
+
+    const hostedUrl = latestHosted?.apkUrl?.trim() || '';
+    const cloudUrl = cloudRelease?.apkUrl?.trim() || '';
+    const isCloudRealApk = Boolean(cloudUrl && !/t\.me|telegram\.me/i.test(cloudUrl));
+    const apkUrl = hostedUrl || (isCloudRealApk ? cloudUrl : '');
+
+    if (!apkUrl) {
+      showNotice('Android APK is not hosted on the server yet. Please check back soon.', 'warning');
+      return;
+    }
+
+    const hint = latestHosted ? extractVersionHintFromApkName(latestHosted.fileName) : {};
+    setUpdateNotice({
+      versionCode: cloudRelease?.versionCode || hint.versionCode || APP_VERSION_CODE,
+      versionName: cloudRelease?.versionName || hint.versionName || APP_VERSION,
+      apkUrl,
+      notes:
+        cloudRelease?.notes ||
+        'Install Call Analyzer - ETH on Android for automatic call log sync, Dual-SIM spend tracking, and native caller reminders.',
+      mandatory: false,
+      actionLabel: 'Download APK',
+    });
+  }, [showNotice]);
 
   const visibleTabs = useMemo(() => {
     const labelMap: Record<TabKey, string> = {
@@ -962,14 +1040,12 @@ function AppShell() {
         return;
       }
       if (action.kind === 'settings-section' && action.settingsSection) {
-        if (!expandedSettingsSections.includes(action.settingsSection)) {
-          setExpandedSettingsSections([...expandedSettingsSections, action.settingsSection]);
-        }
+        setExpandedSettingsSections([action.settingsSection]);
         setActiveTab('settings');
         setVisitedTabs((prev) => (prev.has('settings') ? prev : new Set(prev).add('settings')));
       }
     },
-    [expandedSettingsSections, openAuthPrompt, setExpandedSettingsSections],
+    [openAuthPrompt, setExpandedSettingsSections],
   );
 
   const handleCloseGuide = useCallback(() => {
@@ -1008,7 +1084,7 @@ function AppShell() {
   ]);
 
   useEffect(() => {
-    if (authLoading || needsEmailVerification || isLocked || !activeAccount) return;
+    if (authLoading || needsEmailVerification || isLocked || !activeAccount || isDemoRecordingAccount) return;
     if (!isNativeCapacitor() || !hasNativeCallLogSyncPlugin()) return;
     let cancelled = false;
     const checkAndroidSetup = async () => {
@@ -1027,7 +1103,7 @@ function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, needsEmailVerification, isLocked, activeAccount]);
+  }, [authLoading, needsEmailVerification, isLocked, activeAccount, isDemoRecordingAccount]);
 
   const profileSetupUid =
     authUser?.uid ?? (isTelegramSession ? activeAccount?.uid ?? null : null);
@@ -1321,7 +1397,6 @@ function AppShell() {
       androidSetupOpen ||
       profileEditOpen ||
       profileSetupOpen ||
-      Boolean(updateNotice) ||
       authPromptMode !== 'closed';
     if (modalOpen) {
       setPullDistance(0);
@@ -1787,10 +1862,16 @@ function AppShell() {
           designVersion === 'v1.0.7' ||
           designVersion === 'v1.1.0' ? (
             <Suspense fallback={<TabLoadingFallback />}>
-              <LandingHeroV105 onOpenGuide={() => setGuideOpen(true)} />
+              <LandingHeroV105
+                onOpenGuide={() => setGuideOpen(true)}
+                onDownloadAndroidApp={handleDownloadAndroidApp}
+              />
             </Suspense>
           ) : (
-            <LandingHero onOpenGuide={() => setGuideOpen(true)} />
+            <LandingHero
+              onOpenGuide={() => setGuideOpen(true)}
+              onDownloadAndroidApp={handleDownloadAndroidApp}
+            />
           )}
         </main>
 
@@ -1801,7 +1882,13 @@ function AppShell() {
 
         <Suspense fallback={null}>
           {guideOpen && <AppGuideModal open={guideOpen} onClose={handleCloseGuide} />}
-          {updateNotice && <UpdateNoticeModal update={updateNotice} onDismiss={handleDismissUpdate} />}
+          {updateNotice && (
+            <UpdateNoticeModal
+              update={updateNotice}
+              onDismiss={handleDismissUpdate}
+              onPauseUpdate={isAdmin ? handlePauseRequiredUpdate : undefined}
+            />
+          )}
         </Suspense>
         <OfflineIndicator
           isOfflineOverride={syncStatus === 'offline'}
@@ -2120,11 +2207,17 @@ function AppShell() {
           isDark ? 'bg-[#111214]' : 'bg-white dark:bg-[var(--dark-surface)]'
         }`}
       >
-        <div className="min-h-[56px] px-3 sm:px-4 py-1.5 flex items-center justify-between gap-1.5">
+        <div
+          className={`min-h-[56px] px-3 sm:px-4 py-1.5 ${
+            isAdmin && screenRecorder.isSupported
+              ? 'flex items-center justify-between gap-1.5 min-[420px]:grid min-[420px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'
+              : 'flex items-center justify-between gap-1.5'
+          }`}
+        >
           <div className="flex items-center gap-2 min-w-0">
             <BrandLogo size={32} />
             <div className="min-w-0">
-              <span className="block text-[14px] font-bold tracking-tight text-[#08246B] dark:text-white leading-tight">
+              <span className="block text-[14px] font-bold tracking-tight text-[#08246B] dark:text-white leading-tight truncate">
                 Call Analyzer - ETH
               </span>
               {dateHeaderStyle === 'header' && (
@@ -2141,7 +2234,19 @@ function AppShell() {
               )}
             </div>
           </div>
-          <div className="flex items-center gap-0.5 shrink-0">
+          {isAdmin && screenRecorder.isSupported && (
+            <div className="flex justify-center shrink-0">
+              <RecordScreenButton
+                compact
+                isRecording={screenRecorder.isRecording}
+                isStarting={screenRecorder.isStarting}
+                elapsedSeconds={screenRecorder.elapsedSeconds}
+                onStart={() => void screenRecorder.startRecording()}
+                onStop={screenRecorder.stopRecording}
+              />
+            </div>
+          )}
+          <div className="flex items-center justify-end gap-0.5 shrink-0">
             {(pinEnabled || biometricUnlockEnabled) && (
               <button
                 type="button"
@@ -2229,6 +2334,17 @@ function AppShell() {
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 ca-main-pb md:pb-8 overflow-x-clip">
+        {isAdmin && screenRecorder.isSupported && (
+          <header className="hidden md:flex sticky top-0 z-20 w-full h-12 px-6 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white/95 dark:bg-[var(--dark-surface)]/95 backdrop-blur-sm items-center justify-center">
+            <RecordScreenButton
+              isRecording={screenRecorder.isRecording}
+              isStarting={screenRecorder.isStarting}
+              elapsedSeconds={screenRecorder.elapsedSeconds}
+              onStart={() => void screenRecorder.startRecording()}
+              onStop={screenRecorder.stopRecording}
+            />
+          </header>
+        )}
         {pullDistance > 8 && (
           <div
             aria-hidden="true"
@@ -2295,7 +2411,7 @@ function AppShell() {
           )}
 
           {visitedTabs.has('calls') && (
-            <div className={activeTab === 'calls' ? 'block' : 'hidden'}>
+            <div className={activeTab === 'calls' ? 'block ca-view-enter' : 'hidden'}>
               {dateHeaderStyle === 'calls-strip' && (
                 <button
                   type="button"
@@ -2331,7 +2447,7 @@ function AppShell() {
             </div>
           )}
           {visitedTabs.has('analytics') && (
-            <div className={activeTab === 'analytics' ? 'block' : 'hidden'}>
+            <div className={activeTab === 'analytics' ? 'block ca-view-enter' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
                 <AnalyticsTab
                   isActive={activeTab === 'analytics'}
@@ -2344,7 +2460,7 @@ function AppShell() {
             </div>
           )}
           {visitedTabs.has('usage') && (
-            <div className={activeTab === 'usage' ? 'block' : 'hidden'}>
+            <div className={activeTab === 'usage' ? 'block ca-view-enter' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
                 <UsageTab
                   isActive={activeTab === 'usage'}
@@ -2355,7 +2471,7 @@ function AppShell() {
             </div>
           )}
           {visitedTabs.has('calendar') && (
-            <div className={activeTab === 'calendar' ? 'block' : 'hidden'}>
+            <div className={activeTab === 'calendar' ? 'block ca-view-enter' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
                 <EthiopianCalendarView
                   isActive={activeTab === 'calendar'}
@@ -2366,14 +2482,14 @@ function AppShell() {
             </div>
           )}
           {!isAdmin && visitedTabs.has('career') && (
-            <div className={activeTab === 'career' ? 'block' : 'hidden'}>
+            <div className={activeTab === 'career' ? 'block ca-view-enter' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
                 <CareerTab isActive={activeTab === 'career'} />
               </Suspense>
             </div>
           )}
           {visitedTabs.has('settings') && (
-            <div className={activeTab === 'settings' ? 'block' : 'hidden'}>
+            <div className={activeTab === 'settings' ? 'block ca-view-enter' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
                 <SettingsTab
                   isActive={activeTab === 'settings'}
@@ -2385,6 +2501,7 @@ function AppShell() {
                   onOpenProfileEdit={handleOpenProfileEdit}
                   onSelectContact={handleSelectContact}
                   onCheckForUpdates={handleManualUpdateCheck}
+                  onDownloadAndroidApp={handleDownloadAndroidApp}
                   onHardRefresh={handleHardRefreshAll}
                   isHardRefreshing={refreshPillPhase === 'refreshing'}
                 />
@@ -2392,7 +2509,7 @@ function AppShell() {
             </div>
           )}
           {isAdmin && visitedTabs.has('admin') && (
-            <div className={activeTab === 'admin' ? 'block' : 'hidden'}>
+            <div className={activeTab === 'admin' ? 'block ca-view-enter' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
                 <AdminTab isActive={activeTab === 'admin'} />
               </Suspense>
@@ -2492,7 +2609,13 @@ function AppShell() {
           />
         )}
 
-        {updateNotice && <UpdateNoticeModal update={updateNotice} onDismiss={handleDismissUpdate} />}
+        {updateNotice && (
+          <UpdateNoticeModal
+            update={updateNotice}
+            onDismiss={handleDismissUpdate}
+            onPauseUpdate={isAdmin ? handlePauseRequiredUpdate : undefined}
+          />
+        )}
 
         {helpSupportOpen && (
           <HelpSupportModal
@@ -2659,6 +2782,17 @@ function AppShell() {
       </AnimatePresence>
 
       <DiscardChangesModal prompt={discardPrompt} />
+
+      {isAdmin && screenRecorder.isRecording && (
+        <ScreenRecordingPill
+          elapsedSeconds={screenRecorder.elapsedSeconds}
+          onStop={screenRecorder.stopRecording}
+        />
+      )}
+
+      {isAdmin && screenRecorder.policyBlocked && (
+        <ScreenRecorderPolicyPrompt onClose={screenRecorder.clearPolicyBlocked} />
+      )}
 
       <AnimatePresence>
         {notice && (

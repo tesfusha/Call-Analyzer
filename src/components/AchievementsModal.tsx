@@ -104,7 +104,7 @@ const LIST_PAGE_STEP = 12;
   const [pointsLimit, setPointsLimit] = useState(INITIAL_LIST_LIMIT);
   const [contactsLimit, setContactsLimit] = useState(INITIAL_LIST_LIMIT);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
-  const [expandedContacts, setExpandedContacts] = useState<Record<string, boolean>>({});
+  const [expandedContactKey, setExpandedContactKey] = useState<string | null>(null);
   const [shareMilestone, setShareMilestone] = useState<ContactMilestoneRecord | null>(null);
 
   useEffect(() => {
@@ -114,7 +114,7 @@ const LIST_PAGE_STEP = 12;
       setPointsLimit(INITIAL_LIST_LIMIT);
       setContactsLimit(INITIAL_LIST_LIMIT);
       setHowItWorksOpen(false);
-      setExpandedContacts({});
+      setExpandedContactKey(null);
       setShareMilestone(null);
     }
   }, [open, initialTab]);
@@ -613,33 +613,24 @@ const LIST_PAGE_STEP = 12;
                     </div>
                   ) : (() => {
                     const visibleStatuses = topContactStatuses.slice(0, contactsLimit);
-                    const allVisibleExpanded =
-                      visibleStatuses.length > 0 &&
-                      visibleStatuses.every((s) => Boolean(expandedContacts[s.contactKey]));
                     return (
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2 px-1">
                         <h3 className="text-xs font-bold text-[#08246B] dark:text-white">
                           Individual Contact Status ({topContactStatuses.length})
                         </h3>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('tap');
-                            if (allVisibleExpanded) {
-                              setExpandedContacts({});
-                            } else {
-                              const next: Record<string, boolean> = {};
-                              visibleStatuses.forEach((s) => {
-                                next[s.contactKey] = true;
-                              });
-                              setExpandedContacts(next);
-                            }
-                          }}
-                          className="min-h-[28px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
-                        >
-                          {allVisibleExpanded ? 'Collapse all' : 'Expand all'}
-                        </button>
+                        {expandedContactKey !== null && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              setExpandedContactKey(null);
+                            }}
+                            className="min-h-[28px] px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
+                          >
+                            Collapse
+                          </button>
+                        )}
                       </div>
 
                       <div className="rounded-2xl border border-[#DDE4EA] dark:border-[var(--dark-border)] divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] overflow-hidden bg-white dark:bg-[var(--dark-canvas)]">
@@ -656,7 +647,7 @@ const LIST_PAGE_STEP = 12;
                           const activeTrackBadges =
                             contactTrack === 'days' ? status.dayBadges : status.badges;
                           const canOpen = Boolean(onSelectContact);
-                          const isExpanded = Boolean(expandedContacts[status.contactKey]);
+                          const isExpanded = expandedContactKey === status.contactKey;
                           const showEncouragement =
                             alertTypePrefs.streakEncouragementEnabled !== false &&
                             Boolean(status.streakEncouragementText);
@@ -667,10 +658,9 @@ const LIST_PAGE_STEP = 12;
                                 aria-expanded={isExpanded}
                                 onClick={() => {
                                   triggerHaptic('tap');
-                                  setExpandedContacts((prev) => ({
-                                    ...prev,
-                                    [status.contactKey]: !prev[status.contactKey],
-                                  }));
+                                  setExpandedContactKey((prev) =>
+                                    prev === status.contactKey ? null : status.contactKey,
+                                  );
                                 }}
                                 className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                               >

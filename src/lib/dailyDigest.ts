@@ -3,9 +3,9 @@ import type { CalendarLang, UpcomingHoliday } from '@/src/lib/ethiopianCalendar'
 import { isPhoneLikeName } from '@/src/lib/format';
 import type { CallRecord } from '@/src/types/call';
 
-export const DEFAULT_MORNING_SUMMARY_HOUR = 8;
+export const DEFAULT_MORNING_SUMMARY_HOUR = 2;
 export const DEFAULT_HOLIDAY_NOTIFICATION_HOUR = 7;
-export const MIN_MORNING_SUMMARY_HOUR = 5;
+export const MIN_MORNING_SUMMARY_HOUR = 2;
 export const MAX_MORNING_SUMMARY_HOUR = 12;
 
 export type YesterdayCallSummary = {
@@ -200,7 +200,7 @@ export function buildHolidayUserGreeting(
 }
 
 /**
- * Computes the next local timestamp for a daily morning hour (e.g., 8:00 AM).
+ * Computes the next local timestamp for a daily morning hour (e.g., 2:00 AM).
  */
 export function computeNextMorningTriggerMs(
   hour: number = DEFAULT_MORNING_SUMMARY_HOUR,

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, Clock } from 'lucide-react';
+import { CompactSegmentedPills } from '@/src/components/CompactSegmentedPills';
 import { DatePickerField } from '@/src/components/DateTimePicker';
 import { triggerHaptic } from '@/src/lib/haptics';
 import {
@@ -125,11 +126,6 @@ export function SimpleScheduleTimePicker({
     { key: 'tomorrow', label: 'Tomorrow 9 AM', getTs: () => tomorrowAtHour(9) },
   ];
 
-  const inactiveBtn =
-    variant === 'inset'
-      ? 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]/70'
-      : 'bg-white dark:bg-[var(--dark-surface)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]/70';
-
   const cardSurface =
     variant === 'inset'
       ? 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)]'
@@ -140,47 +136,40 @@ export function SimpleScheduleTimePicker({
       ? 'bg-white dark:bg-[var(--dark-surface)] border-[#DDE4EA] dark:border-[var(--dark-border)]'
       : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)]';
 
+  const pillSurface = variant === 'inset' ? 'inset' : 'card';
+  const innerPillSurface = variant === 'inset' ? 'card' : 'inset';
+
   return (
     <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {presets.map((preset) => {
-          const isSelected = activePreset === preset.key && !customOpen;
-          return (
-            <button
-              key={preset.key}
-              type="button"
-              onClick={() => {
-                triggerHaptic('tap');
-                setActivePreset(preset.key);
-                setCustomOpen(false);
-                onChange(toDateTimeLocalValue(preset.getTs()));
-              }}
-              className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap transition-colors ${
-                isSelected ? 'bg-[#FF6A00] border-[#FF6A00] text-white' : inactiveBtn
-              }`}
-            >
-              {preset.label}
-            </button>
-          );
-        })}
-
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic('tap');
+      <CompactSegmentedPills
+        ariaLabel="Quick schedule time presets"
+        surface={pillSurface}
+        fullWidth
+        value={customOpen ? 'custom' : activePreset}
+        onChange={(nextKey) => {
+          if (nextKey === 'custom') {
             setActivePreset('custom');
-            setCustomOpen((prev) => !prev);
-          }}
-          className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors ${
-            customOpen || activePreset === 'custom'
-              ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
-              : inactiveBtn
-          }`}
-        >
-          <Calendar size={13} className="shrink-0" />
-          Custom
-        </button>
-      </div>
+            setCustomOpen((prev) => (activePreset === 'custom' ? !prev : true));
+            return;
+          }
+          const found = presets.find((p) => p.key === nextKey);
+          if (!found) return;
+          setActivePreset(found.key);
+          setCustomOpen(false);
+          onChange(toDateTimeLocalValue(found.getTs()));
+        }}
+        options={[
+          ...presets.map((preset) => ({
+            value: preset.key as PresetKey,
+            label: preset.label,
+          })),
+          {
+            value: 'custom' as PresetKey,
+            label: 'Custom',
+            leading: <Calendar size={11} className="shrink-0" />,
+          },
+        ]}
+      />
 
       {customOpen && (
         <div
@@ -307,49 +296,29 @@ export function SimpleScheduleTimePicker({
                 </div>
               </div>
 
-              <div className={`grid grid-cols-2 p-0.5 rounded-xl border shrink-0 ${innerControl}`}>
-                {(['AM', 'PM'] as const).map((period) => {
-                  const active = (period === 'PM') === isPm;
-                  return (
-                    <button
-                      key={period}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        setPeriod(period === 'PM');
-                      }}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                        active
-                          ? 'bg-[#FF6A00] text-white'
-                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                      }`}
-                    >
-                      {period}
-                    </button>
-                  );
-                })}
-              </div>
+              <CompactSegmentedPills
+                ariaLabel="AM or PM"
+                surface={innerPillSurface}
+                value={isPm ? 'PM' : 'AM'}
+                onChange={(period) => setPeriod(period === 'PM')}
+                options={[
+                  { value: 'AM', label: 'AM' },
+                  { value: 'PM', label: 'PM' },
+                ]}
+              />
             </div>
 
-            <div className="grid grid-cols-4 gap-1.5 pt-0.5">
-              {[0, 15, 30, 45].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('tap');
-                    setMinuteVal(m);
-                  }}
-                  className={`min-h-[34px] rounded-lg border text-xs font-mono font-semibold tabular-nums transition-colors ${
-                    minute === m
-                      ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
-                      : `${innerControl} text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white`
-                  }`}
-                >
-                  :{pad2(m)}
-                </button>
-              ))}
-            </div>
+            <CompactSegmentedPills
+              ariaLabel="Quick minutes"
+              surface={innerPillSurface}
+              fullWidth
+              value={String(minute)}
+              onChange={(m) => setMinuteVal(Number(m))}
+              options={[0, 15, 30, 45].map((m) => ({
+                value: String(m),
+                label: `:${pad2(m)}`,
+              }))}
+            />
           </div>
         </div>
       )}

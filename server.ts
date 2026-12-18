@@ -5,7 +5,10 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
-import { registerTelegramBotRoutes, stopTelegramBotPolling } from './server/telegramBot';
+import { APP_CONTACT_EMAIL } from './src/lib/appInfo.ts';
+import { registerApkHostingRoutes } from './server/apkHosting.ts';
+import { registerPromoReferenceRoutes } from './server/promoReferenceAnalyzer.ts';
+import { registerTelegramBotRoutes, stopTelegramBotPolling } from './server/telegramBot.ts';
 
 function parseCliFlag(flag: string): string | undefined {
   const args = process.argv.slice(2);
@@ -200,9 +203,12 @@ async function verifyFirebaseBearer(req: AuthedRequest, res: Response, next: Nex
       return;
     }
 
-    const isAdmin = await verifyAdminDoc(account.localId, idToken);
+    const normalizedEmail = (account.email ?? '').trim().toLowerCase();
+    const isBootstrappedAdmin =
+      normalizedEmail.length > 0 && normalizedEmail === APP_CONTACT_EMAIL.toLowerCase();
+    const isAdmin = isBootstrappedAdmin || (await verifyAdminDoc(account.localId, idToken));
     if (!isAdmin) {
-      res.status(401).json({ error: 'Admin access is required to generate promo voice narration.' });
+      res.status(401).json({ error: 'Admin access is required for this action.' });
       return;
     }
 
@@ -434,7 +440,14 @@ async function startServer(): Promise<void> {
     res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb()');
     next();
   });
-  app.use(express.json({ limit: '64kb' }));
+  const defaultJsonParser = express.json({ limit: '64kb' });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.path === '/api/admin/promo/analyze-reference') {
+      next();
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
 
   const allowedCorsOrigins = new Set<string>([
     'https://localhost',
@@ -468,7 +481,7 @@ async function startServer(): Promise<void> {
     if (origin && allowedCorsOrigins.has(origin)) {
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Origin', origin);
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
       res.setHeader('Access-Control-Max-Age', '86400');
     }
@@ -2048,6 +2061,16 @@ async function startServer(): Promise<void> {
       });
     }
   });
+
+  // =========================================================================
+  // ADMIN APK DISTRIBUTION HOSTING (Chunked Upload + Public Download)
+  // =========================================================================
+  registerApkHostingRoutes(app, verifyFirebaseBearer);
+
+  // =========================================================================
+  // ADMIN PROMO REFERENCE VIDEO ANALYZER (Gemini Multimodal Storyboard)
+  // =========================================================================
+  registerPromoReferenceRoutes(app, verifyFirebaseBearer, getGeminiClient);
 
   // =========================================================================
   // STANDALONE TELEGRAM BOT (Webhook + Admin Controls + Dev Polling)

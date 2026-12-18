@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Calendar, Globe, ShieldCheck, Wallet } from 'lucide-react';
+import { Calendar, Download, Globe, Loader2, ShieldCheck, Wallet } from 'lucide-react';
 import { AuthForm } from '@/src/components/AuthForm';
+import { isNativeCapacitor } from '@/src/lib/capacitor';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import { uiLangToCalendarLang } from '@/src/lib/i18n';
 import { useCalls } from '@/src/store/CallsContext';
@@ -31,13 +33,17 @@ const COMPACT_HIGHLIGHTS = [
 
 export function LandingHero({
   onOpenGuide: _onOpenGuide,
+  onDownloadAndroidApp,
 }: {
   onOpenGuide: () => void;
+  onDownloadAndroidApp?: () => Promise<void>;
 }) {
   const { uiLang, setUiLang } = useCalls();
   const prefersReducedMotion = useReducedMotion();
+  const [downloadingApp, setDownloadingApp] = useState(false);
   const isAm = uiLang === 'am';
   const todayEc = formatEthiopianShort(new Date(), uiLangToCalendarLang(uiLang));
+  const showWebApkButton = !isNativeCapacitor() && Boolean(onDownloadAndroidApp);
 
   return (
     <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 py-2 sm:py-6">
@@ -127,6 +133,40 @@ export function LandingHero({
               );
             })}
           </div>
+
+          {showWebApkButton && (
+            <div className="pt-2 flex justify-center lg:justify-start">
+              <button
+                type="button"
+                disabled={downloadingApp}
+                onClick={async () => {
+                  if (!onDownloadAndroidApp || downloadingApp) return;
+                  setDownloadingApp(true);
+                  try {
+                    await onDownloadAndroidApp();
+                  } finally {
+                    setDownloadingApp(false);
+                  }
+                }}
+                className="group min-h-[40px] px-4 py-2 rounded-xl border border-[#FF6A00]/40 bg-[#FFF0E6]/70 dark:bg-[#FF6A00]/15 hover:bg-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white hover:text-white inline-flex items-center gap-2 transition-colors disabled:opacity-60"
+              >
+                {downloadingApp ? (
+                  <Loader2 size={14} className="animate-spin text-[#FF6A00] group-hover:text-white transition-colors" />
+                ) : (
+                  <Download size={14} className="text-[#FF6A00] group-hover:text-white transition-colors" />
+                )}
+                <span>
+                  {downloadingApp
+                    ? isAm
+                      ? 'በመፈለግ ላይ...'
+                      : 'Checking APK...'
+                    : isAm
+                      ? 'የአንድሮይድ መተግበሪያን (APK) ያውርዱ'
+                      : 'Get Android App (APK)'}
+                </span>
+              </button>
+            </div>
+          )}
         </motion.section>
 
         {/* Primary Focal Anchor: Compact, Organized Sign-In Card */}

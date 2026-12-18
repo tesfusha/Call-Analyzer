@@ -719,7 +719,7 @@ function sanitiseImportedSettings(raw: unknown): BackupSettingsSnapshot | null {
         : 3,
       eventLeadDays: Math.max(0, Math.min(60, Number.isFinite(eventLead) ? Math.round(eventLead) : 7)),
       quietContactDays: Math.max(3, Math.min(180, Number.isFinite(quietDays) ? Math.round(quietDays) : 30)),
-      quietHoursEnabled: Boolean(r.quietHoursEnabled),
+      quietHoursEnabled: false,
       quietStartHour: Math.max(0, Math.min(23, Number.isFinite(quietStart) ? Math.round(quietStart) : 22)),
       quietEndHour: Math.max(0, Math.min(23, Number.isFinite(quietEnd) ? Math.round(quietEnd) : 7)),
     };
@@ -751,8 +751,8 @@ function sanitiseImportedSettings(raw: unknown): BackupSettingsSnapshot | null {
         : 30,
       morningSummary: typeof a.morningSummary === 'boolean' ? a.morningSummary : true,
       morningSummaryHour: Number.isFinite(rawMorningHour)
-        ? Math.max(5, Math.min(12, Math.round(rawMorningHour)))
-        : 8,
+        ? Math.max(2, Math.min(12, Math.round(rawMorningHour)))
+        : 2,
       unansweredOutgoingReminderEnabled:
         typeof a.unansweredOutgoingReminderEnabled === 'boolean'
           ? a.unansweredOutgoingReminderEnabled
@@ -802,6 +802,7 @@ function sanitiseImportedSettings(raw: unknown): BackupSettingsSnapshot | null {
     hasAny = true;
   }
   if (
+    obj.fontSizeScale === 'small' ||
     obj.fontSizeScale === 'default' ||
     obj.fontSizeScale === 'large' ||
     obj.fontSizeScale === 'xlarge'

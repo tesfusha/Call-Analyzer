@@ -167,7 +167,15 @@ import {
   triageUnreturnedMissedCalls,
   typicalIntervalDays,
 } from '@/src/lib/reminders';
-import { sanitizeAlertTypePrefs } from '@/src/store/sanitizers';
+import {
+  buildMilestoneCardDisplayModel,
+  formatAnimatedMilestoneCounter,
+  parseAnimatedMilestoneLabel,
+} from '@/src/lib/milestoneShare';
+import {
+  sanitizeAlertTypePrefs,
+  sanitizeExpandedSettingsSections,
+} from '@/src/store/sanitizers';
 import {
   buildScheduleDeliveryKey,
   formatScheduledCountdown,
@@ -461,6 +469,19 @@ test('update manifest validator rejects insecure HTTP URLs and accepts valid HTT
   assert.ok(valid);
   assert.equal(valid.versionCode, 22);
   assert.equal(valid.versionName, '1.0.10');
+  assert.equal(valid.paused, false);
+
+  const pausedManifest = parseUpdateManifest({
+    versionCode: 25,
+    versionName: '1.0.11',
+    apkUrl: 'https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.11.apk',
+    notes: 'Paused mandatory release',
+    mandatory: true,
+    paused: true,
+  });
+  assert.ok(pausedManifest);
+  assert.equal(pausedManifest.mandatory, true);
+  assert.equal(pausedManifest.paused, true);
 });
 
 test('release v1.0.10 Build 24 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
@@ -1639,7 +1660,9 @@ test('Firebase startup testConnection distinguishes real config errors from tran
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase-applet-config.json'), 'utf8'));
   assert.equal(cfg.projectId, 'call-analyzer---eth');
   assert.ok(cfg.apiKey && cfg.apiKey.length > 10);
-  assert.equal(cfg.firestoreDatabaseId, '(default)');
+  assert.ok(
+    typeof cfg.firestoreDatabaseId === 'string' && cfg.firestoreDatabaseId.trim().length > 0,
+  );
 
   const firebaseSrc = fs.readFileSync(path.join(ROOT, 'src/lib/firebase.ts'), 'utf8');
   assert.match(firebaseSrc, /hasValidFirebaseConfig/);
@@ -1918,6 +1941,22 @@ test('Contacts support explicit Primary/Secondary phone ordering and add/edit/de
   assert.match(modal, /Make Secondary/);
   assert.match(modal, /Confirm delete/);
   assert.match(modal, /Add number/);
+
+  const overviewStart = modal.indexOf("activeCategory === 'overview'");
+  const profileStart = modal.indexOf("activeCategory === 'profile'");
+  assert.ok(overviewStart > 0 && profileStart > overviewStart);
+  const overviewSlice = modal.slice(overviewStart, profileStart);
+  assert.equal(overviewSlice.includes('Phone Numbers Manager'), false);
+  assert.equal(overviewSlice.includes('handleSaveEditedPhone'), false);
+  assert.equal(overviewSlice.includes('handleAddPhoneSubmit'), false);
+  assert.equal(overviewSlice.includes('Make Primary'), false);
+
+  const profileSlice = modal.slice(profileStart);
+  assert.match(profileSlice, /Phone Numbers/);
+  assert.match(profileSlice, /Make Primary/);
+  assert.match(profileSlice, /Make Secondary/);
+  assert.match(profileSlice, /Confirm delete/);
+  assert.match(profileSlice, /Add number/);
 
   const formModal = fs.readFileSync(path.join(ROOT, 'src/components/SavedContactFormModal.tsx'), 'utf8');
   assert.match(formModal, /Add secondary phone number/);
@@ -2287,16 +2326,16 @@ test('Usage page Option B improvements: filtered SIM stats, per-contact search &
   assert.match(usageTabSrc, /simStats\(filtered\)/);
   assert.match(usageTabSrc, /usageContactSearch/);
   assert.match(usageTabSrc, /contact\.calls\.slice\(0,\s*10\)/);
-  assert.match(usageTabSrc, /bundleInsightsOpen/);
+  assert.match(usageTabSrc, /openUsageSection === 'bundle_insights'/);
   assert.match(usageTabSrc, /Emergency Hotlines/);
   assert.match(usageTabSrc, /Carrier USSD Codes/);
   assert.doesNotMatch(usageTabSrc, /Merge Two Numbers Into One Contact/);
 
   // Ensure active SIM bundle cards appear before the collapsible 30-day split & savings card
   const bundleCardsIdx = usageTabSrc.indexOf('computeBundleStatus(sim, bundle');
-  const collapsibleInsightsIdx = usageTabSrc.indexOf('bundleInsightsOpen');
+  const collapsibleInsightsIdx = usageTabSrc.indexOf("openUsageSection === 'bundle_insights'");
   assert.ok(bundleCardsIdx > 0 && collapsibleInsightsIdx > 0);
-  // Second occurrence of bundleInsightsOpen is the rendered JSX card
+  // Ensure the rendered JSX card comes after active SIM bundle cards
   const renderedInsightsIdx = usageTabSrc.indexOf('30-Day Carrier Split & Savings Tips');
   assert.ok(renderedInsightsIdx > bundleCardsIdx);
 
@@ -2421,14 +2460,20 @@ test('Mobile bottom nav supports Classic dock plus 3 Floating Pill modes with sc
   assert.match(navSrc, /rounded-full/);
 
   const settingsSrc = fs.readFileSync(path.join(ROOT, 'src/components/SettingsTab.tsx'), 'utf8');
-  assert.match(settingsSrc, /Bottom Nav Bar/);
-  assert.match(settingsSrc, /'classic'/);
-  assert.match(settingsSrc, /'floating'/);
-  assert.match(settingsSrc, /'auto-hide'/);
-  assert.match(settingsSrc, /'compact-scroll'/);
-  assert.match(settingsSrc, /Pill Labels/);
-  assert.match(settingsSrc, /With Labels/);
-  assert.match(settingsSrc, /Icons Only/);
+  assert.match(settingsSrc, /<AppearanceCompactPanel \/>/);
+
+  const appearanceSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/AppearanceCompactPanel.tsx'),
+    'utf8',
+  );
+  assert.match(appearanceSrc, /Bottom Nav Bar/);
+  assert.match(appearanceSrc, /'classic'/);
+  assert.match(appearanceSrc, /'floating'/);
+  assert.match(appearanceSrc, /'auto-hide'/);
+  assert.match(appearanceSrc, /'compact-scroll'/);
+  assert.match(appearanceSrc, /Pill Labels/);
+  assert.match(appearanceSrc, /With Labels/);
+  assert.match(appearanceSrc, /Icons Only/);
 });
 
 test('Tab switching performance Option B: inactive freeze comparator, idle/pointer prefetch, startTransition, isolated scroll state, and Analytics chart stagger', () => {
@@ -3342,4 +3387,374 @@ test('native Google Sign-In guards against stale google-services.json project mi
   assert.match(authFormSrc, /Set Cloud Run Server URL/);
   assert.match(authFormSrc, /testApiServerHealth/);
   assert.match(authFormSrc, /setConfiguredApiBaseUrl/);
+
+  const serverSrc = fs.readFileSync(path.join(ROOT, 'server.ts'), 'utf8');
+  assert.match(serverSrc, /\.\/server\/telegramBot\.ts/);
+  const botServerSrc = fs.readFileSync(path.join(ROOT, 'server/telegramBot.ts'), 'utf8');
+  assert.match(botServerSrc, /\.\.\/src\/lib\/telegramBotCore\.ts/);
+  const botCoreSrc = fs.readFileSync(path.join(ROOT, 'src/lib/telegramBotCore.ts'), 'utf8');
+  assert.doesNotMatch(botCoreSrc, /@\/src\//);
 });
+
+test('sanitizeExpandedSettingsSections enforces single-open accordion clamping', () => {
+  assert.deepEqual(sanitizeExpandedSettingsSections(['appearance', 'security', 'about']), [
+    'appearance',
+  ]);
+  assert.deepEqual(sanitizeExpandedSettingsSections(['invalid', 'backup', 'appearance']), [
+    'backup',
+  ]);
+  assert.deepEqual(sanitizeExpandedSettingsSections([]), []);
+  assert.deepEqual(sanitizeExpandedSettingsSections(null), []);
+});
+
+test('Compact mobile Settings uses sub-tabs, binary toggle switches, tight pill bars, and is saved to Admin Lab', () => {
+  const adminTabSrc = fs.readFileSync(path.join(ROOT, 'src/components/AdminTab.tsx'), 'utf8');
+  assert.doesNotMatch(adminTabSrc, /label:\s*'Admin Test'/);
+  assert.doesNotMatch(adminTabSrc, /AdminTestLab/);
+  assert.match(adminTabSrc, /'compact_settings_lab'/);
+  assert.match(adminTabSrc, /<AdminCompactSettingsLab \/>/);
+
+  const labSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/AdminCompactSettingsLab.tsx'),
+    'utf8',
+  );
+  assert.match(labSrc, /375px Mobile/);
+  assert.match(labSrc, /<AppearanceCompactPanel \/>/);
+
+  const appearanceSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/AppearanceCompactPanel.tsx'),
+    'utf8',
+  );
+  assert.match(appearanceSrc, /Look &amp; Text/);
+  assert.match(appearanceSrc, /Layout &amp; Feedback/);
+  assert.match(appearanceSrc, /label="Theme"/);
+  assert.match(appearanceSrc, /label="Font Size"/);
+  assert.match(appearanceSrc, /label: 'Std'/);
+  assert.match(appearanceSrc, /label="Font Family"/);
+  assert.match(appearanceSrc, /scrollable/);
+  assert.match(appearanceSrc, /CompactToggleSwitch/);
+  assert.doesNotMatch(appearanceSrc, /layout="stacked"/);
+
+  const settingsTabSrc = fs.readFileSync(path.join(ROOT, 'src/components/SettingsTab.tsx'), 'utf8');
+  assert.match(settingsTabSrc, /<AppearanceCompactPanel \/>/);
+  assert.match(settingsTabSrc, /InlineSettingRow/);
+  assert.match(settingsTabSrc, /SegmentedPillGroup/);
+  assert.match(settingsTabSrc, /CompactToggleSwitch/);
+  assert.doesNotMatch(settingsTabSrc, /layout="stacked"/);
+  assert.match(settingsTabSrc, /label="Lock Mode"/);
+  assert.match(settingsTabSrc, /label="Auto-Lock Timeout"/);
+  assert.match(settingsTabSrc, /label="Billing Mode"/);
+  assert.doesNotMatch(settingsTabSrc, /label="Alert Delay"/);
+  assert.doesNotMatch(settingsTabSrc, /label="Reconnect Goal"/);
+  assert.doesNotMatch(settingsTabSrc, /label="Morning Summary Time"/);
+  assert.doesNotMatch(settingsTabSrc, /label="Long-Gap Days"/);
+  assert.doesNotMatch(settingsTabSrc, /label="Overnight Quiet Hours"/);
+  assert.match(settingsTabSrc, /label="Calendar Display"/);
+  assert.match(settingsTabSrc, /label="Auto-Backup"/);
+  assert.match(settingsTabSrc, /SIMs &amp; Carriers/);
+  assert.match(settingsTabSrc, /Rates &amp; Budget/);
+  assert.match(settingsTabSrc, /Alert Types \(/);
+  assert.match(settingsTabSrc, /Sync &amp; Contacts/);
+  assert.match(settingsTabSrc, /Backup &amp; Reset/);
+  assert.match(settingsTabSrc, /label="App & Guide"/);
+  assert.match(settingsTabSrc, /label="Privacy & Policies"/);
+  assert.match(settingsTabSrc, /callanalyzer\.autoBackupFrequency\.v1/);
+
+  const toggleSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/CompactToggleSwitch.tsx'),
+    'utf8',
+  );
+  assert.match(toggleSrc, /role="switch"/);
+  assert.match(toggleSrc, /aria-checked=\{checked\}/);
+
+  const inlineRowSrc = fs.readFileSync(path.join(ROOT, 'src/components/InlineSettingRow.tsx'), 'utf8');
+  assert.match(inlineRowSrc, /flex items-center justify-between gap-2/);
+  assert.match(inlineRowSrc, /py-2\.5/);
+  assert.match(inlineRowSrc, /max-w-\[60%\]/);
+  assert.match(inlineRowSrc, /infoTooltip/);
+
+  const compactPillsSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/CompactSegmentedPills.tsx'),
+    'utf8',
+  );
+  assert.match(compactPillsSrc, /role="radiogroup"/);
+  assert.match(compactPillsSrc, /role="radio"/);
+  assert.match(compactPillsSrc, /px-2 py-1/);
+  assert.match(compactPillsSrc, /text-\[11px\]/);
+  assert.match(compactPillsSrc, /flex-nowrap overflow-x-auto no-scrollbar/);
+
+  const pillGroupSrc = fs.readFileSync(path.join(ROOT, 'src/components/SegmentedPillGroup.tsx'), 'utf8');
+  assert.match(pillGroupSrc, /CompactSegmentedPills/);
+
+  const indexCssSrc = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+  assert.match(indexCssSrc, /\[data-font-scale='small'\]\s*\{[\s\S]*?font-size:\s*14\.5px/);
+});
+
+test('Streak Milestone Share Card uses synced motion-graphics animations and clean static PNG export lock', () => {
+  // Animated counter interpolation
+  const parsedFiveDays = parseAnimatedMilestoneLabel('5 days');
+  assert.equal(parsedFiveDays.isNumeric, true);
+  assert.equal(parsedFiveDays.target, 5);
+  assert.equal(formatAnimatedMilestoneCounter(parsedFiveDays, 0), '0 days');
+  assert.equal(formatAnimatedMilestoneCounter(parsedFiveDays, 1), '5 days');
+
+  const parsedSpecial = parseAnimatedMilestoneLabel('1+ month');
+  assert.equal(formatAnimatedMilestoneCounter(parsedSpecial, 0), '0 month');
+  assert.equal(formatAnimatedMilestoneCounter(parsedSpecial, 1), '1+ month');
+
+  // Shared display model parity with static PNG canvas
+  const model = buildMilestoneCardDisplayModel({
+    milestoneDays: 5,
+    milestoneLabel: '5 days',
+    milestoneKind: 'days',
+    milestoneTitle: '5-Day Streak',
+    reachedDate: '2026-10-08',
+    pointsAwarded: 25,
+    includeName: true,
+    contactName: 'Ma Mamy',
+    totalDurationSeconds: 2 * 3600 + 46 * 60,
+    dateRangeLabel: 'Oct 4 – Oct 8',
+  });
+  assert.equal(model.appName, 'Call Analyzer - ETH');
+  assert.equal(model.headerDateLabel, '2026-10-08 · Meskerem 28, 2019 EC');
+  assert.equal(model.medallionMain, '5 days');
+  assert.equal(model.medallionSubLabel, 'DAY STREAK');
+  assert.equal(model.primaryLabel, 'Ma Mamy');
+  assert.equal(model.tagLabel, 'Verified Connection');
+  assert.equal(model.stats[0]?.value, '+25 pts');
+  assert.equal(model.stats[1]?.value, '5 days');
+  assert.equal(model.stats[2]?.value, '2h 46m');
+
+  // CSS keyframes, static-lock class, and prefers-reduced-motion support
+  const indexCssSrc = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+  assert.match(indexCssSrc, /@keyframes ca-ms-card-enter/);
+  assert.match(indexCssSrc, /420ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
+  assert.match(indexCssSrc, /@keyframes ca-ms-radar-wave/);
+  assert.match(indexCssSrc, /@keyframes ca-ms-ring-draw/);
+  assert.match(indexCssSrc, /700ms cubic-bezier\(0\.16, 1, 0\.3, 1\) 150ms forwards/);
+  assert.match(indexCssSrc, /@keyframes ca-ms-ring-glow-pulse/);
+  assert.match(indexCssSrc, /@keyframes ca-ms-stagger-up/);
+  assert.match(indexCssSrc, /\.ca-ms-static/);
+  assert.match(indexCssSrc, /@media \(prefers-reduced-motion: reduce\)/);
+
+  // Preview component staggered radar waves (0/120/240ms) and 80ms text/stats sequence
+  const previewSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/MilestoneShareCardPreview.tsx'),
+    'utf8',
+  );
+  assert.match(previewSrc, /delayMs:\s*0/);
+  assert.match(previewSrc, /delayMs:\s*120/);
+  assert.match(previewSrc, /delayMs:\s*240/);
+  assert.match(previewSrc, /'260ms'/);
+  assert.match(previewSrc, /'340ms'/);
+  assert.match(previewSrc, /'420ms'/);
+  assert.match(previewSrc, /'500ms'/);
+  assert.match(previewSrc, /TOTAL_SETTLE_MS\s*=\s*950/);
+
+  // Modal backdrop blur, force-static capture before export, and Save PNG checkmark feedback
+  const modalSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/ContactMilestoneModal.tsx'),
+    'utf8',
+  );
+  assert.match(modalSrc, /backdrop-blur-sm/);
+  assert.match(modalSrc, /setForceStaticCard\(true\)/);
+  assert.match(modalSrc, /savedFeedback/);
+  assert.match(modalSrc, /<span>Saved<\/span>/);
+});
+
+test('Unified mobile-first compact UI primitives are standardized across pages, modals, and Admin Lab', () => {
+  // 1. Canonical shared primitives exist and implement single-row mobile contracts
+  const compactToggleRowSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/CompactToggleRow.tsx'),
+    'utf8',
+  );
+  assert.match(compactToggleRowSrc, /InlineSettingRow/);
+  assert.match(compactToggleRowSrc, /CompactToggleSwitch/);
+
+  const accordionGroupSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/SingleOpenAccordionGroup.tsx'),
+    'utf8',
+  );
+  assert.match(accordionGroupSrc, /CollapsibleSection/);
+  assert.match(accordionGroupSrc, /defaultOpenId/);
+
+  // 2. Pages & filter bars use CompactSegmentedPills, InlineSettingRow, CompactToggleRow, SingleOpenAccordionGroup
+  for (const relPath of [
+    'src/components/DateRangePicker.tsx',
+    'src/components/CallsTab.tsx',
+    'src/components/SavedContactsSection.tsx',
+    'src/components/AnalyticsTab.tsx',
+    'src/components/UsageTab.tsx',
+  ]) {
+    const src = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+    assert.match(src, /CompactSegmentedPills/, `${relPath} should use CompactSegmentedPills`);
+  }
+  assert.match(
+    fs.readFileSync(path.join(ROOT, 'src/components/CallsTab.tsx'), 'utf8'),
+    /CompactToggleRow/,
+  );
+  assert.match(
+    fs.readFileSync(path.join(ROOT, 'src/components/SavedContactsSection.tsx'), 'utf8'),
+    /SingleOpenAccordionGroup/,
+  );
+
+  // 3. Modals & drawers use unified compact primitives
+  for (const relPath of [
+    'src/components/SavedContactFormModal.tsx',
+    'src/components/SpecialEventsEditor.tsx',
+    'src/components/CallDetailModal.tsx',
+    'src/components/ContactDetailModal.tsx',
+    'src/components/SimpleScheduleTimePicker.tsx',
+    'src/components/RemindersModal.tsx',
+  ]) {
+    const src = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+    assert.match(src, /CompactSegmentedPills/, `${relPath} should use CompactSegmentedPills`);
+  }
+  for (const relPath of [
+    'src/components/SavedContactFormModal.tsx',
+    'src/components/CallDetailModal.tsx',
+    'src/components/ContactDetailModal.tsx',
+    'src/components/ContactMilestoneModal.tsx',
+  ]) {
+    const src = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+    assert.match(src, /CompactToggleRow/, `${relPath} should use CompactToggleRow`);
+  }
+
+  // 4. Admin Promo & Lab views use unified compact primitives
+  for (const relPath of [
+    'src/components/AdminCompactSettingsLab.tsx',
+    'src/components/AdminPopToastStyleLab.tsx',
+    'src/components/AdminTab.tsx',
+  ]) {
+    const src = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+    assert.match(src, /CompactSegmentedPills/, `${relPath} should use CompactSegmentedPills`);
+    assert.match(src, /InlineSettingRow/, `${relPath} should use InlineSettingRow`);
+  }
+  assert.match(
+    fs.readFileSync(path.join(ROOT, 'src/components/AdminPopToastStyleLab.tsx'), 'utf8'),
+    /SingleOpenAccordionGroup/,
+  );
+  assert.match(
+    fs.readFileSync(path.join(ROOT, 'src/components/AdminTab.tsx'), 'utf8'),
+    /SingleOpenAccordionGroup/,
+  );
+});
+
+test('Single-open accordions, tap-outside-to-collapse, and 60fps CSS transitions are enforced app-wide', () => {
+  // 1. Reusable click-outside hook handles pointerdown and ignores portaled menus/dialogs
+  const hookSrc = fs.readFileSync(path.join(ROOT, 'src/lib/useOutsideCollapse.ts'), 'utf8');
+  assert.match(hookSrc, /export function useOutsideCollapse/);
+  assert.match(hookSrc, /addEventListener\('pointerdown'/);
+  assert.match(hookSrc, /data-ca-portal-menu="true"/);
+
+  // 2. Smooth 60fps CSS transitions & tactile press scale with reduced-motion fallbacks
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+  assert.match(cssSrc, /\.ca-accordion-grid/);
+  assert.match(cssSrc, /grid-template-rows:\s*0fr/);
+  assert.match(cssSrc, /220ms cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
+  assert.match(cssSrc, /\.ca-view-enter/);
+  assert.match(cssSrc, /ca-view-enter 180ms ease-out/);
+  assert.match(cssSrc, /scale:\s*0\.97/);
+  assert.match(cssSrc, /prefers-reduced-motion:\s*reduce/);
+
+  // 3. CollapsibleSection & SingleOpenAccordionGroup use smooth grid transitions & click-outside collapse
+  const collapsibleSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/CollapsibleSection.tsx'),
+    'utf8',
+  );
+  assert.match(collapsibleSrc, /ca-accordion-grid/);
+  assert.match(collapsibleSrc, /useOutsideCollapse/);
+
+  const accordionGroupSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/SingleOpenAccordionGroup.tsx'),
+    'utf8',
+  );
+  assert.match(accordionGroupSrc, /useOutsideCollapse/);
+  assert.match(accordionGroupSrc, /defaultOpenId\s*=\s*null/);
+
+  // 4. Usage -> Contacts directory is collapsed by default inside SingleOpenAccordionGroup
+  const contactsSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/SavedContactsSection.tsx'),
+    'utf8',
+  );
+  assert.match(contactsSrc, /id:\s*'directory'/);
+  assert.match(contactsSrc, /title:\s*'Saved contacts directory'/);
+  assert.match(contactsSrc, /directorySummary/);
+  assert.match(contactsSrc, /useState<\s*'directory'\s*\|\s*'duplicates'\s*\|\s*'merge'\s*\|\s*'unsaved'\s*\|\s*null\s*>\(null\)/);
+
+  // 5. Calls Filter panel starts collapsed, uses smooth grid transition, outside-tap collapse & summary badge
+  const callsSrc = fs.readFileSync(path.join(ROOT, 'src/components/CallsTab.tsx'), 'utf8');
+  assert.match(callsSrc, /useOutsideCollapse/);
+  assert.match(callsSrc, /id="calls-filter-drawer"/);
+  assert.match(callsSrc, /ca-accordion-grid/);
+  assert.match(callsSrc, /useState\(false\)/);
+
+  // 6. Main tab panels & sub-tab panels apply fast ca-view-enter transitions
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /block ca-view-enter/);
+  const categoryTabsSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/CategoryTabs.tsx'),
+    'utf8',
+  );
+  assert.match(categoryTabsSrc, /ca-view-enter/);
+
+  // 7. Settings, Analytics, Usage, and Admin accordions default collapsed with outside-tap collapse
+  for (const relPath of [
+    'src/components/SettingsTab.tsx',
+    'src/components/AnalyticsTab.tsx',
+    'src/components/UsageTab.tsx',
+    'src/components/AdminTab.tsx',
+  ]) {
+    const src = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+    assert.match(src, /useOutsideCollapse/, `${relPath} should wire useOutsideCollapse`);
+  }
+  const adminSrc = fs.readFileSync(path.join(ROOT, 'src/components/AdminTab.tsx'), 'utf8');
+  assert.doesNotMatch(adminSrc, /useState<[\s\S]*?>\('compact_settings_lab'\)/);
+  assert.doesNotMatch(adminSrc, /useState<[\s\S]*?>\('list'\)/);
+  const toastLabSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/AdminPopToastStyleLab.tsx'),
+    'utf8',
+  );
+  assert.match(toastLabSrc, /defaultOpenId=\{null\}/);
+});
+
+test('Calls Header Layout Lab provides 4 interactive options inside Promo & Lab without modifying live Calls page', () => {
+  const labSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/AdminCallsHeaderLab.tsx'),
+    'utf8',
+  );
+  assert.match(labSrc, /SingleOpenAccordionGroup/);
+  assert.match(labSrc, /defaultOpenId="opt1"/);
+  assert.match(labSrc, /Option 1: Single Unified Action Bar/);
+  assert.match(labSrc, /Option 2: Title Bar \+ Embedded Search Input/);
+  assert.match(labSrc, /Option 3: Compact Header \+ Instant One-Tap Filter Strip/);
+  assert.match(labSrc, /Option 4: Unified Card-Header Strip/);
+  assert.match(labSrc, /Use This Layout/);
+  assert.match(labSrc, /ca-accordion-grid/);
+  assert.match(labSrc, /liveCallCount > 0 \? liveCallCount : 2204/);
+
+  const adminSrc = fs.readFileSync(path.join(ROOT, 'src/components/AdminTab.tsx'), 'utf8');
+  assert.match(adminSrc, /AdminCallsHeaderLab/);
+  assert.match(adminSrc, /title:\s*'Calls Header Layout Lab'/);
+  assert.match(adminSrc, /id:\s*'calls_header_lab'/);
+
+  // Compact K formatting & live Option 4 Unified Card-Header Strip on CallsTab
+  assert.match(labSrc, /formatCompactCount\(callCount\)/);
+  const callsSrc = fs.readFileSync(path.join(ROOT, 'src/components/CallsTab.tsx'), 'utf8');
+  assert.match(callsSrc, /Option 4: Unified Card-Header Strip/);
+  assert.match(callsSrc, /formatCompactCount\(activeCategoryOption\.count\)/);
+});
+
+test('formatCompactCount formats thousands cleanly as K badges (2204 -> 2.2K)', async () => {
+  const { formatCompactCount } = await import('../src/lib/format');
+  assert.equal(formatCompactCount(0), '0');
+  assert.equal(formatCompactCount(999), '999');
+  assert.equal(formatCompactCount(1000), '1K');
+  assert.equal(formatCompactCount(2204), '2.2K');
+  assert.equal(formatCompactCount(15400), '15.4K');
+  assert.equal(formatCompactCount(125000), '125K');
+  assert.equal(formatCompactCount(1250000), '1.3M');
+});
+
+
+

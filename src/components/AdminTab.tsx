@@ -16,6 +16,8 @@ import {
   Gift,
   Layers,
   Lightbulb,
+  ListFilter,
+  Loader2,
   Megaphone,
   MessageSquare,
   PauseCircle,
@@ -26,9 +28,11 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Trash2,
   TrendingUp,
+  Upload,
   UserCheck,
   UserX,
   Users,
@@ -41,9 +45,13 @@ import {
 } from '@/src/components/BroadcastOverlay';
 import { CategoryPanel, CategoryTabs } from '@/src/components/CategoryTabs';
 import { CollapsibleSection } from '@/src/components/CollapsibleSection';
+import { CompactSegmentedPills } from '@/src/components/CompactSegmentedPills';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
+import { InlineSettingRow } from '@/src/components/InlineSettingRow';
+import { SingleOpenAccordionGroup } from '@/src/components/SingleOpenAccordionGroup';
 import { TelegramBotAdminCard } from '@/src/components/TelegramBotAdminCard';
+import { UpdateNoticeModal } from '@/src/components/UpdateNoticeModal';
 import { VercelBackendCard } from '@/src/components/VercelBackendCard';
 
 const PromoVideoStudio = lazy(() =>
@@ -52,6 +60,8 @@ const PromoVideoStudio = lazy(() =>
 const CareerTab = lazy(() =>
   import('@/src/components/CareerTab').then((m) => ({ default: m.CareerTab })),
 );
+import { AdminCallsHeaderLab } from '@/src/components/AdminCallsHeaderLab';
+import { AdminCompactSettingsLab } from '@/src/components/AdminCompactSettingsLab';
 import { AdminPopToastStyleLab } from '@/src/components/AdminPopToastStyleLab';
 import {
   APP_TELEGRAM_HANDLE,
@@ -60,8 +70,22 @@ import {
   APP_VERSION_CODE,
   APP_VERSION_NAME,
 } from '@/src/lib/appInfo';
+import {
+  DEMO_RECORDING_SCENE_PLAN,
+  buildDemoScenePlanClipboardText,
+} from '@/src/lib/demoShowcase';
 import type { NotificationCategory, NotificationMeta } from '@/src/lib/capacitor';
+import { formatBytesSize } from '@/src/lib/apkDownloader';
+import {
+  deleteHostedApk,
+  extractVersionHintFromApkName,
+  listHostedApks,
+  uploadAdminApkFile,
+  type ApkUploadProgress,
+  type HostedApkEntry,
+} from '@/src/lib/apkUploader';
 import { buildYesterdayCallSummary } from '@/src/lib/dailyDigest';
+import { useOutsideCollapse } from '@/src/lib/useOutsideCollapse';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import { downloadTextFile } from '@/src/lib/export';
 import { firstGraphemes, formatDateTime } from '@/src/lib/format';
@@ -74,6 +98,9 @@ import {
   subscribeAdminSupportThreads,
   subscribeSupportMessages,
 } from '@/src/lib/supportChat';
+import {
+  clearSessionPausedUpdate,
+} from '@/src/lib/updateChecker';
 import {
   setDesignVersion,
   useDesignVersion,
@@ -441,6 +468,9 @@ const AdminTabContent = memo(function AdminTabContent({
     setPendingAdminChatThreadUid,
     unreadCareerCount,
     pendingCareerChatPeer,
+    isDemoRecordingAccount,
+    loadDemoShowcaseData,
+    clearDemoShowcaseData,
     showNotice,
   } = callsCtx;
 
@@ -450,10 +480,11 @@ const AdminTabContent = memo(function AdminTabContent({
   const [granularity, setGranularity] = useState<Granularity>('daily');
   const [logExpanded, setLogExpanded] = useState<boolean>(false);
   const [showAllDailyLogRows, setShowAllDailyLogRows] = useState<boolean>(false);
-  const [previewLabExpanded, setPreviewLabExpanded] = useState<boolean>(false);
-  const [toastStyleLabExpanded, setToastStyleLabExpanded] = useState<boolean>(false);
-  const [notifTestLabExpanded, setNotifTestLabExpanded] = useState<boolean>(false);
-  const [telegramHostingExpanded, setTelegramHostingExpanded] = useState<boolean>(false);
+  const [openPromoSection, setOpenPromoSection] = useState<
+    'calls_header_lab' | 'compact_settings_lab' | 'preview_lab' | 'toast_lab' | 'notif_lab' | null
+  >(null);
+  const [demoPlanExpanded, setDemoPlanExpanded] = useState<boolean>(false);
+  const [testNotice, setTestNotice] = useState<import('@/src/types/call').AppUpdateNotice | null>(null);
   const [notifSendingKey, setNotifSendingKey] = useState<string | null>(null);
 
   const [users, setUsers] = useState<RegisteredUserRecord[]>([]);
@@ -494,17 +525,30 @@ const AdminTabContent = memo(function AdminTabContent({
   // Latest App Release (Smart Update Checker) manager state
   const [relVersionName, setRelVersionName] = useState<string>(APP_VERSION);
   const [relVersionCode, setRelVersionCode] = useState<string>(String(APP_VERSION_CODE));
-  const [relApkUrl, setRelApkUrl] = useState<string>(APP_TELEGRAM_URL);
+  const [relApkUrl, setRelApkUrl] = useState<string>('');
   const [relNotes, setRelNotes] = useState<string>('');
   const [relMandatory, setRelMandatory] = useState<boolean>(false);
+  const [relPaused, setRelPaused] = useState<boolean>(false);
   const [relUpdatedAt, setRelUpdatedAt] = useState<number | null>(null);
   const [relUpdatedBy, setRelUpdatedBy] = useState<string | null>(null);
   const [relLoadedFromCloud, setRelLoadedFromCloud] = useState<boolean>(false);
   const [relSaving, setRelSaving] = useState<boolean>(false);
   const [relError, setRelError] = useState<string | null>(null);
-  const [releaseManagerOpen, setReleaseManagerOpen] = useState<boolean>(false);
-  const [bcComposerOpen, setBcComposerOpen] = useState<boolean>(false);
-  const [bcListOpen, setBcListOpen] = useState<boolean>(true);
+  const [apkUploading, setApkUploading] = useState<boolean>(false);
+  const [apkUploadProgress, setApkUploadProgress] = useState<ApkUploadProgress | null>(null);
+  const [apkUploadFileName, setApkUploadFileName] = useState<string>('');
+  const [hostedApks, setHostedApks] = useState<HostedApkEntry[]>([]);
+  const apkUploadAbortRef = useRef<AbortController | null>(null);
+  const [openBroadcastSection, setOpenBroadcastSection] = useState<
+    'release' | 'composer' | 'list' | 'hosting' | null
+  >(null);
+  const broadcastGroupRef = useRef<HTMLDivElement>(null);
+
+  useOutsideCollapse(
+    broadcastGroupRef,
+    activeCategory === 'broadcasts' && openBroadcastSection !== null,
+    () => setOpenBroadcastSection(null),
+  );
 
   const loadAdminData = useCallback(async () => {
     if (!isAdmin) return;
@@ -533,6 +577,7 @@ const AdminTabContent = memo(function AdminTabContent({
         setRelApkUrl(cfg.apkUrl);
         setRelNotes(cfg.notes ?? '');
         setRelMandatory(Boolean(cfg.mandatory));
+        setRelPaused(Boolean(cfg.paused));
         setRelUpdatedAt(cfg.updatedAtMs ?? null);
         setRelUpdatedBy(cfg.updatedBy ?? null);
         setRelLoadedFromCloud(true);
@@ -572,9 +617,90 @@ const AdminTabContent = memo(function AdminTabContent({
     showNotice,
   ]);
 
+  const refreshHostedApks = useCallback(async () => {
+    if (!isAdmin) return;
+    const files = await listHostedApks();
+    setHostedApks(files);
+    if (files.length > 0) {
+      setRelApkUrl((prev) => {
+        const trimmed = prev.trim();
+        if (!trimmed || /t\.me|telegram\.me/i.test(trimmed)) {
+          return files[0].apkUrl;
+        }
+        return prev;
+      });
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (openBroadcastSection === 'release' && isAdmin) {
+      void refreshHostedApks();
+    }
+  }, [openBroadcastSection, isAdmin, refreshHostedApks]);
+
+  const handleApkFileUpload = async (file: File) => {
+    setRelError(null);
+    apkUploadAbortRef.current?.abort();
+    const abortCtrl = new AbortController();
+    apkUploadAbortRef.current = abortCtrl;
+
+    setApkUploading(true);
+    setApkUploadFileName(file.name);
+    setApkUploadProgress({
+      phase: 'preparing',
+      uploadedBytes: 0,
+      totalBytes: file.size,
+      percent: 0,
+    });
+
+    try {
+      const hint = extractVersionHintFromApkName(file.name);
+      const parsedCode = Number.parseInt(relVersionCode.trim(), 10);
+      const nextCode =
+        hint.versionCode && hint.versionCode > APP_VERSION_CODE
+          ? hint.versionCode
+          : Number.isInteger(parsedCode) && parsedCode > APP_VERSION_CODE
+            ? parsedCode
+            : APP_VERSION_CODE + 1;
+
+      const uploaded = await uploadAdminApkFile(file, {
+        versionName: hint.versionName || relVersionName.trim() || undefined,
+        versionCode: nextCode,
+        signal: abortCtrl.signal,
+        onProgress: (prog) => setApkUploadProgress(prog),
+      });
+
+      setRelApkUrl(uploaded.apkUrl);
+      if (hint.versionName) {
+        setRelVersionName(hint.versionName);
+      } else if (!relVersionName.trim()) {
+        setRelVersionName(APP_VERSION_NAME);
+      }
+      setRelVersionCode(String(nextCode));
+      triggerHaptic('success');
+      showNotice(
+        `Uploaded ${uploaded.fileName} (${formatBytesSize(uploaded.sizeBytes)}). Add a description and tap "Save Latest Release".`,
+        'success',
+      );
+      await refreshHostedApks();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'APK upload failed.';
+      setRelError(msg);
+      showNotice(msg);
+    } finally {
+      setApkUploading(false);
+      setApkUploadProgress(null);
+      apkUploadAbortRef.current = null;
+    }
+  };
+
   const handleSaveLatestRelease = async (e: React.FormEvent) => {
     e.preventDefault();
     setRelError(null);
+    if (apkUploading) {
+      setRelError('Please wait for the APK upload to finish before saving.');
+      return;
+    }
     const trimmedName = relVersionName.trim();
     const parsedCode = Number.parseInt(relVersionCode.trim(), 10);
     const trimmedUrl = relApkUrl.trim();
@@ -583,11 +709,15 @@ const AdminTabContent = memo(function AdminTabContent({
       return;
     }
     if (!Number.isInteger(parsedCode) || parsedCode < 1 || parsedCode > 100000) {
-      setRelError('Build code must be a whole number (e.g. 22).');
+      setRelError('Build code must be a whole number (e.g. 25).');
       return;
     }
-    if (!/^https?:\/\//i.test(trimmedUrl)) {
-      setRelError('Telegram / APK URL must start with https:// or http://.');
+    if (!/^https:\/\//i.test(trimmedUrl)) {
+      setRelError('Please upload an APK file first before saving.');
+      return;
+    }
+    if (trimmedUrl.length > 300) {
+      setRelError('APK URL must be 300 characters or fewer.');
       return;
     }
     setRelSaving(true);
@@ -598,19 +728,69 @@ const AdminTabContent = memo(function AdminTabContent({
         apkUrl: trimmedUrl,
         notes: relNotes.trim(),
         mandatory: relMandatory,
+        paused: relPaused,
       });
       setRelVersionName(saved.versionName);
       setRelVersionCode(String(saved.versionCode));
       setRelApkUrl(saved.apkUrl);
       setRelNotes(saved.notes ?? '');
       setRelMandatory(Boolean(saved.mandatory));
+      setRelPaused(Boolean(saved.paused));
       setRelUpdatedAt(saved.updatedAtMs);
       setRelUpdatedBy(saved.updatedBy);
       setRelLoadedFromCloud(true);
+      if (!saved.paused) {
+        clearSessionPausedUpdate();
+      }
       triggerHaptic('success');
-      showNotice(`Latest release saved: v${saved.versionName} (Build ${saved.versionCode}).`);
+      showNotice(
+        saved.paused
+          ? `Latest release saved (Paused): v${saved.versionName} (Build ${saved.versionCode}).`
+          : `Latest release saved: v${saved.versionName} (Build ${saved.versionCode}).`,
+      );
     } catch (err) {
       setRelError(`Failed to save release config: ${parseFirestoreReason(err)}`);
+    } finally {
+      setRelSaving(false);
+    }
+  };
+
+  const handleToggleReleasePaused = async () => {
+    setRelError(null);
+    const nextPaused = !relPaused;
+    if (!relLoadedFromCloud || !/^https:\/\//i.test(relApkUrl.trim())) {
+      setRelPaused(nextPaused);
+      triggerHaptic('tap');
+      showNotice(nextPaused ? 'Release marked as paused.' : 'Release resumed.');
+      return;
+    }
+    const trimmedName = relVersionName.trim() || APP_VERSION_NAME;
+    const parsedCode = Number.parseInt(relVersionCode.trim(), 10);
+    const validCode = Number.isInteger(parsedCode) && parsedCode >= 1 && parsedCode <= 100000 ? parsedCode : APP_VERSION_CODE;
+    setRelSaving(true);
+    try {
+      const saved = await saveLatestReleaseConfig({
+        versionName: trimmedName,
+        versionCode: validCode,
+        apkUrl: relApkUrl.trim(),
+        notes: relNotes.trim(),
+        mandatory: relMandatory,
+        paused: nextPaused,
+      });
+      setRelPaused(Boolean(saved.paused));
+      setRelUpdatedAt(saved.updatedAtMs);
+      setRelUpdatedBy(saved.updatedBy);
+      if (!saved.paused) {
+        clearSessionPausedUpdate();
+      }
+      triggerHaptic('success');
+      showNotice(
+        saved.paused
+          ? 'Required Update prompt paused for all users.'
+          : 'Update prompt resumed for older builds.',
+      );
+    } catch (err) {
+      setRelError(`Failed to update pause status: ${parseFirestoreReason(err)}`);
     } finally {
       setRelSaving(false);
     }
@@ -898,6 +1078,41 @@ const AdminTabContent = memo(function AdminTabContent({
     active30dUids,
   ]);
 
+  const releaseAdoption = useMemo(() => {
+    const target = (relVersionName.trim() || APP_VERSION_NAME).replace(/^v/i, '');
+    let onLatestCount = 0;
+    let olderCount = 0;
+    let androidCount = 0;
+    let webCount = 0;
+
+    for (const u of effectiveUsers) {
+      if (u.platform === 'android') androidCount += 1;
+      else if (u.platform === 'web') webCount += 1;
+
+      const ver = (u.appVersion ?? '').trim().replace(/^v/i, '');
+      if (ver && ver === target) {
+        onLatestCount += 1;
+      } else {
+        olderCount += 1;
+      }
+    }
+
+    const total = effectiveUsers.length;
+    const adoptionPct = total > 0 ? Math.round((onLatestCount / total) * 100) : 0;
+    const totalDownloads = hostedApks.reduce((acc, f) => acc + (f.downloadCount ?? 0), 0);
+
+    return {
+      targetVersion: target,
+      total,
+      onLatestCount,
+      olderCount,
+      androidCount,
+      webCount,
+      adoptionPct,
+      totalDownloads,
+    };
+  }, [effectiveUsers, hostedApks, relVersionName]);
+
   const statusCounts = useMemo(() => {
     let today = 0;
     let week = 0;
@@ -1125,7 +1340,7 @@ const AdminTabContent = memo(function AdminTabContent({
     setBcActionUrl(item.actionUrl ?? '');
     setBcError(null);
     setBcConfirmDeleteId(null);
-    setBcComposerOpen(true);
+    setOpenBroadcastSection('composer');
     window.setTimeout(() => {
       bcComposerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, 120);
@@ -2157,32 +2372,260 @@ const AdminTabContent = memo(function AdminTabContent({
         )}
 
         {activeCategory === 'broadcasts' && (
-          <div className="space-y-4">
+          <div ref={broadcastGroupRef} className="space-y-4">
             {/* Latest App Release (Smart Update Checker) */}
             <CollapsibleSection
               title="Latest App Release (Update Checker)"
               summary={
                 relLoadedFromCloud
-                  ? `Live: v${relVersionName} (#${relVersionCode})${relMandatory ? ' · Mandatory' : ''}`
+                  ? `${relPaused ? 'Paused · ' : 'Live: '}v${relVersionName} (#${relVersionCode})${relMandatory ? ' · Mandatory' : ''}`
                   : `This build: v${APP_VERSION} (#${APP_VERSION_CODE})`
               }
               flaticon="fi-rr-rocket-lunch"
-              rightHint={relLoadedFromCloud ? 'Live' : 'Draft'}
-              open={releaseManagerOpen}
-              onToggle={() => setReleaseManagerOpen((v) => !v)}
+              rightHint={relLoadedFromCloud ? (relPaused ? 'Paused' : 'Live') : 'Draft'}
+              open={openBroadcastSection === 'release'}
+              onToggle={() =>
+                setOpenBroadcastSection((prev) => (prev === 'release' ? null : 'release'))
+              }
               contentClassName="p-4 sm:p-5"
             >
               <form onSubmit={handleSaveLatestRelease} className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 rounded-xl">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-[#08246B] dark:text-white">
+                      Admin APK Distribution Portal
+                    </p>
+                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      Upload build APKs to the server &amp; broadcast updates directly to users.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="file"
+                      id="admin-apk-upload-input"
+                      accept=".apk,application/vnd.android.package-archive,application/octet-stream,*/*"
+                      className="hidden"
+                      disabled={apkUploading}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        void handleApkFileUpload(file);
+                      }}
+                    />
+                    <label
+                      htmlFor="admin-apk-upload-input"
+                      className={`min-h-[34px] px-3 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        apkUploading
+                          ? 'bg-[#08246B]/60 text-white cursor-not-allowed'
+                          : 'bg-[#08246B] text-white hover:bg-[#061848] cursor-pointer'
+                      }`}
+                    >
+                      {apkUploading ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
+                      {apkUploading ? 'Uploading...' : 'Upload APK File'}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetUrl = (relApkUrl || hostedApks[0]?.apkUrl || '').trim();
+                        if (!targetUrl || /t\.me|telegram\.me/i.test(targetUrl)) {
+                          setRelError('Upload an APK file first to test real in-app download.');
+                          showNotice('Upload an APK file first to test real download.');
+                          return;
+                        }
+                        triggerHaptic('tap');
+                        setTestNotice({
+                          versionCode: parseInt(relVersionCode, 10) || APP_VERSION_CODE + 1,
+                          versionName: relVersionName || APP_VERSION_NAME,
+                          apkUrl: targetUrl,
+                          notes:
+                            relNotes.trim() ||
+                            `New v${relVersionName || APP_VERSION_NAME} (Build ${relVersionCode || APP_VERSION_CODE + 1}) ready to download and install.`,
+                          mandatory: relMandatory,
+                        });
+                      }}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition-colors flex items-center gap-1"
+                    >
+                      <span>Test Modal</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={relSaving}
+                      onClick={() => void handleToggleReleasePaused()}
+                      className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 disabled:opacity-50 ${
+                        relPaused
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                          : 'bg-amber-500 hover:bg-amber-600 text-white'
+                      }`}
+                    >
+                      {relPaused ? <PlayCircle size={12} /> : <PauseCircle size={12} />}
+                      <span>{relPaused ? 'Resume Update' : 'Pause Update'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {apkUploading && apkUploadProgress && (
+                  <div className="rounded-xl bg-[#FFF0E6]/70 dark:bg-[#FF6A00]/10 border border-[#FF6A00]/30 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#08246B] dark:text-white">
+                      <span className="truncate inline-flex items-center gap-1.5">
+                        <Loader2 size={13} className="animate-spin text-[#FF6A00] shrink-0" />
+                        <span className="truncate">
+                          {apkUploadProgress.phase === 'finalizing'
+                            ? `Finalizing ${apkUploadFileName}...`
+                            : `Uploading ${apkUploadFileName}...`}
+                        </span>
+                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono">{apkUploadProgress.percent}%</span>
+                        <button
+                          type="button"
+                          onClick={() => apkUploadAbortRef.current?.abort()}
+                          className="text-[11px] font-semibold text-[#DC2626] hover:underline"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-[#E5E7EB] dark:bg-[var(--dark-canvas)] overflow-hidden">
+                      <div
+                        className="h-full bg-[#FF6A00] transition-all duration-200 rounded-full"
+                        style={{ width: `${apkUploadProgress.percent}%` }}
+                      />
+                    </div>
+                    <p className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                      {formatBytesSize(apkUploadProgress.uploadedBytes)} of {formatBytesSize(apkUploadProgress.totalBytes)}
+                    </p>
+                  </div>
+                )}
+
+                {hostedApks.length > 0 && (
+                  <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                        Hosted APK Builds ({hostedApks.length})
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void refreshHostedApks()}
+                        className="text-[11px] font-semibold text-[#08246B] dark:text-[#4FA3F7] hover:underline"
+                      >
+                        Refresh
+                      </button>
+                    </div>
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                      {hostedApks.map((apk) => {
+                        const isActiveUrl = relApkUrl.trim() === apk.apkUrl;
+                        return (
+                          <div
+                            key={apk.fileName}
+                            className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-1.5"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-mono font-semibold text-[#08246B] dark:text-white truncate">
+                                {apk.fileName}
+                              </p>
+                              <p className="text-[10px] font-mono text-[#64748B] dark:text-[var(--dark-text-muted)]">
+                                {formatBytesSize(apk.sizeBytes)} · {apk.downloadCount ?? 0} downloads · {formatDateTime(apk.updatedAtMs)}
+                              </p>
+                              {apk.sha256 && (
+                                <p className="inline-flex items-center gap-1 text-[10px] font-mono text-emerald-700 dark:text-emerald-400">
+                                  <ShieldCheck size={10} />
+                                  <span>SHA-256 {apk.sha256.slice(0, 8)}</span>
+                                </p>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRelApkUrl(apk.apkUrl);
+                                  triggerHaptic('tap');
+                                  showNotice(`Selected ${apk.fileName} URL.`);
+                                }}
+                                className={`min-h-[28px] px-2 rounded-md text-[11px] font-semibold transition-colors ${
+                                  isActiveUrl
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-[#EEF2F6] dark:bg-[var(--dark-elevated)] text-[#08246B] dark:text-white hover:bg-[#FF6A00] hover:text-white'
+                                }`}
+                              >
+                                {isActiveUrl ? 'Selected' : 'Use'}
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Delete ${apk.fileName}`}
+                                onClick={async () => {
+                                  try {
+                                    await deleteHostedApk(apk.fileName);
+                                    showNotice(`Deleted ${apk.fileName}`);
+                                    await refreshHostedApks();
+                                  } catch (err) {
+                                    showNotice(err instanceof Error ? err.message : 'Delete failed.');
+                                  }
+                                }}
+                                className="min-h-[28px] min-w-[28px] rounded-md flex items-center justify-center text-[#DC2626] hover:bg-[#FEF2F2] dark:hover:bg-[#EF4444]/15 transition-colors"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {releaseAdoption.total > 0 && (
+                  <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                        Update Adoption (v{releaseAdoption.targetVersion})
+                      </p>
+                      <span className="text-[11px] font-mono font-bold text-[#08246B] dark:text-white tabular-nums">
+                        {releaseAdoption.adoptionPct}% on latest
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-[#E5E7EB] dark:bg-[var(--dark-surface)] overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                        style={{ width: `${releaseAdoption.adoptionPct}%` }}
+                      />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
+                      <div className="rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-1.5">
+                        <p className="text-[10px] text-[#64748B] dark:text-[var(--dark-text-muted)]">Latest / Older</p>
+                        <p className="font-bold text-[#08246B] dark:text-white">
+                          {releaseAdoption.onLatestCount} / {releaseAdoption.olderCount}
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-1.5">
+                        <p className="text-[10px] text-[#64748B] dark:text-[var(--dark-text-muted)] flex items-center gap-1">
+                          <Smartphone size={10} />
+                          Android / Web
+                        </p>
+                        <p className="font-bold text-[#08246B] dark:text-white">
+                          {releaseAdoption.androidCount} / {releaseAdoption.webCount}
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-1.5">
+                        <p className="text-[10px] text-[#64748B] dark:text-[var(--dark-text-muted)]">APK Downloads</p>
+                        <p className="font-bold text-[#FF6A00]">
+                          {releaseAdoption.totalDownloads}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Only users on an older build code get prompted to update via Telegram.
+                    Only users on an older build code get prompted to update in-app.
                   </p>
                   <span className="text-[11px] font-mono tabular-nums px-2.5 py-1 rounded-lg bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white shrink-0">
                     This build: v{APP_VERSION} (#{APP_VERSION_CODE})
                   </span>
                 </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="space-y-1">
                   <label className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
                     Version Name
@@ -2207,35 +2650,22 @@ const AdminTabContent = memo(function AdminTabContent({
                     step={1}
                     value={relVersionCode}
                     onChange={(e) => setRelVersionCode(e.target.value)}
-                    placeholder="22"
+                    placeholder="25"
                     className="w-full min-h-[40px] px-3 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-mono tabular-nums text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Telegram / APK Link
-                  </label>
-                  <input
-                    type="url"
-                    value={relApkUrl}
-                    onChange={(e) => setRelApkUrl(e.target.value)}
-                    placeholder={APP_TELEGRAM_URL}
-                    maxLength={300}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]"
                   />
                 </div>
               </div>
 
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Release Notes (shown in update prompt)
+                  Description (shown to users in update banner)
                 </label>
                 <textarea
                   value={relNotes}
                   onChange={(e) => setRelNotes(e.target.value)}
                   rows={2}
                   maxLength={500}
-                  placeholder="Optional short highlights for users updating from an older version..."
+                  placeholder="Describe what's new or fixed in this APK update..."
                   className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00] resize-none"
                 />
               </div>
@@ -2245,15 +2675,27 @@ const AdminTabContent = memo(function AdminTabContent({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <label className="inline-flex items-center gap-2 text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={relMandatory}
-                    onChange={(e) => setRelMandatory(e.target.checked)}
-                    className="rounded border-[#CBD5E1] text-[#FF6A00] focus:ring-[#FF6A00]"
-                  />
-                  Mark as mandatory update
-                </label>
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="inline-flex items-center gap-2 text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={relMandatory}
+                      onChange={(e) => setRelMandatory(e.target.checked)}
+                      className="rounded border-[#CBD5E1] text-[#FF6A00] focus:ring-[#FF6A00]"
+                    />
+                    Mark as mandatory update
+                  </label>
+
+                  <label className="inline-flex items-center gap-2 text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={relPaused}
+                      onChange={(e) => setRelPaused(e.target.checked)}
+                      className="rounded border-[#CBD5E1] text-amber-500 focus:ring-amber-500"
+                    />
+                    Pause update prompt
+                  </label>
+                </div>
 
                 <div className="flex items-center gap-2.5">
                   {relLoadedFromCloud && relUpdatedAt && (
@@ -2285,8 +2727,10 @@ const AdminTabContent = memo(function AdminTabContent({
               }
               icon={bcEditingId ? Pencil : Megaphone}
               rightHint={bcEditingId ? 'Editing' : `${activeBroadcastCount} live`}
-              open={bcComposerOpen}
-              onToggle={() => setBcComposerOpen((v) => !v)}
+              open={openBroadcastSection === 'composer'}
+              onToggle={() =>
+                setOpenBroadcastSection((prev) => (prev === 'composer' ? null : 'composer'))
+              }
               className={bcEditingId ? 'border-[#FF6A00] ring-1 ring-[#FF6A00]/25' : ''}
               contentClassName="p-4 sm:p-5"
             >
@@ -2599,8 +3043,10 @@ const AdminTabContent = memo(function AdminTabContent({
               title={`Published Broadcasts (${broadcasts.length})`}
               summary={`${activeBroadcastCount} active · ${broadcasts.length - activeBroadcastCount} paused`}
               icon={Layers}
-              open={bcListOpen}
-              onToggle={() => setBcListOpen((v) => !v)}
+              open={openBroadcastSection === 'list'}
+              onToggle={() =>
+                setOpenBroadcastSection((prev) => (prev === 'list' ? null : 'list'))
+              }
               contentClassName="p-4 sm:p-5 space-y-3"
             >
 
@@ -2779,9 +3225,11 @@ const AdminTabContent = memo(function AdminTabContent({
               title="Telegram Bot & Backend Hosting"
               summary="Google Cloud Run backend URL, bot webhook, and admin status"
               icon={Send}
-              open={telegramHostingExpanded}
-              onToggle={() => setTelegramHostingExpanded((v) => !v)}
-              rightHint={telegramHostingExpanded ? 'Hide' : 'Open'}
+              open={openBroadcastSection === 'hosting'}
+              onToggle={() =>
+                setOpenBroadcastSection((prev) => (prev === 'hosting' ? null : 'hosting'))
+              }
+              rightHint={openBroadcastSection === 'hosting' ? 'Hide' : 'Open'}
               contentClassName="p-4 sm:p-5 space-y-4"
             >
               <TelegramBotAdminCard
@@ -2812,6 +3260,92 @@ const AdminTabContent = memo(function AdminTabContent({
 
         {activeCategory === 'promo' && (
           <div className="space-y-4">
+            {isDemoRecordingAccount && (
+              <div className="rounded-2xl border border-[#FF6A00]/35 bg-[#FFF7F0] dark:bg-[#FF6A00]/10 p-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2.5">
+                  <div className="min-w-0 space-y-1">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#08246B] dark:text-white">
+                      <ShieldCheck size={15} className="text-[#FF6A00] shrink-0" />
+                      Admin 2 · Screen Recording Sandbox
+                    </div>
+                    <p className="text-[11.5px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                      Original phone call logs &amp; contacts are hard-blocked for this account. Loaded:{' '}
+                      <span className="font-semibold text-[#08246B] dark:text-white tabular-nums">
+                        {calls.length.toLocaleString()} demo calls
+                      </span>{' '}
+                      covering Dual-SIM, Ride 8294/Yango 8610, Unanswered Check-In, Today&apos;s Birthday, Quiet Contacts, 8-Day Streak &amp; Voice Packages.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => loadDemoShowcaseData()}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                  >
+                    <RefreshCw size={13} />
+                    Load Fresh Demo Call Logs
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const text = buildDemoScenePlanClipboardText();
+                      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                        void navigator.clipboard.writeText(text).then(
+                          () => showNotice('Copied 8-scene recording shot list (~78s).', 'success'),
+                          () => showNotice('Could not copy shot list.', 'warning'),
+                        );
+                      }
+                    }}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                  >
+                    <Film size={13} className="text-[#FF6A00]" />
+                    Copy 8-Scene Shot List
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDemoPlanExpanded((v) => !v)}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                  >
+                    <Clock size={13} className="text-[#FF6A00]" />
+                    {demoPlanExpanded ? 'Hide Scene Timings' : 'View Scene Timings (78s)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => clearDemoShowcaseData()}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-rose-600 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                  >
+                    <Trash2 size={13} />
+                    Clear
+                  </button>
+                </div>
+
+                {demoPlanExpanded && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    {DEMO_RECORDING_SCENE_PLAN.map((scene) => (
+                      <div
+                        key={scene.id}
+                        className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] p-2.5 space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11.5px] font-semibold text-[#08246B] dark:text-white">
+                            {scene.section}
+                          </span>
+                          <span className="text-[10.5px] font-mono font-semibold text-[#FF6A00] shrink-0">
+                            ~{scene.recommendedSec}s
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
+                          {scene.recordingAction}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <Suspense
               fallback={
                 <div className="rounded-2xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] p-6 text-center text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
@@ -2822,384 +3356,415 @@ const AdminTabContent = memo(function AdminTabContent({
               <PromoVideoStudio />
             </Suspense>
 
-            {/* Collapsible 1: Admin-Only UI Test Versions */}
-            <CollapsibleSection
-              title="UI Test Versions (Admin Only)"
-              summary={`Active: ${PREVIEW_VARIANTS.find((v) => v.version === designVersion)?.label ?? 'Main v1.0.4'} · Hidden from normal users & APK`}
-              icon={Layers}
-              open={previewLabExpanded}
-              onToggle={() => setPreviewLabExpanded((v) => !v)}
-              rightHint={previewLabExpanded ? 'Hide' : 'Open'}
-              contentClassName="px-4 sm:px-5 pb-4 pt-3 space-y-3"
-            >
-              {designVersion !== 'v1.0.3' && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FF6A00]/40 bg-[#FFF0E6]/60 dark:bg-[#FF6A00]/10 px-3 py-2">
-                  <span className="text-xs font-medium text-[#08246B] dark:text-white">
-                    Currently testing{' '}
-                    <span className="font-bold">
-                      {PREVIEW_VARIANTS.find((v) => v.version === designVersion)?.label ?? designVersion}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      setDesignVersion('v1.0.3');
-                      showNotice('Returned to Main v1.0.4 production layout.', 'tap');
-                    }}
-                    className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-[11px] font-semibold text-white whitespace-nowrap transition-colors"
-                  >
-                    Return to Live v1.0.4
-                  </button>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {PREVIEW_VARIANTS.map((variant) => {
-                  const active = designVersion === variant.version;
-                  return (
-                    <button
-                      key={variant.version}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        setDesignVersion(variant.version);
-                        showNotice(`Switched admin preview to ${variant.label}.`, 'tap');
-                      }}
-                      className={`rounded-xl border p-3 text-left transition-colors ${
-                        active
-                          ? 'border-[#FF6A00] bg-[#FFF0E6]/70 dark:bg-[#FF6A00]/15'
-                          : 'border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] hover:border-[#FF6A00]/60'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#08246B] dark:text-white flex items-center gap-1.5">
-                          <Eye size={13} className={active ? 'text-[#FF6A00]' : 'text-[#8A93A0]'} />
-                          {variant.label}
-                        </span>
-                        <span
-                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${
-                            active
-                              ? 'bg-[#FF6A00] text-white'
-                              : 'bg-[#EEF2F6] dark:bg-[var(--dark-surface)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                          }`}
-                        >
-                          {active ? 'Active' : variant.tag}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug">
-                        {variant.note}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </CollapsibleSection>
-
-            {/* Collapsible 2: In-App Pop Notification Style Lab (Admin Only) */}
-            <CollapsibleSection
-              title="Pop Notification Style Lab (Options A / B / C)"
-              summary="Compact Inline (Option A) is live — preview & compare all styles anytime"
-              icon={Sparkles}
-              open={toastStyleLabExpanded}
-              onToggle={() => setToastStyleLabExpanded((v) => !v)}
-              rightHint={toastStyleLabExpanded ? 'Hide' : 'Open'}
-              contentClassName="px-4 sm:px-5 pb-4 pt-3"
-            >
-              <AdminPopToastStyleLab
-                onPopLive={(payload) => pushPopNotification(payload)}
-                onPreviewNotice={(msg) => showNotice(msg, 'tap')}
+            {testNotice && (
+              <UpdateNoticeModal
+                update={testNotice}
+                onDismiss={() => setTestNotice(null)}
+                onPauseUpdate={() => {
+                  setTestNotice(null);
+                  void handleToggleReleasePaused();
+                }}
               />
-            </CollapsibleSection>
+            )}
 
-            {/* Collapsible 3: Notification Icon & Deep-Link Tester (Admin Only) */}
-            <CollapsibleSection
-              title="Notification Icon & Deep-Link Tester"
-              summary="Test vector category icons, background 10s alarm, and Morning Summary toast (Admin only)"
-              icon={Bell}
-              open={notifTestLabExpanded}
-              onToggle={() => setNotifTestLabExpanded((v) => !v)}
-              rightHint={notifTestLabExpanded ? 'Hide' : 'Open'}
-              contentClassName="px-4 sm:px-5 pb-4 pt-3 space-y-3.5"
-            >
-              {/* Permission status & quick timing controls */}
-              <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#08246B] dark:text-white">
-                    System Permission:{' '}
-                    <span className="font-mono text-[#FF6A00]">
-                      {notificationPermission === 'granted'
-                        ? 'Allowed'
-                        : notificationPermission === 'denied'
-                          ? 'Blocked in phone settings'
-                          : notificationPermission === 'unsupported'
-                            ? 'Unavailable here'
-                            : 'Not requested'}
-                    </span>
-                  </span>
-                  {notificationPermission !== 'granted' && (
-                    <button
-                      type="button"
-                      onClick={() => void requestAlertPermissions()}
-                      className="min-h-[34px] px-3 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white transition-colors"
-                    >
-                      Allow Alerts
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      void sendTestAlertNotification(
-                        'Admin test alert · Tap to verify notification display.',
-                      );
-                    }}
-                    className="min-h-[38px] px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <Bell size={14} className="text-[#FF6A00]" />
-                    Test Now
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      void sendTestAlertNotification(
-                        'Scheduled 10s background alarm test · Tap to verify actions.',
-                        10,
-                      );
-                    }}
-                    className="min-h-[38px] px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <Clock size={14} className="text-[#FF6A00]" />
-                    Test 10s Alarm
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      const realSummary = buildYesterdayCallSummary(
-                        calls,
-                        tariffs,
-                        calendarPrefs.defaultLang,
-                        new Date(),
-                      );
-                      pushPopNotification({
-                        id: `admin-test-summary-pop-${Date.now()}`,
-                        kind: 'morning-summary',
-                        title: realSummary?.title ?? "Yesterday's Call Summary",
-                        body:
-                          realSummary?.body ??
-                          '25 calls · 11m talk time · ~2.00 ETB · 5 missed',
-                        badgeLabel: realSummary?.badgeLabel ?? 'Morning Summary (Test)',
-                        actionLabel: realSummary?.actionLabel ?? 'Open Analytics',
-                      });
-                      showNotice('Opened Morning Summary toast — tap "Open Analytics" to test Yesterday breakdown.', 'success');
-                    }}
-                    className="min-h-[38px] px-3 py-2 rounded-xl bg-[#08246B] hover:bg-[#0D328E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <BarChart3 size={14} />
-                    Morning Toast
-                  </button>
-                </div>
-              </div>
-
-              {/* Per-category vector icon & deep-link grid */}
-              {(() => {
-                const realYesterday = buildYesterdayCallSummary(
-                  calls,
-                  tariffs,
-                  calendarPrefs.defaultLang,
-                  new Date(),
-                );
-                const categoryTests: Array<{
-                  key: NotificationCategory;
-                  label: string;
-                  hint: string;
-                  title: string;
-                  body: string;
-                  icon: typeof Bell;
-                  meta: NotificationMeta;
-                }> = [
-                  {
-                    key: 'summary',
-                    label: 'Yesterday Summary',
-                    hint: 'Chart icon · Opens Analytics → Yesterday',
-                    title: realYesterday?.title ?? "Yesterday's Call Summary",
-                    body:
-                      realYesterday?.body ??
-                      '25 calls · 11m talk time · ~2.00 ETB · 5 missed',
-                    icon: BarChart3,
-                    meta: { category: 'summary' },
-                  },
-                  {
-                    key: 'missed',
-                    label: 'Missed Call',
-                    hint: 'Missed phone icon · Call Back / Snooze / Dismiss',
-                    title: 'Missed Call · Abebe Bekele',
-                    body: '0911 000 000 · Missed 5 minutes ago',
-                    icon: PhoneMissed,
-                    meta: {
-                      category: 'missed',
-                      number: '0911000000',
-                      contactKey: '911000000',
-                      muteKey: 'admin-test-missed',
-                    },
-                  },
-                  {
-                    key: 'schedule',
-                    label: 'Scheduled Callback',
-                    hint: 'Calendar clock icon · Call / 15m / 1h',
-                    title: 'Call Reminder · Selam Tesfaye',
-                    body: 'Scheduled follow-up call due now',
-                    icon: CalendarDays,
-                    meta: {
-                      category: 'schedule',
-                      number: '0911000000',
-                      contactKey: '911000000',
-                      muteKey: 'admin-test-schedule',
-                    },
-                  },
-                  {
-                    key: 'update',
-                    label: 'Update Available',
-                    hint: 'Download/update icon · Opens About & Updates',
-                    title: `Call Analyzer v${APP_VERSION_NAME} Ready`,
-                    body: 'New update is available on Telegram. Tap to review changes.',
-                    icon: RefreshCw,
-                    meta: { category: 'update' },
-                  },
-                  {
-                    key: 'support',
-                    label: 'Support Reply',
-                    hint: 'Chat bubble icon · Opens Support Inbox',
-                    title: 'Reply from Admin Support',
-                    body: 'Hi! Your issue is resolved — tap to open chat.',
-                    icon: MessageSquare,
-                    meta: { category: 'support' },
-                  },
-                  {
-                    key: 'birthday',
-                    label: 'Birthday Wish',
-                    hint: 'Gift icon · Wish / Remind Later',
-                    title: 'Birthday Today · Tigist Tadesse',
-                    body: 'Tap Wish to send a birthday greeting.',
-                    icon: Gift,
-                    meta: {
-                      category: 'birthday',
-                      number: '0911000000',
-                      contactKey: '911000000',
-                      occasionType: 'birthday',
-                    },
-                  },
-                  {
-                    key: 'holiday',
-                    label: 'Ethiopian Holiday',
-                    hint: 'Sparkles icon · Wish / Remind Later',
-                    title: 'Ethiopian Holiday Greeting',
-                    body: 'Send holiday wishes to your contacts.',
-                    icon: Sparkles,
-                    meta: {
-                      category: 'holiday',
-                      occasionType: 'holiday',
-                    },
-                  },
-                  {
-                    key: 'reconnect',
-                    label: 'Reconnect',
-                    hint: 'People icon · Quiet check-in reminder',
-                    title: 'Time to Reconnect · Dawit',
-                    body: 'You have not spoken in 21 days.',
-                    icon: UserCheck,
-                    meta: {
-                      category: 'reconnect',
-                      number: '0911000000',
-                      contactKey: '911000000',
-                      occasionType: 'reconnect',
-                    },
-                  },
-                  {
-                    key: 'broadcast',
-                    label: 'Broadcast',
-                    hint: 'Megaphone icon · Admin announcement',
-                    title: 'Call Analyzer Announcement',
-                    body: 'Carrier tariff & sync tips are live in the app.',
-                    icon: Megaphone,
-                    meta: { category: 'broadcast' },
-                  },
-                  {
-                    key: 'other',
-                    label: 'General Alert',
-                    hint: 'Bell icon · Default notification style',
-                    title: 'Call Analyzer - ETH',
-                    body: 'Sample general notification alert.',
-                    icon: Bell,
-                    meta: { category: 'other' },
-                  },
-                ];
-
-                const handleTriggerCategoryTest = async (item: (typeof categoryTests)[number]) => {
-                  triggerHaptic('tap');
-                  setNotifSendingKey(item.key);
-                  try {
-                    if (notificationPermission !== 'granted') {
-                      const next = await requestAlertPermissions();
-                      if (next !== 'granted') return;
-                    }
-                    const ok = await deliverSystemNotification(
-                      `admin-test-${item.key}-${Date.now()}`,
-                      item.title,
-                      item.body,
-                      item.meta,
-                    );
-                    if (ok) {
-                      showNotice(`Sent "${item.label}" test notification.`, 'success');
-                    } else {
-                      showNotice('Could not display system notification here.');
-                    }
-                  } finally {
-                    setNotifSendingKey(null);
-                  }
-                };
-
-                return (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {categoryTests.map((item) => {
-                      const Icon = item.icon;
-                      const busy = notifSendingKey === item.key;
-                      return (
-                        <button
-                          key={item.key}
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleTriggerCategoryTest(item)}
-                          className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] hover:border-[#FF6A00] p-3 text-left flex items-center justify-between gap-2.5 disabled:opacity-60 transition-colors"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-8 h-8 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                              <Icon size={15} />
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
-                                {item.label}
-                              </p>
-                              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
-                                {item.hint}
-                              </p>
-                            </div>
+            {/* Promo & Lab Single-Open Accordion Group */}
+            <SingleOpenAccordionGroup
+              openId={openPromoSection}
+              onOpenChange={(id) =>
+                setOpenPromoSection(id as typeof openPromoSection)
+              }
+              items={[
+                {
+                  id: 'calls_header_lab',
+                  title: 'Calls Header Layout Lab',
+                  summary: `4 clean mobile header options (${(calls.length > 0 ? calls.length : 2204).toLocaleString()} calls) · Test & pick favorite`,
+                  icon: ListFilter,
+                  contentClassName: 'px-3.5 sm:px-5 pb-4 pt-3',
+                  content: () => (
+                    <AdminCallsHeaderLab
+                      liveCallCount={calls.length}
+                      onPreviewNotice={(msg) => showNotice(msg, 'tap')}
+                    />
+                  ),
+                },
+                {
+                  id: 'compact_settings_lab',
+                  title: 'Compact Mobile Settings Lab',
+                  summary: 'Sub-tabs, single-line binary toggles & tight pill bars (375px & full-width)',
+                  icon: Smartphone,
+                  contentClassName: 'px-4 sm:px-5 pb-4 pt-3',
+                  content: () => <AdminCompactSettingsLab />,
+                },
+                {
+                  id: 'preview_lab',
+                  title: 'UI Test Versions (Admin Only)',
+                  summary: `Active: ${PREVIEW_VARIANTS.find((v) => v.version === designVersion)?.label ?? 'Main v1.0.4'} · Hidden from normal users & APK`,
+                  icon: Layers,
+                  contentClassName: 'px-4 sm:px-5 pb-4 pt-3 space-y-2.5',
+                  content: () => {
+                    const activeVariant =
+                      PREVIEW_VARIANTS.find((v) => v.version === designVersion) ??
+                      PREVIEW_VARIANTS[0];
+                    return (
+                      <>
+                        {designVersion !== 'v1.0.3' && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FF6A00]/40 bg-[#FFF0E6]/60 dark:bg-[#FF6A00]/10 px-3 py-2">
+                            <span className="text-xs font-medium text-[#08246B] dark:text-white">
+                              Testing <span className="font-bold">{activeVariant.label}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('tap');
+                                setDesignVersion('v1.0.3');
+                                showNotice('Returned to Main v1.0.4 production layout.', 'tap');
+                              }}
+                              className="min-h-[30px] px-2.5 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-[11px] font-semibold text-white whitespace-nowrap transition-colors"
+                            >
+                              Return to Live v1.0.4
+                            </button>
                           </div>
-                          <span className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white">
-                            {busy ? 'Sending...' : 'Test'}
+                        )}
+
+                        <InlineSettingRow
+                          label="UI Version"
+                          icon={Eye}
+                          infoTooltip="Admin-only design previews. Hidden from normal users and APK releases."
+                          noBorder
+                        >
+                          <CompactSegmentedPills
+                            ariaLabel="Select admin preview UI version"
+                            value={designVersion}
+                            onChange={(nextVersion) => {
+                              const picked = PREVIEW_VARIANTS.find(
+                                (v) => v.version === nextVersion,
+                              );
+                              setDesignVersion(nextVersion);
+                              if (picked) {
+                                showNotice(`Switched admin preview to ${picked.label}.`, 'tap');
+                              }
+                            }}
+                            options={PREVIEW_VARIANTS.map((variant) => ({
+                              value: variant.version,
+                              label: variant.label,
+                            }))}
+                          />
+                        </InlineSettingRow>
+
+                        {activeVariant && (
+                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug px-0.5">
+                            <span className="font-semibold text-[#FF6A00]">{activeVariant.tag}</span>
+                            {' · '}
+                            {activeVariant.note}
+                          </p>
+                        )}
+                      </>
+                    );
+                  },
+                },
+                {
+                  id: 'toast_lab',
+                  title: 'Pop Notification Style Lab (Options A / B / C)',
+                  summary: 'Compact Inline (Option A) is live — preview & compare all styles anytime',
+                  icon: Sparkles,
+                  contentClassName: 'px-4 sm:px-5 pb-4 pt-3',
+                  content: () => (
+                    <AdminPopToastStyleLab
+                      onPopLive={(payload) => pushPopNotification(payload)}
+                      onPreviewNotice={(msg) => showNotice(msg, 'tap')}
+                    />
+                  ),
+                },
+                {
+                  id: 'notif_lab',
+                  title: 'Notification Icon & Deep-Link Tester',
+                  summary: 'Test vector category icons, background 10s alarm, and Morning Summary toast (Admin only)',
+                  icon: Bell,
+                  contentClassName: 'px-4 sm:px-5 pb-4 pt-3 space-y-3.5',
+                  content: () => (
+                    <>
+                      {/* Permission status & quick timing controls */}
+                      <div className="rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#08246B] dark:text-white">
+                            System Permission:{' '}
+                            <span className="font-mono text-[#FF6A00]">
+                              {notificationPermission === 'granted'
+                                ? 'Allowed'
+                                : notificationPermission === 'denied'
+                                  ? 'Blocked in phone settings'
+                                  : notificationPermission === 'unsupported'
+                                    ? 'Unavailable here'
+                                    : 'Not requested'}
+                            </span>
                           </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                );
-              })()}
-            </CollapsibleSection>
+                          {notificationPermission !== 'granted' && (
+                            <button
+                              type="button"
+                              onClick={() => void requestAlertPermissions()}
+                              className="min-h-[34px] px-3 py-1 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white transition-colors"
+                            >
+                              Allow Alerts
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              void sendTestAlertNotification(
+                                'Admin test alert · Tap to verify notification display.',
+                              );
+                            }}
+                            className="min-h-[38px] px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <Bell size={14} className="text-[#FF6A00]" />
+                            Test Now
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              void sendTestAlertNotification(
+                                'Scheduled 10s background alarm test · Tap to verify actions.',
+                                10,
+                              );
+                            }}
+                            className="min-h-[38px] px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] hover:border-[#FF6A00] text-xs font-semibold text-[#08246B] dark:text-white flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <Clock size={14} className="text-[#FF6A00]" />
+                            Test 10s Alarm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              const realSummary = buildYesterdayCallSummary(
+                                calls,
+                                tariffs,
+                                calendarPrefs.defaultLang,
+                                new Date(),
+                              );
+                              pushPopNotification({
+                                id: `admin-test-summary-pop-${Date.now()}`,
+                                kind: 'morning-summary',
+                                title: realSummary?.title ?? "Yesterday's Call Summary",
+                                body:
+                                  realSummary?.body ??
+                                  '25 calls · 11m talk time · ~2.00 ETB · 5 missed',
+                                badgeLabel: realSummary?.badgeLabel ?? 'Morning Summary (Test)',
+                                actionLabel: realSummary?.actionLabel ?? 'Open Analytics',
+                              });
+                              showNotice('Opened Morning Summary toast — tap "Open Analytics" to test Yesterday breakdown.', 'success');
+                            }}
+                            className="min-h-[38px] px-3 py-2 rounded-xl bg-[#08246B] hover:bg-[#0D328E] dark:bg-[#FF6A00] dark:hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <BarChart3 size={14} />
+                            Morning Toast
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Per-category vector icon & deep-link grid */}
+                      {(() => {
+                        const realYesterday = buildYesterdayCallSummary(
+                          calls,
+                          tariffs,
+                          calendarPrefs.defaultLang,
+                          new Date(),
+                        );
+                        const categoryTests: Array<{
+                          key: NotificationCategory;
+                          label: string;
+                          hint: string;
+                          title: string;
+                          body: string;
+                          icon: typeof Bell;
+                          meta: NotificationMeta;
+                        }> = [
+                          {
+                            key: 'summary',
+                            label: 'Yesterday Summary',
+                            hint: 'Chart icon · Opens Analytics → Yesterday',
+                            title: realYesterday?.title ?? "Yesterday's Call Summary",
+                            body:
+                              realYesterday?.body ??
+                              '25 calls · 11m talk time · ~2.00 ETB · 5 missed',
+                            icon: BarChart3,
+                            meta: { category: 'summary' },
+                          },
+                          {
+                            key: 'missed',
+                            label: 'Missed Call',
+                            hint: 'Missed phone icon · Call Back / Snooze / Dismiss',
+                            title: 'Missed Call · Abebe Bekele',
+                            body: '0911 000 000 · Missed 5 minutes ago',
+                            icon: PhoneMissed,
+                            meta: {
+                              category: 'missed',
+                              number: '0911000000',
+                              contactKey: '911000000',
+                              muteKey: 'admin-test-missed',
+                            },
+                          },
+                          {
+                            key: 'schedule',
+                            label: 'Scheduled Callback',
+                            hint: 'Calendar clock icon · Call / 15m / 1h',
+                            title: 'Call Reminder · Selam Tesfaye',
+                            body: 'Scheduled follow-up call due now',
+                            icon: CalendarDays,
+                            meta: {
+                              category: 'schedule',
+                              number: '0911000000',
+                              contactKey: '911000000',
+                              muteKey: 'admin-test-schedule',
+                            },
+                          },
+                          {
+                            key: 'update',
+                            label: 'Update Available',
+                            hint: 'Download/update icon · Opens About & Updates',
+                            title: `Call Analyzer v${APP_VERSION_NAME} Ready`,
+                            body: 'New update is available on Telegram. Tap to review changes.',
+                            icon: RefreshCw,
+                            meta: { category: 'update' },
+                          },
+                          {
+                            key: 'support',
+                            label: 'Support Reply',
+                            hint: 'Chat bubble icon · Opens Support Inbox',
+                            title: 'Reply from Admin Support',
+                            body: 'Hi! Your issue is resolved — tap to open chat.',
+                            icon: MessageSquare,
+                            meta: { category: 'support' },
+                          },
+                          {
+                            key: 'birthday',
+                            label: 'Birthday Wish',
+                            hint: 'Gift icon · Wish / Remind Later',
+                            title: 'Birthday Today · Tigist Tadesse',
+                            body: 'Tap Wish to send a birthday greeting.',
+                            icon: Gift,
+                            meta: {
+                              category: 'birthday',
+                              number: '0911000000',
+                              contactKey: '911000000',
+                              occasionType: 'birthday',
+                            },
+                          },
+                          {
+                            key: 'holiday',
+                            label: 'Ethiopian Holiday',
+                            hint: 'Sparkles icon · Wish / Remind Later',
+                            title: 'Ethiopian Holiday Greeting',
+                            body: 'Send holiday wishes to your contacts.',
+                            icon: Sparkles,
+                            meta: {
+                              category: 'holiday',
+                              occasionType: 'holiday',
+                            },
+                          },
+                          {
+                            key: 'reconnect',
+                            label: 'Reconnect',
+                            hint: 'People icon · Quiet check-in reminder',
+                            title: 'Time to Reconnect · Dawit',
+                            body: 'You have not spoken in 21 days.',
+                            icon: UserCheck,
+                            meta: {
+                              category: 'reconnect',
+                              number: '0911000000',
+                              contactKey: '911000000',
+                              occasionType: 'reconnect',
+                            },
+                          },
+                          {
+                            key: 'broadcast',
+                            label: 'Broadcast',
+                            hint: 'Megaphone icon · Admin announcement',
+                            title: 'Call Analyzer Announcement',
+                            body: 'Carrier tariff & sync tips are live in the app.',
+                            icon: Megaphone,
+                            meta: { category: 'broadcast' },
+                          },
+                          {
+                            key: 'other',
+                            label: 'General Alert',
+                            hint: 'Bell icon · Default notification style',
+                            title: 'Call Analyzer - ETH',
+                            body: 'Sample general notification alert.',
+                            icon: Bell,
+                            meta: { category: 'other' },
+                          },
+                        ];
+
+                        const handleTriggerCategoryTest = async (item: (typeof categoryTests)[number]) => {
+                          triggerHaptic('tap');
+                          setNotifSendingKey(item.key);
+                          try {
+                            if (notificationPermission !== 'granted') {
+                              const next = await requestAlertPermissions();
+                              if (next !== 'granted') return;
+                            }
+                            const ok = await deliverSystemNotification(
+                              `admin-test-${item.key}-${Date.now()}`,
+                              item.title,
+                              item.body,
+                              item.meta,
+                            );
+                            if (ok) {
+                              showNotice(`Sent "${item.label}" test notification.`, 'success');
+                            } else {
+                              showNotice('Could not display system notification here.');
+                            }
+                          } finally {
+                            setNotifSendingKey(null);
+                          }
+                        };
+
+                        return (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {categoryTests.map((item) => {
+                              const Icon = item.icon;
+                              const busy = notifSendingKey === item.key;
+                              return (
+                                <button
+                                  key={item.key}
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void handleTriggerCategoryTest(item)}
+                                  className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] hover:border-[#FF6A00] p-3 text-left flex items-center justify-between gap-2.5 disabled:opacity-60 transition-colors"
+                                >
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <div className="w-8 h-8 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
+                                      <Icon size={15} />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-bold text-[#08246B] dark:text-white truncate">
+                                        {item.label}
+                                      </p>
+                                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
+                                        {item.hint}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <span className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white">
+                                    {busy ? 'Sending...' : 'Test'}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
+                    </>
+                  ),
+                },
+              ]}
+            />
           </div>
         )}
       </CategoryPanel>

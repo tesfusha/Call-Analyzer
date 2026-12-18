@@ -112,3 +112,45 @@ test('Support bot handles free-text FAQ search, language toggle, and feedback mo
   assert.equal(langSwitch.newLang, 'amharic');
   assert.match(langSwitch.reply.text, /ኦፊሴላዊ የድጋፍ/);
 });
+
+test('Telegram login challenge verifies signed nonce across start, confirm callback, and status poll', async () => {
+  const {
+    createTelegramLoginChallenge,
+    getTelegramLoginChallengeStatus,
+    resolveTelegramLoginCallback,
+    resolveTelegramLoginStartCommand,
+  } = await import('@/server/telegramBot');
+
+  const secret = 'test-signing-secret-1234567890';
+  const ch = createTelegramLoginChallenge({ lang: 'en', mode: 'login', signingSecret: secret });
+  assert.match(ch.startParam, /^login_[a-f0-9]{32}$/);
+
+  const before = getTelegramLoginChallengeStatus(ch.nonce, ch.pollToken, secret);
+  assert.equal(before.validToken, true);
+  assert.equal(before.status, 'pending');
+
+  const startRes = resolveTelegramLoginStartCommand(
+    `/start ${ch.startParam}`,
+    { id: 424242, first_name: 'Tesfu', username: 'tesfu_eth' },
+    'english',
+    secret,
+  );
+  assert.equal(startRes.handled, true);
+  assert.match(startRes.reply?.text ?? '', /Confirm Sign-In/);
+
+  const confirmRes = resolveTelegramLoginCallback(
+    `tgauth:confirm:${ch.nonce}`,
+    { id: 424242, first_name: 'Tesfu', username: 'tesfu_eth' },
+    'english',
+    'https://call-analyzer-eth.example.com',
+    secret,
+  );
+  assert.equal(confirmRes.handled, true);
+  assert.match(confirmRes.reply?.text ?? '', /Signed in as/);
+
+  const after = getTelegramLoginChallengeStatus(ch.nonce, ch.pollToken, secret);
+  assert.equal(after.validToken, true);
+  assert.equal(after.status, 'approved');
+  assert.equal(after.user?.uid, 'tg:424242');
+  assert.ok(after.sessionToken && after.sessionToken.includes('.'));
+});

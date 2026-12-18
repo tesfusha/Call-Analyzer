@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { CalendarPlus, Heart, Plus, Trash2 } from 'lucide-react';
+import { CompactSegmentedPills } from '@/src/components/CompactSegmentedPills';
 import { CustomSelect } from '@/src/components/CustomSelect';
-import { FlaticonIcon } from '@/src/components/FlaticonIcon';
+import { InlineSettingRow } from '@/src/components/InlineSettingRow';
 import { daysUntilAnnualDate } from '@/src/lib/contacts';
 import { getEthiopianMonthName } from '@/src/lib/ethiopianCalendar';
 import type { CalendarKind, ContactEvent } from '@/src/types/call';
@@ -117,14 +118,9 @@ export function SpecialEventsEditor({
             <div className="w-7 h-7 rounded-lg bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
               <CalendarPlus size={14} />
             </div>
-            <div>
-              <span className="block text-xs font-bold text-[#08246B] dark:text-white">
-                Special Events &amp; Anniversaries
-              </span>
-              <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Tap a preset or pick any Ethiopian / Gregorian annual date
-              </span>
-            </div>
+            <span className="text-xs font-bold text-[#08246B] dark:text-white">
+              Special Events &amp; Anniversaries
+            </span>
           </div>
           <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] tabular-nums shrink-0">
             {events.length}
@@ -171,68 +167,47 @@ export function SpecialEventsEditor({
         </div>
       )}
 
-      {/* Modern Composer Card */}
+      {/* Compact Composer Card */}
       <div
-        className={`rounded-2xl ${cardSurface} border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 space-y-3`}
+        className={`rounded-2xl ${cardSurface} border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-2 space-y-2.5`}
       >
-        {/* Quick Presets */}
-        <div className="space-y-1.5">
-          <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] flex items-center gap-1">
-            <FlaticonIcon name="fi-rr-party-horn" className="text-[11px] text-[#FF6A00]" />
-            Quick presets
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {EVENT_PRESETS.map((preset) => {
-              const active = newTitle.trim().toLowerCase() === preset.toLowerCase();
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => onNewTitleChange(preset)}
-                  className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                    active
-                      ? 'bg-[#FF6A00] text-white'
-                      : `${inputSurface} border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]`
-                  }`}
-                >
-                  {preset}
-                </button>
-              );
-            })}
-          </div>
+        <div>
+          <InlineSettingRow label="Preset">
+            <CompactSegmentedPills
+              ariaLabel="Special event presets"
+              surface={variant === 'inset' ? 'card' : 'inset'}
+              value={
+                EVENT_PRESETS.find((p) => p.toLowerCase() === newTitle.trim().toLowerCase()) ?? ''
+              }
+              onChange={(preset) => onNewTitleChange(preset)}
+              options={EVENT_PRESETS.map((preset) => ({ value: preset, label: preset }))}
+            />
+          </InlineSettingRow>
+
+          <InlineSettingRow label="Calendar">
+            <CompactSegmentedPills
+              ariaLabel="Event calendar system"
+              surface={variant === 'inset' ? 'card' : 'inset'}
+              value={newCalendar}
+              onChange={(cal) => {
+                onNewCalendarChange(cal);
+                if (cal === 'gregorian' && newMonth > 12) onNewMonthChange(12);
+              }}
+              options={[
+                { value: 'ethiopian', label: 'Ethiopian' },
+                { value: 'gregorian', label: 'Gregorian' },
+              ]}
+            />
+          </InlineSettingRow>
         </div>
 
-        {/* Title + Calendar Toggle */}
-        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
-          <input
-            type="text"
-            value={newTitle}
-            onChange={(e) => onNewTitleChange(e.target.value)}
-            placeholder="Event or anniversary title..."
-            className={`w-full min-h-[42px] rounded-xl ${inputSurface} border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]`}
-          />
-          <div
-            className={`grid grid-cols-2 gap-1 p-1 rounded-xl ${inputSurface} border border-[#DDE4EA] dark:border-[var(--dark-border)]`}
-          >
-            {(['ethiopian', 'gregorian'] as const).map((cal) => (
-              <button
-                key={cal}
-                type="button"
-                onClick={() => {
-                  onNewCalendarChange(cal);
-                  if (cal === 'gregorian' && newMonth > 12) onNewMonthChange(12);
-                }}
-                className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                  newCalendar === cal
-                    ? 'bg-[#FF6A00] text-white'
-                    : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                }`}
-              >
-                {cal === 'ethiopian' ? 'Ethiopian' : 'Gregorian'}
-              </button>
-            ))}
-          </div>
-        </div>
+        <input
+          type="text"
+          value={newTitle}
+          onChange={(e) => onNewTitleChange(e.target.value)}
+          placeholder="Event or anniversary title..."
+          className={`w-full min-h-[40px] rounded-xl ${inputSurface} border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white focus:outline-none focus:border-[#FF6A00]`}
+        />
 
         {/* Month + Day Selectors + Add Button */}
         <div className="grid grid-cols-2 sm:grid-cols-[1fr_110px_auto] gap-2">

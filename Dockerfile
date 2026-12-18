@@ -11,10 +11,10 @@ COPY . .
 RUN npm run build && npm prune --omit=dev && chown -R node:node /app
 
 ENV NODE_ENV=production
-ENV PORT=8080
+ENV PORT=3000
 
-EXPOSE 8080
+EXPOSE 3000
 
 USER node
 
-CMD ["./node_modules/.bin/tsx", "server.ts"]
+CMD ["node", "server.ts"]

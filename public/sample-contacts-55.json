@@ -1,0 +1,581 @@
+{
+  "schemaVersion": 4,
+  "exportedAt": "2026-12-12T08:00:00.000Z",
+  "calls": [],
+  "tags": [
+    "Family",
+    "Friends",
+    "Coworkers",
+    "Client",
+    "Vendor"
+  ],
+  "contacts": [
+    {
+      "key": "+251911204501",
+      "number": "+251911204501",
+      "name": "Abebe Tesfaye",
+      "tag": "Family",
+      "birthday": { "month": 1, "day": 14, "calendar": "ethiopian" },
+      "events": [],
+      "notes": "Uncle in Bole",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251911204502",
+      "number": "+251911204502",
+      "name": "Tigist Mamo",
+      "tag": "Family",
+      "birthday": { "month": 5, "day": 21, "calendar": "ethiopian" },
+      "events": [],
+      "notes": "Sister",
+      "telegramUsername": "tigist_mamo",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251911204503",
+      "number": "+251911204503",
+      "name": "Dawit Mekonnen",
+      "tag": "Coworkers",
+      "birthday": null,
+      "events": [],
+      "notes": "Backend engineering lead",
+      "telegramUsername": "dawit_mek",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251703410004",
+      "number": "+251703410004",
+      "name": "Selamawit Tadesse",
+      "tag": "Friends",
+      "birthday": { "month": 3, "day": 9, "calendar": "gregorian" },
+      "events": [],
+      "notes": "University friend",
+      "instagramUsername": "selam.tadesse",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251912308805",
+      "number": "+251912308805",
+      "name": "Bereket Tesfaye",
+      "tag": "Client",
+      "birthday": null,
+      "events": [
+        { "id": "evt-05", "title": "Contract Renewal", "month": 6, "day": 15, "calendar": "gregorian" }
+      ],
+      "notes": "Addis logistics account",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251712550006",
+      "number": "+251712550006",
+      "name": "Hanna Girma",
+      "tag": "Coworkers",
+      "birthday": { "month": 7, "day": 18, "calendar": "ethiopian" },
+      "events": [],
+      "notes": "Product design",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251913441107",
+      "number": "+251913441107",
+      "name": "Yonas Kebede",
+      "tag": "Friends",
+      "birthday": null,
+      "events": [],
+      "notes": "Weekend football group",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251920552208",
+      "number": "+251920552208",
+      "name": "Meron Alemu",
+      "tag": "Family",
+      "birthday": { "month": 11, "day": 4, "calendar": "gregorian" },
+      "events": [],
+      "notes": "Cousin in Kazanchis",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251704663309",
+      "number": "+251704663309",
+      "name": "Natnael Bekele",
+      "tag": "Client",
+      "birthday": null,
+      "events": [],
+      "notes": "Fleet analytics demo",
+      "telegramUsername": "natnael_b",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251914774410",
+      "number": "+251914774410",
+      "name": "Bethlehem Haile",
+      "tag": "Friends",
+      "birthday": { "month": 9, "day": 27, "calendar": "ethiopian" },
+      "events": [],
+      "notes": "Coffee meetup partner",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251915885511",
+      "number": "+251915885511",
+      "name": "Samuel Wolde",
+      "tag": "Coworkers",
+      "birthday": null,
+      "events": [],
+      "notes": "QA specialist",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251713996612",
+      "number": "+251713996612",
+      "name": "Rahel Kassahun",
+      "tag": "Family",
+      "birthday": { "month": 2, "day": 12, "calendar": "ethiopian" },
+      "events": [],
+      "notes": "Aunt in Piassa",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251921107713",
+      "number": "+251921107713",
+      "name": "Tewodros Desta",
+      "tag": "Vendor",
+      "birthday": null,
+      "events": [],
+      "notes": "Office printing supplier",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251916218814",
+      "number": "+251916218814",
+      "name": "Kidist Assefa",
+      "tag": "Friends",
+      "birthday": { "month": 8, "day": 3, "calendar": "gregorian" },
+      "events": [],
+      "notes": "Book club",
+      "instagramUsername": "kidist_assefa",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251705329915",
+      "number": "+251705329915",
+      "name": "Eyob Getachew",
+      "tag": "Coworkers",
+      "birthday": null,
+      "events": [],
+      "notes": "Android developer",
+      "telegramUsername": "eyob_dev",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251922431016",
+      "number": "+251922431016",
+      "name": "Mahlet Lemma",
+      "tag": "Client",
+      "birthday": null,
+      "events": [],
+      "notes": "Adama branch coordinator",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251917542117",
+      "number": "+251917542117",
+      "name": "Girum Negash",
+      "tag": "Family",
+      "birthday": { "month": 4, "day": 19, "calendar": "ethiopian" },
+      "events": [],
+      "notes": "Brother",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251714653218",
+      "number": "+251714653218",
+      "name": "Frehiwot Abate",
+      "tag": "Friends",
+      "birthday": null,
+      "events": [],
+      "notes": "Former classmate",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251923764319",
+      "number": "+251923764319",
+      "name": "Henok Solomon",
+      "tag": "Coworkers",
+      "birthday": null,
+      "events": [],
+      "notes": "Finance & billing",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251918875420",
+      "number": "+251918875420",
+      "name": "Kalkidan Sisay",
+      "tag": "Client",
+      "birthday": { "month": 12, "day": 6, "calendar": "gregorian" },
+      "events": [],
+      "notes": "Marketing agency contact",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251706986521",
+      "number": "+251706986521",
+      "name": "Biniyam Fekadu",
+      "tag": "Vendor",
+      "birthday": null,
+      "events": [],
+      "notes": "IT hardware vendor",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251924197622",
+      "number": "+251924197622",
+      "name": "Tsion Demissie",
+      "tag": "Friends",
+      "birthday": { "month": 6, "day": 25, "calendar": "ethiopian" },
+      "events": [],
+      "notes": "Gym partner",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251919208723",
+      "number": "+251919208723",
+      "name": "Nahom Worku",
+      "tag": "Coworkers",
+      "birthday": null,
+      "events": [],
+      "notes": "Customer operations",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251715319824",
+      "number": "+251715319824",
+      "name": "Bethelhem Ayele",
+      "tag": "Family",
+      "birthday": { "month": 10, "day": 11, "calendar": "ethiopian" },
+      "events": [],
+      "notes": "Cousin in Hawassa",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251925420925",
+      "number": "+251925420925",
+      "name": "Daniel Berhane",
+      "tag": "Client",
+      "birthday": null,
+      "events": [],
+      "notes": "Retail POS inquiry",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251910531026",
+      "number": "+251910531026",
+      "name": "Mekdes Shiferaw",
+      "tag": "Friends",
+      "birthday": null,
+      "events": [],
+      "notes": "Neighbor in CMC",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251707642127",
+      "number": "+251707642127",
+      "name": "Robel Endale",
+      "tag": "Coworkers",
+      "birthday": { "month": 4, "day": 2, "calendar": "gregorian" },
+      "events": [],
+      "notes": "Sales team",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251926753228",
+      "number": "+251926753228",
+      "name": "Eden Tefera",
+      "tag": "Family",
+      "birthday": null,
+      "events": [
+        { "id": "evt-28", "title": "Graduation", "month": 10, "day": 28, "calendar": "ethiopian" }
+      ],
+      "notes": "Niece",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251911864329",
+      "number": "+251911864329",
+      "name": "Abel Zewdu",
+      "tag": "Vendor",
+      "birthday": null,
+      "events": [],
+      "notes": "Courier & parcel delivery",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251716975430",
+      "number": "+251716975430",
+      "name": "Semhal Abraha",
+      "tag": "Friends",
+      "birthday": { "month": 7, "day": 14, "calendar": "gregorian" },
+      "events": [],
+      "notes": "Photography group",
+      "instagramUsername": "semhal_shots",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251927186531",
+      "number": "+251927186531",
+      "name": "Kaleab Mulatu",
+      "tag": "Client",
+      "birthday": null,
+      "events": [],
+      "notes": "Hospitality group",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251912297632",
+      "number": "+251912297632",
+      "name": "Saba Hailu",
+      "tag": "Coworkers",
+      "birthday": { "month": 1, "day": 22, "calendar": "ethiopian" },
+      "events": [],
+      "notes": "HR & onboarding",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251708308733",
+      "number": "+251708308733",
+      "name": "Mikias Yilma",
+      "tag": "Friends",
+      "birthday": null,
+      "events": [],
+      "notes": "High school friend",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251928419834",
+      "number": "+251928419834",
+      "name": "Eleni Mengistu",
+      "tag": "Family",
+      "birthday": { "month": 5, "day": 8, "calendar": "gregorian" },
+      "events": [],
+      "notes": "Mom",
+      "isPrimary": true,
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251913520935",
+      "number": "+251913520935",
+      "name": "Yohannes Fantahun",
+      "tag": "Client",
+      "birthday": null,
+      "events": [],
+      "notes": "Bahir Dar partner",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251717631036",
+      "number": "+251717631036",
+      "name": "Ruth Seyoum",
+      "tag": "Coworkers",
+      "birthday": { "month": 8, "day": 17, "calendar": "ethiopian" },
+      "events": [],
+      "notes": "Content & social",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251929742137",
+      "number": "+251929742137",
+      "name": "Fitsum Gebre",
+      "tag": "Vendor",
+      "birthday": null,
+      "events": [],
+      "notes": "Generator maintenance",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251914853238",
+      "number": "+251914853238",
+      "name": "Lidia Tsegaye",
+      "tag": "Friends",
+      "birthday": null,
+      "events": [],
+      "notes": "Running club",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251709964339",
+      "number": "+251709964339",
+      "name": "Surafel Dereje",
+      "tag": "Coworkers",
+      "birthday": null,
+      "events": [],
+      "notes": "DevOps & cloud",
+      "telegramUsername": "surafel_ops",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251930175440",
+      "number": "+251930175440",
+      "name": "Hiwot Melese",
+      "tag": "Family",
+      "birthday": { "month": 11, "day": 19, "calendar": "ethiopian" },
+      "events": [],
+      "notes": "Sister-in-law",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251915286541",
+      "number": "+251915286541",
+      "name": "Tariku Gashaw",
+      "tag": "Client",
+      "birthday": null,
+      "events": [],
+      "notes": "Mekelle distributor",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251718397642",
+      "number": "+251718397642",
+      "name": "Rediet Kifle",
+      "tag": "Friends",
+      "birthday": { "month": 2, "day": 23, "calendar": "gregorian" },
+      "events": [],
+      "notes": "Sarbet friend",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251931408743",
+      "number": "+251931408743",
+      "name": "Temesgen Regassa",
+      "tag": "Vendor",
+      "birthday": null,
+      "events": [],
+      "notes": "Building security",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251916519844",
+      "number": "+251916519844",
+      "name": "Beza Teferi",
+      "tag": "Coworkers",
+      "birthday": null,
+      "events": [],
+      "notes": "UI/UX researcher",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251710620945",
+      "number": "+251710620945",
+      "name": "Kirubel Amare",
+      "tag": "Friends",
+      "birthday": { "month": 9, "day": 5, "calendar": "ethiopian" },
+      "events": [],
+      "notes": "Music & studio",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251932731046",
+      "number": "+251932731046",
+      "name": "Melat Chala",
+      "tag": "Family",
+      "birthday": null,
+      "events": [],
+      "notes": "Aunt in Dire Dawa",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251917842147",
+      "number": "+251917842147",
+      "name": "Elias Habtamu",
+      "tag": "Client",
+      "birthday": null,
+      "events": [],
+      "notes": "Real estate team",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251719953248",
+      "number": "+251719953248",
+      "name": "Sosina Legesse",
+      "tag": "Coworkers",
+      "birthday": { "month": 6, "day": 12, "calendar": "gregorian" },
+      "events": [],
+      "notes": "Customer support lead",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251933164349",
+      "number": "+251933164349",
+      "name": "Zelalem Tamiru",
+      "tag": "Vendor",
+      "birthday": null,
+      "events": [],
+      "notes": "Vehicle maintenance",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251918275450",
+      "number": "+251918275450",
+      "name": "Nardos Mesfin",
+      "tag": "Friends",
+      "birthday": null,
+      "events": [],
+      "notes": "Bole Medhanialem group",
+      "instagramUsername": "nardos.mesfin",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251701386551",
+      "number": "+251701386551",
+      "name": "Brook Admassu",
+      "tag": "Client",
+      "birthday": null,
+      "events": [],
+      "notes": "Fintech partnership",
+      "telegramUsername": "brook_admassu",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251934497652",
+      "number": "+251934497652",
+      "name": "Samrawit Fikru",
+      "tag": "Family",
+      "birthday": { "month": 3, "day": 16, "calendar": "ethiopian" },
+      "events": [],
+      "notes": "Cousin in Gondar",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251919508753",
+      "number": "+251919508753",
+      "name": "Anteneh Kassaye",
+      "tag": "Coworkers",
+      "birthday": null,
+      "events": [],
+      "notes": "Data analyst",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251702619854",
+      "number": "+251702619854",
+      "name": "Feven Wondimu",
+      "tag": "Friends",
+      "birthday": { "month": 10, "day": 2, "calendar": "gregorian" },
+      "events": [],
+      "notes": "Art & gallery meetup",
+      "updatedAt": 1797062400000
+    },
+    {
+      "key": "+251935720955",
+      "number": "+251935720955",
+      "name": "Biruk Alemayehu",
+      "tag": "Client",
+      "birthday": null,
+      "events": [
+        { "id": "evt-55", "title": "Annual Check-in", "month": 1, "day": 20, "calendar": "ethiopian" }
+      ],
+      "notes": "Enterprise telecom account",
+      "updatedAt": 1797062400000
+    }
+  ]
+}

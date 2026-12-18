@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ArrowUpDown, Cake, Check, Plus, Tag, UserPlus, X } from 'lucide-react';
+import { ArrowUpDown, Cake, Plus, Tag, UserPlus, X } from 'lucide-react';
+import { CompactSegmentedPills } from '@/src/components/CompactSegmentedPills';
+import { CompactToggleRow } from '@/src/components/CompactToggleRow';
 import { CustomSelect } from '@/src/components/CustomSelect';
+import { InlineSettingRow } from '@/src/components/InlineSettingRow';
 import { SpecialEventsEditor } from '@/src/components/SpecialEventsEditor';
 import { getContactKey, mergeTagOptions } from '@/src/lib/contacts';
 import { detectCarrier } from '@/src/lib/ethiopia';
@@ -295,7 +298,7 @@ export function SavedContactFormModal({
                 Add saved contact
               </h2>
               <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Save for call scheduling, birthdays, and Ethiopian holiday wishes
+                Scheduling, birthdays &amp; wishes
               </p>
             </div>
           </div>
@@ -401,43 +404,21 @@ export function SavedContactFormModal({
             )}
           </div>
 
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Relationship / role tag
-              </span>
-              {tag.trim() ? (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF6A00]">
-                  <Tag size={12} className="shrink-0" />
-                  <span>Selected: {tag.trim()}</span>
-                </span>
-              ) : (
-                <span className="text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
-                  Optional
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {displayedTags.map((preset) => {
-                const selected = tag.trim().toLowerCase() === preset.toLowerCase();
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setTag(selected ? '' : preset)}
-                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
-                      selected
-                        ? 'bg-[#FF6A00] text-white'
-                        : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white'
-                    }`}
-                  >
-                    <Tag size={11} className="shrink-0" />
-                    <span>{preset}</span>
-                    {selected && <Check size={11} className="shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="space-y-2 border-t border-[#DDE4EA]/70 dark:border-[var(--dark-border)]/70 pt-1">
+            <InlineSettingRow label="Tag" icon={Tag} noBorder>
+              <CompactSegmentedPills
+                ariaLabel="Relationship or role tag"
+                value={
+                  displayedTags.find((preset) => preset.toLowerCase() === tag.trim().toLowerCase()) ??
+                  ''
+                }
+                onChange={(val) => setTag(val)}
+                options={[
+                  { value: '', label: 'None' },
+                  ...displayedTags.map((preset) => ({ value: preset, label: preset })),
+                ]}
+              />
+            </InlineSettingRow>
             <div className="flex items-center gap-2">
               <input
                 type="text"
@@ -469,95 +450,88 @@ export function SavedContactFormModal({
           </div>
 
           {/* Birthday */}
-          <div className="space-y-2 pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)]">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Cake size={15} className="text-[#FF6A00]" />
-                <span className="text-xs font-semibold text-[#08246B] dark:text-white">
-                  Birthday reminder
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setHasBirthday((prev) => !prev)}
-                className="min-h-[36px] px-3 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] text-xs font-semibold text-[#08246B] dark:text-white whitespace-nowrap"
-              >
-                {hasBirthday ? 'Remove' : 'Set birthday'}
-              </button>
-            </div>
+          <div className="space-y-2 border-t border-[#DDE4EA]/70 dark:border-[var(--dark-border)]/70 pt-1">
+            <CompactToggleRow
+              label="Birthday reminder"
+              icon={Cake}
+              infoTooltip="Get alerted before this contact's birthday in Ethiopian or Gregorian calendar."
+              checked={hasBirthday}
+              onChange={setHasBirthday}
+              noBorder={!hasBirthday}
+            />
 
             {hasBirthday && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <CustomSelect
-                  ariaLabel="Birthday calendar system"
-                  value={bdayCalendar}
-                  variant="inset"
-                  fullWidth
-                  compact
-                  options={[
-                    { value: 'ethiopian', label: 'Ethiopian' },
-                    { value: 'gregorian', label: 'Gregorian' },
-                  ]}
-                  onChange={(val) => {
-                    const nextCal = val as CalendarKind;
-                    setBdayCalendar(nextCal);
-                    if (nextCal === 'gregorian' && bdayMonth > 12) setBdayMonth(12);
-                    const nextMax = nextCal === 'ethiopian' ? 30 : 31;
-                    if (bdayDay > nextMax) {
-                      setBdayDay(nextMax);
-                      setBdayDayText(String(nextMax));
-                    }
-                  }}
-                />
-                <CustomSelect
-                  ariaLabel="Birthday month"
-                  value={String(bdayMonth)}
-                  variant="inset"
-                  fullWidth
-                  compact
-                  options={Array.from({ length: maxBdayMonth }, (_, idx) => idx + 1).map((m) => ({
-                    value: String(m),
-                    label:
-                      bdayCalendar === 'ethiopian'
-                        ? getEthiopianMonthName(m, 'english')
-                        : GREGORIAN_MONTHS[m - 1],
-                  }))}
-                  onChange={(val) => setBdayMonth(Number(val))}
-                />
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  maxLength={2}
-                  value={bdayDayText}
-                  onChange={(e) => {
-                    const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
-                    setBdayDayText(digits);
-                    if (digits !== '') {
+              <div className="space-y-2 pb-1">
+                <InlineSettingRow label="Calendar" noBorder>
+                  <CompactSegmentedPills<CalendarKind>
+                    ariaLabel="Birthday calendar system"
+                    value={bdayCalendar}
+                    onChange={(nextCal) => {
+                      setBdayCalendar(nextCal);
+                      if (nextCal === 'gregorian' && bdayMonth > 12) setBdayMonth(12);
+                      const nextMax = nextCal === 'ethiopian' ? 30 : 31;
+                      if (bdayDay > nextMax) {
+                        setBdayDay(nextMax);
+                        setBdayDayText(String(nextMax));
+                      }
+                    }}
+                    options={[
+                      { value: 'ethiopian', label: 'Ethiopian' },
+                      { value: 'gregorian', label: 'Gregorian' },
+                    ]}
+                  />
+                </InlineSettingRow>
+                <div className="grid grid-cols-3 gap-2">
+                  <CustomSelect
+                    ariaLabel="Birthday month"
+                    value={String(bdayMonth)}
+                    variant="inset"
+                    fullWidth
+                    compact
+                    options={Array.from({ length: maxBdayMonth }, (_, idx) => idx + 1).map((m) => ({
+                      value: String(m),
+                      label:
+                        bdayCalendar === 'ethiopian'
+                          ? getEthiopianMonthName(m, 'english')
+                          : GREGORIAN_MONTHS[m - 1],
+                    }))}
+                    onChange={(val) => setBdayMonth(Number(val))}
+                  />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={2}
+                    value={bdayDayText}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
+                      setBdayDayText(digits);
+                      if (digits !== '') {
+                        const maxD = bdayCalendar === 'ethiopian' ? (bdayMonth === 13 ? 6 : 30) : 31;
+                        const clamped = Math.max(1, Math.min(maxD, Number(digits)));
+                        setBdayDay(clamped);
+                      }
+                    }}
+                    onBlur={() => {
                       const maxD = bdayCalendar === 'ethiopian' ? (bdayMonth === 13 ? 6 : 30) : 31;
-                      const clamped = Math.max(1, Math.min(maxD, Number(digits)));
-                      setBdayDay(clamped);
-                    }
-                  }}
-                  onBlur={() => {
-                    const maxD = bdayCalendar === 'ethiopian' ? (bdayMonth === 13 ? 6 : 30) : 31;
-                    const parsed = Number(bdayDayText);
-                    const safe = parsed >= 1 ? Math.min(maxD, parsed) : Math.max(1, Math.min(maxD, bdayDay));
-                    setBdayDay(safe);
-                    setBdayDayText(String(safe));
-                  }}
-                  aria-label="Birthday day"
-                  placeholder="Day"
-                  className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white"
-                />
-                <input
-                  type="number"
-                  value={bdayYear}
-                  onChange={(e) => setBdayYear(e.target.value)}
-                  aria-label="Birth year optional"
-                  placeholder="Year (opt.)"
-                  className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white"
-                />
+                      const parsed = Number(bdayDayText);
+                      const safe = parsed >= 1 ? Math.min(maxD, parsed) : Math.max(1, Math.min(maxD, bdayDay));
+                      setBdayDay(safe);
+                      setBdayDayText(String(safe));
+                    }}
+                    aria-label="Birthday day"
+                    placeholder="Day"
+                    className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white"
+                  />
+                  <input
+                    type="number"
+                    value={bdayYear}
+                    onChange={(e) => setBdayYear(e.target.value)}
+                    aria-label="Birth year optional"
+                    placeholder="Year (opt.)"
+                    className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-2.5 py-2 text-xs font-mono tabular-nums text-[#08246B] dark:text-white"
+                  />
+                </div>
               </div>
             )}
           </div>

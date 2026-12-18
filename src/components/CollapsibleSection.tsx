@@ -1,8 +1,8 @@
-import { useId, type ReactNode } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, type LucideIcon } from 'lucide-react';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
 import { triggerHaptic } from '@/src/lib/haptics';
+import { useOutsideCollapse } from '@/src/lib/useOutsideCollapse';
 
 export function CollapsibleSection({
   title,
@@ -11,6 +11,7 @@ export function CollapsibleSection({
   flaticon,
   open,
   onToggle,
+  onCollapseOutside,
   rightHint,
   children,
   className = '',
@@ -22,18 +23,38 @@ export function CollapsibleSection({
   flaticon?: string;
   open: boolean;
   onToggle: () => void;
+  onCollapseOutside?: () => void;
   rightHint?: string;
-  children: ReactNode;
+  children: ReactNode | (() => ReactNode);
   className?: string;
   contentClassName?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const sectionRef = useRef<HTMLElement>(null);
+  const [keepMounted, setKeepMounted] = useState(open);
   const baseId = useId();
   const headerId = `${baseId}-header`;
   const panelId = `${baseId}-panel`;
 
+  useOutsideCollapse(
+    sectionRef,
+    open && Boolean(onCollapseOutside),
+    () => onCollapseOutside?.(),
+  );
+
+  useEffect(() => {
+    if (open) {
+      setKeepMounted(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setKeepMounted(false), 230);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  const shouldRenderBody = open || keepMounted;
+
   return (
     <section
+      ref={sectionRef}
       className={`rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden ${className}`}
     >
       <button
@@ -45,7 +66,7 @@ export function CollapsibleSection({
           triggerHaptic('tap');
           onToggle();
         }}
-        className="w-full min-h-[60px] px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-elevated)]/60 transition-colors"
+        className="w-full min-h-[60px] px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-elevated)]/60 active:scale-[0.985] transition-[background-color,transform] duration-100"
       >
         <div className="flex items-center gap-3 min-w-0 flex-1">
           {(flaticon || Icon) && (
@@ -80,29 +101,24 @@ export function CollapsibleSection({
         </div>
       </button>
 
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            id={panelId}
-            role="region"
-            aria-labelledby={headerId}
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-            transition={{
-              duration: prefersReducedMotion ? 0.08 : 0.14,
-              ease: [0.16, 1, 0.3, 1],
-            }}
-            className="overflow-hidden"
-          >
+      <div
+        id={panelId}
+        role="region"
+        aria-labelledby={headerId}
+        aria-hidden={!open}
+        data-open={open ? 'true' : 'false'}
+        className="ca-accordion-grid"
+      >
+        <div className="ca-accordion-inner">
+          {shouldRenderBody && (
             <div
               className={`border-t border-[#DDE4EA] dark:border-[var(--dark-border)] ${contentClassName}`}
             >
-              {children}
+              {typeof children === 'function' ? children() : children}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          )}
+        </div>
+      </div>
     </section>
   );
 }

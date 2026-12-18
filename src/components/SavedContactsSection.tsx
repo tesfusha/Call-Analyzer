@@ -1,9 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Cake,
-  ChevronDown,
   Clock,
   GitMerge,
   Phone,
@@ -16,11 +14,14 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { CompactSegmentedPills } from '@/src/components/CompactSegmentedPills';
 import { ContactAvatar } from '@/src/components/ContactAvatar';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
+import { InlineSettingRow } from '@/src/components/InlineSettingRow';
 import { QuickScheduleModal } from '@/src/components/QuickScheduleModal';
 import { SavedContactFormModal } from '@/src/components/SavedContactFormModal';
+import { SingleOpenAccordionGroup } from '@/src/components/SingleOpenAccordionGroup';
 import {
   canSyncAllPhoneContacts,
   cleanContactNote,
@@ -75,6 +76,7 @@ export function SavedContactsSection({
     upsertContactProfile,
     importContactProfiles,
     mergeContacts,
+    isDemoRecordingAccount,
     showNotice,
   } = useCalls();
 
@@ -83,7 +85,9 @@ export function SavedContactsSection({
 
   const [search, setSearch] = useState('');
   const [tagFilter, setTagFilter] = useState<TagFilter>('all');
-  const [tagsOpen, setTagsOpen] = useState(false);
+  const [openContactsDrawer, setOpenContactsDrawer] = useState<
+    'directory' | 'duplicates' | 'merge' | 'unsaved' | null
+  >(null);
   const [sortBy, setSortBy] = useState<ContactSort>('name');
   const [visibleCount, setVisibleCount] = useState(CONTACTS_PAGE_SIZE);
   const [addOpen, setAddOpen] = useState(false);
@@ -91,24 +95,19 @@ export function SavedContactsSection({
     number: string;
     name?: string;
   } | null>(null);
-  const [unsavedOpen, setUnsavedOpen] = useState(false);
   const [showAllUnsaved, setShowAllUnsaved] = useState(false);
-  const [duplicatesOpen, setDuplicatesOpen] = useState(false);
   const [dismissedDupIds, setDismissedDupIds] = useState<string[]>([]);
-  const [mergeOpen, setMergeOpen] = useState(false);
   const [mergeSource, setMergeSource] = useState('');
   const [mergeTarget, setMergeTarget] = useState('');
   const [mergeName, setMergeName] = useState('');
   const [scheduleTarget, setScheduleTarget] = useState<ContactProfile | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
-  const prefersReducedMotion = useReducedMotion();
-  const tagDrawerId = useId();
-  const unsavedDrawerId = useId();
-  const duplicatesDrawerId = useId();
-  const mergeDrawerId = useId();
 
-  const bulkSyncAvailable = useMemo(() => canSyncAllPhoneContacts(), []);
+  const bulkSyncAvailable = useMemo(
+    () => !isDemoRecordingAccount && canSyncAllPhoneContacts(),
+    [isDemoRecordingAccount],
+  );
   const [syncingPhoneContacts, setSyncingPhoneContacts] = useState(false);
   const upcomingHoliday = useMemo(
     () => getHolidaysInGregorianYearOrUpcoming(new Date(), 366, calendarPrefs.defaultLang)[0] ?? null,
@@ -235,9 +234,10 @@ export function SavedContactsSection({
     );
   }, [rawProfiles, calls, sortBy]);
 
+  const isMergeDrawerOpen = openContactsDrawer === 'merge';
   const mergeCallContacts = useMemo(
-    () => (mergeOpen ? contactStats(calls).sort((a, b) => b.count - a.count) : []),
-    [calls, mergeOpen],
+    () => (isMergeDrawerOpen ? contactStats(calls).sort((a, b) => b.count - a.count) : []),
+    [calls, isMergeDrawerOpen],
   );
 
   const taggedPhoneOnlyCount = useMemo(
@@ -338,6 +338,13 @@ export function SavedContactsSection({
   };
 
   const handleLoadAllFromPhone = async () => {
+    if (isDemoRecordingAccount) {
+      showNotice(
+        'Admin 2 Demo Sandbox: Real phone contacts are blocked for this account.',
+        'warning',
+      );
+      return;
+    }
     if (isGuest || !activeAccount) {
       openAuthPrompt('signin', 'Login or create an account to load phone contacts.');
       return;
@@ -364,6 +371,26 @@ export function SavedContactsSection({
     }
   };
 
+  const filterSummaryLabel =
+    tagFilter === 'all'
+      ? 'All'
+      : tagFilter === '__named__'
+        ? 'Named only'
+        : tagFilter === '__phone_only__'
+          ? 'Numbers'
+          : tagFilter === 'events'
+            ? 'Birthdays'
+            : tagFilter;
+  const sortSummaryLabel =
+    sortBy === 'calls' ? 'Calls' : sortBy === 'recent' ? 'Recent' : 'A–Z';
+  const directorySummary = `${allSavedGroups.length} saved contact${
+    allSavedGroups.length === 1 ? '' : 's'
+  }${
+    rawProfiles.length > allSavedGroups.length ? ` (${rawProfiles.length} numbers)` : ''
+  } · Filter: ${filterSummaryLabel} · Sort: ${sortSummaryLabel}${
+    search.trim() ? ` · "${search.trim()}"` : ''
+  }`;
+
   return (
     <div className="space-y-4">
       <input
@@ -374,456 +401,267 @@ export function SavedContactsSection({
         className="hidden"
       />
 
-      {/* Toolbar */}
-      <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div>
-            <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
-              Saved contacts directory
-            </h2>
-            <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-              {allSavedGroups.length} saved contact{allSavedGroups.length === 1 ? '' : 's'}
-              {rawProfiles.length > allSavedGroups.length
-                ? ` (${rawProfiles.length} numbers)`
-                : ''}{' '}
-              for scheduling &amp; wishes
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {bulkSyncAvailable && (
-              <button
-                type="button"
-                disabled={syncingPhoneContacts}
-                onClick={() => void handleLoadAllFromPhone()}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#08246B] hover:bg-[#0B308E] disabled:opacity-60 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-              >
-                <RefreshCw size={14} className={syncingPhoneContacts ? 'animate-spin' : ''} />
-                {syncingPhoneContacts ? 'Loading contacts...' : 'Load phone contacts'}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={triggerContactFileImport}
-              className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <Upload size={14} className="text-[#FF6A00]" />
-              Import .vcf / CSV
-            </button>
-            <button
-              type="button"
-              onClick={() => setAddOpen(true)}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <UserPlus size={14} />
-              Add contact
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-col lg:flex-row gap-2.5">
-          <div className="relative flex-1 min-w-0">
-            <Search
-              size={15}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A93A0] pointer-events-none"
-            />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search saved contacts by name, phone, tag, or note..."
-              className="w-full min-h-[42px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] pl-9 pr-9 py-2 text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0] focus:outline-none focus:border-[#FF6A00]"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  setSearch('');
-                }}
-                aria-label="Clear saved contacts search"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[32px] min-w-[32px] flex items-center justify-center text-[#8A93A0] hover:text-[#08246B] dark:hover:text-white"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
-            <button
-              type="button"
-              aria-expanded={tagsOpen}
-              aria-controls={tagDrawerId}
-              onClick={() => {
-                triggerHaptic('tap');
-                setTagsOpen((prev) => !prev);
-              }}
-              className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-1.5 whitespace-nowrap transition-colors ${
-                tagsOpen || tagFilter !== 'all'
-                  ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#08246B] dark:text-white'
-                  : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00]/50 text-[#08246B] dark:text-white'
-              }`}
-            >
-              <span className="flex items-center gap-1.5 min-w-0">
-                <Tag size={13} className="text-[#FF6A00] shrink-0" />
-                <span className="truncate">
-                  {tagFilter === 'all'
-                    ? 'Filter: All'
-                    : tagFilter === '__named__'
-                      ? 'Filter: Named'
-                      : tagFilter === '__phone_only__'
-                        ? 'Filter: Numbers'
-                        : tagFilter === 'events'
-                          ? 'Filter: Birthdays'
-                          : `Tag: ${tagFilter}`}
-                </span>
-              </span>
-              <ChevronDown
-                size={14}
-                className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-200 ${
-                  tagsOpen ? 'rotate-180 text-[#FF6A00]' : ''
-                }`}
-              />
-            </button>
-
-            <CustomSelect
-              value={sortBy}
-              icon={ArrowUpDown}
-              ariaLabel="Sort saved contacts"
-              variant="inset"
-              compact
-              fullWidth
-              className="sm:w-auto shrink-0"
-              activeHighlight={sortBy !== 'name'}
-              options={[
-                { value: 'name', label: 'Sort: A–Z' },
-                { value: 'calls', label: 'Most Calls' },
-                { value: 'recent', label: 'Recent' },
-              ]}
-              onChange={(val) => {
-                triggerHaptic('tap');
-                setSortBy(val as ContactSort);
-              }}
-            />
-          </div>
-        </div>
-
-        <AnimatePresence initial={false}>
-          {tagsOpen && (
-            <motion.div
-              id={tagDrawerId}
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-              animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-              transition={{
-                duration: prefersReducedMotion ? 0.1 : 0.2,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-              className="overflow-hidden"
-            >
-              <div className="flex flex-wrap items-center gap-1 p-1.5 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                {(
-                  [
-                    { value: 'all', label: 'All' },
-                    { value: '__named__', label: 'Named only' },
-                    ...(taggedPhoneOnlyCount > 0
-                      ? [{ value: '__phone_only__', label: `Tagged numbers (${taggedPhoneOnlyCount})` }]
-                      : []),
-                    ...filterTags.map((t) => ({ value: t, label: t })),
-                    { value: 'events', label: 'Birthdays' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      setTagFilter(opt.value);
-                    }}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                      tagFilter === opt.value
-                        ? 'bg-[#FF6A00] text-white'
-                        : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Collapsible Smart Duplicate Contact Merger */}
-      {duplicateCandidates.length > 0 && (
-        <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#FF6A00]/35 overflow-hidden">
-          <button
-            type="button"
-            aria-expanded={duplicatesOpen}
-            aria-controls={duplicatesDrawerId}
-            onClick={() => {
-              triggerHaptic('tap');
-              setDuplicatesOpen((prev) => !prev);
-            }}
-            className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#FFF0E6]/40 dark:hover:bg-[#FF6A00]/10 transition-colors"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                <GitMerge size={15} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#08246B] dark:text-white tabular-nums">
-                  Possible duplicate contacts ({duplicateCandidates.length})
-                </p>
-                <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                  Combine carrier or slot entries into one Primary + Secondary contact
-                </p>
-              </div>
-            </div>
-            <ChevronDown
-              size={16}
-              className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-150 ${
-                duplicatesOpen ? 'rotate-180 text-[#FF6A00]' : ''
-              }`}
-            />
-          </button>
-
-          <AnimatePresence initial={false}>
-            {duplicatesOpen && (
-              <motion.div
-                id={duplicatesDrawerId}
-                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
-                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                transition={{
-                  duration: prefersReducedMotion ? 0.1 : 0.16,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                className="overflow-hidden border-t border-[#DDE4EA] dark:border-[var(--dark-border)]"
-              >
-                <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] px-4">
-                  {duplicateCandidates.map((candidate) => (
-                    <div
-                      key={candidate.id}
-                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+      {/* Single-Open Accordion Tools: Directory, Duplicates, Manual Merge & Unsaved Frequent Callers */}
+      <SingleOpenAccordionGroup
+        openId={openContactsDrawer}
+        onOpenChange={(next) =>
+          setOpenContactsDrawer(
+            next as 'directory' | 'duplicates' | 'merge' | 'unsaved' | null,
+          )
+        }
+        items={[
+          {
+            id: 'directory',
+            title: 'Saved contacts directory',
+            summary: directorySummary,
+            icon: Users,
+            contentClassName: 'p-4 space-y-3',
+            content: () => (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  {bulkSyncAvailable && (
+                    <button
+                      type="button"
+                      disabled={syncingPhoneContacts}
+                      onClick={() => void handleLoadAllFromPhone()}
+                      className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#08246B] hover:bg-[#0B308E] disabled:opacity-60 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                     >
-                      <div className="min-w-0 space-y-1">
-                        <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                          Merge as {candidate.suggestedName}
-                        </p>
-                        <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums break-words">
-                          {candidate.profiles
-                            .map((p) => `${p.name} (${detectCarrier(p.number)} · ${p.number})`)
-                            .join('  +  ')}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('tap');
-                            setDismissedDupIds((prev) => [...prev, candidate.id]);
-                          }}
-                          className="min-h-[36px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap"
-                        >
-                          Ignore
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleMergeDuplicateCandidate(candidate)}
-                          className="min-h-[36px] px-3 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap flex items-center gap-1 transition-colors"
-                        >
-                          <GitMerge size={12} />
-                          <span>Merge ({candidate.profiles.length})</span>
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                      <RefreshCw size={14} className={syncingPhoneContacts ? 'animate-spin' : ''} />
+                      {syncingPhoneContacts ? 'Loading contacts...' : 'Load phone contacts'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={triggerContactFileImport}
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <Upload size={14} className="text-[#FF6A00]" />
+                    Import .vcf / CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAddOpen(true)}
+                    className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <UserPlus size={14} />
+                    Add contact
+                  </button>
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      )}
 
-      {/* Collapsible Manual Merge Two Numbers Into One Contact */}
-      <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
-        <button
-          type="button"
-          aria-expanded={mergeOpen}
-          aria-controls={mergeDrawerId}
-          onClick={() => {
-            triggerHaptic('tap');
-            setMergeOpen((v) => !v);
-          }}
-          className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-elevated)]/60 transition-colors"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-              <GitMerge size={15} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                Merge Two Numbers Into One Contact
-              </p>
-              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Combine two numbers under one name
-              </p>
-            </div>
-          </div>
-          <ChevronDown
-            size={16}
-            className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-150 ${
-              mergeOpen ? 'rotate-180 text-[#FF6A00]' : ''
-            }`}
-          />
-        </button>
+                <div className="relative min-w-0">
+                  <Search
+                    size={15}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A93A0] pointer-events-none"
+                  />
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search saved contacts by name, phone, tag, or note..."
+                    className="w-full min-h-[40px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] pl-9 pr-9 py-2 text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0] focus:outline-none focus:border-[#FF6A00]"
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        setSearch('');
+                      }}
+                      aria-label="Clear saved contacts search"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[32px] min-w-[32px] flex items-center justify-center text-[#8A93A0] hover:text-[#08246B] dark:hover:text-white"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
 
-        <AnimatePresence initial={false}>
-          {mergeOpen && (
-            <motion.div
-              id={mergeDrawerId}
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-              animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-              transition={{
-                duration: prefersReducedMotion ? 0.1 : 0.16,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-              className="overflow-hidden border-t border-[#DDE4EA] dark:border-[var(--dark-border)]"
-            >
-              <div className="px-4 pb-4 pt-3 space-y-3">
-                {mergeCallContacts.length < 2 ? (
-                  <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
-                    Need at least 2 callers in your call history to merge.
-                  </p>
-                ) : (
-                  <>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <CustomSelect
-                        ariaLabel="Source number to merge from"
-                        value={mergeSource || mergeCallContacts[0]?.number || ''}
-                        variant="inset"
-                        fullWidth
-                        searchable
-                        searchPlaceholder="Search caller..."
-                        options={mergeCallContacts.map((c) => ({
-                          value: c.number,
-                          label: `From: ${formatDisplayNameOrPhone(c.name, c.number)}`,
-                          sublabel: c.number,
-                        }))}
-                        onChange={setMergeSource}
-                      />
-                      <CustomSelect
-                        ariaLabel="Target number to keep"
-                        value={mergeTarget || mergeCallContacts[1]?.number || ''}
-                        variant="inset"
-                        fullWidth
-                        searchable
-                        searchPlaceholder="Search target..."
-                        options={mergeCallContacts.map((c) => ({
-                          value: c.number,
-                          label: `Into: ${formatDisplayNameOrPhone(c.name, c.number)}`,
-                          sublabel: c.number,
-                        }))}
-                        onChange={(val) => {
-                          setMergeTarget(val);
-                          const found = mergeCallContacts.find((c) => c.number === val);
-                          if (found && found.name !== found.number) setMergeName(found.name);
-                        }}
-                      />
-                      <input
-                        type="text"
-                        value={mergeName}
-                        onChange={(e) => setMergeName(e.target.value)}
-                        placeholder="Unified contact name"
-                        className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2.5 text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0]"
-                      />
+                <div className="border-t border-[#DDE4EA]/70 dark:border-[var(--dark-border)]">
+                  <InlineSettingRow label="Filter" icon={Tag}>
+                    <CompactSegmentedPills
+                      ariaLabel="Filter saved contacts by tag"
+                      value={tagFilter}
+                      onChange={setTagFilter}
+                      options={[
+                        { value: 'all', label: 'All' },
+                        { value: '__named__', label: 'Named only' },
+                        ...(taggedPhoneOnlyCount > 0
+                          ? [
+                              {
+                                value: '__phone_only__',
+                                label: 'Numbers',
+                                count: taggedPhoneOnlyCount,
+                              },
+                            ]
+                          : []),
+                        ...filterTags.map((t) => ({ value: t, label: t })),
+                        { value: 'events', label: 'Birthdays' },
+                      ]}
+                    />
+                  </InlineSettingRow>
+
+                  <InlineSettingRow label="Sort" icon={ArrowUpDown}>
+                    <CompactSegmentedPills
+                      ariaLabel="Sort saved contacts"
+                      value={sortBy}
+                      onChange={setSortBy}
+                      options={[
+                        { value: 'name', label: 'A–Z' },
+                        { value: 'calls', label: 'Calls' },
+                        { value: 'recent', label: 'Recent' },
+                      ]}
+                    />
+                  </InlineSettingRow>
+                </div>
+              </>
+            ),
+          },
+          {
+            id: 'duplicates',
+            hidden: duplicateCandidates.length === 0,
+            title: `Possible duplicate contacts (${duplicateCandidates.length})`,
+            summary: 'Combine carrier or slot entries into one Primary + Secondary contact',
+            icon: GitMerge,
+            className: 'border-[#FF6A00]/35',
+            content: () => (
+              <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] px-4">
+                {duplicateCandidates.map((candidate) => (
+                  <div
+                    key={candidate.id}
+                    className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-xs font-semibold text-[#08246B] dark:text-white">
+                        Merge as {candidate.suggestedName}
+                      </p>
+                      <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums break-words">
+                        {candidate.profiles
+                          .map((p) => `${p.name} (${detectCarrier(p.number)} · ${p.number})`)
+                          .join('  +  ')}
+                      </p>
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      {(() => {
-                        const src = mergeSource || mergeCallContacts[0]?.number || '';
-                        const tgt = mergeTarget || mergeCallContacts[1]?.number || '';
-                        const srcEntry = mergeCallContacts.find((c) => c.number === src);
-                        return (
-                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                            {src && tgt && src !== tgt && srcEntry
-                              ? `Moves ${srcEntry.count} call${srcEntry.count === 1 ? '' : 's'} into ${tgt}`
-                              : 'Select two different numbers to combine'}
-                          </p>
-                        );
-                      })()}
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        disabled={
-                          (mergeSource || mergeCallContacts[0]?.number) ===
-                          (mergeTarget || mergeCallContacts[1]?.number)
-                        }
                         onClick={() => {
-                          const src = mergeSource || mergeCallContacts[0]?.number || '';
-                          const tgt = mergeTarget || mergeCallContacts[1]?.number || '';
-                          if (!src || !tgt || src === tgt) return;
-                          mergeContacts(src, tgt, mergeName);
-                          setMergeSource('');
-                          setMergeTarget('');
-                          setMergeName('');
+                          triggerHaptic('tap');
+                          setDismissedDupIds((prev) => [...prev, candidate.id]);
                         }}
-                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-40 text-xs font-semibold text-white whitespace-nowrap"
+                        className="min-h-[36px] px-2.5 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap"
                       >
-                        Merge contact history
+                        Ignore
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMergeDuplicateCandidate(candidate)}
+                        className="min-h-[36px] px-3 rounded-lg bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap flex items-center gap-1 transition-colors"
+                      >
+                        <GitMerge size={12} />
+                        <span>Merge ({candidate.profiles.length})</span>
                       </button>
                     </div>
-                  </>
-                )}
+                  </div>
+                ))}
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Collapsible Unsaved Frequent Callers (3+ calls, not yet in Saved Contacts) */}
-      {unsavedFrequentCallers.length > 0 && (
-        <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
-          <button
-            type="button"
-            aria-expanded={unsavedOpen}
-            aria-controls={unsavedDrawerId}
-            onClick={() => {
-              triggerHaptic('tap');
-              setUnsavedOpen((prev) => !prev);
-            }}
-            className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#EEF2F6]/60 dark:hover:bg-[var(--dark-elevated)]/60 transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#08246B] dark:text-white tabular-nums">
-                Unsaved frequent callers ({unsavedFrequentCallers.length})
-              </p>
-              <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                Unnamed numbers with 3+ calls · Tap to quick-tag or save
-              </p>
-            </div>
-            <ChevronDown
-              size={16}
-              className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-150 ${
-                unsavedOpen ? 'rotate-180 text-[#FF6A00]' : ''
-              }`}
-            />
-          </button>
-
-          <AnimatePresence initial={false}>
-            {unsavedOpen && (
-              <motion.div
-                id={unsavedDrawerId}
-                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
-                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                transition={{
-                  duration: prefersReducedMotion ? 0.1 : 0.18,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                className="overflow-hidden border-t border-[#DDE4EA] dark:border-[var(--dark-border)]"
-              >
+            ),
+          },
+          {
+            id: 'merge',
+            title: 'Merge Two Numbers Into One Contact',
+            summary: 'Combine two numbers under one name',
+            icon: GitMerge,
+            contentClassName: 'px-4 pb-4 pt-3 space-y-3',
+            content: () =>
+              mergeCallContacts.length < 2 ? (
+                <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
+                  Need at least 2 callers in your call history to merge.
+                </p>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <CustomSelect
+                      ariaLabel="Source number to merge from"
+                      value={mergeSource || mergeCallContacts[0]?.number || ''}
+                      variant="inset"
+                      fullWidth
+                      searchable
+                      searchPlaceholder="Search caller..."
+                      options={mergeCallContacts.map((c) => ({
+                        value: c.number,
+                        label: `From: ${formatDisplayNameOrPhone(c.name, c.number)}`,
+                        sublabel: c.number,
+                      }))}
+                      onChange={setMergeSource}
+                    />
+                    <CustomSelect
+                      ariaLabel="Target number to keep"
+                      value={mergeTarget || mergeCallContacts[1]?.number || ''}
+                      variant="inset"
+                      fullWidth
+                      searchable
+                      searchPlaceholder="Search target..."
+                      options={mergeCallContacts.map((c) => ({
+                        value: c.number,
+                        label: `Into: ${formatDisplayNameOrPhone(c.name, c.number)}`,
+                        sublabel: c.number,
+                      }))}
+                      onChange={(val) => {
+                        setMergeTarget(val);
+                        const found = mergeCallContacts.find((c) => c.number === val);
+                        if (found && found.name !== found.number) setMergeName(found.name);
+                      }}
+                    />
+                    <input
+                      type="text"
+                      value={mergeName}
+                      onChange={(e) => setMergeName(e.target.value)}
+                      placeholder="Unified contact name"
+                      className="rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2.5 text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0]"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {(() => {
+                      const src = mergeSource || mergeCallContacts[0]?.number || '';
+                      const tgt = mergeTarget || mergeCallContacts[1]?.number || '';
+                      const srcEntry = mergeCallContacts.find((c) => c.number === src);
+                      return (
+                        <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
+                          {src && tgt && src !== tgt && srcEntry
+                            ? `Moves ${srcEntry.count} call${srcEntry.count === 1 ? '' : 's'} into ${tgt}`
+                            : 'Select two different numbers to combine'}
+                        </p>
+                      );
+                    })()}
+                    <button
+                      type="button"
+                      disabled={
+                        (mergeSource || mergeCallContacts[0]?.number) ===
+                        (mergeTarget || mergeCallContacts[1]?.number)
+                      }
+                      onClick={() => {
+                        const src = mergeSource || mergeCallContacts[0]?.number || '';
+                        const tgt = mergeTarget || mergeCallContacts[1]?.number || '';
+                        if (!src || !tgt || src === tgt) return;
+                        mergeContacts(src, tgt, mergeName);
+                        setMergeSource('');
+                        setMergeTarget('');
+                        setMergeName('');
+                      }}
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] disabled:opacity-40 text-xs font-semibold text-white whitespace-nowrap"
+                    >
+                      Merge contact history
+                    </button>
+                  </div>
+                </>
+              ),
+          },
+          {
+            id: 'unsaved',
+            hidden: unsavedFrequentCallers.length === 0,
+            title: `Unsaved frequent callers (${unsavedFrequentCallers.length})`,
+            summary: 'Unnamed numbers with 3+ calls · Tap to quick-tag or save',
+            icon: UserPlus,
+            content: () => (
+              <>
                 <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] px-4">
                   {(showAllUnsaved
                     ? unsavedFrequentCallers
@@ -912,11 +750,11 @@ export function SavedContactsSection({
                     </button>
                   </div>
                 )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      )}
+              </>
+            ),
+          },
+        ]}
+      />
 
       {/* Contact List / Empty State */}
       {allSavedGroups.length === 0 ? (

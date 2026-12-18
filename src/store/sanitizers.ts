@@ -139,44 +139,30 @@ export function sanitizeReminderPrefs(r: Partial<ReminderPrefs> | undefined): Re
   const quietDaysRaw = Number(r?.quietContactDays);
   const startRaw = Number(r?.quietStartHour);
   const endRaw = Number(r?.quietEndHour);
-  const rawMissedDelay = Number(r?.missedCallReminderDelayMinutes);
-  const missedCallReminderDelayMinutes: 5 | 7 | 10 =
-    rawMissedDelay === 5 ? 5 : rawMissedDelay === 10 ? 10 : 7;
-  const goalRaw = Number(r?.weeklyReconnectGoal);
-  const weeklyReconnectGoal = Number.isFinite(goalRaw)
-    ? Math.max(1, Math.min(14, Math.round(goalRaw)))
-    : 3;
 
   return {
     callbackDelayMinutes: Math.max(
       5,
       Math.min(1440, Math.round(Number.isFinite(callbackRaw) && callbackRaw > 0 ? callbackRaw : 15)),
     ),
-    missedCallReminderEnabled:
-      typeof r?.missedCallReminderEnabled === 'boolean' ? r.missedCallReminderEnabled : true,
-    missedCallReminderDelayMinutes,
+    missedCallReminderEnabled: true,
+    missedCallReminderDelayMinutes: 7,
     onlySavedContactsReminder: Boolean(r?.onlySavedContactsReminder),
-    weeklyReconnectGoal,
+    weeklyReconnectGoal: 3,
     eventLeadDays: Math.max(0, Math.min(60, Math.round(Number.isFinite(leadRaw) ? leadRaw : 7))),
     quietContactDays: Math.max(
       3,
       Math.min(180, Math.round(Number.isFinite(quietDaysRaw) && quietDaysRaw > 0 ? quietDaysRaw : 30)),
     ),
-    quietHoursEnabled: Boolean(r?.quietHoursEnabled),
+    quietHoursEnabled: false,
     quietStartHour: Math.max(0, Math.min(23, Number.isFinite(startRaw) ? Math.round(startRaw) : 22)),
     quietEndHour: Math.max(0, Math.min(23, Number.isFinite(endRaw) ? Math.round(endRaw) : 7)),
   };
 }
 
 export function sanitizeAlertTypePrefs(a: Partial<AlertTypePrefs> | undefined): AlertTypePrefs {
-  const rawGap = Number(a?.longGapDays);
-  const longGapDays = Number.isFinite(rawGap)
-    ? Math.max(7, Math.min(180, Math.round(rawGap)))
-    : DEFAULT_ALERT_TYPE_PREFS.longGapDays ?? 30;
-  const rawMorningHour = Number(a?.morningSummaryHour);
-  const morningSummaryHour = Number.isFinite(rawMorningHour)
-    ? Math.max(5, Math.min(12, Math.round(rawMorningHour)))
-    : DEFAULT_ALERT_TYPE_PREFS.morningSummaryHour ?? 8;
+  const longGapDays = DEFAULT_ALERT_TYPE_PREFS.longGapDays ?? 30;
+  const morningSummaryHour = DEFAULT_ALERT_TYPE_PREFS.morningSummaryHour ?? 2;
   const rawOutgoingDelay = Number(a?.unansweredOutgoingReminderDelayMinutes);
   const unansweredOutgoingReminderDelayMinutes: 5 | 10 | 15 | 30 =
     rawOutgoingDelay === 5
@@ -482,7 +468,7 @@ export function sanitizeExpandedSettingsSections(raw: unknown): SettingsSectionI
           typeof v === 'string' && VALID_SETTINGS_SECTIONS.has(v as SettingsSectionId),
       ),
     ),
-  );
+  ).slice(0, 1);
 }
 
 export function healCallRecord(call: CallRecord): CallRecord {

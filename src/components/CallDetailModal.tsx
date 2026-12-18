@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Check, Clock, FileText, Phone, Plus, Star, Tag, Trash2, User, X } from 'lucide-react';
+import { Clock, FileText, Phone, Plus, Star, Tag, Trash2, User, X } from 'lucide-react';
 import { CategoryPanel, CategoryTabs, type CategoryItem } from '@/src/components/CategoryTabs';
+import { CompactSegmentedPills } from '@/src/components/CompactSegmentedPills';
+import { CompactToggleRow } from '@/src/components/CompactToggleRow';
 import { ContactAvatar } from '@/src/components/ContactAvatar';
+import { InlineSettingRow } from '@/src/components/InlineSettingRow';
 import { SimpleScheduleTimePicker } from '@/src/components/SimpleScheduleTimePicker';
 import { getContactKey, mergeTagOptions } from '@/src/lib/contacts';
 import {
@@ -331,51 +334,21 @@ export function CallDetailModal({
               </label>
 
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Tag or Call Outcome
-                  </span>
-                  {tag.trim() ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF6A00]">
-                      <Tag size={12} className="shrink-0" />
-                      <span>Selected: {tag.trim()}</span>
-                      <button
-                        type="button"
-                        onClick={() => setTag('')}
-                        aria-label="Clear selected tag"
-                        className="ml-0.5 p-0.5 rounded hover:bg-[#FF6A00]/15"
-                      >
-                        <X size={12} />
-                      </button>
-                    </span>
-                  ) : (
-                    <span className="text-[11px] text-[#8A93A0] dark:text-[var(--dark-text-muted)]">
-                      No tag selected
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {displayedTags.map((preset) => {
-                    const selected = tag.trim().toLowerCase() === preset.toLowerCase();
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setTag(selected ? '' : preset)}
-                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 whitespace-nowrap ${
-                          selected
-                            ? 'bg-[#FF6A00] text-white'
-                            : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:border-[#FF6A00]'
-                        }`}
-                      >
-                        <Tag size={11} className="shrink-0" />
-                        <span>{preset}</span>
-                        {selected && <Check size={11} className="shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
+                <InlineSettingRow label="Tag" icon={Tag}>
+                  <CompactSegmentedPills
+                    ariaLabel="Tag or call outcome"
+                    value={
+                      displayedTags.find(
+                        (preset) => preset.toLowerCase() === tag.trim().toLowerCase(),
+                      ) ?? ''
+                    }
+                    onChange={(next) => setTag(next)}
+                    options={[
+                      { value: '', label: 'None' },
+                      ...displayedTags.map((preset) => ({ value: preset, label: preset })),
+                    ]}
+                  />
+                </InlineSettingRow>
 
                 <div className="flex items-center gap-2">
                   <input
@@ -391,7 +364,7 @@ export function CallDetailModal({
                       }
                     }}
                     placeholder="Type custom tag (e.g. Graphics Designer)..."
-                    className="flex-1 min-w-0 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2.5 text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0] dark:placeholder:text-[var(--dark-text-muted)] focus:outline-none focus:border-[#FF6A00]"
+                    className="flex-1 min-w-0 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-2 text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0] dark:placeholder:text-[var(--dark-text-muted)] focus:outline-none focus:border-[#FF6A00]"
                   />
                   <button
                     type="button"
@@ -410,17 +383,12 @@ export function CallDetailModal({
                   </button>
                 </div>
 
-                <label className="flex items-center gap-2 pt-0.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={applyTagToContact}
-                    onChange={(e) => setApplyTagToContact(e.target.checked)}
-                    className="w-4 h-4 accent-[#FF6A00] rounded"
-                  />
-                  <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Apply tag to contact profile &amp; all calls from this number
-                  </span>
-                </label>
+                <CompactToggleRow
+                  label="Apply to contact"
+                  infoTooltip="Apply tag to contact profile and all calls from this number."
+                  checked={applyTagToContact}
+                  onChange={setApplyTagToContact}
+                />
               </div>
 
               <label className="block space-y-1">

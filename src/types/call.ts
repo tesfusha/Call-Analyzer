@@ -402,7 +402,7 @@ export type BackupSettingsSnapshot = {
   voiceBundles?: VoiceBundles;
   notificationsEnabled?: boolean;
   themePreference?: 'system' | 'light' | 'dark-gray';
-  fontSizeScale?: 'default' | 'large' | 'xlarge';
+  fontSizeScale?: 'small' | 'default' | 'large' | 'xlarge';
   fontFamily?: 'jakarta' | 'outfit' | 'manrope' | 'space' | 'dm';
   profileName?: string;
   expandedSettingsSections?: SettingsSectionId[];
@@ -421,6 +421,7 @@ export type AppUpdateNotice = {
   apkUrl: string;
   notes: string;
   mandatory: boolean;
+  paused?: boolean;
   fromBroadcast?: boolean;
   broadcastTitle?: string;
   actionLabel?: string | null;
@@ -432,6 +433,7 @@ export type AppReleaseConfig = {
   apkUrl: string;
   notes: string;
   mandatory: boolean;
+  paused?: boolean;
   updatedBy: string;
   updatedAtMs: number;
 };
@@ -442,6 +444,7 @@ export type AppReleaseInput = {
   apkUrl: string;
   notes: string;
   mandatory: boolean;
+  paused?: boolean;
 };
 
 export type PopToastStyle =

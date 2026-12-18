@@ -5,9 +5,9 @@ import {
   APP_TELEGRAM_URL,
   APP_VERSION_NAME,
   LATEST_RELEASE_NOTES,
-} from '@/src/lib/appInfo';
-import type { CalendarLang } from '@/src/lib/ethiopianCalendar';
-import { getFaqById, matchHelpFaq, type HelpFaqEntry } from '@/src/lib/helpBotFaq';
+} from './appInfo.ts';
+import type { CalendarLang } from './ethiopianCalendar.ts';
+import { getFaqById, matchHelpFaq, type HelpFaqEntry } from './helpBotFaq.ts';
 
 export type TelegramInlineButton =
   | { text: string; callback_data: string }

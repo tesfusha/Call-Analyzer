@@ -227,6 +227,7 @@ export function CustomSelect({
                   width: coords.width,
                   maxHeight: coords.maxHeight,
                 }}
+                data-ca-portal-menu="true"
                 className={`z-[80] overflow-y-auto rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-xl p-1.5 space-y-0.5 ${
                   coords.openUpward ? 'origin-bottom' : 'origin-top'
                 }`}

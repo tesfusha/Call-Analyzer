@@ -264,6 +264,162 @@ export function formatMilestoneDateRange(
   return `${formatWithShortYear(startDate)} – ${formatWithShortYear(endDate)}`;
 }
 
+export function formatMilestoneHeaderDate(reachedDate: string): string {
+  const ecLabel = parseEatDateForEc(reachedDate);
+  return `${reachedDate} · ${ecLabel} EC`;
+}
+
+export type ParsedMilestoneCounter = {
+  isNumeric: boolean;
+  target: number;
+  prefix: string;
+  suffix: string;
+  hasPlus: boolean;
+  finalLabel: string;
+};
+
+/**
+ * Parses a milestone medallion label (e.g. "5 days", "30 min", "1+ month", "3+ hrs")
+ * so the count-up animation can smoothly interpolate 0 -> target in sync with the ring draw.
+ */
+export function parseAnimatedMilestoneLabel(label: string): ParsedMilestoneCounter {
+  const clean = label.trim();
+  const match = /^(\D*?)(\d+)(\+)?(.*)$/.exec(clean);
+  if (!match) {
+    return {
+      isNumeric: false,
+      target: 0,
+      prefix: '',
+      suffix: '',
+      hasPlus: false,
+      finalLabel: clean,
+    };
+  }
+  const [, prefix, digits, plusSign, suffix] = match;
+  const target = Math.max(0, parseInt(digits, 10));
+  return {
+    isNumeric: target > 0,
+    target,
+    prefix,
+    suffix,
+    hasPlus: Boolean(plusSign),
+    finalLabel: clean,
+  };
+}
+
+export function formatAnimatedMilestoneCounter(
+  parsed: ParsedMilestoneCounter,
+  progress: number,
+): string {
+  if (!parsed.isNumeric || progress >= 1) {
+    return parsed.finalLabel;
+  }
+  const clamped = Math.max(0, Math.min(1, progress));
+  const eased = 1 - Math.pow(1 - clamped, 3);
+  const current = Math.min(parsed.target, Math.round(eased * parsed.target));
+  const plus = parsed.hasPlus && current >= parsed.target ? '+' : '';
+  return `${parsed.prefix}${current}${plus}${parsed.suffix}`;
+}
+
+export type MilestoneCardStat = {
+  value: string;
+  label: string;
+  accent?: boolean;
+};
+
+export type MilestoneCardDisplayModel = {
+  appName: string;
+  headerDateLabel: string;
+  isSpecial: boolean;
+  isDaysKind: boolean;
+  accentPrimary: string;
+  accentDeep: string;
+  ringGradientStart: string;
+  ringGradientEnd: string;
+  medallionMain: string;
+  medallionFontSize: number;
+  medallionSubLabel: string;
+  milestoneTitle: string;
+  primaryLabel: string;
+  tagLabel: string;
+  stats: MilestoneCardStat[];
+};
+
+export function buildMilestoneCardDisplayModel(
+  options: MilestoneCardRenderOptions,
+): MilestoneCardDisplayModel {
+  const isSpecial = Boolean(options.isSpecialRecognition);
+  const isDaysKind = options.milestoneKind === 'days';
+  const accentPrimary = isSpecial ? '#F59E0B' : '#FF8A33';
+  const accentDeep = isSpecial ? '#D97706' : '#FF6A00';
+  const medallionMain = (
+    options.milestoneLabel?.trim() ||
+    (isDaysKind ? `${options.milestoneDays}d` : `${options.milestoneDays} min`)
+  ).trim();
+  const medallionFontSize =
+    medallionMain.length >= 7
+      ? 66
+      : medallionMain.length >= 5
+        ? 78
+        : medallionMain.length >= 4
+          ? 92
+          : 112;
+  const medallionSubLabel = isSpecial
+    ? 'SPECIAL RECOGNITION'
+    : isDaysKind
+      ? 'DAY STREAK'
+      : options.isStreakOnly
+        ? 'TALK TIME'
+        : 'CALL MILESTONE';
+
+  const { primaryLabel, tagLabel } = resolveCardConnectionLabel({
+    includeName: options.includeName,
+    contactName: options.contactName,
+    nickname: options.nickname,
+    relationshipTag: options.relationshipTag,
+  });
+
+  const stats: MilestoneCardStat[] = [
+    {
+      value: `+${options.pointsAwarded} pts`,
+      label: options.isStreakOnly ? 'Contact Score' : 'Milestone Reward',
+      accent: true,
+    },
+    {
+      value: medallionMain,
+      label: isSpecial
+        ? 'Special Tier'
+        : isDaysKind
+          ? 'Day Streak'
+          : options.isStreakOnly
+            ? 'Talk Time'
+            : 'Time Badge',
+    },
+    {
+      value: formatDuration(options.totalDurationSeconds ?? 0),
+      label: options.dateRangeLabel?.trim() || 'Total Talk Time',
+    },
+  ];
+
+  return {
+    appName: APP_NAME,
+    headerDateLabel: formatMilestoneHeaderDate(options.reachedDate),
+    isSpecial,
+    isDaysKind,
+    accentPrimary,
+    accentDeep,
+    ringGradientStart: isSpecial ? '#FCD34D' : '#FF8A33',
+    ringGradientEnd: accentDeep,
+    medallionMain,
+    medallionFontSize,
+    medallionSubLabel,
+    milestoneTitle: options.milestoneTitle,
+    primaryLabel,
+    tagLabel,
+    stats,
+  };
+}
+
 export function drawMilestoneCardCanvas(
   canvas: HTMLCanvasElement,
   options: MilestoneCardRenderOptions,
@@ -274,6 +430,8 @@ export function drawMilestoneCardCanvas(
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+
+  const model = buildMilestoneCardDisplayModel(options);
 
   // Background gradient (deep navy -> carbon dark)
   const bgGrad = ctx.createLinearGradient(0, 0, SIZE, SIZE);
@@ -320,33 +478,24 @@ export function drawMilestoneCardCanvas(
   ctx.font = '700 32px system-ui, -apple-system, "Segoe UI", sans-serif';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillText(APP_NAME, 120, 113);
+  ctx.fillText(model.appName, 120, 113);
 
-  const ecLabel = parseEatDateForEc(options.reachedDate);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
   ctx.font = '600 24px ui-monospace, SFMono-Regular, Menlo, monospace';
   ctx.textAlign = 'right';
-  ctx.fillText(`${options.reachedDate} · ${ecLabel} EC`, SIZE - 88, 113);
+  ctx.fillText(model.headerDateLabel, SIZE - 88, 113);
   ctx.restore();
 
   // Central Milestone Medallion
   const cx = SIZE / 2;
   const cy = 415;
-  const isSpecial = Boolean(options.isSpecialRecognition);
-  const isDaysKind = options.milestoneKind === 'days';
-  const accentPrimary = isSpecial ? '#F59E0B' : '#FF8A33';
-  const accentDeep = isSpecial ? '#D97706' : '#FF6A00';
-  const medallionMain = (
-    options.milestoneLabel?.trim() ||
-    (isDaysKind ? `${options.milestoneDays}d` : `${options.milestoneDays} min`)
-  ).trim();
 
   ctx.save();
   const ringGrad = ctx.createLinearGradient(cx - 180, cy - 180, cx + 180, cy + 180);
-  ringGrad.addColorStop(0, isSpecial ? '#FCD34D' : '#FF8A33');
-  ringGrad.addColorStop(1, accentDeep);
+  ringGrad.addColorStop(0, model.ringGradientStart);
+  ringGrad.addColorStop(1, model.ringGradientEnd);
   ctx.strokeStyle = ringGrad;
-  ctx.lineWidth = isSpecial ? 16 : 14;
+  ctx.lineWidth = model.isSpecial ? 16 : 14;
   ctx.beginPath();
   ctx.arc(cx, cy, 178, 0, Math.PI * 2);
   ctx.stroke();
@@ -360,48 +509,30 @@ export function drawMilestoneCardCanvas(
   ctx.fillStyle = '#FFFFFF';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const fontSize = medallionMain.length >= 7 ? 66 : medallionMain.length >= 5 ? 78 : medallionMain.length >= 4 ? 92 : 112;
-  ctx.font = `800 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-  ctx.fillText(medallionMain, cx, cy - 12);
+  ctx.font = `800 ${model.medallionFontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  ctx.fillText(model.medallionMain, cx, cy - 12);
 
-  ctx.fillStyle = accentPrimary;
+  ctx.fillStyle = model.accentPrimary;
   ctx.font = '700 24px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText(
-    isSpecial
-      ? 'SPECIAL RECOGNITION'
-      : isDaysKind
-        ? 'DAY STREAK'
-        : options.isStreakOnly
-          ? 'TALK TIME'
-          : 'CALL MILESTONE',
-    cx,
-    cy + 78,
-  );
+  ctx.fillText(model.medallionSubLabel, cx, cy + 78);
   ctx.restore();
 
   // Milestone Title
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = isSpecial ? '#FDE68A' : '#FFFFFF';
+  ctx.fillStyle = model.isSpecial ? '#FDE68A' : '#FFFFFF';
   ctx.font = '800 50px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText(options.milestoneTitle, cx, 668, SIZE - 140);
-
-  const { primaryLabel, tagLabel } = resolveCardConnectionLabel({
-    includeName: options.includeName,
-    contactName: options.contactName,
-    nickname: options.nickname,
-    relationshipTag: options.relationshipTag,
-  });
+  ctx.fillText(model.milestoneTitle, cx, 668, SIZE - 140);
 
   // Nickname / Relationship Tag (never includes phone number or real name when includeName=false)
   ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
   ctx.font = '600 34px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText(primaryLabel, cx, 734, SIZE - 180);
+  ctx.fillText(model.primaryLabel, cx, 734, SIZE - 180);
 
   ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
   ctx.font = '500 24px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText(tagLabel, cx, 782, SIZE - 180);
+  ctx.fillText(model.tagLabel, cx, 782, SIZE - 180);
   ctx.restore();
 
   // Bottom Stats Strip (Points & Badge only — never airtime/money)
@@ -409,34 +540,13 @@ export function drawMilestoneCardCanvas(
   drawRoundedRectPath(ctx, 88, 856, SIZE - 176, 128, 28);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
   ctx.fill();
-  ctx.strokeStyle = isSpecial ? 'rgba(245, 158, 11, 0.35)' : 'rgba(255, 255, 255, 0.14)';
+  ctx.strokeStyle = model.isSpecial ? 'rgba(245, 158, 11, 0.35)' : 'rgba(255, 255, 255, 0.14)';
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
   const colWidth = (SIZE - 176) / 3;
-  const stats: Array<{ value: string; label: string; accent?: boolean }> = [
-    {
-      value: `+${options.pointsAwarded} pts`,
-      label: options.isStreakOnly ? 'Contact Score' : 'Milestone Reward',
-      accent: true,
-    },
-    {
-      value: medallionMain,
-      label: isSpecial
-        ? 'Special Tier'
-        : isDaysKind
-          ? 'Day Streak'
-          : options.isStreakOnly
-            ? 'Talk Time'
-            : 'Time Badge',
-    },
-    {
-      value: formatDuration(options.totalDurationSeconds ?? 0),
-      label: options.dateRangeLabel?.trim() || 'Total Talk Time',
-    },
-  ];
 
-  stats.forEach((stat, idx) => {
+  model.stats.forEach((stat, idx) => {
     const sx = 88 + colWidth * idx + colWidth / 2;
     if (idx > 0) {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
@@ -447,7 +557,7 @@ export function drawMilestoneCardCanvas(
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = stat.accent ? accentPrimary : '#FFFFFF';
+    ctx.fillStyle = stat.accent ? model.accentPrimary : '#FFFFFF';
     ctx.font = '700 30px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillText(stat.value, sx, 902, colWidth - 24);
 

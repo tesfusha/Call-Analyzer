@@ -9,6 +9,7 @@ import type { AppReleaseConfig, AppUpdateNotice } from '@/src/types/call';
 
 const LAST_CHECK_AT_KEY = 'callanalyzer.updateCheck.lastAt.v1';
 const DISMISSED_VERSION_KEY = 'callanalyzer.updateCheck.dismissedCode.v1';
+const SESSION_PAUSED_VERSION_KEY = 'callanalyzer.updateCheck.pausedCode.v1';
 
 function resolveUpdateManifestUrl(): string {
   const configured =
@@ -39,6 +40,7 @@ export function parseUpdateManifest(payload: unknown): AppUpdateNotice | null {
   const apkUrl = typeof obj.apkUrl === 'string' ? obj.apkUrl.trim() : '';
   const notes = typeof obj.notes === 'string' ? obj.notes.trim() : '';
   const mandatory = Boolean(obj.mandatory);
+  const paused = Boolean(obj.paused);
 
   if (!Number.isInteger(versionCode) || versionCode <= 0) return null;
   if (!versionName || versionName.length > 40) return null;
@@ -50,6 +52,7 @@ export function parseUpdateManifest(payload: unknown): AppUpdateNotice | null {
     apkUrl,
     notes: notes || 'Includes reliability, performance, and privacy improvements.',
     mandatory,
+    paused,
   };
 }
 
@@ -119,6 +122,32 @@ export function dismissUpdateVersionCode(versionCode: number): void {
   }
 }
 
+export function getSessionPausedUpdateCode(): number {
+  try {
+    const raw = sessionStorage.getItem(SESSION_PAUSED_VERSION_KEY);
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function pauseUpdateForSession(versionCode: number): void {
+  try {
+    sessionStorage.setItem(SESSION_PAUSED_VERSION_KEY, String(versionCode));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+export function clearSessionPausedUpdate(): void {
+  try {
+    sessionStorage.removeItem(SESSION_PAUSED_VERSION_KEY);
+  } catch {
+    // ignore storage failures
+  }
+}
+
 export function isUpdateCheckDue(now = Date.now()): boolean {
   const last = getLastUpdateCheckAt();
   return last === 0 || now - last >= UPDATE_CHECK_INTERVAL_MS;
@@ -132,10 +161,18 @@ export type UpdateCheckResult =
 
 function evaluateNoticeAgainstCurrentBuild(
   notice: AppUpdateNotice,
-  options?: { force?: boolean; ignoreDismissed?: boolean },
+  options?: { force?: boolean; ignoreDismissed?: boolean; ignorePaused?: boolean },
 ): UpdateCheckResult {
   if (notice.versionCode <= APP_VERSION_CODE) {
     return { status: 'up-to-date' };
+  }
+  if (!options?.ignorePaused) {
+    if (notice.paused) {
+      return { status: 'up-to-date' };
+    }
+    if (getSessionPausedUpdateCode() >= notice.versionCode) {
+      return { status: 'up-to-date' };
+    }
   }
   if (!notice.mandatory && !options?.ignoreDismissed && !options?.force) {
     if (getDismissedUpdateCode() >= notice.versionCode) {
@@ -148,6 +185,7 @@ function evaluateNoticeAgainstCurrentBuild(
 export async function checkForAppUpdateDetailed(options?: {
   force?: boolean;
   ignoreDismissed?: boolean;
+  ignorePaused?: boolean;
 }): Promise<UpdateCheckResult> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { status: 'offline' };
@@ -166,6 +204,7 @@ export async function checkForAppUpdateDetailed(options?: {
         apkUrl: firestoreRelease.apkUrl,
         notes: firestoreRelease.notes,
         mandatory: firestoreRelease.mandatory,
+        paused: firestoreRelease.paused,
       },
       options,
     );

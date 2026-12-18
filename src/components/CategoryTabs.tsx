@@ -83,7 +83,7 @@ export function CategoryTabs<T extends string>({
                   : isOverflowTabs
                     ? 'min-w-0 px-2.5'
                     : 'min-w-0 px-2.5 sm:px-3'
-            } py-2 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors duration-100 ${
+            } py-2 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-[transform,background-color,color] duration-100 active:scale-[0.97] ${
               active
                 ? 'bg-[#FF6A00] text-white shadow-sm'
                 : `text-[#4B5563] dark:text-[var(--dark-text-secondary)] ${inactiveHover}`
@@ -135,7 +135,7 @@ export function CategoryPanel({
       key={activeKey}
       role="tabpanel"
       aria-label={label}
-      className={className}
+      className={`ca-view-enter ${className}`}
     >
       {children}
     </div>

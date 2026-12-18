@@ -20,6 +20,18 @@ export function formatDuration(seconds: number): string {
   return `${secs}s`;
 }
 
+export function formatCompactCount(value: number): string {
+  const safe = Math.max(0, Math.round(value));
+  if (safe < 1_000) return String(safe);
+  if (safe < 999_950) {
+    const thousands = safe / 1_000;
+    if (thousands >= 100) return `${Math.round(thousands)}K`;
+    return `${thousands.toFixed(1).replace(/\.0$/, '')}K`;
+  }
+  const millions = safe / 1_000_000;
+  return `${millions.toFixed(1).replace(/\.0$/, '')}M`;
+}
+
 export function formatTime(timestamp: number): string {
   return new Date(timestamp).toLocaleTimeString([], {
     hour: '2-digit',

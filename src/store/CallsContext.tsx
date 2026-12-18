@@ -183,7 +183,8 @@ import {
   verifyPin,
   writePinLockoutState,
 } from '@/src/lib/security';
-import { APP_VERSION_NAME, GUIDE_SEEN_KEY, WHATS_NEW_SEEN_KEY } from '@/src/lib/appInfo';
+import { APP_CONTACT_EMAIL, APP_VERSION_NAME, GUIDE_SEEN_KEY, WHATS_NEW_SEEN_KEY } from '@/src/lib/appInfo';
+import { buildAdmin2DemoShowcase, isDemoRecordingAccountEmail } from '@/src/lib/demoShowcase';
 import {
   clearCloudCallLogBatches,
   computeCallsSyncFingerprint,
@@ -386,7 +387,7 @@ function userStorageKey(uid: string, suffix: (typeof SCOPED_SUFFIXES)[number]): 
 
 export type ThemePreference = 'system' | 'light' | 'dark-gray';
 export type ThemeMode = 'light' | 'dark-gray';
-export type FontSizeScale = 'default' | 'large' | 'xlarge';
+export type FontSizeScale = 'small' | 'default' | 'large' | 'xlarge';
 export type FontFamilyOption = 'jakarta' | 'outfit' | 'manrope' | 'space' | 'dm';
 export type NotificationPermissionStatus = 'granted' | 'denied' | 'prompt' | 'unsupported';
 export type SyncStatus =
@@ -864,6 +865,9 @@ type CallsContextValue = {
   enterGuestMode: () => void;
   exitGuestMode: () => void;
   isAdmin: boolean;
+  isDemoRecordingAccount: boolean;
+  loadDemoShowcaseData: (options?: { silent?: boolean }) => void;
+  clearDemoShowcaseData: () => void;
   serverClockOffsetMs: number;
   syncStatus: SyncStatus;
   lastSyncedAt: number | null;
@@ -1589,7 +1593,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     applyOneTimeDefaultsMigration();
     try {
       const saved = localStorage.getItem(FONT_SCALE_KEY);
-      if (saved === 'large' || saved === 'xlarge' || saved === 'default') return saved;
+      if (saved === 'small' || saved === 'large' || saved === 'xlarge' || saved === 'default') {
+        return saved;
+      }
     } catch {
       // ignore
     }
@@ -1637,7 +1643,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement;
     root.dataset.fontScale = fontSizeScale;
     root.style.fontSize =
-      fontSizeScale === 'xlarge' ? '19px' : fontSizeScale === 'large' ? '17.5px' : '16px';
+      fontSizeScale === 'xlarge'
+        ? '19px'
+        : fontSizeScale === 'large'
+          ? '17.5px'
+          : fontSizeScale === 'small'
+            ? '14.5px'
+            : '16px';
     try {
       localStorage.setItem(FONT_SCALE_KEY, fontSizeScale);
     } catch {
@@ -2031,6 +2043,15 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     isAdminRef.current = isAdmin;
   }, [isAdmin]);
+
+  const activeEmailForDemoCheck = authUser?.email ?? cachedSession?.email ?? null;
+  const isDemoRecordingAccount = !isGuest && isDemoRecordingAccountEmail(activeEmailForDemoCheck);
+  const isDemoRecordingAccountRef = useRef<boolean>(isDemoRecordingAccount);
+  const demoAutoSeededUidRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    isDemoRecordingAccountRef.current = isDemoRecordingAccount;
+  }, [isDemoRecordingAccount]);
 
   // Refs to read latest local state inside auth bootstrap & action writers
   const stateRef = useRef({
@@ -3714,8 +3735,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           setIsGuest(false);
           setAuthPromptMode('closed');
           setAuthPromptReason(null);
-          isAdminRef.current = false;
-          setIsAdmin(false);
+          const isBootstrappedCachedAdmin =
+            currentCached.providerId !== 'telegram' &&
+            currentCached.emailVerified === true &&
+            typeof currentCached.email === 'string' &&
+            currentCached.email.trim().toLowerCase() === APP_CONTACT_EMAIL.toLowerCase();
+          isAdminRef.current = isBootstrappedCachedAdmin;
+          setIsAdmin(isBootstrappedCachedAdmin);
           setAuthUser(null);
           setSyncStatus('offline');
           setAuthLoading(false);
@@ -3850,8 +3876,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       if (!cachedPreHydration) {
         hydratedUidRef.current = null;
         setHydratedUid(null);
-        isAdminRef.current = false;
-        setIsAdmin(false);
+        const initialBootstrappedAdmin =
+          typeof user.email === 'string' &&
+          user.email.trim().toLowerCase() === APP_CONTACT_EMAIL.toLowerCase();
+        isAdminRef.current = initialBootstrappedAdmin;
+        setIsAdmin(initialBootstrappedAdmin);
 
         // Clear any previous/guest state first, then hydrate ONLY this logged-in user's IndexedDB cache
         applySnapshotToState(createEmptySnapshot());
@@ -3927,22 +3956,29 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       });
       workspaceReadyRef.current = { uid, promise: readyPromise };
 
-      // Verify /admins/{uid} allowlist from Firestore server (skip server round-trip when offline)
+      // Verify /admins/{uid} allowlist from Firestore server (plus verified bootstrapped owner admin)
+      const isBootstrappedAdminAccount =
+        typeof user.email === 'string' &&
+        user.email.trim().toLowerCase() === APP_CONTACT_EMAIL.toLowerCase();
+      if (isBootstrappedAdminAccount) {
+        isAdminRef.current = true;
+        setIsAdmin(true);
+      }
       const adminDocRef = doc(db, 'admins', uid);
       if (!isNavigatorOffline()) {
         void getDocFromServer(adminDocRef)
           .catch(() => getDoc(adminDocRef))
           .then((adminSnap) => {
             if (!cancelled && myRun === activeRun) {
-              const exists = adminSnap.exists();
-              isAdminRef.current = exists;
-              setIsAdmin(exists);
+              const allowed = isBootstrappedAdminAccount || adminSnap.exists();
+              isAdminRef.current = allowed;
+              setIsAdmin(allowed);
             }
           })
           .catch(() => {
             if (!cancelled && myRun === activeRun) {
-              isAdminRef.current = false;
-              setIsAdmin(false);
+              isAdminRef.current = isBootstrappedAdminAccount;
+              setIsAdmin(isBootstrappedAdminAccount);
             }
           });
       }
@@ -3951,9 +3987,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         adminDocRef,
         (adminSnap) => {
           if (cancelled || myRun !== activeRun) return;
-          const exists = adminSnap.exists();
-          isAdminRef.current = exists;
-          setIsAdmin(exists);
+          const allowed = isBootstrappedAdminAccount || adminSnap.exists();
+          isAdminRef.current = allowed;
+          setIsAdmin(allowed);
         },
         () => {
           // Ignore snapshot listener error if offline or denied; getDocFromServer handles initial check.
@@ -6544,6 +6580,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       const apkUrl = clampStr(input.apkUrl.trim(), 300);
       const notes = clampStr(input.notes.trim(), 1000);
       const mandatory = Boolean(input.mandatory);
+      const paused = Boolean(input.paused);
 
       if (!Number.isInteger(versionCode) || versionCode < 1 || versionCode > 100000) {
         throw new Error('Build code must be a whole number between 1 and 100000.');
@@ -6563,6 +6600,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           apkUrl,
           notes,
           mandatory,
+          paused,
           updatedBy: user.uid,
           updatedAt: serverTimestamp(),
         });
@@ -6579,6 +6617,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         apkUrl,
         notes,
         mandatory,
+        paused,
         updatedBy: user.uid,
         updatedAtMs: Date.now(),
       };
@@ -7396,10 +7435,105 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     [addCall, triggerLongGapAlertsForAdded],
   );
 
-  const canSyncPhoneCalls = isNativeCapacitor() && hasNativeCallLogPlugin();
+  const canSyncPhoneCalls =
+    isNativeCapacitor() && hasNativeCallLogPlugin() && !isDemoRecordingAccount;
   const nativeSyncingRef = useRef(false);
 
+  const loadDemoShowcaseData = useCallback(
+    (options?: { silent?: boolean }) => {
+      if (!isDemoRecordingAccountRef.current) {
+        showNotice('Demo showcase loader is only enabled for the Admin 2 recording account.', 'warning');
+        return;
+      }
+      const showcase = buildAdmin2DemoShowcase(new Date());
+      setCalls(showcase.calls);
+      setContacts(showcase.contacts);
+      setScheduledCalls(showcase.scheduledCalls);
+      setFavoritesArray(showcase.favoritesArray);
+      setDismissedMissedArray([]);
+      setMutedAlertKeys([]);
+      setReadAlertKeys([]);
+      setAlertSnoozedDate(null);
+      setTariffsState(showcase.tariffs);
+      setSimLabelsState(showcase.simLabels);
+      setSimCarriersState(showcase.simCarriers);
+      setVoiceBundlesState(showcase.voiceBundles);
+      setStreaksState(showcase.streaks);
+      setPointsHistoryState(showcase.pointsHistory);
+      setReconnectProgressState(showcase.reconnectProgress);
+      setProfileNameState((prev) => prev.trim() || showcase.profileName);
+      setDeviceCallLogStats(null);
+      stateRef.current = {
+        ...stateRef.current,
+        calls: showcase.calls,
+        contacts: showcase.contacts,
+        scheduledCalls: showcase.scheduledCalls,
+        favoritesArray: showcase.favoritesArray,
+        dismissedMissedArray: [],
+        mutedAlertKeys: [],
+        readAlertKeys: [],
+        alertSnoozedDate: null,
+        tariffs: showcase.tariffs,
+        simLabels: showcase.simLabels,
+        simCarriers: showcase.simCarriers,
+        voiceBundles: showcase.voiceBundles,
+        streaks: showcase.streaks,
+        pointsHistory: showcase.pointsHistory,
+        reconnectProgress: showcase.reconnectProgress,
+      };
+      if (!options?.silent) {
+        showNotice(
+          `Loaded ${showcase.calls.length} fresh Ethiopian demo calls, ${Object.keys(showcase.contacts).length} contacts, Dual Streaks, Birthdays & Voice Packages.`,
+          'success',
+        );
+      }
+    },
+    [showNotice],
+  );
+
+  const clearDemoShowcaseData = useCallback(() => {
+    if (!isDemoRecordingAccountRef.current) return;
+    setCalls([]);
+    setContacts({});
+    setScheduledCalls([]);
+    setFavoritesArray([]);
+    setDismissedMissedArray([]);
+    setReadAlertKeys([]);
+    stateRef.current = {
+      ...stateRef.current,
+      calls: [],
+      contacts: {},
+      scheduledCalls: [],
+      favoritesArray: [],
+      dismissedMissedArray: [],
+      readAlertKeys: [],
+    };
+    showNotice('Cleared demo calls & contacts. Tap "Load Demo Call Logs" anytime to reload.', 'tap');
+  }, [showNotice]);
+
+  // Auto-seed fresh showcase demo dataset once per session for Admin 2 if empty,
+  // and strip any native android_* call records if any ever existed on that account.
+  useEffect(() => {
+    if (!isDemoRecordingAccount || !hydratedUid || hydratedUid === 'guest') return;
+    const currentCalls = stateRef.current.calls;
+    const hasNativeDeviceCalls = currentCalls.some((c) => c.id.startsWith('android_'));
+    if (hasNativeDeviceCalls) {
+      loadDemoShowcaseData({ silent: true });
+      demoAutoSeededUidRef.current = hydratedUid;
+      return;
+    }
+    if (demoAutoSeededUidRef.current === hydratedUid) return;
+    demoAutoSeededUidRef.current = hydratedUid;
+    if (currentCalls.length === 0) {
+      loadDemoShowcaseData({ silent: true });
+    }
+  }, [hydratedUid, isDemoRecordingAccount, loadDemoShowcaseData]);
+
   const refreshDeviceCallLogStats = useCallback(async (): Promise<DeviceCallLogStats | null> => {
+    if (isDemoRecordingAccountRef.current) {
+      setDeviceCallLogStats(null);
+      return null;
+    }
     if (!isNativeCapacitor() || !hasNativeCallLogSyncPlugin()) return null;
     const stats = await getDeviceCallLogStats();
     if (stats) {
@@ -7410,6 +7544,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   const redetectActiveSims = useCallback(
     async (options?: { silent?: boolean }): Promise<NativeActiveSimInfo[]> => {
+      if (isDemoRecordingAccountRef.current) {
+        return [];
+      }
       if (!isNativeCapacitor() || !hasNativeCallLogSyncPlugin()) {
         if (!options?.silent) {
           showNotice('Automatic SIM carrier detection is available inside the Android app.', 'warning');
@@ -7505,6 +7642,15 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         'Login and verify your email to sync real call logs from your phone.',
       );
       if (!uid) return;
+      if (isDemoRecordingAccountRef.current) {
+        if (manual) {
+          showNotice(
+            'Admin 2 Demo Sandbox: Real phone call logs are blocked for this account. Use "Load Demo Call Logs" instead.',
+            'warning',
+          );
+        }
+        return;
+      }
       if (!isNativeCapacitor() || !hasNativeCallLogPlugin()) {
         if (manual) {
           showNotice('Phone call-log sync is only available inside the Android APK.', 'warning');
@@ -7780,6 +7926,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   const syncCallLogsWithCloud = useCallback(
     async (options?: { silent?: boolean; forcePush?: boolean }) => {
+      if (isDemoRecordingAccountRef.current) return;
       const user = auth.currentUser;
       if (!user || !user.emailVerified || !stateRef.current.callLogSyncEnabled) return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
@@ -8067,6 +8214,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   const runSilentPhoneContactSync = useCallback(
     async (force = false) => {
+      if (isDemoRecordingAccountRef.current) return;
       const activeUid =
         authUser?.emailVerified
           ? authUser.uid
@@ -8086,11 +8234,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   );
 
   const syncPhoneContacts = useCallback(async () => {
+    if (isDemoRecordingAccountRef.current) return;
     await runSilentPhoneContactSync(true);
   }, [runSilentPhoneContactSync]);
 
   // Auto-sync real-time Android call logs & granted phone contacts on launch and resume
   useEffect(() => {
+    if (isDemoRecordingAccount) return;
     const activeUid =
       authUser?.emailVerified
         ? authUser.uid
@@ -8143,7 +8293,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       unsubNative?.();
       unsubContactsResume?.();
     };
-  }, [authUser, cachedSession, hydratedUid, runPhoneCallSync, runSilentPhoneContactSync]);
+  }, [authUser, cachedSession, hydratedUid, isDemoRecordingAccount, runPhoneCallSync, runSilentPhoneContactSync]);
 
   const importContactProfiles = useCallback(
     (incoming: ContactProfile[]): { added: number; updated: number } => {
@@ -11043,6 +11193,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       enterGuestMode,
       exitGuestMode,
       isAdmin,
+      isDemoRecordingAccount,
+      loadDemoShowcaseData,
+      clearDemoShowcaseData,
       serverClockOffsetMs,
       syncStatus,
       lastSyncedAt,
@@ -11270,6 +11423,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       enterGuestMode,
       exitGuestMode,
       isAdmin,
+      isDemoRecordingAccount,
+      loadDemoShowcaseData,
+      clearDemoShowcaseData,
       serverClockOffsetMs,
       syncStatus,
       lastSyncedAt,

@@ -24,7 +24,9 @@ import {
   HorizontalUsageBar,
   PeakHoursHeatmap,
 } from '@/src/components/Charts';
+import { CompactSegmentedPills } from '@/src/components/CompactSegmentedPills';
 import { DateRangePicker } from '@/src/components/DateRangePicker';
+import { InlineSettingRow } from '@/src/components/InlineSettingRow';
 import {
   formatEtb,
   formatSimCompact,
@@ -37,6 +39,7 @@ import { formatDateTime, formatDuration, formatTime } from '@/src/lib/format';
 import { triggerHaptic } from '@/src/lib/haptics';
 import { exportCallHistoryPdfReport } from '@/src/lib/pdfExport';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
+import { useOutsideCollapse } from '@/src/lib/useOutsideCollapse';
 import {
   busiestDay,
   carrierStats,
@@ -174,16 +177,23 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
   const [range, setRange] = useState<TimeRange>('all');
   const [customRange, setCustomRange] = useState<DateRangeFilter>(null);
   const [subTab, setSubTab] = useState<SubTab>('overview');
-  const [mostCallersOpen, setMostCallersOpen] = useState(false);
+  const [openBreakdownSection, setOpenBreakdownSection] = useState<
+    'most_callers' | 'missed_calls' | 'work_report' | null
+  >(null);
   const [showAllMostCallers, setShowAllMostCallers] = useState(false);
-  const [missedCallsOpen, setMissedCallsOpen] = useState(false);
-  const [workReportOpen, setWorkReportOpen] = useState(false);
   const [workConfig, setWorkConfig] = useState<WorkModeConfig>(() => loadWorkModeConfig());
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [chartsReady, setChartsReady] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
+  const breakdownGroupRef = useRef<HTMLDivElement>(null);
+
+  useOutsideCollapse(
+    breakdownGroupRef,
+    isActive && subTab === 'overview' && openBreakdownSection !== null,
+    () => setOpenBreakdownSection(null),
+  );
 
   useEffect(() => {
     if (!isActive) {
@@ -201,17 +211,6 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
     setWorkConfig(next);
     saveWorkModeConfig(next);
   };
-
-  useEffect(() => {
-    if (!launchRequest) return;
-    setRange(launchRequest.range);
-    setSubTab('overview');
-    setShowAllMostCallers(false);
-    if (launchRequest.highlight) {
-      setMostCallersOpen(true);
-      setMissedCallsOpen(true);
-    }
-  }, [launchRequest?.nonce]);
 
   useBackHandler({
     id: 'analytics-export-menu',
@@ -254,6 +253,18 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
     () => computePeriodBreakdown(scoped, calls, contactProfiles),
     [scoped, calls, contactProfiles],
   );
+
+  useEffect(() => {
+    if (!launchRequest) return;
+    setRange(launchRequest.range);
+    setSubTab('overview');
+    setShowAllMostCallers(false);
+    if (launchRequest.highlight) {
+      setOpenBreakdownSection(
+        breakdown.unreturnedMissedCount > 0 ? 'missed_calls' : 'most_callers',
+      );
+    }
+  }, [launchRequest?.nonce]);
   const totals = useMemo(() => computeTotals(scoped), [scoped]);
   const buckets = useMemo(() => dailyBuckets(scoped), [scoped]);
   const heatmap = useMemo(() => heatmapBuckets(scoped), [scoped]);
@@ -619,12 +630,19 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
             </button>
           </div>
 
+          {/* Collapsible Breakdown Accordions (Single-Open + Outside-Tap Collapse) */}
+          <div ref={breakdownGroupRef} className="space-y-4">
           {/* Collapsible Most Callers Leaderboard */}
           <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
             <button
               type="button"
-              aria-expanded={mostCallersOpen}
-              onClick={() => setMostCallersOpen((prev) => !prev)}
+              aria-expanded={openBreakdownSection === 'most_callers'}
+              onClick={() => {
+                triggerHaptic('tap');
+                setOpenBreakdownSection((prev) =>
+                  prev === 'most_callers' ? null : 'most_callers',
+                );
+              }}
               className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-elevated-60)] transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -645,13 +663,18 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
               <ChevronDown
                 size={17}
                 className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-200 ${
-                  mostCallersOpen ? 'rotate-180 text-[#FF6A00]' : ''
+                  openBreakdownSection === 'most_callers' ? 'rotate-180 text-[#FF6A00]' : ''
                 }`}
               />
             </button>
 
-            {mostCallersOpen && (
-              <div className="px-4 pb-4 pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2.5">
+            <div
+              data-open={openBreakdownSection === 'most_callers' ? 'true' : 'false'}
+              aria-hidden={openBreakdownSection !== 'most_callers'}
+              className="ca-accordion-grid"
+            >
+              <div className="ca-accordion-inner">
+                <div className="px-4 pb-4 pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2.5">
                 {breakdown.mostCallers.length === 0 ? (
                   <p className="text-xs text-[#8A93A0] dark:text-[var(--dark-text-muted)] py-2">
                     No caller activity recorded in this period.
@@ -720,16 +743,22 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
                     )}
                   </>
                 )}
+                </div>
               </div>
-            )}
+            </div>
           </div>
 
           {/* Collapsible Missed Calls Breakdown */}
           <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
             <button
               type="button"
-              aria-expanded={missedCallsOpen}
-              onClick={() => setMissedCallsOpen((prev) => !prev)}
+              aria-expanded={openBreakdownSection === 'missed_calls'}
+              onClick={() => {
+                triggerHaptic('tap');
+                setOpenBreakdownSection((prev) =>
+                  prev === 'missed_calls' ? null : 'missed_calls',
+                );
+              }}
               className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-elevated-60)] transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -758,13 +787,18 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
               <ChevronDown
                 size={17}
                 className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-200 ${
-                  missedCallsOpen ? 'rotate-180 text-[#E11D48]' : ''
+                  openBreakdownSection === 'missed_calls' ? 'rotate-180 text-[#E11D48]' : ''
                 }`}
               />
             </button>
 
-            {missedCallsOpen && (
-              <div className="px-4 pb-4 pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2">
+            <div
+              data-open={openBreakdownSection === 'missed_calls' ? 'true' : 'false'}
+              aria-hidden={openBreakdownSection !== 'missed_calls'}
+              className="ca-accordion-grid"
+            >
+              <div className="ca-accordion-inner">
+                <div className="px-4 pb-4 pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2">
                 {breakdown.missedCalls.length === 0 ? (
                   <p className="text-xs text-[#10B981] font-medium py-2">
                     Great! Zero missed calls in this period.
@@ -829,18 +863,21 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
                     })}
                   </div>
                 )}
+                </div>
               </div>
-            )}
+            </div>
           </div>
 
           {/* Collapsible Work Mode Report & Monthly Expense PDF */}
           <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
             <button
               type="button"
-              aria-expanded={workReportOpen}
+              aria-expanded={openBreakdownSection === 'work_report'}
               onClick={() => {
                 triggerHaptic('tap');
-                setWorkReportOpen((prev) => !prev);
+                setOpenBreakdownSection((prev) =>
+                  prev === 'work_report' ? null : 'work_report',
+                );
               }}
               className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-elevated-60)] transition-colors"
             >
@@ -859,16 +896,21 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
               </div>
               <ChevronDown
                 size={17}
-                className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-150 ${
-                  workReportOpen ? 'rotate-180 text-[#FF6A00]' : ''
+                className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-200 ${
+                  openBreakdownSection === 'work_report' ? 'rotate-180 text-[#FF6A00]' : ''
                 }`}
               />
             </button>
 
-            {workReportOpen && (
-              <div className="px-4 pb-4 pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3.5">
+            <div
+              data-open={openBreakdownSection === 'work_report' ? 'true' : 'false'}
+              aria-hidden={openBreakdownSection !== 'work_report'}
+              className="ca-accordion-grid"
+            >
+              <div className="ca-accordion-inner">
+                <div className="px-4 pb-4 pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3.5">
                 {/* Inline SIM Role Assigner */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="rounded-xl bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3">
                   {(
                     [
                       ...(simSyncPrefs.sim1Enabled
@@ -879,30 +921,18 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
                         : []),
                     ]
                   ).map(({ key, sim }) => (
-                    <div
-                      key={key}
-                      className="rounded-xl bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-2.5 flex items-center justify-between gap-2"
-                    >
-                      <span className="text-xs font-semibold text-[#08246B] dark:text-white truncate">
-                        {formatSimDisplay(sim, simLabels)}
-                      </span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {(['personal', 'work', 'mixed'] as const).map((role) => (
-                          <button
-                            key={role}
-                            type="button"
-                            onClick={() => updateWorkRole(key, role)}
-                            className={`min-h-[30px] px-2 rounded-md text-[11px] font-semibold capitalize transition-colors ${
-                              workConfig[key] === role
-                                ? 'bg-[#FF6A00] text-white'
-                                : 'bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                            }`}
-                          >
-                            {role}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <InlineSettingRow key={key} label={formatSimDisplay(sim, simLabels)}>
+                      <CompactSegmentedPills
+                        ariaLabel={`${formatSimDisplay(sim, simLabels)} role`}
+                        value={workConfig[key]}
+                        onChange={(role) => updateWorkRole(key, role)}
+                        options={[
+                          { value: 'personal', label: 'Personal' },
+                          { value: 'work', label: 'Work' },
+                          { value: 'mixed', label: 'Mixed' },
+                        ]}
+                      />
+                    </InlineSettingRow>
                   ))}
                 </div>
 
@@ -1042,8 +1072,10 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
                     {t('analytics.workPdf')} ({workReport.workCalls.length})
                   </button>
                 </div>
+                </div>
               </div>
-            )}
+            </div>
+          </div>
           </div>
 
           {tariffs.monthlyBudgetEtb > 0 && (

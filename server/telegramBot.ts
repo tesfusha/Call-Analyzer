@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { Express, NextFunction, Request, Response } from 'express';
-import { APP_VERSION_NAME, UPDATE_VERSION_URL } from '../src/lib/appInfo';
-import type { CalendarLang } from '../src/lib/ethiopianCalendar';
+import { APP_VERSION_NAME, UPDATE_VERSION_URL } from '../src/lib/appInfo.ts';
+import type { CalendarLang } from '../src/lib/ethiopianCalendar.ts';
 import {
   TELEGRAM_BOT_COMMANDS,
   buildFeedbackConfirmedReply,
@@ -15,7 +15,7 @@ import {
   type ReleaseManifestInfo,
   type TelegramInlineKeyboardMarkup,
   type TelegramReplyPayload,
-} from '../src/lib/telegramBotCore';
+} from '../src/lib/telegramBotCore.ts';
 
 const TELEGRAM_API_ORIGIN = 'https://api.telegram.org';
 const CHAT_RATE_WINDOW_MS = 60_000;
@@ -113,6 +113,11 @@ let cachedBotProfile: {
 let pollingTimer: ReturnType<typeof setTimeout> | null = null;
 let pollingActive = false;
 let pollingOffset = 0;
+let pollingForceOverride = false;
+let lastPollError: string | null = null;
+let lastDeliveryCheckAt = 0;
+let cachedDeliveryMode: 'polling' | 'webhook' | 'inactive' = 'inactive';
+let deliveryEnsurePromise: Promise<'polling' | 'webhook' | 'inactive'> | null = null;
 
 function getBotToken(): string {
   return (process.env.TELEGRAM_BOT_TOKEN ?? '').trim();
@@ -343,6 +348,20 @@ function resolvePublicOriginForRequest(req: Request): string {
   }
   const candidate = `https://${hostHeader}`;
   return isSafePublicHttpsUrl(candidate) ? new URL(candidate).origin : '';
+}
+
+function isPrivatePreviewOrigin(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return (
+      host.startsWith('ais-dev-') ||
+      host.startsWith('ais-pre-') ||
+      host === 'localhost' ||
+      host === '127.0.0.1'
+    );
+  } catch {
+    return true;
+  }
 }
 
 function isSafePublicHttpsUrl(rawUrl: string): boolean {
@@ -745,19 +764,18 @@ function buildLoginExpiredReply(lang: CalendarLang): TelegramReplyPayload {
   };
 }
 
-export function resolveTelegramLoginStartCommand(
-  rawText: string,
-  fromUser: TelegramUser | undefined,
-  lang: CalendarLang,
+function verifySignedLoginNonce(
+  nonce: string,
   signingSecret?: string,
-): { handled: boolean; reply?: TelegramReplyPayload } {
-  const match = /^\/start(?:@[a-z0-9_]+)?\s+login_([a-f0-9]{32})$/i.exec(rawText.trim());
-  if (!match) return { handled: false };
-  const nonce = match[1].toLowerCase();
+): { valid: boolean; expiresAt: number } {
+  const clean = nonce.toLowerCase();
+  if (!/^[a-f0-9]{32}$/.test(clean)) {
+    return { valid: false, expiresAt: 0 };
+  }
   const key = getTelegramLoginSigningKey(signingSecret);
-  const randHex = nonce.slice(0, 16);
-  const expSecHex = nonce.slice(16, 24);
-  const providedSig = nonce.slice(24, 32);
+  const randHex = clean.slice(0, 16);
+  const expSecHex = clean.slice(16, 24);
+  const providedSig = clean.slice(24, 32);
   const expectedSig = crypto
     .createHmac('sha256', key)
     .update(`nonce:${randHex}:${expSecHex}`)
@@ -767,8 +785,24 @@ export function resolveTelegramLoginStartCommand(
     providedSig.length === expectedSig.length &&
     crypto.timingSafeEqual(Buffer.from(providedSig, 'utf8'), Buffer.from(expectedSig, 'utf8'));
   const expiresAt = Number.parseInt(expSecHex, 16) * 1000;
+  if (!sigMatch || !Number.isFinite(expiresAt) || Date.now() > expiresAt) {
+    return { valid: false, expiresAt: 0 };
+  }
+  return { valid: true, expiresAt };
+}
+
+export function resolveTelegramLoginStartCommand(
+  rawText: string,
+  fromUser: TelegramUser | undefined,
+  lang: CalendarLang,
+  signingSecret?: string,
+): { handled: boolean; reply?: TelegramReplyPayload } {
+  const match = /^\/start(?:@[a-z0-9_]+)?\s+login_([a-f0-9]{32})$/i.exec(rawText.trim());
+  if (!match) return { handled: false };
+  const nonce = match[1].toLowerCase();
+  const verified = verifySignedLoginNonce(nonce, signingSecret);
   const now = Date.now();
-  if (!sigMatch || !Number.isFinite(expiresAt) || now > expiresAt) {
+  if (!verified.valid) {
     return { handled: true, reply: buildLoginExpiredReply(lang) };
   }
 
@@ -777,7 +811,7 @@ export function resolveTelegramLoginStartCommand(
     challenge = {
       nonce,
       createdAt: now,
-      expiresAt,
+      expiresAt: verified.expiresAt,
       lang,
       mode: 'login',
       status: 'pending',
@@ -801,13 +835,30 @@ export function resolveTelegramLoginCallback(
   fromUser: TelegramUser,
   lang: CalendarLang,
   webAppUrl?: string,
+  signingSecret?: string,
 ): { handled: boolean; reply?: TelegramReplyPayload } {
   const match = /^tgauth:(confirm|cancel):([a-f0-9]{32})$/i.exec(callbackData.trim());
   if (!match) return { handled: false };
   const action = match[1].toLowerCase() as 'confirm' | 'cancel';
   const nonce = match[2].toLowerCase();
-  const challenge = loginChallengesMap.get(nonce);
+  let challenge = loginChallengesMap.get(nonce);
   const now = Date.now();
+
+  // Reconstruct valid signed challenge if server restarted or a different instance handled /start
+  if (!challenge) {
+    const verified = verifySignedLoginNonce(nonce, signingSecret);
+    if (verified.valid) {
+      challenge = {
+        nonce,
+        createdAt: now,
+        expiresAt: verified.expiresAt,
+        lang,
+        mode: 'login',
+        status: 'pending',
+      };
+      loginChallengesMap.set(nonce, challenge);
+    }
+  }
 
   if (!challenge || now > challenge.expiresAt || challenge.status !== 'pending') {
     return { handled: true, reply: buildLoginExpiredReply(lang) };
@@ -1071,6 +1122,7 @@ async function syncBotCommands(): Promise<void> {
 
 function stopPollingLoop(): void {
   pollingActive = false;
+  pollingForceOverride = false;
   if (pollingTimer) {
     clearTimeout(pollingTimer);
     pollingTimer = null;
@@ -1079,17 +1131,19 @@ function stopPollingLoop(): void {
 
 async function runPollIteration(): Promise<void> {
   if (!pollingActive) return;
+  let nextDelayMs = 250;
   try {
     const res = await callTelegramApi<TelegramUpdate[]>(
       'getUpdates',
       {
         offset: pollingOffset,
-        timeout: 15,
+        timeout: 10,
         allowed_updates: ['message', 'callback_query'],
       },
-      22_000,
+      16_000,
     );
     if (res.ok && Array.isArray(res.result)) {
+      lastPollError = null;
       for (const upd of res.result) {
         if (typeof upd.update_id === 'number') {
           pollingOffset = Math.max(pollingOffset, upd.update_id + 1);
@@ -1100,32 +1154,169 @@ async function runPollIteration(): Promise<void> {
           // Keep polling loop resilient on malformed update
         }
       }
+    } else if (!res.ok) {
+      const desc = res.description ?? 'getUpdates failed';
+      lastPollError = desc;
+      if (/webhook is active/i.test(desc)) {
+        if (pollingForceOverride) {
+          await callTelegramApi('deleteWebhook', { drop_pending_updates: false });
+          nextDelayMs = 400;
+        } else {
+          // Another production deployment registered a webhook; pause passive dev polling cleanly
+          stopPollingLoop();
+          cachedDeliveryMode = 'webhook';
+          return;
+        }
+      } else if (/terminated by other getUpdates/i.test(desc)) {
+        nextDelayMs = 2_500;
+      } else {
+        nextDelayMs = 1_500;
+      }
     }
-  } catch {
-    // Transient network errors retry on next tick
+  } catch (err) {
+    lastPollError = err instanceof Error ? err.message : 'Polling network error';
+    nextDelayMs = 1_500;
   } finally {
     if (pollingActive) {
       pollingTimer = setTimeout(() => {
         void runPollIteration();
-      }, 600);
+      }, nextDelayMs);
     }
   }
 }
 
-async function startPollingLoop(): Promise<{ ok: boolean; error?: string }> {
+async function startPollingLoop(options?: {
+  forceDeleteWebhook?: boolean;
+}): Promise<{ ok: boolean; error?: string }> {
   if (!getBotToken()) {
     return { ok: false, error: 'TELEGRAM_BOT_TOKEN is not configured in server environment.' };
   }
-  if (pollingActive) return { ok: true };
+  const forceDelete = options?.forceDeleteWebhook !== false;
+  if (pollingActive) {
+    if (forceDelete) {
+      pollingForceOverride = true;
+      if (lastPollError && /webhook is active/i.test(lastPollError)) {
+        await callTelegramApi('deleteWebhook', { drop_pending_updates: false });
+        lastPollError = null;
+      }
+    }
+    cachedDeliveryMode = 'polling';
+    return { ok: true };
+  }
+
+  if (!forceDelete) {
+    const hookInfo = await callTelegramApi<{ url?: string; last_error_message?: string }>(
+      'getWebhookInfo',
+    );
+    const activeUrl = (hookInfo.result?.url ?? '').trim();
+    const hasHookErr = Boolean((hookInfo.result?.last_error_message ?? '').trim());
+    if (hookInfo.ok && activeUrl && !isPrivatePreviewOrigin(activeUrl) && !hasHookErr) {
+      cachedDeliveryMode = 'webhook';
+      return { ok: true };
+    }
+  }
 
   const del = await callTelegramApi('deleteWebhook', { drop_pending_updates: false });
   if (!del.ok) {
     return { ok: false, error: del.description ?? 'Failed to clear webhook before polling.' };
   }
   await syncBotCommands();
+  pollingForceOverride = forceDelete;
+  lastPollError = null;
   pollingActive = true;
+  cachedDeliveryMode = 'polling';
   void runPollIteration();
   return { ok: true };
+}
+
+async function ensureBotDeliveryForRequest(
+  req: Request,
+  options?: { force?: boolean },
+): Promise<'polling' | 'webhook' | 'inactive'> {
+  const modeEnv = (process.env.TELEGRAM_BOT_MODE ?? '').trim().toLowerCase();
+  if (!getBotToken() || modeEnv === 'off') {
+    cachedDeliveryMode = 'inactive';
+    return 'inactive';
+  }
+
+  const now = Date.now();
+  if (pollingActive && !lastPollError) {
+    cachedDeliveryMode = 'polling';
+    return 'polling';
+  }
+  if (!options?.force && cachedDeliveryMode !== 'inactive' && now - lastDeliveryCheckAt < 20_000) {
+    return cachedDeliveryMode;
+  }
+  if (deliveryEnsurePromise) {
+    return deliveryEnsurePromise;
+  }
+
+  deliveryEnsurePromise = (async () => {
+    try {
+      const origin = resolvePublicOriginForRequest(req);
+      const preferPolling =
+        modeEnv === 'polling' ||
+        process.env.NODE_ENV !== 'production' ||
+        !origin ||
+        isPrivatePreviewOrigin(origin);
+
+      if (preferPolling) {
+        const started = await startPollingLoop({ forceDeleteWebhook: true });
+        lastDeliveryCheckAt = Date.now();
+        cachedDeliveryMode = started.ok ? 'polling' : 'inactive';
+        return cachedDeliveryMode;
+      }
+
+      const expectedWebhookUrl = `${origin}/api/telegram/webhook`;
+      const hookInfo = await callTelegramApi<{
+        url?: string;
+        last_error_message?: string;
+      }>('getWebhookInfo');
+      const currentUrl = (hookInfo.result?.url ?? '').trim();
+      const hookErr = (hookInfo.result?.last_error_message ?? '').trim();
+
+      if (hookInfo.ok && currentUrl === expectedWebhookUrl && !hookErr) {
+        lastDeliveryCheckAt = Date.now();
+        cachedDeliveryMode = 'webhook';
+        return 'webhook';
+      }
+
+      // If Telegram already failed delivering webhooks to this exact URL (e.g., IAP/auth proxy),
+      // fall back to active polling so Telegram sign-in works reliably right away.
+      if (hookInfo.ok && currentUrl === expectedWebhookUrl && hookErr) {
+        console.warn('[telegram-bot] Webhook delivery reported error; switching to live polling:', hookErr);
+        const started = await startPollingLoop({ forceDeleteWebhook: true });
+        lastDeliveryCheckAt = Date.now();
+        cachedDeliveryMode = started.ok ? 'polling' : 'webhook';
+        return cachedDeliveryMode;
+      }
+
+      // Register this production server's webhook automatically
+      stopPollingLoop();
+      await syncBotCommands();
+      const setRes = await callTelegramApi('setWebhook', {
+        url: expectedWebhookUrl,
+        secret_token: getWebhookSecretToken(),
+        allowed_updates: ['message', 'callback_query'],
+        drop_pending_updates: false,
+      });
+      if (setRes.ok) {
+        lastDeliveryCheckAt = Date.now();
+        cachedDeliveryMode = 'webhook';
+        return 'webhook';
+      }
+
+      // If webhook registration failed, fall back to polling so sign-in still succeeds
+      const started = await startPollingLoop({ forceDeleteWebhook: true });
+      lastDeliveryCheckAt = Date.now();
+      cachedDeliveryMode = started.ok ? 'polling' : 'inactive';
+      return cachedDeliveryMode;
+    } finally {
+      deliveryEnsurePromise = null;
+    }
+  })();
+
+  return deliveryEnsurePromise;
 }
 
 export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddleware): void {
@@ -1158,7 +1349,10 @@ export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddle
       return;
     }
 
-    const bot = await getBotProfile();
+    const [bot, deliveryMode] = await Promise.all([
+      getBotProfile(),
+      ensureBotDeliveryForRequest(req, { force: true }),
+    ]);
     if (!bot?.username) {
       res.status(502).json({
         ok: false,
@@ -1182,6 +1376,7 @@ export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddle
       deepLinkUrl: `https://t.me/${encodeURIComponent(bot.username)}?start=${challenge.startParam}`,
       nativeAppUrl: `tg://resolve?domain=${encodeURIComponent(bot.username)}&start=${challenge.startParam}`,
       expiresAt: challenge.expiresAt,
+      deliveryMode,
     });
   });
 
@@ -1204,9 +1399,13 @@ export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddle
       res.status(401).json({ ok: false, error: 'Invalid Telegram login challenge token.' });
       return;
     }
+    if (result.status === 'pending') {
+      void ensureBotDeliveryForRequest(req).catch(() => {});
+    }
     res.json({
       ok: true,
       status: result.status,
+      deliveryMode: pollingActive ? 'polling' : cachedDeliveryMode,
       ...(result.user ? { user: result.user } : {}),
       ...(result.sessionToken ? { sessionToken: result.sessionToken } : {}),
     });
@@ -1367,20 +1566,25 @@ export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddle
     res.json({ ok: true, pollingActive: true });
   });
 
-  // Auto-start live polling in dev mode so testing works immediately behind private preview URLs.
+  // Auto-start live polling in dev / preview mode so testing works immediately behind private preview URLs.
   // Defer slightly so it never contends with cold server / Vite startup.
-  // In production (Google Cloud Run), stay in stateless webhook mode unless TELEGRAM_BOT_MODE=polling.
+  // In production (Google Cloud Run), stay in stateless webhook mode unless TELEGRAM_BOT_MODE=polling
+  // or APP_URL is a private preview origin; on-demand self-healing also runs on /api/auth/telegram/start.
   const modeEnv = (process.env.TELEGRAM_BOT_MODE ?? '').trim().toLowerCase();
+  const publicAppUrl = getPublicAppUrl();
+  const isPreviewAppUrl = Boolean(publicAppUrl && isPrivatePreviewOrigin(publicAppUrl));
   const shouldAutoPoll =
     Boolean(getBotToken()) &&
     (modeEnv === 'polling' ||
-      (process.env.NODE_ENV !== 'production' && modeEnv !== 'webhook' && modeEnv !== 'off'));
+      ((process.env.NODE_ENV !== 'production' || isPreviewAppUrl) &&
+        modeEnv !== 'webhook' &&
+        modeEnv !== 'off'));
   if (shouldAutoPoll) {
     const startTimer = setTimeout(() => {
-      void startPollingLoop()
+      void startPollingLoop({ forceDeleteWebhook: modeEnv === 'polling' || isPreviewAppUrl })
         .then((res) => {
           if (res.ok) {
-            console.log('[telegram-bot] Live polling started and support commands synced.');
+            console.log('[telegram-bot] Live polling ready and support commands synced.');
           }
         })
         .catch((err) => {

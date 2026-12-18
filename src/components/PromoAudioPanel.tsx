@@ -118,6 +118,11 @@ export interface PromoAudioPanelProps {
     en: Record<string, string>;
     am: Record<string, string>;
   }) => void;
+  analyzedScripts?: {
+    version: number;
+    en: Record<string, string>;
+    am: Record<string, string>;
+  } | null;
   onNotify: (msg: string, haptic?: 'success' | false) => void;
 }
 
@@ -150,17 +155,17 @@ export function PromoAudioPanel({
   narrationVolume,
   onNarrationVolumeChange,
   onCaptionScriptsChange,
+  analyzedScripts,
   onNotify,
 }: PromoAudioPanelProps) {
   const [open, setOpen] = useState(false);
   const [audioSection, setAudioSection] = useState<'voice' | 'music'>('voice');
-  const [englishScriptsOpen, setEnglishScriptsOpen] = useState(false);
-  const [expandedEnglishScenes, setExpandedEnglishScenes] = useState<Record<string, boolean>>({});
-  const [englishVoiceConfigOpen, setEnglishVoiceConfigOpen] = useState(false);
-  const [amharicScriptOpen, setAmharicScriptOpen] = useState(false);
-  const [expandedAmharicScenes, setExpandedAmharicScenes] = useState<Record<string, boolean>>({});
+  const [openAudioDrawer, setOpenAudioDrawer] = useState<'api' | 'voice_config' | 'scripts' | null>(
+    () => (isStaticOnlyClient() && !getConfiguredApiBaseUrl() ? 'api' : null),
+  );
+  const [openEnglishSceneId, setOpenEnglishSceneId] = useState<string | null>(null);
+  const [openAmharicSceneId, setOpenAmharicSceneId] = useState<string | null>(null);
   const [amharicFullEditor, setAmharicFullEditor] = useState(false);
-  const [amharicVoiceConfigOpen, setAmharicVoiceConfigOpen] = useState(false);
   const [showAmharicTools, setShowAmharicTools] = useState(false);
   const [voiceTab, setVoiceTab] = useState<VoiceSourceTab>('english');
   const isPanelActive = embedded ? active : open;
@@ -225,9 +230,6 @@ export function PromoAudioPanel({
   const staticOnlyClient = isStaticOnlyClient();
   const [apiBaseUrl, setApiBaseUrl] = useState<string>(() => getConfiguredApiBaseUrl());
   const [apiServerInput, setApiServerInput] = useState<string>(() => getConfiguredApiBaseUrl());
-  const [apiServerOpen, setApiServerOpen] = useState<boolean>(
-    () => isStaticOnlyClient() && !getConfiguredApiBaseUrl(),
-  );
   const [testingApiServer, setTestingApiServer] = useState(false);
   const [apiServerResult, setApiServerResult] = useState<ApiServerHealthResult | null>(null);
 
@@ -259,6 +261,35 @@ export function PromoAudioPanel({
       setEnglishSceneClips({});
     }
   }, [narrationBuffer]);
+
+  // Apply storyboard scripts generated from Reference Video Analyzer
+  const lastAppliedAnalysisVersionRef = useRef<number>(0);
+  useEffect(() => {
+    if (!analyzedScripts || analyzedScripts.version <= lastAppliedAnalysisVersionRef.current) {
+      return;
+    }
+    lastAppliedAnalysisVersionRef.current = analyzedScripts.version;
+
+    const enEntries = Object.entries(analyzedScripts.en);
+    if (enEntries.length > 0) {
+      englishManuallyEditedRef.current = new Set([
+        ...englishManuallyEditedRef.current,
+        ...enEntries.map(([id]) => id),
+      ]);
+      setEnglishSceneScripts((prev) => ({
+        ...prev,
+        ...analyzedScripts.en,
+      }));
+    }
+
+    const amEntries = Object.entries(analyzedScripts.am);
+    if (amEntries.length > 0) {
+      scriptManuallyEditedRef.current = true;
+      setScriptText(
+        amEntries.map(([sceneId, line]) => `[${sceneId}] ${line}`).join('\n'),
+      );
+    }
+  }, [analyzedScripts]);
 
   // Sync live edited English & Amharic scene scripts up to PromoVideoStudio for burned-in captions
   useEffect(() => {
@@ -621,7 +652,7 @@ export function PromoAudioPanel({
           }
           const isMissingBackend = resType.includes('text/html') && staticOnlyClient && !apiBaseUrl;
           if (isMissingBackend) {
-            setApiServerOpen(true);
+            setOpenAudioDrawer('api');
           }
           return {
             ok: false,
@@ -707,7 +738,7 @@ export function PromoAudioPanel({
           const titleMatch = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(rawText);
           const isMissingBackend = staticOnlyClient && !apiBaseUrl;
           if (isMissingBackend) {
-            setApiServerOpen(true);
+            setOpenAudioDrawer('api');
           }
           msg = isMissingBackend
             ? 'Connect your Voice Backend Server URL above (e.g. Cloud Run) to generate AI voices inside the Android APK, or use Record Mic / Upload File.'
@@ -1178,7 +1209,7 @@ export function PromoAudioPanel({
       const htmlTitle = titleMatch?.[1]?.trim() ?? null;
       const isMissingBackend = contentType.includes('text/html') && staticOnlyClient && !apiBaseUrl;
       if (isMissingBackend) {
-        setApiServerOpen(true);
+        setOpenAudioDrawer('api');
       }
       return {
         ok: false,
@@ -1822,14 +1853,14 @@ export function PromoAudioPanel({
               ))}
             </div>
 
-            {(staticOnlyClient || apiServerOpen) && (voiceTab === 'english' || voiceTab === 'addis') && (
+            {(staticOnlyClient || openAudioDrawer === 'api') && (voiceTab === 'english' || voiceTab === 'addis') && (
               <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] overflow-hidden">
                 <button
                   type="button"
-                  aria-expanded={apiServerOpen}
+                  aria-expanded={openAudioDrawer === 'api'}
                   onClick={() => {
                     triggerHaptic('tap');
-                    setApiServerOpen((v) => !v);
+                    setOpenAudioDrawer((prev) => (prev === 'api' ? null : 'api'));
                   }}
                   className="w-full min-h-[38px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                 >
@@ -1851,13 +1882,13 @@ export function PromoAudioPanel({
                   </span>
                   <ChevronDown
                     size={14}
-                    className={`shrink-0 text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform ${
-                      apiServerOpen ? 'rotate-180' : ''
+                    className={`shrink-0 text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform duration-200 ${
+                      openAudioDrawer === 'api' ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
 
-                {apiServerOpen && (
+                {openAudioDrawer === 'api' && (
                   <div className="p-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] space-y-2">
                     <p className="text-[11px] leading-relaxed text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
                       AI voice providers run on your Node backend (<span className="font-mono">server.ts</span>).
@@ -2043,10 +2074,12 @@ export function PromoAudioPanel({
                 <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] overflow-hidden">
                   <button
                     type="button"
-                    aria-expanded={englishVoiceConfigOpen}
+                    aria-expanded={openAudioDrawer === 'voice_config'}
                     onClick={() => {
                       triggerHaptic('tap');
-                      setEnglishVoiceConfigOpen((v) => !v);
+                      setOpenAudioDrawer((prev) =>
+                        prev === 'voice_config' ? null : 'voice_config',
+                      );
                     }}
                     className="w-full min-h-[40px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                   >
@@ -2054,7 +2087,7 @@ export function PromoAudioPanel({
                       <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
                         Voices &amp; Style
                       </span>
-                      {!englishVoiceConfigOpen && (
+                      {openAudioDrawer !== 'voice_config' && (
                         <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                           {englishProvider === 'elevenlabs'
                             ? elevenLabsVoices.find((v) => v.id === elevenLabsVoiceA)?.name ?? 'ElevenLabs'
@@ -2069,15 +2102,15 @@ export function PromoAudioPanel({
                       )}
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      <span>{englishVoiceConfigOpen ? 'Hide' : 'Options'}</span>
+                      <span>{openAudioDrawer === 'voice_config' ? 'Hide' : 'Options'}</span>
                       <ChevronDown
                         size={14}
-                        className={`transition-transform ${englishVoiceConfigOpen ? 'rotate-180' : ''}`}
+                        className={`transition-transform duration-200 ${openAudioDrawer === 'voice_config' ? 'rotate-180' : ''}`}
                       />
                     </span>
                   </button>
 
-                  {englishVoiceConfigOpen && (
+                  {openAudioDrawer === 'voice_config' && (
                     <div className="p-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] space-y-2.5">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div className="space-y-1">
@@ -2323,10 +2356,10 @@ export function PromoAudioPanel({
                 <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] overflow-hidden">
                   <button
                     type="button"
-                    aria-expanded={englishScriptsOpen}
+                    aria-expanded={openAudioDrawer === 'scripts'}
                     onClick={() => {
                       triggerHaptic('tap');
-                      setEnglishScriptsOpen((v) => !v);
+                      setOpenAudioDrawer((prev) => (prev === 'scripts' ? null : 'scripts'));
                     }}
                     className="w-full min-h-[40px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                   >
@@ -2342,41 +2375,32 @@ export function PromoAudioPanel({
                       </span>
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      <span>{englishScriptsOpen ? 'Hide' : 'Expand'}</span>
+                      <span>{openAudioDrawer === 'scripts' ? 'Hide' : 'Expand'}</span>
                       <ChevronDown
                         size={14}
-                        className={`transition-transform ${englishScriptsOpen ? 'rotate-180' : ''}`}
+                        className={`transition-transform duration-200 ${openAudioDrawer === 'scripts' ? 'rotate-180' : ''}`}
                       />
                     </span>
                   </button>
 
-                  {englishScriptsOpen && (
+                  {openAudioDrawer === 'scripts' && (
                     <div className="p-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] space-y-1.5">
                       <div className="flex items-center justify-between gap-2 px-1 pb-0.5">
                         <span className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
                           Tap any scene to edit
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('tap');
-                            const allOpen = selectedFeatureIds.every((id) => expandedEnglishScenes[id]);
-                            if (allOpen) {
-                              setExpandedEnglishScenes({});
-                            } else {
-                              const next: Record<string, boolean> = {};
-                              selectedFeatureIds.forEach((id) => {
-                                next[id] = true;
-                              });
-                              setExpandedEnglishScenes(next);
-                            }
-                          }}
-                          className="text-[11px] font-semibold text-[#FF6A00] hover:underline whitespace-nowrap"
-                        >
-                          {selectedFeatureIds.every((id) => expandedEnglishScenes[id])
-                            ? 'Collapse all'
-                            : 'Expand all'}
-                        </button>
+                        {openEnglishSceneId !== null && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              setOpenEnglishSceneId(null);
+                            }}
+                            className="text-[11px] font-semibold text-[#FF6A00] hover:underline whitespace-nowrap"
+                          >
+                            Collapse
+                          </button>
+                        )}
                       </div>
 
                       {selectedFeatureIds.map((sceneId, idx) => {
@@ -2387,7 +2411,7 @@ export function PromoAudioPanel({
                         const isRegenThis = regeneratingSceneId === sceneId;
                         const isPlayingThis = auditioningSceneId === sceneId;
                         const lineVal = englishSceneScripts[sceneId] ?? '';
-                        const isSceneOpen = Boolean(expandedEnglishScenes[sceneId]);
+                        const isSceneOpen = openEnglishSceneId === sceneId;
 
                         return (
                           <div
@@ -2400,10 +2424,9 @@ export function PromoAudioPanel({
                                 aria-expanded={isSceneOpen}
                                 onClick={() => {
                                   triggerHaptic('tap');
-                                  setExpandedEnglishScenes((prev) => ({
-                                    ...prev,
-                                    [sceneId]: !prev[sceneId],
-                                  }));
+                                  setOpenEnglishSceneId((prev) =>
+                                    prev === sceneId ? null : sceneId,
+                                  );
                                 }}
                                 className="min-w-0 flex-1 text-left flex flex-col items-start gap-0.5"
                               >
@@ -2439,16 +2462,15 @@ export function PromoAudioPanel({
                                   aria-label={isSceneOpen ? `Collapse ${titleLabel}` : `Expand ${titleLabel}`}
                                   onClick={() => {
                                     triggerHaptic('tap');
-                                    setExpandedEnglishScenes((prev) => ({
-                                      ...prev,
-                                      [sceneId]: !prev[sceneId],
-                                    }));
+                                    setOpenEnglishSceneId((prev) =>
+                                      prev === sceneId ? null : sceneId,
+                                    );
                                   }}
                                   className="w-7 h-7 rounded-lg flex items-center justify-center text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white transition-colors"
                                 >
                                   <ChevronDown
                                     size={14}
-                                    className={`transition-transform ${isSceneOpen ? 'rotate-180 text-[#FF6A00]' : ''}`}
+                                    className={`transition-transform duration-200 ${isSceneOpen ? 'rotate-180 text-[#FF6A00]' : ''}`}
                                   />
                                 </button>
                               </div>
@@ -2617,10 +2639,12 @@ export function PromoAudioPanel({
                 <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] overflow-hidden">
                   <button
                     type="button"
-                    aria-expanded={amharicVoiceConfigOpen}
+                    aria-expanded={openAudioDrawer === 'voice_config'}
                     onClick={() => {
                       triggerHaptic('tap');
-                      setAmharicVoiceConfigOpen((v) => !v);
+                      setOpenAudioDrawer((prev) =>
+                        prev === 'voice_config' ? null : 'voice_config',
+                      );
                     }}
                     className="w-full min-h-[40px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                   >
@@ -2628,7 +2652,7 @@ export function PromoAudioPanel({
                       <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
                         Voice &amp; Delivery
                       </span>
-                      {!amharicVoiceConfigOpen && (
+                      {openAudioDrawer !== 'voice_config' && (
                         <span className="block text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                           {amharicProvider === 'addis'
                             ? `${ADDIS_LANGUAGES.find((l) => l.code === addisLang)?.label ?? 'Amharic'} · ${voices.find((v) => v.id === voiceId)?.name ?? voiceId}`
@@ -2637,15 +2661,15 @@ export function PromoAudioPanel({
                       )}
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      <span>{amharicVoiceConfigOpen ? 'Hide' : 'Options'}</span>
+                      <span>{openAudioDrawer === 'voice_config' ? 'Hide' : 'Options'}</span>
                       <ChevronDown
                         size={14}
-                        className={`transition-transform ${amharicVoiceConfigOpen ? 'rotate-180' : ''}`}
+                        className={`transition-transform duration-200 ${openAudioDrawer === 'voice_config' ? 'rotate-180' : ''}`}
                       />
                     </span>
                   </button>
 
-                  {amharicVoiceConfigOpen && (
+                  {openAudioDrawer === 'voice_config' && (
                     <div className="p-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] space-y-2.5">
                       {amharicProvider === 'addis' ? (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2787,10 +2811,10 @@ export function PromoAudioPanel({
                 <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA] dark:bg-[var(--dark-canvas)] overflow-hidden">
                   <button
                     type="button"
-                    aria-expanded={amharicScriptOpen}
+                    aria-expanded={openAudioDrawer === 'scripts'}
                     onClick={() => {
                       triggerHaptic('tap');
-                      setAmharicScriptOpen((v) => !v);
+                      setOpenAudioDrawer((prev) => (prev === 'scripts' ? null : 'scripts'));
                     }}
                     className="w-full min-h-[40px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                   >
@@ -2806,15 +2830,15 @@ export function PromoAudioPanel({
                       </span>
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      <span>{amharicScriptOpen ? 'Hide' : 'Expand'}</span>
+                      <span>{openAudioDrawer === 'scripts' ? 'Hide' : 'Expand'}</span>
                       <ChevronDown
                         size={14}
-                        className={`transition-transform ${amharicScriptOpen ? 'rotate-180' : ''}`}
+                        className={`transition-transform duration-200 ${openAudioDrawer === 'scripts' ? 'rotate-180' : ''}`}
                       />
                     </span>
                   </button>
 
-                  {amharicScriptOpen && (
+                  {openAudioDrawer === 'scripts' && (
                     <div className="p-2.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] space-y-2.5">
                       {/* Quick Language + View Switcher */}
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2855,27 +2879,16 @@ export function PromoAudioPanel({
 
                         {matchedSceneLines && (
                           <div className="flex items-center gap-2">
-                            {!amharicFullEditor && (
+                            {!amharicFullEditor && openAmharicSceneId !== null && (
                               <button
                                 type="button"
                                 onClick={() => {
                                   triggerHaptic('tap');
-                                  const allOpen = selectedFeatureIds.every((id) => expandedAmharicScenes[id]);
-                                  if (allOpen) {
-                                    setExpandedAmharicScenes({});
-                                  } else {
-                                    const next: Record<string, boolean> = {};
-                                    selectedFeatureIds.forEach((id) => {
-                                      next[id] = true;
-                                    });
-                                    setExpandedAmharicScenes(next);
-                                  }
+                                  setOpenAmharicSceneId(null);
                                 }}
                                 className="text-[11px] font-semibold text-[#FF6A00] hover:underline whitespace-nowrap"
                               >
-                                {selectedFeatureIds.every((id) => expandedAmharicScenes[id])
-                                  ? 'Collapse all'
-                                  : 'Expand all'}
+                                Collapse
                               </button>
                             )}
                             <button
@@ -2966,7 +2979,7 @@ export function PromoAudioPanel({
                             const indexLabel = meta?.indexLabel ?? String(idx + 1).padStart(2, '0');
                             const titleLabel = meta?.shortTitle ?? `Scene ${idx + 1}`;
                             const lineVal = matchedSceneLines[idx] ?? '';
-                            const isSceneOpen = Boolean(expandedAmharicScenes[sceneId]);
+                            const isSceneOpen = openAmharicSceneId === sceneId;
 
                             const updateSceneLine = (nextLine: string) => {
                               scriptManuallyEditedRef.current = true;
@@ -2985,10 +2998,9 @@ export function PromoAudioPanel({
                                   aria-expanded={isSceneOpen}
                                   onClick={() => {
                                     triggerHaptic('tap');
-                                    setExpandedAmharicScenes((prev) => ({
-                                      ...prev,
-                                      [sceneId]: !prev[sceneId],
-                                    }));
+                                    setOpenAmharicSceneId((prev) =>
+                                      prev === sceneId ? null : sceneId,
+                                    );
                                   }}
                                   className="w-full min-h-[38px] px-2.5 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] transition-colors"
                                 >
@@ -3004,7 +3016,7 @@ export function PromoAudioPanel({
                                   </span>
                                   <ChevronDown
                                     size={14}
-                                    className={`shrink-0 text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform ${
+                                    className={`shrink-0 text-[#4B5563] dark:text-[var(--dark-text-secondary)] transition-transform duration-200 ${
                                       isSceneOpen ? 'rotate-180 text-[#FF6A00]' : ''
                                     }`}
                                   />

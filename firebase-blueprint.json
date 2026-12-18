@@ -456,6 +456,9 @@
         "mandatory": {
           "type": "boolean"
         },
+        "paused": {
+          "type": "boolean"
+        },
         "updatedBy": {
           "type": "string",
           "minLength": 1,

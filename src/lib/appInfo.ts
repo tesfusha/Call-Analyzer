@@ -5,6 +5,7 @@ export const APP_VERSION = APP_VERSION_NAME;
 export const APP_RELEASE_LABEL =
   'Unanswered Call Check-Ins, Dual Streaks & Talk Milestones, 7 AM Holidays & Ride Short Calls';
 export const APP_CONTACT_EMAIL = 'tesfutilahun33@gmail.com';
+export const DEMO_RECORDING_ADMIN_EMAIL = 'tesfutilahun66@gmail.com';
 export const APP_TELEGRAM_HANDLE = 't.me/callanalyzer_eth';
 export const APP_TELEGRAM_URL = 'https://t.me/callanalyzer_eth';
 export const GUIDE_SEEN_KEY = 'callanalyzer.guideSeen.v1';

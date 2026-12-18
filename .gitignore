@@ -20,3 +20,4 @@ graphify-out/cache/
 public/assets/aistudio/
 android/app/src/main/assets/public/
 qa/mobile-agent-testers/runs/
+data/

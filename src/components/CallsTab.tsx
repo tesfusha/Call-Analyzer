@@ -52,10 +52,12 @@ const AchievementsModal = lazy(() =>
 );
 import { CategoryPanel } from '@/src/components/CategoryTabs';
 import { AutoScrollText } from '@/src/components/AutoScrollText';
+import { CompactSegmentedPills } from '@/src/components/CompactSegmentedPills';
+import { CompactToggleRow } from '@/src/components/CompactToggleRow';
 import { ContactAvatar } from '@/src/components/ContactAvatar';
-import { CustomSelect } from '@/src/components/CustomSelect';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
 import { ImportPreviewModal, type PendingImportState } from '@/src/components/ImportPreviewModal';
+import { InlineSettingRow } from '@/src/components/InlineSettingRow';
 import {
   QuickActionsMenu,
   QuickActionsTopStrip,
@@ -85,7 +87,7 @@ import {
   formatEthiopianShort,
   getHolidaysInGregorianYearOrUpcoming,
 } from '@/src/lib/ethiopianCalendar';
-import { formatDuration, formatTime, isPhoneLikeName } from '@/src/lib/format';
+import { formatCompactCount, formatDuration, formatTime, isPhoneLikeName } from '@/src/lib/format';
 import { triggerHaptic } from '@/src/lib/haptics';
 import { buildImportPreview, parseBackupImport } from '@/src/lib/import';
 import {
@@ -95,6 +97,7 @@ import {
 } from '@/src/lib/reminders';
 import { formatScheduledCountdown, formatScheduledLabel } from '@/src/lib/schedule';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
+import { useOutsideCollapse } from '@/src/lib/useOutsideCollapse';
 import { filterByRange, totalSpendEtb } from '@/src/lib/stats';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
@@ -260,6 +263,8 @@ const CallsTabContent = memo(function CallsTabContent({
   const [activeCategory, setActiveCategory] = useState<CallsCategory>('log');
   const [quickReplyTarget, setQuickReplyTarget] = useState<QuickReplyTarget | null>(null);
   const [query, setQuery] = useState('');
+  const callsControlsRef = useRef<HTMLDivElement>(null);
+  const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [dirFilter, setDirFilter] = useState<'all' | CallDirection | 'unreturned'>('all');
   const [simFilter, setSimFilter] = useState<'all' | 'SIM 1' | 'SIM 2'>('all');
@@ -276,7 +281,7 @@ const CallsTabContent = memo(function CallsTabContent({
   const [sortBy, setSortBy] = useState<'newest' | 'longest'>('newest');
   const [hideSpamFlash, setHideSpamFlash] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [expandedClusters, setExpandedClusters] = useState<Record<string, boolean>>({});
+  const [expandedClusterId, setExpandedClusterId] = useState<string | null>(null);
   const [visibleClusterLimit, setVisibleClusterLimit] = useState(CALLS_PAGE_SIZE);
   const [quickScheduleOpen, setQuickScheduleOpen] = useState(false);
   const [ussdOpen, setUssdOpen] = useState(false);
@@ -302,6 +307,17 @@ const CallsTabContent = memo(function CallsTabContent({
     priority: 24,
     onBack: () => setSearchOpen(false),
   });
+  useOutsideCollapse(
+    callsControlsRef,
+    isActive &&
+      (categoryMenuOpen ||
+        (activeCategory === 'log' && (filtersOpen || (searchOpen && query.trim().length === 0)))),
+    () => {
+      if (categoryMenuOpen) setCategoryMenuOpen(false);
+      if (filtersOpen) setFiltersOpen(false);
+      if (searchOpen && query.trim().length === 0) setSearchOpen(false);
+    },
+  );
   useBackHandler({
     id: 'calls-subtab',
     active: isActive && activeCategory !== 'log',
@@ -650,7 +666,7 @@ const CallsTabContent = memo(function CallsTabContent({
 
   const categoryDropdownOptions = useMemo(
     () => [
-      { value: 'log', label: uiLang === 'am' ? 'ሁሉም' : 'All calls', count: calls.length },
+      { value: 'log', label: uiLang === 'am' ? 'ሁሉም ጥሪዎች' : 'All Calls', count: calls.length },
       { value: 'action', label: uiLang === 'am' ? 'ክትትሎች' : 'Follow-ups', count: actionNeededCount },
       { value: 'vip', label: 'VIP', count: vipContactsList.length },
       { value: 'tools', label: uiLang === 'am' ? 'መሳሪያዎች' : 'Tools' },
@@ -658,14 +674,9 @@ const CallsTabContent = memo(function CallsTabContent({
     [calls.length, actionNeededCount, vipContactsList.length, uiLang],
   );
 
-  const activeCategoryIcon =
-    activeCategory === 'action'
-      ? Bell
-      : activeCategory === 'vip'
-        ? Star
-        : activeCategory === 'tools'
-          ? Zap
-          : Phone;
+  const activeCategoryOption =
+    categoryDropdownOptions.find((opt) => opt.value === activeCategory) ??
+    categoryDropdownOptions[0];
 
   const activeMeta = CALLS_META[activeCategory];
 
@@ -967,63 +978,6 @@ const CallsTabContent = memo(function CallsTabContent({
         );
       })()}
 
-      <div className="space-y-1">
-        <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <h1 className="text-lg sm:text-xl font-bold text-[#08246B] dark:text-white shrink-0">
-              {t('calls.title')}
-            </h1>
-            <CustomSelect
-              value={activeCategory}
-              options={categoryDropdownOptions}
-              onChange={(v) => {
-                triggerHaptic('tap');
-                setActiveCategory(v as CallsCategory);
-              }}
-              ariaLabel="Calls view filter"
-              icon={activeCategoryIcon}
-              compact
-              className="min-w-0"
-            />
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {canSyncPhoneCalls && (
-              <button
-                type="button"
-                disabled={syncingPhone}
-                onClick={() => {
-                  setSyncingPhone(true);
-                  void syncPhoneCalls({ fullResync: true }).finally(() => setSyncingPhone(false));
-                }}
-                aria-label={syncingPhone ? t('common.syncing') : t('calls.syncCalls')}
-                className="min-h-[40px] px-2.5 sm:px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-              >
-                <RefreshCw
-                  size={14}
-                  className={syncingPhone ? 'animate-spin text-[#FF6A00] shrink-0' : 'text-[#FF6A00] shrink-0'}
-                />
-                <span className="sm:hidden">{syncingPhone ? t('common.syncing') : t('common.sync')}</span>
-                <span className="hidden sm:inline">{syncingPhone ? t('common.syncing') : t('calls.syncCalls')}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={triggerCallImport}
-              className="min-h-[40px] px-2.5 sm:px-3 py-2 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-            >
-              <Upload size={14} className="shrink-0" />
-              <span>{t('calls.importCalls')}</span>
-            </button>
-          </div>
-        </div>
-        <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-          {uiLang === 'am' ? activeMeta.descriptionAm : activeMeta.description} ·{' '}
-          {formatEthiopianShort(new Date(), uiLang === 'am' ? 'amharic' : 'english')}{' '}
-          {uiLang === 'am' ? 'ዓ.ም' : 'EC'}
-        </p>
-      </div>
-
       {quickActionsStyle === 'top-strip' && (
         <QuickActionsTopStrip
           handlers={{
@@ -1041,38 +995,115 @@ const CallsTabContent = memo(function CallsTabContent({
         activeKey={activeCategory}
         label={uiLang === 'am' ? activeMeta.titleAm : activeMeta.title}
       >
-        <div className="flex items-center justify-between gap-2 px-1">
-          <h2 className="text-sm font-bold text-[#08246B] dark:text-white leading-snug break-words">
-            {uiLang === 'am' ? activeMeta.titleAm : activeMeta.title}
-          </h2>
-
-          {activeCategory === 'log' && (
-            <div className="flex items-center gap-1.5 shrink-0">
+        {/* Option 4: Unified Card-Header Strip */}
+        <div
+          ref={callsControlsRef}
+          className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3"
+        >
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            {/* Left: All Calls + Orange Compact Count Pill (e.g. 2.2K) */}
+            <div className="relative min-w-0">
               <button
                 type="button"
+                aria-expanded={categoryMenuOpen}
+                aria-haspopup="listbox"
+                aria-label="Calls view filter"
                 onClick={() => {
                   triggerHaptic('tap');
-                  setSearchOpen((prev) => {
-                    const next = !prev;
-                    if (next) {
-                      window.setTimeout(() => searchInputRef.current?.focus(), 60);
-                    }
-                    return next;
-                  });
+                  setCategoryMenuOpen((prev) => !prev);
                 }}
-                aria-expanded={searchOpen || Boolean(query)}
-                aria-label={uiLang === 'am' ? 'ስልክ ቁጥር፣ ስም ወይም መለያ ፈልግ' : 'Search phone numbers, names, and tags'}
-                title={uiLang === 'am' ? 'ስልክ ቁጥር፣ ስም ወይም መለያ ፈልግ' : 'Search phone no., names & tags'}
-                className={`min-h-[38px] min-w-[38px] px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors ${
-                  searchOpen || query.trim().length > 0
-                    ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
-                    : 'bg-white dark:bg-[var(--dark-surface)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]'
-                }`}
+                className="h-8 pr-1 rounded-lg inline-flex items-center gap-1.5 min-w-0 max-w-full hover:opacity-85 transition-opacity"
               >
-                <Search size={15} className="shrink-0" />
+                <h1 className="text-xs sm:text-sm font-bold text-[#08246B] dark:text-white whitespace-nowrap truncate">
+                  {activeCategoryOption.label}
+                </h1>
+                {typeof activeCategoryOption.count === 'number' && (
+                  <span
+                    title={activeCategoryOption.count.toLocaleString()}
+                    className="px-2 py-0.5 rounded-full bg-[#FF6A00] text-white text-[11px] font-mono font-bold tabular-nums shrink-0"
+                  >
+                    {formatCompactCount(activeCategoryOption.count)}
+                  </span>
+                )}
+                <ChevronDown
+                  size={13}
+                  className={`text-[#8A93A0] shrink-0 transition-transform duration-200 ${
+                    categoryMenuOpen ? 'rotate-180 text-[#FF6A00]' : ''
+                  }`}
+                />
               </button>
 
-              {calls.length > 0 && (
+              {categoryMenuOpen && (
+                <div
+                  role="listbox"
+                  data-ca-portal-menu="true"
+                  className="absolute left-0 top-full mt-1.5 z-30 min-w-[185px] rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] shadow-xl p-1 space-y-0.5"
+                >
+                  {categoryDropdownOptions.map((opt) => {
+                    const selected = opt.value === activeCategory;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => {
+                          triggerHaptic('tap');
+                          setActiveCategory(opt.value as CallsCategory);
+                          setCategoryMenuOpen(false);
+                        }}
+                        className={`w-full px-2.5 py-2 rounded-lg text-xs font-semibold flex items-center justify-between gap-2 text-left transition-colors ${
+                          selected
+                            ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00]'
+                            : 'text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        <span className="flex items-center gap-1.5 shrink-0">
+                          {typeof opt.count === 'number' && (
+                            <span className="text-[11px] font-mono tabular-nums opacity-80">
+                              {formatCompactCount(opt.count)}
+                            </span>
+                          )}
+                          {selected && <Check size={13} className="text-[#FF6A00]" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Right: Compact single-baseline icon-pill buttons */}
+            <div className="flex items-center gap-1 shrink-0">
+              {activeCategory === 'log' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    setSearchOpen((prev) => {
+                      const next = !prev;
+                      if (next) {
+                        window.setTimeout(() => searchInputRef.current?.focus(), 60);
+                      }
+                      return next;
+                    });
+                  }}
+                  aria-expanded={searchOpen || Boolean(query)}
+                  aria-label={uiLang === 'am' ? 'ስልክ ቁጥር፣ ስም ወይም መለያ ፈልግ' : 'Search phone numbers, names, and tags'}
+                  title={uiLang === 'am' ? 'ስልክ ቁጥር፣ ስም ወይም መለያ ፈልግ' : 'Search phone no., names & tags'}
+                  className={`h-8 px-1.5 sm:px-2 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                    searchOpen || query.trim().length > 0
+                      ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
+                      : 'bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]/60'
+                  }`}
+                >
+                  <Search size={12} className="shrink-0" />
+                  <span>{uiLang === 'am' ? 'ፈልግ' : 'Search'}</span>
+                </button>
+              )}
+
+              {activeCategory === 'log' && calls.length > 0 && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1081,99 +1112,118 @@ const CallsTabContent = memo(function CallsTabContent({
                   }}
                   aria-expanded={filtersOpen}
                   aria-controls="calls-filter-drawer"
-                  className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                  className={`h-8 px-1.5 sm:px-2 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
                     filtersOpen || activeFilterCount > 0
                       ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
-                      : 'bg-white dark:bg-[var(--dark-surface)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)]'
+                      : 'bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]/60'
                   }`}
                 >
-                  <ListFilter size={15} className="shrink-0" />
+                  <ListFilter size={12} className="shrink-0" />
                   <span>{uiLang === 'am' ? 'ማጣሪያ' : 'Filter'}</span>
                   {activeFilterCount > 0 && (
-                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF6A00] text-white text-[11px] font-mono font-bold tabular-nums flex items-center justify-center">
+                    <span className="min-w-[15px] h-[15px] px-1 rounded-full bg-[#FF6A00] text-white text-[9.5px] font-mono font-bold tabular-nums flex items-center justify-center">
                       {activeFilterCount}
                     </span>
                   )}
                 </button>
               )}
-            </div>
-          )}
-        </div>
-        {activeCategory === 'log' && (
-          <div className="space-y-3.5">
-            <div className="space-y-2.5">
-              {/* Expandable Search Bar (toggled from corner Search icon) */}
-              <AnimatePresence initial={false}>
-                {(searchOpen || query.trim().length > 0) && (
-                  <motion.div
-                    key="calls-expandable-search"
-                    initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0, y: -4 }}
-                    animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto', y: 0 }}
-                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0, y: -4 }}
-                    transition={{
-                      duration: prefersReducedMotion ? 0.1 : 0.18,
-                      ease: [0.22, 1, 0.36, 1],
-                    }}
-                    className="overflow-hidden"
-                  >
-                    <div className="flex items-center gap-2 pt-0.5">
-                      <div className="relative flex-1 min-w-0">
-                        <Search
-                          size={16}
-                          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#FF6A00] pointer-events-none"
-                        />
-                        <input
-                          ref={searchInputRef}
-                          type="search"
-                          value={query}
-                          aria-label="Search phone numbers, names, or tags"
-                          onChange={(e) => setQuery(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Escape') {
-                              if (query) {
-                                setQuery('');
-                              } else {
-                                setSearchOpen(false);
-                              }
-                            }
-                          }}
-                          placeholder={t('calls.searchPlaceholder')}
-                          className="w-full min-h-[44px] pl-10 pr-10 py-2 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#FF6A00]/60 dark:border-[#FF6A00]/50 text-sm text-[#08246B] dark:text-white placeholder:text-[#8A93A0] dark:placeholder:text-[var(--dark-text-muted)] focus:outline-none focus:border-[#FF6A00] transition-colors"
-                        />
-                        {query && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setQuery('');
-                              searchInputRef.current?.focus();
-                            }}
-                            aria-label="Clear search text"
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center text-[#8A93A0] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white"
-                          >
-                            <X size={15} />
-                          </button>
-                        )}
-                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuery('');
-                          setSearchOpen(false);
+              {canSyncPhoneCalls && (
+                <button
+                  type="button"
+                  disabled={syncingPhone}
+                  onClick={() => {
+                    setSyncingPhone(true);
+                    void syncPhoneCalls({ fullResync: true }).finally(() => setSyncingPhone(false));
+                  }}
+                  aria-label={syncingPhone ? t('common.syncing') : t('calls.syncCalls')}
+                  className="h-8 px-1.5 sm:px-2 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]/60 disabled:opacity-50 inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                >
+                  <RefreshCw
+                    size={12}
+                    className={syncingPhone ? 'animate-spin text-[#FF6A00] shrink-0' : 'text-[#FF6A00] shrink-0'}
+                  />
+                  <span className="hidden sm:inline">{syncingPhone ? t('common.syncing') : t('common.sync')}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={triggerCallImport}
+                className="h-8 px-1.5 sm:px-2 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]/60 inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+              >
+                <Upload size={12} className="shrink-0" />
+                <span>{uiLang === 'am' ? 'አስገባ' : 'Import'}</span>
+              </button>
+            </div>
+          </div>
+
+          {activeCategory === 'log' && (
+            <div>
+              {/* Expandable Search Bar (toggled from Search pill) */}
+              <div
+                data-open={searchOpen || query.trim().length > 0 ? 'true' : 'false'}
+                aria-hidden={!(searchOpen || query.trim().length > 0)}
+                className="ca-accordion-grid"
+              >
+                <div className="ca-accordion-inner">
+                  <div className="flex items-center gap-2 pt-2.5">
+                    <div className="relative flex-1 min-w-0">
+                      <Search
+                        size={15}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-[#FF6A00] pointer-events-none"
+                      />
+                      <input
+                        ref={searchInputRef}
+                        type="search"
+                        value={query}
+                        aria-label="Search phone numbers, names, or tags"
+                        onChange={(e) => setQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            if (query) {
+                              setQuery('');
+                            } else {
+                              setSearchOpen(false);
+                            }
+                          }
                         }}
-                        aria-label="Close search"
-                        className="min-h-[44px] px-3 rounded-2xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap shrink-0 transition-colors"
-                      >
-                        Done
-                      </button>
+                        placeholder={t('calls.searchPlaceholder')}
+                        className="w-full h-9 pl-9 pr-9 py-1.5 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#FF6A00]/60 dark:border-[#FF6A00]/50 text-xs sm:text-sm text-[#08246B] dark:text-white placeholder:text-[#8A93A0] dark:placeholder:text-[var(--dark-text-muted)] focus:outline-none focus:border-[#FF6A00] transition-colors"
+                      />
+                      {query && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuery('');
+                            searchInputRef.current?.focus();
+                          }}
+                          aria-label="Clear search text"
+                          className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 flex items-center justify-center text-[#8A93A0] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white"
+                        >
+                          <X size={14} />
+                        </button>
+                      )}
                     </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery('');
+                        setSearchOpen(false);
+                      }}
+                      aria-label="Close search"
+                      className="h-9 px-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-xs font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              </div>
 
               {/* Active Filter Summary Chips (1-tap clear even when drawer is closed) */}
               {calls.length > 0 && activeFilterCount > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 px-0.5">
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#DDE4EA]/60 dark:border-[var(--dark-border)]/70">
                   {dirFilter !== 'all' && (
                     <button
                       type="button"
@@ -1232,164 +1282,131 @@ const CallsTabContent = memo(function CallsTabContent({
               )}
 
               {/* Smooth Collapsible Filter Panel */}
-              <AnimatePresence initial={false}>
-                {calls.length > 0 && filtersOpen && (
-                  <motion.div
-                    id="calls-filter-drawer"
-                    key="calls-filter-drawer"
-                    initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0, y: -4 }}
-                    animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto', y: 0 }}
-                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0, y: -4 }}
-                    transition={{
-                      duration: prefersReducedMotion ? 0.1 : 0.2,
-                      ease: [0.22, 1, 0.36, 1],
-                    }}
-                    className="overflow-hidden"
-                  >
-                    <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3.5 space-y-3">
-                      <div className="space-y-1.5">
-                        <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                          {uiLang === 'am' ? 'የጥሪ አይነት' : 'Call Type'}
-                        </span>
-                        <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
-                          {(
-                            [
-                              { value: 'all', label: t('calls.filterAll') },
-                              { value: 'incoming', label: uiLang === 'am' ? t('calls.filterIncoming') : 'In' },
-                              { value: 'outgoing', label: uiLang === 'am' ? t('calls.filterOutgoing') : 'Out' },
-                              { value: 'missed', label: t('calls.filterMissed') },
-                              {
-                                value: 'unreturned',
-                                label:
-                                  unreturnedIds.size > 0
-                                    ? `${uiLang === 'am' ? t('calls.filterUnreturned') : 'Unret'} (${unreturnedIds.size})`
-                                    : uiLang === 'am'
-                                      ? t('calls.filterUnreturned')
-                                      : 'Unret',
-                              },
-                              { value: 'rejected', label: uiLang === 'am' ? 'የተመለሰ' : 'Rejected' },
-                              { value: 'blocked', label: uiLang === 'am' ? 'የታገደ' : 'Blocked' },
-                              { value: 'voicemail', label: uiLang === 'am' ? 'ድምጽ' : 'Voicemail' },
-                            ] as const
-                          ).map((opt) => {
-                            const active = dirFilter === opt.value;
-                            return (
-                              <button
-                                key={opt.value}
-                                type="button"
-                                onClick={() => {
-                                  triggerHaptic('tap');
-                                  setDirFilter(opt.value);
-                                }}
-                                className={`min-h-[38px] px-1 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                                  active
-                                    ? 'bg-[#FF6A00] text-white shadow-sm'
-                                    : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
-                                }`}
-                              >
-                                {opt.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <CustomSelect
-                          value={simFilter}
+              {calls.length > 0 && (
+                <div
+                  id="calls-filter-drawer"
+                  data-open={filtersOpen ? 'true' : 'false'}
+                  aria-hidden={!filtersOpen}
+                  className="ca-accordion-grid"
+                >
+                  <div className="ca-accordion-inner">
+                    <div className="mt-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3 py-1">
+                      <InlineSettingRow
+                        label={uiLang === 'am' ? 'የጥሪ አይነት' : 'Call Type'}
+                        icon={Phone}
+                      >
+                        <CompactSegmentedPills
+                          ariaLabel={uiLang === 'am' ? 'የጥሪ አይነት' : 'Filter by call type'}
+                          value={dirFilter}
+                          onChange={setDirFilter}
                           options={[
-                            { value: 'all', label: uiLang === 'am' ? 'ሁሉም SIM' : 'All SIMs' },
-                            ...(simSyncPrefs.sim1Enabled
-                              ? [{ value: 'SIM 1', label: formatSimDisplay('SIM 1', simLabels) }]
-                              : []),
-                            ...(simSyncPrefs.sim2Enabled
-                              ? [{ value: 'SIM 2', label: formatSimDisplay('SIM 2', simLabels) }]
-                              : []),
+                            { value: 'all', label: t('calls.filterAll') },
+                            { value: 'incoming', label: uiLang === 'am' ? t('calls.filterIncoming') : 'In' },
+                            { value: 'outgoing', label: uiLang === 'am' ? t('calls.filterOutgoing') : 'Out' },
+                            { value: 'missed', label: t('calls.filterMissed') },
+                            {
+                              value: 'unreturned',
+                              label: uiLang === 'am' ? t('calls.filterUnreturned') : 'Unret',
+                              count: unreturnedIds.size > 0 ? unreturnedIds.size : undefined,
+                            },
+                            { value: 'rejected', label: uiLang === 'am' ? 'የተመለሰ' : 'Rej' },
+                            { value: 'blocked', label: uiLang === 'am' ? 'የታገደ' : 'Blocked' },
+                            { value: 'voicemail', label: uiLang === 'am' ? 'ድምጽ' : 'VM' },
                           ]}
-                          onChange={(v) => setSimFilter(v as 'all' | 'SIM 1' | 'SIM 2')}
-                          ariaLabel="Filter by SIM"
-                          activeHighlight={simFilter !== 'all'}
-                          compact
                         />
+                      </InlineSettingRow>
 
-                        {tagOptions.length > 0 && (
-                          <CustomSelect
-                            value={tagFilter}
-                            options={tagOptions}
-                            onChange={setTagFilter}
-                            ariaLabel="Filter by tag"
-                            activeHighlight={tagFilter !== 'all'}
-                            compact
-                          />
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('tap');
-                            setSortBy((prev) => (prev === 'newest' ? 'longest' : 'newest'));
-                          }}
-                          className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                            sortBy === 'longest'
-                              ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
-                              : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]'
-                          }`}
+                      {(simSyncPrefs.sim1Enabled || simSyncPrefs.sim2Enabled) && (
+                        <InlineSettingRow
+                          label="SIM"
+                          icon={Layers}
                         >
-                          <ArrowUpDown size={13} className="text-[#FF6A00] shrink-0" />
-                          {sortBy === 'newest'
-                            ? uiLang === 'am'
-                              ? 'ቅደም ተከተል: አዲስ'
-                              : 'Sort: Newest'
-                            : uiLang === 'am'
-                              ? 'ቅደም ተከተል: ረጅም'
-                              : 'Sort: Longest'}
-                        </button>
+                          <CompactSegmentedPills
+                            ariaLabel="Filter by SIM"
+                            value={simFilter}
+                            onChange={setSimFilter}
+                            options={[
+                              { value: 'all', label: uiLang === 'am' ? 'ሁሉም' : 'All' },
+                              ...(simSyncPrefs.sim1Enabled
+                                ? [{ value: 'SIM 1' as const, label: formatSimCompact('SIM 1', simLabels) }]
+                                : []),
+                              ...(simSyncPrefs.sim2Enabled
+                                ? [{ value: 'SIM 2' as const, label: formatSimCompact('SIM 2', simLabels) }]
+                                : []),
+                            ]}
+                          />
+                        </InlineSettingRow>
+                      )}
 
-                        {spamFlashDetection.allKeys.size > 0 && (
+                      <InlineSettingRow
+                        label={uiLang === 'am' ? 'ቅደም ተከተል' : 'Sort'}
+                        icon={ArrowUpDown}
+                      >
+                        <CompactSegmentedPills
+                          ariaLabel="Sort call log"
+                          value={sortBy}
+                          onChange={setSortBy}
+                          options={[
+                            { value: 'newest', label: uiLang === 'am' ? 'አዲስ' : 'Newest' },
+                            { value: 'longest', label: uiLang === 'am' ? 'ረጅም' : 'Longest' },
+                          ]}
+                        />
+                      </InlineSettingRow>
+
+                      {tagOptions.length > 0 && (
+                        <InlineSettingRow
+                          label={uiLang === 'am' ? 'መለያ' : 'Tag'}
+                          icon={Tag}
+                        >
+                          <CompactSegmentedPills
+                            ariaLabel="Filter by tag"
+                            value={tagFilter}
+                            onChange={setTagFilter}
+                            options={tagOptions.map((opt) => ({
+                              value: opt.value,
+                              label: opt.value === 'all' ? (uiLang === 'am' ? 'ሁሉም' : 'All') : opt.label,
+                            }))}
+                          />
+                        </InlineSettingRow>
+                      )}
+
+                      {spamFlashDetection.allKeys.size > 0 && (
+                        <CompactToggleRow
+                          label="Hide Spam & Flash"
+                          icon={ShieldBan}
+                          infoTooltip={`Hide ${spamFlashDetection.allKeys.size} detected spam or brief flash callers from the list.`}
+                          checked={hideSpamFlash}
+                          onChange={setHideSpamFlash}
+                        />
+                      )}
+
+                      <div className="flex items-center justify-between gap-2 py-2 border-t border-[#DDE4EA]/70 dark:border-[var(--dark-border)]">
+                        <span className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
+                          {visible.length} / {calls.length}
+                        </span>
+                        {(activeFilterCount > 0 || query) && (
                           <button
                             type="button"
-                            aria-pressed={hideSpamFlash}
                             onClick={() => {
-                              triggerHaptic('tap');
-                              setHideSpamFlash((prev) => !prev);
+                              resetAllFilters();
+                              setQuery('');
                             }}
-                            className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 tabular-nums transition-colors ${
-                              hideSpamFlash
-                                ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
-                                : 'bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]'
-                            }`}
+                            className="px-2 py-1 rounded-md text-[11px] font-semibold text-[#FF6A00] hover:bg-[#FFF0E6] dark:hover:bg-[#FF6A00]/12 whitespace-nowrap"
                           >
-                            <ShieldBan size={13} className="text-[#FF6A00] shrink-0" />
-                            <span>
-                              {hideSpamFlash ? 'Spam & Flash hidden' : 'Hide Spam & Flash'} ({spamFlashDetection.allKeys.size})
-                            </span>
+                            {uiLang === 'am' ? 'ዳግም አስጀምር' : 'Reset'}
                           </button>
                         )}
-
-                        <div className="ml-auto flex items-center gap-2">
-                          <span className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                            {visible.length} / {calls.length}
-                          </span>
-                          {(activeFilterCount > 0 || query) && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                resetAllFilters();
-                                setQuery('');
-                              }}
-                              className="min-h-[36px] px-2.5 rounded-lg text-[11px] font-semibold text-[#FF6A00] hover:bg-[#FFF0E6] dark:hover:bg-[#FF6A00]/12 whitespace-nowrap"
-                            >
-                              {uiLang === 'am' ? 'ዳግም አስጀምር' : 'Reset'}
-                            </button>
-                          )}
-                        </div>
                       </div>
                     </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                  </div>
+                </div>
+              )}
             </div>
+          )}
+        </div>
 
+        {activeCategory === 'log' && (
+          <div className="space-y-3.5">
             {calls.length === 0 ? (
               <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-8 text-center space-y-4">
                 <div className="space-y-1.5 max-w-md mx-auto">
@@ -1479,7 +1496,7 @@ const CallsTabContent = memo(function CallsTabContent({
                       {section.clusters.map((cluster) => {
                         const call = cluster.primary;
                         const isGrouped = cluster.calls.length > 1;
-                        const isExpanded = Boolean(expandedClusters[cluster.id]);
+                        const isExpanded = expandedClusterId === cluster.id;
                         const contactProfile = contacts[getContactKey(call.number)];
                         const candidateName =
                           call.name?.trim() || contactProfile?.name?.trim() || '';
@@ -1521,10 +1538,9 @@ const CallsTabContent = memo(function CallsTabContent({
                                 onClick={() => {
                                   if (isGrouped) {
                                     triggerHaptic('tap');
-                                    setExpandedClusters((prev) => ({
-                                      ...prev,
-                                      [cluster.id]: !prev[cluster.id],
-                                    }));
+                                    setExpandedClusterId((prev) =>
+                                      prev === cluster.id ? null : cluster.id,
+                                    );
                                   } else {
                                     markCallSeen(call.id);
                                     onSelectCall(call);
@@ -1601,10 +1617,9 @@ const CallsTabContent = memo(function CallsTabContent({
                                     type="button"
                                     onClick={() => {
                                       triggerHaptic('tap');
-                                      setExpandedClusters((prev) => ({
-                                        ...prev,
-                                        [cluster.id]: !prev[cluster.id],
-                                      }));
+                                      setExpandedClusterId((prev) =>
+                                        prev === cluster.id ? null : cluster.id,
+                                      );
                                     }}
                                     aria-expanded={isExpanded}
                                     aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${cluster.calls.length} calls`}

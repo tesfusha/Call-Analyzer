@@ -1,5 +1,8 @@
+import { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
+import { Download, Loader2 } from 'lucide-react';
 import { AuthForm } from '@/src/components/AuthForm';
+import { isNativeCapacitor } from '@/src/lib/capacitor';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 
 const LEDGER_PILLARS = [
@@ -25,10 +28,14 @@ const LEDGER_PILLARS = [
 
 export function LandingHeroV105({
   onOpenGuide: _onOpenGuide,
+  onDownloadAndroidApp,
 }: {
   onOpenGuide: () => void;
+  onDownloadAndroidApp?: () => Promise<void>;
 }) {
   const prefersReducedMotion = useReducedMotion();
+  const [downloadingApp, setDownloadingApp] = useState(false);
+  const showWebApkButton = !isNativeCapacitor() && Boolean(onDownloadAndroidApp);
   const now = new Date();
   const todayEc = formatEthiopianShort(now);
   const todayGc = now.toLocaleDateString('en-US', {
@@ -87,6 +94,32 @@ export function LandingHeroV105({
               </li>
             ))}
           </ol>
+
+          {showWebApkButton && (
+            <div className="pt-2 flex justify-center lg:justify-start">
+              <button
+                type="button"
+                disabled={downloadingApp}
+                onClick={async () => {
+                  if (!onDownloadAndroidApp || downloadingApp) return;
+                  setDownloadingApp(true);
+                  try {
+                    await onDownloadAndroidApp();
+                  } finally {
+                    setDownloadingApp(false);
+                  }
+                }}
+                className="min-h-[40px] px-4 py-2 rounded-xl border border-[#D95B16]/40 bg-[#D95B16]/10 hover:bg-[#D95B16] text-xs font-semibold text-[#16181D] dark:text-[#F3F2EE] hover:text-white inline-flex items-center gap-2 transition-colors disabled:opacity-60"
+              >
+                {downloadingApp ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Download size={14} className="text-[#D95B16]" />
+                )}
+                <span>{downloadingApp ? 'Checking APK...' : 'Get Android App (APK)'}</span>
+              </button>
+            </div>
+          )}
         </motion.section>
 
         {/* Right focal anchor: Sign-in card */}

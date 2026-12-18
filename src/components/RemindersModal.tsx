@@ -20,14 +20,17 @@ import {
   PhoneOutgoing,
   Plus,
   Search,
+  Tag,
   Trash2,
   UserCheck,
   X,
 } from 'lucide-react';
 import { CategoryPanel, CategoryTabs, type CategoryItem } from '@/src/components/CategoryTabs';
+import { CompactSegmentedPills } from '@/src/components/CompactSegmentedPills';
 import { ContactAvatar } from '@/src/components/ContactAvatar';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import { FlaticonIcon } from '@/src/components/FlaticonIcon';
+import { InlineSettingRow } from '@/src/components/InlineSettingRow';
 import { QuickReplyModal, type QuickReplyTarget } from '@/src/components/QuickReplyModal';
 import { SimpleScheduleTimePicker } from '@/src/components/SimpleScheduleTimePicker';
 import {
@@ -833,8 +836,8 @@ export function RemindersModal({
               </p>
             )}
 
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1 min-w-0">
+            <div className="space-y-1.5">
+              <div className="relative">
                 <Search
                   size={14}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A93A0] pointer-events-none"
@@ -847,20 +850,20 @@ export function RemindersModal({
                   className="w-full min-h-[38px] rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] pl-8 pr-3 py-1.5 text-xs text-[#08246B] dark:text-white placeholder:text-[#8A93A0] focus:outline-none focus:border-[#FF6A00]"
                 />
               </div>
-              <CustomSelect
-                ariaLabel="Filter contacts by tag"
-                value={recipientFilter}
-                variant="inset"
-                compact
-                options={[
-                  { value: 'all', label: 'All tags' },
-                  ...DEFAULT_RELATIONSHIP_TAGS.map((tagOpt) => ({
-                    value: tagOpt,
-                    label: tagOpt,
-                  })),
-                ]}
-                onChange={setRecipientFilter}
-              />
+              <InlineSettingRow label="Tag" icon={Tag} noBorder>
+                <CompactSegmentedPills
+                  ariaLabel="Filter contacts by tag"
+                  value={recipientFilter}
+                  onChange={setRecipientFilter}
+                  options={[
+                    { value: 'all', label: 'All' },
+                    ...DEFAULT_RELATIONSHIP_TAGS.map((tagOpt) => ({
+                      value: tagOpt,
+                      label: tagOpt,
+                    })),
+                  ]}
+                />
+              </InlineSettingRow>
             </div>
 
             {filteredWishRecipients.length === 0 ? (
@@ -1774,42 +1777,21 @@ export function RemindersModal({
             </div>
 
             {/* Category Segmented Filter */}
-            <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
-              {(
-                [
-                  { id: 'all', label: 'All', count: quietCategoryCounts.all },
-                  { id: 'family', label: 'Family', count: quietCategoryCounts.family },
-                  { id: 'friends', label: 'Friends', count: quietCategoryCounts.friends },
-                  { id: 'business', label: 'Work', count: quietCategoryCounts.business },
-                ] as const
-              ).map((chip) => {
-                const active = quietFilter === chip.id;
-                return (
-                  <button
-                    key={chip.id}
-                    type="button"
-                    onClick={() => {
-                      setQuietFilter(chip.id);
-                      setShowAllQuiet(false);
-                    }}
-                    className={`min-h-[36px] px-1.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1 transition-colors ${
-                      active
-                        ? 'bg-[#FF6A00] text-white shadow-sm'
-                        : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
-                    }`}
-                  >
-                    <span>{chip.label}</span>
-                    <span
-                      className={`text-[10px] font-mono tabular-nums ${
-                        active ? 'text-white/90' : 'text-[#8A93A0] dark:text-[var(--dark-text-muted)]'
-                      }`}
-                    >
-                      {chip.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            <CompactSegmentedPills<'all' | 'family' | 'friends' | 'business'>
+              ariaLabel="Filter reconnect contacts by category"
+              fullWidth
+              value={quietFilter}
+              onChange={(val) => {
+                setQuietFilter(val);
+                setShowAllQuiet(false);
+              }}
+              options={[
+                { value: 'all', label: 'All', count: quietCategoryCounts.all },
+                { value: 'family', label: 'Family', count: quietCategoryCounts.family },
+                { value: 'friends', label: 'Friends', count: quietCategoryCounts.friends },
+                { value: 'business', label: 'Work', count: quietCategoryCounts.business },
+              ]}
+            />
 
             {mutedUndo && (
               <div className="rounded-xl bg-[#08246B] dark:bg-[var(--dark-elevated)] text-white px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">

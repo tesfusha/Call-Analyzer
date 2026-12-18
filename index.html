@@ -64,7 +64,10 @@
             localStorage.setItem('callanalyzer.defaults_migration.v109', '1');
           }
           var rawFontScale = (localStorage.getItem('callanalyzer.fontSize.v1') || 'large').replace(/^"|"$/g, '');
-          if (rawFontScale === 'default') {
+          if (rawFontScale === 'small') {
+            root.dataset.fontScale = 'small';
+            root.style.fontSize = '14.5px';
+          } else if (rawFontScale === 'default') {
             root.dataset.fontScale = 'default';
             root.style.fontSize = '16px';
           } else if (rawFontScale === 'xlarge') {
@@ -123,8 +126,8 @@
         window.addEventListener('error', function (ev) {
           if (mounted) return;
           var detail = '';
-          if (ev && ev.target && (ev.target.src || ev.target.href)) {
-            detail = 'Failed to load asset: ' + (ev.target.src || ev.target.href);
+          if (ev && ev.target && ev.target.tagName === 'SCRIPT' && ev.target.src) {
+            detail = 'Failed to load script: ' + ev.target.src;
           } else if (ev && ev.message) {
             detail = ev.message + (ev.filename ? ' (' + ev.filename + ':' + ev.lineno + ')' : '');
           }
@@ -153,7 +156,7 @@
           if (!mounted && !hasMountedApp(root)) {
             renderBootFailure(bootErrors.join(' | ') || 'Timed out waiting for app bundle to mount.');
           }
-        }, 7000);
+        }, 25000);
       })();
     </script>
   </head>

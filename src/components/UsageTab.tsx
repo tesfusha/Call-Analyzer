@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useMemo, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
@@ -20,9 +20,10 @@ import {
 import { CarrierUssdModal, type UssdCategory } from '@/src/components/CarrierUssdModal';
 import { RideDeliveryModal } from '@/src/components/RideDeliveryModal';
 import { CategoryPanel, CategoryTabs, type CategoryItem } from '@/src/components/CategoryTabs';
-import { CustomSelect } from '@/src/components/CustomSelect';
+import { CompactSegmentedPills } from '@/src/components/CompactSegmentedPills';
 import { HorizontalUsageBar } from '@/src/components/Charts';
 import { DateRangePicker } from '@/src/components/DateRangePicker';
+import { InlineSettingRow } from '@/src/components/InlineSettingRow';
 import { SavedContactsSection } from '@/src/components/SavedContactsSection';
 import { getContactKey } from '@/src/lib/contacts';
 import {
@@ -41,6 +42,7 @@ import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import { formatDateTime, formatDuration } from '@/src/lib/format';
 import { triggerHaptic } from '@/src/lib/haptics';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
+import { useOutsideCollapse } from '@/src/lib/useOutsideCollapse';
 import { contactStats, filterByRange, simStats, totalSpendEtb } from '@/src/lib/stats';
 import {
   computeWorkReport,
@@ -185,9 +187,21 @@ const UsageTabContent = memo(function UsageTabContent({
   } | null>(null);
   const [bundlePresetsOpenSlot, setBundlePresetsOpenSlot] = useState<'sim1' | 'sim2' | null>(null);
   const [presetCarrierFilter, setPresetCarrierFilter] = useState<'all' | 'ETC' | 'SFC'>('all');
-  const [bundleInsightsOpen, setBundleInsightsOpen] = useState(false);
+  const [openUsageSection, setOpenUsageSection] = useState<'work_mode' | 'bundle_insights' | null>(null);
   const bundleInsightsId = useId();
-  const [workModeOpen, setWorkModeOpen] = useState(false);
+  const workModeRef = useRef<HTMLDivElement>(null);
+  const bundleInsightsRef = useRef<HTMLDivElement>(null);
+
+  useOutsideCollapse(
+    workModeRef,
+    isActive && openUsageSection === 'work_mode',
+    () => setOpenUsageSection(null),
+  );
+  useOutsideCollapse(
+    bundleInsightsRef,
+    isActive && openUsageSection === 'bundle_insights',
+    () => setOpenUsageSection(null),
+  );
   const [workConfig, setWorkConfig] = useState<WorkModeConfig>(() => loadWorkModeConfig());
   const [visibleUsageContacts, setVisibleUsageContacts] = useState(6);
 
@@ -419,74 +433,57 @@ const UsageTabContent = memo(function UsageTabContent({
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <CustomSelect
-                    value={simFilter}
-                    options={[
-                      { value: 'all', label: uiLang === 'am' ? 'ሁሉም SIM' : 'All SIMs' },
-                      ...(simSyncPrefs.sim1Enabled
-                        ? [{ value: 'SIM 1', label: formatSimDisplay('SIM 1', simLabels) }]
-                        : []),
-                      ...(simSyncPrefs.sim2Enabled
-                        ? [{ value: 'SIM 2', label: formatSimDisplay('SIM 2', simLabels) }]
-                        : []),
-                    ]}
-                    onChange={(v) => {
-                      triggerHaptic('tap');
-                      setSimFilter(v as SimFilter);
-                    }}
-                    ariaLabel="Filter by SIM"
-                    activeHighlight={simFilter !== 'all'}
-                    compact
-                  />
+              <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3.5 py-1">
+                {(simSyncPrefs.sim1Enabled || simSyncPrefs.sim2Enabled) && (
+                  <InlineSettingRow label="SIM" icon={Smartphone}>
+                    <CompactSegmentedPills
+                      ariaLabel="Filter by SIM"
+                      value={simFilter}
+                      onChange={setSimFilter}
+                      options={[
+                        { value: 'all', label: uiLang === 'am' ? 'ሁሉም' : 'All' },
+                        ...(simSyncPrefs.sim1Enabled
+                          ? [{ value: 'SIM 1' as const, label: formatSimDisplay('SIM 1', simLabels) }]
+                          : []),
+                        ...(simSyncPrefs.sim2Enabled
+                          ? [{ value: 'SIM 2' as const, label: formatSimDisplay('SIM 2', simLabels) }]
+                          : []),
+                      ]}
+                    />
+                  </InlineSettingRow>
+                )}
 
-                  <CustomSelect
-                    value={dirFilter}
-                    options={[
-                      { value: 'all', label: uiLang === 'am' ? 'ሁሉም ጥሪዎች' : 'All calls' },
-                      { value: 'incoming', label: uiLang === 'am' ? 'ገቢ' : 'Incoming' },
-                      { value: 'outgoing', label: uiLang === 'am' ? 'ወጪ' : 'Outgoing' },
-                      { value: 'missed', label: uiLang === 'am' ? 'ያልተነሳ' : 'Missed' },
-                      { value: 'rejected', label: uiLang === 'am' ? 'የተመለሰ' : 'Rejected' },
-                      { value: 'blocked', label: uiLang === 'am' ? 'የታገደ' : 'Blocked' },
-                      { value: 'voicemail', label: uiLang === 'am' ? 'የድምጽ መልእክት' : 'Voicemail' },
-                    ]}
-                    onChange={(v) => {
-                      triggerHaptic('tap');
-                      setDirFilter(v as DirectionFilter);
-                    }}
+                <InlineSettingRow
+                  label={uiLang === 'am' ? 'የጥሪ አይነት' : 'Call Type'}
+                  icon={SlidersHorizontal}
+                >
+                  <CompactSegmentedPills
                     ariaLabel="Filter by call direction"
-                    activeHighlight={dirFilter !== 'all'}
-                    compact
+                    value={dirFilter}
+                    onChange={setDirFilter}
+                    options={[
+                      { value: 'all', label: uiLang === 'am' ? 'ሁሉም' : 'All' },
+                      { value: 'incoming', label: uiLang === 'am' ? 'ገቢ' : 'In' },
+                      { value: 'outgoing', label: uiLang === 'am' ? 'ወጪ' : 'Out' },
+                      { value: 'missed', label: uiLang === 'am' ? 'ያልተነሳ' : 'Missed' },
+                      { value: 'rejected', label: uiLang === 'am' ? 'የተመለሰ' : 'Rej' },
+                      { value: 'blocked', label: uiLang === 'am' ? 'የታገደ' : 'Blocked' },
+                      { value: 'voicemail', label: uiLang === 'am' ? 'ድምጽ' : 'VM' },
+                    ]}
                   />
-                </div>
+                </InlineSettingRow>
 
-                <div className="grid grid-cols-2 items-center gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] ml-auto">
-                  {(['duration', 'count'] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        setMetric(m);
-                      }}
-                      className={`min-h-[38px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                        metric === m
-                          ? 'bg-[#FF6A00] text-white'
-                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                      }`}
-                    >
-                      {m === 'duration'
-                        ? uiLang === 'am'
-                          ? 'ቆይታ'
-                          : 'Duration'
-                        : uiLang === 'am'
-                          ? 'ጥሪዎች'
-                          : 'Calls'}
-                    </button>
-                  ))}
-                </div>
+                <InlineSettingRow label={uiLang === 'am' ? 'መለኪያ' : 'Metric'}>
+                  <CompactSegmentedPills
+                    ariaLabel="Usage metric"
+                    value={metric}
+                    onChange={setMetric}
+                    options={[
+                      { value: 'duration', label: uiLang === 'am' ? 'ቆይታ' : 'Duration' },
+                      { value: 'count', label: uiLang === 'am' ? 'ጥሪዎች' : 'Calls' },
+                    ]}
+                  />
+                </InlineSettingRow>
               </div>
 
               <DateRangePicker
@@ -528,13 +525,16 @@ const UsageTabContent = memo(function UsageTabContent({
               </div>
 
               {/* Collapsible Work vs Personal SIM Mode */}
-              <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden">
+              <div
+                ref={workModeRef}
+                className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] overflow-hidden"
+              >
                 <button
                   type="button"
-                  aria-expanded={workModeOpen}
+                  aria-expanded={openUsageSection === 'work_mode'}
                   onClick={() => {
                     triggerHaptic('tap');
-                    setWorkModeOpen((prev) => !prev);
+                    setOpenUsageSection((prev) => (prev === 'work_mode' ? null : 'work_mode'));
                   }}
                   className="w-full min-h-[54px] px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] dark:hover:bg-[var(--dark-elevated-60)] transition-colors"
                 >
@@ -553,56 +553,51 @@ const UsageTabContent = memo(function UsageTabContent({
                   </div>
                   <ChevronDown
                     size={16}
-                    className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-150 ${
-                      workModeOpen ? 'rotate-180 text-[#FF6A00]' : ''
+                    className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-200 ${
+                      openUsageSection === 'work_mode' ? 'rotate-180 text-[#FF6A00]' : ''
                     }`}
                   />
                 </button>
 
-                {workModeOpen && (
-                  <div className="px-5 pb-4 pt-3 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {(
-                        [
-                          ...(simSyncPrefs.sim1Enabled
-                            ? [{ key: 'sim1Role' as const, sim: 'SIM 1' as const }]
-                            : []),
-                          ...(simSyncPrefs.sim2Enabled
-                            ? [{ key: 'sim2Role' as const, sim: 'SIM 2' as const }]
-                            : []),
-                        ]
-                      ).map(({ key, sim }) => (
-                        <div
-                          key={key}
-                          className="rounded-xl bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3 space-y-2"
-                        >
-                          <p className="text-xs font-semibold text-[#08246B] dark:text-white">
-                            {formatSimDisplay(sim, simLabels)}
-                          </p>
-                          <div className="grid grid-cols-3 gap-1">
-                            {(['personal', 'work', 'mixed'] as const).map((role) => (
-                              <button
-                                key={role}
-                                type="button"
-                                onClick={() => updateWorkRole(key, role)}
-                                className={`min-h-[38px] rounded-lg text-[11px] font-semibold capitalize transition-colors ${
-                                  workConfig[key] === role
-                                    ? 'bg-[#FF6A00] text-white'
-                                    : 'bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
-                                }`}
-                              >
-                                {role}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
+                <div
+                  data-open={openUsageSection === 'work_mode' ? 'true' : 'false'}
+                  aria-hidden={openUsageSection !== 'work_mode'}
+                  className="ca-accordion-grid"
+                >
+                  <div className="ca-accordion-inner">
+                    <div className="px-4 pb-3.5 pt-2 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2">
+                      <div className="rounded-xl bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-3">
+                        {(
+                          [
+                            ...(simSyncPrefs.sim1Enabled
+                              ? [{ key: 'sim1Role' as const, sim: 'SIM 1' as const }]
+                              : []),
+                            ...(simSyncPrefs.sim2Enabled
+                              ? [{ key: 'sim2Role' as const, sim: 'SIM 2' as const }]
+                              : []),
+                          ]
+                        ).map(({ key, sim }) => (
+                          <InlineSettingRow
+                            key={key}
+                            label={formatSimDisplay(sim, simLabels)}
+                            infoTooltip="Calls on a Work SIM or tagged Client, Coworkers, Work, Business, or Delivery are tracked in Analytics → Work Mode Report."
+                          >
+                            <CompactSegmentedPills
+                              ariaLabel={`${formatSimDisplay(sim, simLabels)} role`}
+                              value={workConfig[key]}
+                              onChange={(role) => updateWorkRole(key, role)}
+                              options={[
+                                { value: 'personal', label: 'Personal' },
+                                { value: 'work', label: 'Work' },
+                                { value: 'mixed', label: 'Mixed' },
+                              ]}
+                            />
+                          </InlineSettingRow>
+                        ))}
+                      </div>
                     </div>
-                    <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      Calls on a Work SIM or tagged Client, Coworkers, Work, Business, or Delivery are tracked in Analytics → Work Mode Report.
-                    </p>
                   </div>
-                )}
+                </div>
               </div>
 
               <div className="rounded-3xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-5 space-y-4">
@@ -1347,14 +1342,19 @@ const UsageTabContent = memo(function UsageTabContent({
 
             {(prefixCarrierSplit.some((item) => item.outgoingCalls > 0) ||
               bundleSavingsAdvice.length > 0) && (
-              <div className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] overflow-hidden">
+              <div
+                ref={bundleInsightsRef}
+                className="rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F7F9FB] dark:bg-[var(--dark-canvas)] overflow-hidden"
+              >
                 <button
                   type="button"
-                  aria-expanded={bundleInsightsOpen}
+                  aria-expanded={openUsageSection === 'bundle_insights'}
                   aria-controls={bundleInsightsId}
                   onClick={() => {
                     triggerHaptic('tap');
-                    setBundleInsightsOpen((prev) => !prev);
+                    setOpenUsageSection((prev) =>
+                      prev === 'bundle_insights' ? null : 'bundle_insights',
+                    );
                   }}
                   className="w-full min-h-[50px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-[#EEF2F6]/60 dark:hover:bg-[var(--dark-elevated)]/40 transition-colors"
                 >
@@ -1380,17 +1380,20 @@ const UsageTabContent = memo(function UsageTabContent({
                   </div>
                   <ChevronDown
                     size={16}
-                    className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-150 ${
-                      bundleInsightsOpen ? 'rotate-180 text-[#FF6A00]' : ''
+                    className={`text-[#4B5563] dark:text-[var(--dark-text-secondary)] shrink-0 transition-transform duration-200 ${
+                      openUsageSection === 'bundle_insights' ? 'rotate-180 text-[#FF6A00]' : ''
                     }`}
                   />
                 </button>
 
-                {bundleInsightsOpen && (
-                  <div
-                    id={bundleInsightsId}
-                    className="p-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3"
-                  >
+                <div
+                  id={bundleInsightsId}
+                  data-open={openUsageSection === 'bundle_insights' ? 'true' : 'false'}
+                  aria-hidden={openUsageSection !== 'bundle_insights'}
+                  className="ca-accordion-grid"
+                >
+                  <div className="ca-accordion-inner">
+                    <div className="p-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3">
                     {prefixCarrierSplit.some((item) => item.outgoingCalls > 0) && (
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1481,8 +1484,9 @@ const UsageTabContent = memo(function UsageTabContent({
                         </div>
                       </div>
                     )}
+                    </div>
                   </div>
-                )}
+                </div>
               </div>
             )}
           </div>

@@ -1,3 +1,4 @@
+import { CompactSegmentedPills } from '@/src/components/CompactSegmentedPills';
 import { DatePickerField } from '@/src/components/DateTimePicker';
 import {
   formatIsoDateDual,
@@ -52,22 +53,17 @@ export function DateRangePicker({
 
   return (
     <div className="space-y-2.5">
-      <div className="grid grid-cols-4 sm:grid-cols-8 items-center gap-1 p-1 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
-        {PRESETS.map((item) => (
-          <button
-            key={item.value}
-            type="button"
-            onClick={() => selectPreset(item.value)}
-            className={`min-h-[38px] px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center whitespace-nowrap transition-colors ${
-              range === item.value
-                ? 'bg-[#FF6A00] text-white'
-                : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
-            }`}
-          >
-            {isAm ? item.labelAm : item.labelEn}
-          </button>
-        ))}
-      </div>
+      <CompactSegmentedPills
+        ariaLabel={isAm ? 'የጊዜ ክልል' : 'Date range filter'}
+        surface="card"
+        fullWidth
+        value={range}
+        onChange={selectPreset}
+        options={PRESETS.map((item) => ({
+          value: item.value,
+          label: isAm ? item.labelAm : item.labelEn,
+        }))}
+      />
 
       {range === 'custom' && (
         <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 space-y-3">
