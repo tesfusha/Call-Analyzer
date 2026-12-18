@@ -1,4 +1,4 @@
-import { Type, type GoogleGenAI } from '@google/genai';
+import type { GoogleGenAI } from '@google/genai';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 
 export const MAX_REFERENCE_FRAMES = 10;
@@ -419,6 +419,7 @@ export function registerPromoReferenceRoutes(
       ];
 
       try {
+        const { Type } = await import('@google/genai');
         const response = await ai.models.generateContent({
           model: 'gemini-4-hydrogen',
           contents: { parts },

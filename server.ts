@@ -432,6 +432,40 @@ function normalizeVoicesResponse(payload: unknown, language: string): Array<{ id
 
 async function startServer(): Promise<void> {
   const app = express();
+  const httpServer = http.createServer(app);
+  httpServer.on('error', (err) => {
+    console.error('[server] HTTP listen error:', err);
+    process.exit(1);
+  });
+
+  let viteServerInstance: { close: () => Promise<void> } | null = null;
+  let viteMiddleware: express.RequestHandler | null = null;
+  let viteInitError: unknown = null;
+
+  const viteReady =
+    process.env.NODE_ENV !== 'production'
+      ? (async () => {
+          try {
+            const { createServer: createViteServer } = await import('vite');
+            const disableHmr = process.env.DISABLE_HMR === 'true';
+            const vite = await createViteServer({
+              server: {
+                middlewareMode: true,
+                allowedHosts: ['.run.app'],
+                hmr: disableHmr ? false : { server: httpServer },
+                ...(disableHmr ? { ws: false as const } : {}),
+              },
+              appType: 'spa',
+            });
+            viteServerInstance = vite;
+            viteMiddleware = vite.middlewares as unknown as express.RequestHandler;
+          } catch (err) {
+            viteInitError = err;
+            console.error('[server] Failed to initialize Vite dev middleware:', err);
+          }
+        })()
+      : Promise.resolve();
+
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use((_req: Request, res: Response, next: NextFunction) => {
@@ -2077,39 +2111,7 @@ async function startServer(): Promise<void> {
   // =========================================================================
   registerTelegramBotRoutes(app, verifyFirebaseBearer);
 
-  const httpServer = http.createServer(app);
-  httpServer.on('error', (err) => {
-    console.error('[server] HTTP listen error:', err);
-    process.exit(1);
-  });
-
-  let viteServerInstance: { close: () => Promise<void> } | null = null;
-
   if (process.env.NODE_ENV !== 'production') {
-    let viteMiddleware: express.RequestHandler | null = null;
-    let viteInitError: unknown = null;
-
-    const viteReady = (async () => {
-      try {
-        const { createServer: createViteServer } = await import('vite');
-        const disableHmr = process.env.DISABLE_HMR === 'true';
-        const vite = await createViteServer({
-          server: {
-            middlewareMode: true,
-            allowedHosts: ['.run.app'],
-            hmr: disableHmr ? false : { server: httpServer },
-            ws: disableHmr ? false : { server: httpServer },
-          },
-          appType: 'spa',
-        });
-        viteServerInstance = vite;
-        viteMiddleware = vite.middlewares as unknown as express.RequestHandler;
-      } catch (err) {
-        viteInitError = err;
-        console.error('[server] Failed to initialize Vite dev middleware:', err);
-      }
-    })();
-
     app.use((req, res, next) => {
       if (viteMiddleware) {
         viteMiddleware(req, res, next);
@@ -2142,8 +2144,12 @@ async function startServer(): Promise<void> {
     stopTelegramBotPolling();
     const forceExit = setTimeout(() => process.exit(0), 2_000);
     forceExit.unref?.();
+    httpServer.closeIdleConnections?.();
     Promise.allSettled([
-      new Promise<void>((resolve) => httpServer.close(() => resolve())),
+      new Promise<void>((resolve) => {
+        httpServer.close(() => resolve());
+        httpServer.closeAllConnections?.();
+      }),
       viteServerInstance ? viteServerInstance.close() : Promise.resolve(),
     ]).finally(() => {
       console.log(`[server] Shutdown complete (${signal}).`);

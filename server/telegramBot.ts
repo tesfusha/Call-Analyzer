@@ -111,6 +111,7 @@ let cachedBotProfile: {
   fetchedAt: number;
 } | null = null;
 let pollingTimer: ReturnType<typeof setTimeout> | null = null;
+let autoStartTimer: ReturnType<typeof setTimeout> | null = null;
 let pollingActive = false;
 let pollingOffset = 0;
 let pollingForceOverride = false;
@@ -1123,6 +1124,10 @@ async function syncBotCommands(): Promise<void> {
 function stopPollingLoop(): void {
   pollingActive = false;
   pollingForceOverride = false;
+  if (autoStartTimer) {
+    clearTimeout(autoStartTimer);
+    autoStartTimer = null;
+  }
   if (pollingTimer) {
     clearTimeout(pollingTimer);
     pollingTimer = null;
@@ -1580,7 +1585,8 @@ export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddle
         modeEnv !== 'webhook' &&
         modeEnv !== 'off'));
   if (shouldAutoPoll) {
-    const startTimer = setTimeout(() => {
+    autoStartTimer = setTimeout(() => {
+      autoStartTimer = null;
       void startPollingLoop({ forceDeleteWebhook: modeEnv === 'polling' || isPreviewAppUrl })
         .then((res) => {
           if (res.ok) {
@@ -1594,7 +1600,7 @@ export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddle
           );
         });
     }, 2_000);
-    startTimer.unref?.();
+    autoStartTimer.unref?.();
   }
 }
 
