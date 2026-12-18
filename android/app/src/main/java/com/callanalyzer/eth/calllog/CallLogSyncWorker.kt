@@ -9,6 +9,7 @@ import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.callanalyzer.eth.notifications.AppNotificationDisplay
+import com.callanalyzer.eth.notifications.BackgroundAlerts
 import java.util.concurrent.TimeUnit
 
 class CallLogSyncWorker(
@@ -19,8 +20,14 @@ class CallLogSyncWorker(
     override fun doWork(): Result {
         return try {
             NotificationHelper.ensureChannels(applicationContext)
-            CallLogSyncEngine.evaluateNewCalls(applicationContext)
             AppNotificationDisplay.deliverDueNotifications(applicationContext)
+            CallLogSyncEngine.evaluateNewCalls(applicationContext)
+            val now = System.currentTimeMillis()
+            CallLogSyncStore(applicationContext).getPendingAlarms()
+                .filter { !it.shown && it.triggerAtMs <= now }
+                .forEach { MissedCallAlarmReceiver.handleAlarm(applicationContext, it.callId) }
+            BackgroundAlerts.refresh(applicationContext)
+            com.callanalyzer.eth.notifications.AppNotificationAlarmReceiver.catchUpSummary(applicationContext)
             CallLogSyncPlugin.notifyCallLogChanged()
             Result.success()
         } catch (_: Exception) {

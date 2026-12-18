@@ -87,6 +87,9 @@ import {
   unlockNativeBiometricLogin,
   updateNativeMissedCallSettings,
   updateNativeMorningSummarySettings,
+  supportsBackgroundAlerts,
+  updateBackgroundAlerts,
+  type BackgroundAlertPlan,
 } from '@/src/lib/capacitor';
 import { buildHomeWidgetSnapshot } from '@/src/lib/homeWidget';
 import {
@@ -167,6 +170,7 @@ import {
   findUnansweredOutgoingCalls,
   getEatWeekKey,
   isWithinQuietHours,
+  backgroundContacts,
   quietContacts,
   quietMessage,
 } from '@/src/lib/reminders';
@@ -2031,6 +2035,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const dailyAlertCacheRef = useRef<{ key: string; ids: Set<string> } | null>(null);
   const nativeDailyDeliveredRef = useRef<Set<string>>(new Set());
   const nativeHolidaySigRef = useRef<Map<string, string>>(new Map());
+  const nativeAlerts = isNativeCapacitor() && supportsBackgroundAlerts();
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('signed-out');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [noticeState, setNoticeState] = useState<{ text: string; id: number } | null>(null);
@@ -4644,8 +4649,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         'Missed call 7 minutes ago · Tap to call back or view details.';
       if (delaySeconds > 0) {
         const triggerAt = Date.now() + Math.round(delaySeconds * 1000);
-        if (isNativeCapacitor() && hasNativeNotificationsPlugin()) {
-          const scheduled = await scheduleNativeNotification(
+        if (isNativeCapacitor()) {
+          const result = await scheduleNativeNotificationDetailed(
             `test-alert-${triggerAt}`,
             title,
             body,
@@ -4657,13 +4662,18 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               muteKey: 'test-alert',
             },
           );
-          if (scheduled) {
-            showNotice(
-              `Test notification scheduled in ${Math.round(delaySeconds)}s — you can close the app to test.`,
-              'success',
-            );
-            return true;
+          if (!result.scheduled) {
+            showNotice('Android could not schedule the background test.', 'warning');
+            return false;
           }
+          const inexact = result.mode === 'inexact';
+          showNotice(
+            inexact
+              ? 'Test scheduled. Android may delay it until you allow Alarms & reminders.'
+              : `Test notification scheduled in ${Math.round(delaySeconds)}s — you can close the app to test.`,
+            inexact ? 'warning' : 'success',
+          );
+          return true;
         }
         window.setTimeout(() => {
           void deliverSystemNotification(`test-alert-${triggerAt}`, title, body, {
@@ -4775,7 +4785,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         if (!activeIds.has(id)) {
           sigMap.delete(id);
           const matching = scheduledCalls.find((s) => s.id === id);
-          if (!matching || matching.status !== 'pending' || !notificationsEnabled || !alertTypePrefs.scheduledCalls) {
+          if (!matching || matching.status !== 'pending' || !notificationsEnabled || !alertTypePrefs.scheduledCalls ||
+            mutedSet.has(`sched:${id}`) || mutedSet.has(`contact:${getContactKey(matching.number)}`)) {
             void cancelNativeNotification(id);
           }
         }
@@ -4851,7 +4862,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       for (const item of needsDelivery) {
         if (cancelled) return;
-        if (nativeMode) {
+        if (nativeMode && !nativeAlerts) {
           nativeScheduledSigRef.current.delete(item.id);
           await cancelNativeNotification(item.id, { keepDisplayed: true });
           if (cancelled) return;
@@ -4872,8 +4883,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           phoneNumber: item.number,
         });
 
-        // Explicit user-scheduled call reminders always notify even during quiet hours.
-        if (notificationsEnabled) {
+        // Android checks due alarms atomically when the delivery ledger is read.
+        // Never cancel a pending retry or a snooze handled by the receiver.
+        if (notificationsEnabled && (!nativeAlerts || !nativeScheduledSigRef.current.has(item.id))) {
           void deliverSystemNotification(
             item.id,
             `Call reminder: ${label}`,
@@ -4911,6 +4923,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   // Daily check for Birthday today, Ethiopian Holiday today, and Quiet contacts (respecting Mute, Switches & Today Snooze)
   useEffect(() => {
+    if (nativeAlerts) return;
     if (!authUser?.emailVerified || !hydratedUid || hydratedUid !== authUser.uid) return;
     if (!notificationsEnabled || isWithinQuietHours(reminderPrefs) || isAlertsSnoozedToday) return;
 
@@ -5816,7 +5829,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     if (!isNativeCapacitor() || !hasNativeNotificationsPlugin()) return;
     if (!hydratedUid) return;
 
-    const enabled = notificationsEnabled && alertTypePrefs.morningSummary !== false;
+    const enabled = !isGuest && notificationsEnabled && alertTypePrefs.morningSummary !== false;
     const hour = clampMorningSummaryHour(alertTypePrefs.morningSummaryHour);
     void updateNativeMorningSummarySettings({
       enabled,
@@ -5837,12 +5850,72 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     calendarPrefs.defaultLang,
   ]);
 
+  // Android keeps one daily alarm and recomputes the next local wake-up on boot.
+  useEffect(() => {
+    if (!nativeAlerts || authLoading) return;
+    if (!authUser && !isGuest) {
+      void updateBackgroundAlerts(null).catch(console.error);
+      return;
+    }
+    if (!hydratedUid || hydratedUid !== authUser?.uid && !(isGuest && hydratedUid === 'guest')) return;
+    if (!notificationsEnabled || isGuest) {
+      void updateBackgroundAlerts(null).catch(console.error);
+      return;
+    }
+    const muted = new Set(mutedAlertKeys);
+    const now = new Date();
+    const lang = calendarPrefs.defaultLang;
+    const events: BackgroundAlertPlan['events'] = [];
+    if (alertTypePrefs.birthdays) {
+      for (const evt of getUpcomingContactEvents(contacts, calls, 366, now)) {
+        const muteKey = `bday:${evt.contactKey}`;
+        if (muted.has(muteKey) || muted.has(`contact:${evt.contactKey}`)) continue;
+        const date = new Date(now);
+        date.setDate(date.getDate() + evt.daysUntil);
+        events.push({
+          date: toLocalYmd(date), title: `${evt.title} today: ${evt.name}`,
+          body: `Send a wish or call ${evt.name} today.`, category: 'birthday',
+          number: evt.number, contactKey: evt.contactKey, eventId: evt.id, muteKey,
+          wishText: buildBirthdayWish(evt.name, evt.title, evt.tag, lang),
+          occasionType: 'birthday', occasionKey: evt.id,
+        });
+      }
+    }
+    if (alertTypePrefs.holidays) {
+      for (const h of getHolidaysInGregorianYearOrUpcoming(now, 365, lang)) {
+        const muteKey = `holiday:${h.key}`;
+        if (muted.has(muteKey)) continue;
+        const { year, month, day } = h.gregorian;
+        const greeting = buildHolidayUserGreeting(h, profileName || authUser?.displayName || '', lang);
+        events.push({
+          date: toLocalYmd(new Date(year, month - 1, day)), title: greeting.title,
+          body: greeting.body, category: 'holiday', eventId: h.key, muteKey,
+          wishText: buildHolidayWish(h.name, 'friend', undefined, lang),
+          occasionType: 'holiday', occasionKey: h.key,
+        });
+      }
+    }
+    const longGap = alertTypePrefs.longGapCalls !== false;
+    const quiet = alertTypePrefs.quietContacts;
+    void updateBackgroundAlerts({
+      owner: hydratedUid, events, muted: mutedAlertKeys, scheduled: alertTypePrefs.scheduledCalls,
+      hour: clampMorningSummaryHour(alertTypePrefs.morningSummaryHour),
+      holidayHour: DEFAULT_HOLIDAY_NOTIFICATION_HOUR, snoozedDate: alertSnoozedDate,
+      longGapDays: longGap ? Math.max(7, Math.min(180, alertTypePrefs.longGapDays ?? 30)) : 0,
+      people: quiet || longGap ? backgroundContacts(calls, muted, snoozedQuietUntil,
+        quiet ? reminderPrefs.quietContactDays : null, longGap) : [],
+    }).catch(() => showNotice('Android could not save background alerts.', 'warning'));
+  }, [nativeAlerts, authLoading, authUser, isGuest, hydratedUid, todayEat, notificationsEnabled,
+    contacts, calls, calendarPrefs.defaultLang, alertTypePrefs, reminderPrefs.quietContactDays,
+    alertSnoozedDate, mutedAlertKeys, snoozedQuietUntil, profileName, showNotice]);
+
   // Pre-schedule upcoming Ethiopian holiday greetings (next 90 days) on Android AlarmManager
   useEffect(() => {
     if (!isNativeCapacitor() || !hasNativeNotificationsPlugin()) return;
     if (!hydratedUid) return;
 
     let cancelled = false;
+    if (nativeAlerts) return;
     const syncNativeHolidayAlarms = async () => {
       const sigMap = nativeHolidaySigRef.current;
       const activeIds = new Set<string>();
@@ -5924,6 +5997,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   // Personalized Ethiopian Holiday 7:00 AM notification + Morning yesterday call summary (Web & Android in-app)
   useEffect(() => {
+    if (nativeAlerts) return;
     const scopeUid =
       authUser?.emailVerified && hydratedUid === authUser.uid
         ? authUser.uid
@@ -7395,7 +7469,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           !mutedSet.has(`longgap:${m.contactKey}`) &&
           !dismissedSet.has(`longgap:${m.id}`),
       );
-      if (!newest) return;
+      if (!newest || (nativeAlerts && newest.id.startsWith('android_'))) return;
 
       notifiedLongGapIdsRef.current.add(newest.id);
 
@@ -7834,7 +7908,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             (c) => c.direction === 'missed' && c.timestamp > lastSince,
           );
           if (
-            !manual &&
+            !nativeAlerts && !manual &&
             latestNewMissed &&
             lastSince > 0 &&
             notificationsEnabled &&
@@ -8042,18 +8116,17 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   // Sync missed-call & unanswered-outgoing reminder preferences + per-SIM sync flags to native Android CallLogSync
   useEffect(() => {
-    if (!isNativeCapacitor() || !hasNativeCallLogSyncPlugin()) return;
+    if (!isNativeCapacitor() || !hasNativeCallLogSyncPlugin() || authLoading) return;
+    if (authUser && hydratedUid !== authUser.uid) return;
     void updateNativeMissedCallSettings({
       enabled:
         notificationsEnabled &&
         reminderPrefs.missedCallReminderEnabled &&
-        alertTypePrefs.missedCalls &&
-        !isAlertsSnoozedToday,
+        alertTypePrefs.missedCalls && Boolean(authUser) && !isGuest && (nativeAlerts || !isAlertsSnoozedToday),
       delayMinutes: reminderPrefs.missedCallReminderDelayMinutes,
       outgoingReminderEnabled:
         notificationsEnabled &&
-        alertTypePrefs.unansweredOutgoingReminderEnabled !== false &&
-        !isAlertsSnoozedToday,
+        alertTypePrefs.unansweredOutgoingReminderEnabled !== false && Boolean(authUser) && !isGuest && (nativeAlerts || !isAlertsSnoozedToday),
       outgoingReminderDelayMinutes:
         alertTypePrefs.unansweredOutgoingReminderDelayMinutes ?? 10,
       quietHoursEnabled: reminderPrefs.quietHoursEnabled,
@@ -8065,6 +8138,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       sim2Enabled: simSyncPrefs.sim2Enabled,
     });
   }, [
+    authLoading, authUser, hydratedUid, isGuest, nativeAlerts,
     notificationsEnabled,
     reminderPrefs.missedCallReminderEnabled,
     reminderPrefs.missedCallReminderDelayMinutes,
@@ -9395,6 +9469,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         const sig = `${item.scheduledFor}|${title}|${body}|${nativeAlarmReliability.exactAlarm}`;
 
         const scheduleNatively = async () => {
+          if (!alertTypePrefs.scheduledCalls || mutedAlertKeys.includes(`contact:${getContactKey(item.number)}`)) {
+            showNotice('Reminder saved. Scheduled alerts are off or this contact is muted.', 'warning');
+            return;
+          }
           let canDeliver = notificationsEnabled;
           if (notificationPermissionRef.current === 'prompt') {
             const st = await requestAlertPermissions();
@@ -9429,7 +9507,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           }
           if (!res.scheduled) {
             showNotice(
-              `Saved reminder with ${notifyLabel}. Enable notifications for closed-app alerts.`,
+              `Saved reminder with ${notifyLabel}. Android could not confirm the background alarm.`,
               'warning',
             );
           } else if (res.mode === 'inexact') {
@@ -9452,6 +9530,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     },
     [
       contacts,
+      mutedAlertKeys, alertTypePrefs.scheduledCalls,
       nativeAlarmReliability.exactAlarm,
       notificationsEnabled,
       refreshNativeAlarmReliability,

@@ -204,13 +204,9 @@ class AppNotificationStore(context: Context) {
     }
 
     @Synchronized
-    fun drainDeliveredKeys(): List<String> {
-        val keys = readDeliveredKeys()
-        if (keys.isNotEmpty()) {
-            prefs.edit().remove(KEY_DELIVERED_KEYS).commit()
-        }
-        return keys
-    }
+    // Resume and the foreground timer can read concurrently. Keep a bounded
+    // history, invalidated by upsert when a reminder is snoozed or edited.
+    fun deliveredKeys(): List<String> = readDeliveredKeys()
 
     private fun clearDeliveredKeysForIdLocked(idKey: String) {
         val clean = idKey.trim()
@@ -258,6 +254,9 @@ class AppNotificationStore(context: Context) {
             JSONArray()
         }
     }
+
+    @Synchronized
+    fun hasMorningSummaryConfig(): Boolean = prefs.contains(KEY_MORNING_SUMMARY_CONFIG)
 
     @Synchronized
     fun getMorningSummaryConfig(): MorningSummaryConfig {

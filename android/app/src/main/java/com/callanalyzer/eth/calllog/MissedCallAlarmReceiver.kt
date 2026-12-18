@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
+import com.callanalyzer.eth.notifications.BackgroundAlerts
 import java.util.concurrent.Executors
 
 class MissedCallAlarmReceiver : BroadcastReceiver() {
@@ -39,44 +40,38 @@ class MissedCallAlarmReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun handleAlarm(context: Context, callId: Long) {
-        val store = CallLogSyncStore(context)
-        val alarm = store.getPendingAlarms().find { it.callId == callId } ?: return
-        val enabled = if (alarm.isOutgoingUnanswered()) {
-            store.isOutgoingReminderEnabled()
-        } else {
-            store.isReminderEnabled()
-        }
-        if (!enabled) {
-            store.removePendingAlarm(callId)
-            return
-        }
-        if (alarm.shown || store.hasNotifiedCallId(callId)) {
-            return
-        }
-
-        // Re-check CallLog.Calls in case an outgoing call happened while app was closed
-        if (CallLogSyncEngine.checkIfMissedCallReturned(context, alarm)) {
-            CallLogSyncEngine.cancelAlarmAndNotification(context, store, alarm)
-            return
-        }
-
-        // Respect quiet hours setting
-        if (NotificationHelper.isWithinQuietHours(store)) {
-            store.addNotifiedCallId(callId)
-            store.removePendingAlarm(callId)
-            return
-        }
-
-        val shown = NotificationHelper.showMissedCallReminder(context, alarm)
-        if (shown) {
-            store.markAlarmShown(callId)
-            store.addNotifiedCallId(callId)
-            NotificationHelper.refreshMissedCallSummary(context, store)
-        }
-    }
-
     companion object {
+        @Synchronized
+        fun handleAlarm(context: Context, callId: Long) {
+            val store = CallLogSyncStore(context)
+            val alarm = store.getPendingAlarms().find { it.callId == callId } ?: return
+            val now = System.currentTimeMillis()
+            if (alarm.shown || store.hasNotifiedCallId(callId) || alarm.triggerAtMs > now) return
+            val enabled = if (alarm.isOutgoingUnanswered()) store.isOutgoingReminderEnabled() else store.isReminderEnabled()
+            if (!enabled || now - alarm.callTimestampMs > 86_400_000L) {
+                store.removePendingAlarm(callId)
+                return
+            }
+            if (CallLogSyncEngine.checkIfMissedCallReturned(context, alarm)) {
+                CallLogSyncEngine.cancelAlarmAndNotification(context, store, alarm)
+                return
+            }
+            val prefix = if (alarm.isOutgoingUnanswered()) "outgoing" else "missed"
+            val muted = listOf(alarm.normalizedNumber, alarm.normalizedNumber.takeLast(9)).any {
+                BackgroundAlerts.isMuted(context, "$prefix:$it") || BackgroundAlerts.isMuted(context, "contact:$it")
+            }
+            if (muted || NotificationHelper.isWithinQuietHours(store) || BackgroundAlerts.snoozedToday(context)) {
+                store.addNotifiedCallId(callId)
+                store.removePendingAlarm(callId)
+                return
+            }
+            if (NotificationHelper.showMissedCallReminder(context, alarm)) {
+                store.markAlarmShown(callId)
+                store.addNotifiedCallId(callId)
+                NotificationHelper.refreshMissedCallSummary(context, store)
+            }
+        }
+
         private val executor = Executors.newSingleThreadExecutor()
     }
 }

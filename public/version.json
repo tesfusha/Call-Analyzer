@@ -1,7 +1,7 @@
 {
-  "versionCode": 24,
-  "versionName": "1.0.10",
-  "apkUrl": "https://youthful-limiter-kjk7s.web.app/downloads/call-analyzer-eth-1.0.10.apk",
-  "notes": "Call Analyzer - ETH v1.0.10 (Build 24): Unanswered outgoing call check-in reminders (5/10/15/30 min), dual per-contact Day Streaks (3d–1+ mo Special) & Talk Time milestones (15m–3+ hrs Special) with keep-going nudges, 7:00 AM Ethiopian holiday alerts, 1-tap Ride (8294) & Yango (8610) short calls, redesigned Usage Packages, faster Wishes & Alerts Bell, and Ethiopian Talent Hub.",
+  "versionCode": 25,
+  "versionName": "1.0.11",
+  "apkUrl": "https://github.com/tesfusha/Call-Analyzer/releases/download/v1.0.11/call-analyzer-eth-1.0.11.apk",
+  "notes": "Call Analyzer - ETH v1.0.11 (Build 25) improves Android background reminders, missed-call retries and Google Sign-In.",
   "mandatory": false
 }

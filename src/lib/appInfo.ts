@@ -1,9 +1,9 @@
 export const APP_NAME = 'Call Analyzer - ETH';
-export const APP_VERSION_NAME = '1.0.10';
-export const APP_VERSION_CODE = 24;
+export const APP_VERSION_NAME = '1.0.11';
+export const APP_VERSION_CODE = 25;
 export const APP_VERSION = APP_VERSION_NAME;
 export const APP_RELEASE_LABEL =
-  'Unanswered Call Check-Ins, Dual Streaks & Talk Milestones, 7 AM Holidays & Ride Short Calls';
+  'Background reminders and Google Sign-In';
 export const APP_CONTACT_EMAIL = 'tesfutilahun33@gmail.com';
 export const DEMO_RECORDING_ADMIN_EMAIL = 'tesfutilahun66@gmail.com';
 export const APP_TELEGRAM_HANDLE = 't.me/callanalyzer_eth';
@@ -17,6 +17,11 @@ export const APP_PRIVACY_NOTE =
   'Call logs, contacts, schedules, wishes, and notes stay strictly local on your device.';
 
 export const LATEST_RELEASE_NOTES = [
+  {
+    id: 'background-reminders',
+    title: 'Reminders while the app is closed',
+    detail: 'Android schedules callbacks, birthdays, holidays and check-ins in the background. Allow notifications and Alarms & reminders for timely alerts.',
+  },
   {
     id: 'unanswered-checkins-and-holiday-alerts',
     title: 'Unanswered Call Check-Ins & 7:00 AM Holiday Alerts',

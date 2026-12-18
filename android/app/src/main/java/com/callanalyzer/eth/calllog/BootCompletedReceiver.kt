@@ -41,9 +41,10 @@ class BootCompletedReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         executor.execute {
             try {
+                AppNotificationDisplay.rescheduleAll(appContext)
+                com.callanalyzer.eth.notifications.BackgroundAlerts.refresh(appContext)
                 CallLogSyncEngine.reschedulePendingAlarms(appContext)
                 CallLogSyncEngine.evaluateNewCalls(appContext)
-                AppNotificationDisplay.rescheduleAll(appContext)
             } catch (_: Exception) {
                 // Ignore boot-time transient errors; periodic worker remains active
             } finally {

@@ -1,5 +1,6 @@
 package com.callanalyzer.eth.calllog
 
+import com.callanalyzer.eth.notifications.BackgroundAlerts
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -155,6 +156,7 @@ object CallLogSyncEngine {
                 }
             }
 
+            runCatching { BackgroundAlerts.onCalls(context, newCalls.filter { store.isSimEnabled(it.sim) }) }
             store.setLastAlertEvalId(lastEvalId)
             return newCalls.size
         }

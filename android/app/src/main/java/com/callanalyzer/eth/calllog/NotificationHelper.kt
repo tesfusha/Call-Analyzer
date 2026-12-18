@@ -390,6 +390,10 @@ object NotificationHelper {
         ensureChannels(context)
         if (!canPostNotifications(context)) return false
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            context.getSystemService(android.app.NotificationManager::class.java)
+                ?.getNotificationChannel(CHANNEL_MISSED_CALL_REMINDERS)?.importance == android.app.NotificationManager.IMPORTANCE_NONE
+        ) return false
         val isOutgoing = alarm.isOutgoingUnanswered()
         val label = alarm.displayName?.takeIf { it.isNotBlank() } ?: alarm.number
         val elapsedMinutes = max(1L, (System.currentTimeMillis() - alarm.callTimestampMs) / 60_000L)

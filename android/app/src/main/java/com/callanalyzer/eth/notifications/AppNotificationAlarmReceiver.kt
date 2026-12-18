@@ -16,15 +16,19 @@ class AppNotificationAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
         if (context == null || intent == null) return
         val id = intent.getIntExtra(AppNotificationDisplay.EXTRA_NOTIFICATION_ID, -1)
-        if (id < 0) return
+        if (id < 0 && intent.action != BackgroundAlerts.ACTION) return
 
         val appContext = context.applicationContext
         val wakeLock = acquireShortWakeLock(appContext)
         val pendingResult = goAsync()
         executor.execute {
             try {
+                if (intent.action == BackgroundAlerts.ACTION) {
+                    BackgroundAlerts.refresh(appContext)
+                    return@execute
+                }
                 val categoryExtra = intent.getStringExtra(AppNotificationDisplay.EXTRA_CATEGORY)
-                if (id == AppNotificationDisplay.MORNING_SUMMARY_ALARM_ID || categoryExtra == "summary") {
+                if (id == AppNotificationDisplay.MORNING_SUMMARY_ALARM_ID && categoryExtra == "summary") {
                     handleMorningSummaryAlarm(appContext)
                     return@execute
                 }
@@ -44,13 +48,19 @@ class AppNotificationAlarmReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun handleMorningSummaryAlarm(appContext: Context) {
+    private fun handleMorningSummaryAlarm(appContext: Context) = synchronized(summaryLock) {
+        sendMorningSummary(appContext)
+    }
+
+    private fun sendMorningSummary(appContext: Context) {
         val store = AppNotificationStore(appContext)
         val config = store.getMorningSummaryConfig()
         // Always schedule tomorrow's alarm first so the daily cadence never stops.
         AppNotificationDisplay.scheduleNextMorningSummary(appContext)
-        if (!config.enabled) return
+        if (!config.enabled || BackgroundAlerts.snoozedToday(appContext)) return
 
+        if (!CallLogReader.hasReadCallLogPermission(appContext) ||
+            Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < config.hour) return
         val syncStore = CallLogSyncStore(appContext)
         if (NotificationHelper.isWithinQuietHours(syncStore)) return
 
@@ -146,7 +156,7 @@ class AppNotificationAlarmReceiver : BroadcastReceiver() {
         )
         if (shown) {
             store.markMorningSummarySentDate(todayYmd)
-            store.markDelivered(idKey)
+            synchronized(AppNotificationDisplay.deliveryLock) { store.markDelivered(idKey) }
         }
     }
 
@@ -201,6 +211,19 @@ class AppNotificationAlarmReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        private val summaryLock = Any()
         private val executor = Executors.newSingleThreadExecutor()
+
+        fun catchUpSummary(context: Context) {
+            val store = AppNotificationStore(context)
+            val config = store.getMorningSummaryConfig()
+            if (!config.enabled || !store.hasMorningSummaryConfig()) return
+            val now = Calendar.getInstance()
+            if (now.get(Calendar.HOUR_OF_DAY) < config.hour) return
+            val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now.time)
+            if (store.getMorningSummaryLastSentDate() != today) {
+                AppNotificationAlarmReceiver().handleMorningSummaryAlarm(context)
+            }
+        }
     }
 }

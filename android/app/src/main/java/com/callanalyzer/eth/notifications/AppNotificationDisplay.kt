@@ -61,6 +61,10 @@ object AppNotificationDisplay {
             isSummary -> NotificationHelper.CHANNEL_DAILY_SUMMARY
             else -> NotificationHelper.CHANNEL_GENERAL_ALERTS
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            appContext.getSystemService(android.app.NotificationManager::class.java)
+                ?.getNotificationChannel(channelId)?.importance == android.app.NotificationManager.IMPORTANCE_NONE
+        ) return false
         val priority = if (isSchedule || isMissed || isWishCategory || isSummary || iconCategory == "update") {
             NotificationCompat.PRIORITY_HIGH
         } else {
@@ -251,37 +255,17 @@ object AppNotificationDisplay {
         }
     }
 
-    fun scheduleAlarm(context: Context, record: ScheduledNotificationRecord): String {
+    fun scheduleAlarm(context: Context, record: ScheduledNotificationRecord): String =
+        synchronized(deliveryLock) { scheduleLocked(context, record) }
+
+    private fun scheduleLocked(context: Context, record: ScheduledNotificationRecord): String {
         val appContext = context.applicationContext
         val store = AppNotificationStore(appContext)
         store.upsertScheduled(record)
 
         val now = System.currentTimeMillis()
-        if (record.triggerAtMs <= now + 500L) {
-            synchronized(deliveryLock) {
-                store.markAlarmProcessed(record.id)
-                store.removeScheduled(record.id)
-                ScheduledNotificationWorker.cancelBackup(appContext, record.id)
-                val shown = showNotification(
-                    context = appContext,
-                    id = record.id,
-                    idKey = record.idKey,
-                    title = record.title,
-                    body = record.body,
-                    category = record.category,
-                    number = record.number,
-                    contactKey = record.contactKey,
-                    eventId = record.eventId,
-                    muteKey = record.muteKey,
-                    wishText = record.wishText,
-                    occasionType = record.occasionType,
-                    occasionKey = record.occasionKey
-                )
-                if (shown) {
-                    store.markDelivered(deliveredKeyFor(record))
-                }
-            }
-            return "immediate"
+        if (record.triggerAtMs <= now) {
+            return if (deliverScheduledFromReceiver(appContext, record.id, null)) "immediate" else "unavailable"
         }
 
         val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: run {
@@ -346,13 +330,15 @@ object AppNotificationDisplay {
         }
     }
 
-    fun cancel(context: Context, id: Int, keepDisplayed: Boolean = false) {
+    fun cancel(context: Context, id: Int, keepDisplayed: Boolean = false) = synchronized(deliveryLock) {
+        cancelLocked(context, id, keepDisplayed)
+    }
+
+    private fun cancelLocked(context: Context, id: Int, keepDisplayed: Boolean) {
         val appContext = context.applicationContext
-        synchronized(deliveryLock) {
-            val store = AppNotificationStore(appContext)
-            store.markAlarmProcessed(id)
-            store.removeScheduled(id)
-        }
+        val store = AppNotificationStore(appContext)
+        store.markAlarmProcessed(id)
+        store.removeScheduled(id)
         if (!keepDisplayed) {
             NotificationHelper.cancelNotification(appContext, id)
         }
@@ -469,108 +455,46 @@ object AppNotificationDisplay {
         val appContext = context.applicationContext
         synchronized(deliveryLock) {
             val store = AppNotificationStore(appContext)
-            if (store.isAlarmProcessed(id)) {
-                store.removeScheduled(id)
-                return false
-            }
-            val storedRecord = store.getScheduledById(id)
-            val record = storedRecord ?: fallbackRecord ?: return false
+            if (store.isAlarmProcessed(id)) return false
+            val record = store.getScheduledById(id) ?: fallbackRecord ?: return false
+            val now = System.currentTimeMillis()
+            // An in-flight alarm may belong to an earlier time before a snooze.
+            if (record.triggerAtMs > now) return false
+            val expired = now - record.triggerAtMs > 86_400_000L
+            val quiet = record.category != "schedule" &&
+                NotificationHelper.isWithinQuietHours(CallLogSyncStore(appContext))
+            val shown = !expired && !quiet && showNotification(
+                appContext, record.id, record.idKey, record.title, record.body,
+                record.category, record.number, record.contactKey, record.eventId,
+                record.muteKey, record.wishText, record.occasionType, record.occasionKey
+            )
+            // Keep failed posts for the periodic worker. A disabled channel or
+            // missing permission can be restored before the reminder expires.
+            if (!shown && !expired && !quiet) return false
             store.markAlarmProcessed(id)
             store.removeScheduled(id)
+            if (shown) store.markDelivered(deliveredKeyFor(record))
             ScheduledNotificationWorker.cancelBackup(appContext, id)
-
-            // Explicit user-scheduled call reminders ("schedule") must always fire at the
-            // exact time the user chose. Quiet hours only mute automatic background alerts.
-            if (record.category != "schedule") {
-                val syncStore = CallLogSyncStore(appContext)
-                if (NotificationHelper.isWithinQuietHours(syncStore)) {
-                    return false
-                }
-            }
-
-            val shown = showNotification(
-                context = appContext,
-                id = record.id,
-                idKey = record.idKey,
-                title = record.title,
-                body = record.body,
-                category = record.category,
-                number = record.number,
-                contactKey = record.contactKey,
-                eventId = record.eventId,
-                muteKey = record.muteKey,
-                wishText = record.wishText,
-                occasionType = record.occasionType,
-                occasionKey = record.occasionKey
-            )
-            if (shown) {
-                store.markDelivered(deliveredKeyFor(record))
-            }
+            cancelPendingAlarmOnly(appContext, id)
             return shown
         }
     }
 
-    fun deliverDueNotifications(context: Context): Int {
-        val appContext = context.applicationContext
-        var deliveredCount = 0
-        synchronized(deliveryLock) {
-            val store = AppNotificationStore(appContext)
-            val now = System.currentTimeMillis()
-            val syncStore = CallLogSyncStore(appContext)
-            val quietNow = NotificationHelper.isWithinQuietHours(syncStore)
-
-            for (record in store.getScheduledNotifications()) {
-                if (record.triggerAtMs < now - 24L * 3_600_000L) {
-                    store.markAlarmProcessed(record.id)
-                    store.removeScheduled(record.id)
-                    ScheduledNotificationWorker.cancelBackup(appContext, record.id)
-                    continue
-                }
-                if (record.triggerAtMs > now + 1_000L) continue
-
-                val alreadyProcessed = store.isAlarmProcessed(record.id)
-                store.markAlarmProcessed(record.id)
-                store.removeScheduled(record.id)
-                ScheduledNotificationWorker.cancelBackup(appContext, record.id)
-                cancelPendingAlarmOnly(appContext, record.id)
-                if (alreadyProcessed) continue
-
-                if (record.category != "schedule" && quietNow) {
-                    continue
-                }
-
-                val shown = showNotification(
-                    context = appContext,
-                    id = record.id,
-                    idKey = record.idKey,
-                    title = record.title,
-                    body = record.body,
-                    category = record.category,
-                    number = record.number,
-                    contactKey = record.contactKey,
-                    eventId = record.eventId,
-                    muteKey = record.muteKey,
-                    wishText = record.wishText,
-                    occasionType = record.occasionType,
-                    occasionKey = record.occasionKey
-                )
-                if (shown) {
-                    store.markDelivered(deliveredKeyFor(record))
-                    deliveredCount += 1
-                }
-            }
+    fun deliverDueNotifications(context: Context): Int = synchronized(deliveryLock) {
+        val now = System.currentTimeMillis()
+        AppNotificationStore(context).getScheduledNotifications().count {
+            it.triggerAtMs <= now && deliverScheduledFromReceiver(context, it.id, null)
         }
-        return deliveredCount
     }
 
-    fun rescheduleScheduleAlarms(context: Context): Int {
+    fun rescheduleScheduleAlarms(context: Context): Int = synchronized(deliveryLock) {
         val appContext = context.applicationContext
         deliverDueNotifications(appContext)
         val store = AppNotificationStore(appContext)
         val now = System.currentTimeMillis()
         var rescheduled = 0
         for (record in store.getScheduledNotifications()) {
-            if (record.category == "schedule" && record.triggerAtMs > now + 500L) {
+            if (record.category == "schedule" && record.triggerAtMs > now) {
                 scheduleAlarm(appContext, record)
                 rescheduled += 1
             }
@@ -578,21 +502,16 @@ object AppNotificationDisplay {
         return rescheduled
     }
 
-    fun rescheduleAll(context: Context) {
+    fun rescheduleAll(context: Context) = synchronized(deliveryLock) {
         val appContext = context.applicationContext
         deliverDueNotifications(appContext)
         val store = AppNotificationStore(appContext)
         val now = System.currentTimeMillis()
         for (record in store.getScheduledNotifications()) {
-            // Drop expired reminders more than 24h in the past
-            if (record.triggerAtMs < now - 24L * 3_600_000L) {
-                store.removeScheduled(record.id)
-                ScheduledNotificationWorker.cancelBackup(appContext, record.id)
-                continue
-            }
-            scheduleAlarm(appContext, record)
+            if (record.triggerAtMs > now) scheduleAlarm(appContext, record)
         }
         scheduleNextMorningSummary(appContext)
+        Unit
     }
 
     private fun deliveredKeyFor(record: ScheduledNotificationRecord): String {

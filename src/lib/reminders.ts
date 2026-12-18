@@ -240,6 +240,37 @@ export function quietContactsAnalysis(
   return { active, dormant };
 }
 
+// Keep the history needed for native daily checks small, even for large call logs.
+export function backgroundContacts(
+  calls: CallRecord[], muted: Set<string>, snoozes: Record<string, number>,
+  quietDays: number | null, longGap: boolean,
+) {
+  const groups = new Map<string, CallRecord[]>();
+  for (const call of calls) {
+    if (isHiddenCallerNumber(call.number)) continue;
+    const key = getContactKey(call.number);
+    if (!key || muted.has(`contact:${key}`)) continue;
+    const group = groups.get(key) ?? [];
+    group.push(call);
+    groups.set(key, group);
+  }
+  return Array.from(groups, ([key, group]) => {
+    group.sort((a, b) => b.timestamp - a.timestamp);
+    const answered = group.filter(c => c.duration > 0 && ['incoming', 'outgoing'].includes(c.direction));
+    const rhythm = typicalIntervalDays(answered);
+    const quiet = quietDays !== null && !muted.has(`quiet:${key}`) &&
+      answered.length >= 2 && (rhythm === null || rhythm <= quietDays);
+    return {
+      key, number: group[0].number,
+      label: formatDisplayNameOrPhone(group.find(c => c.name?.trim())?.name, group[0].number),
+      latest: group[0].timestamp, connected: answered[0]?.timestamp ?? 0,
+      count: answered.length, rhythm: rhythm ?? 0,
+      threshold: !quiet ? 0 : rhythm === null ? Math.max(14, Math.min(30, quietDays!)) : Math.max(2 * rhythm, 7) + 1,
+      snooze: snoozes[key] ?? 0, longGap: longGap && !muted.has(`longgap:${key}`),
+    };
+  }).filter(p => p.threshold || p.longGap);
+}
+
 export function quietContacts(
   calls: CallRecord[],
   now: Date = new Date(),

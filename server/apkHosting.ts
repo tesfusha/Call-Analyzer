@@ -456,7 +456,7 @@ export function registerApkHostingRoutes(
     res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
     res.setHeader('Cache-Control', 'public, max-age=3600');
 
-    res.sendFile(fullPath);
+    res.sendFile(safeName, { root: getApkStorageDir() });
   };
 
   app.options('/api/apk/files/:fileName', (_req: Request, res: Response) => {

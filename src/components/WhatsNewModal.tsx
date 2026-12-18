@@ -65,6 +65,7 @@ const NOTE_ICONS = {
   'mobile-modals': Smartphone,
   'brand-launcher': ShieldCheck,
   'clean-call-logs': Phone,
+  'background-reminders': BellRing,
   'notification-actions': BellRing,
   'smart-rules': HeartHandshake,
   'profile-avatars': UserCog,

@@ -9,7 +9,9 @@ coverage/
 *.jks
 *.keystore
 android/keystore.properties
+android/app/google-services.json
 android/.gradle/
+android/.kotlin/
 android/local.properties
 android/app/build/
 .graphify_*.json

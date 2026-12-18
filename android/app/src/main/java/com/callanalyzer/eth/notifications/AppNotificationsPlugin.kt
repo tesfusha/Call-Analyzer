@@ -143,7 +143,7 @@ class AppNotificationsPlugin : Plugin() {
         val idKey = call.getString("idKey")?.takeIf { it.isNotBlank() } ?: id.toString()
         val title = call.getString("title")?.trim().orEmpty()
         val body = call.getString("body")?.trim().orEmpty()
-        val triggerAtMs = call.getDouble("triggerAtMs")?.toLong() ?: 0L
+        val triggerAtMs = call.notificationTriggerAtMs()
 
         if (title.isEmpty() || triggerAtMs <= 0L) {
             call.reject("Missing notification title or triggerAtMs.")
@@ -197,10 +197,24 @@ class AppNotificationsPlugin : Plugin() {
 
     @PluginMethod
     fun getDeliveredKeys(call: PluginCall) {
-        val delivered = AppNotificationStore(context).drainDeliveredKeys()
+        val delivered = synchronized(AppNotificationDisplay.deliveryLock) {
+            AppNotificationDisplay.deliverDueNotifications(context)
+            val store = AppNotificationStore(context)
+            store.deliveredKeys()
+        }
         val out = JSArray()
         delivered.forEach { out.put(it) }
         call.resolve(JSObject().put("keys", out))
+    }
+
+    @PluginMethod
+    fun updateBackgroundAlerts(call: PluginCall) {
+        try {
+            BackgroundAlerts.update(context.applicationContext, call.data.optJSONObject("plan"))
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject("Could not update background reminders", e)
+        }
     }
 
     @PluginMethod
@@ -328,3 +342,7 @@ class AppNotificationsPlugin : Plugin() {
         }
     }
 }
+
+// JSON integer timestamps arrive as Long, which Capacitor's getDouble skips.
+internal fun PluginCall.notificationTriggerAtMs(): Long =
+    getLong("triggerAtMs") ?: getDouble("triggerAtMs")?.toLong() ?: 0L

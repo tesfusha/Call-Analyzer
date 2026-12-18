@@ -263,7 +263,28 @@ export type NotificationActionEvent = NotificationMeta & {
 
 type NativeAppNotificationPermissionState = 'granted' | 'denied' | 'prompt';
 
+export type BackgroundAlertPlan = {
+  owner: string;
+  muted: string[];
+  scheduled: boolean;
+  hour: number;
+  holidayHour: number;
+  snoozedDate: string | null;
+  longGapDays: number;
+  people: ReturnType<typeof import('./reminders').backgroundContacts>;
+  events: Array<NotificationMeta & { date: string; title: string; body: string }>;
+};
+
+export function supportsBackgroundAlerts(): boolean {
+  return typeof getCapacitor()?.Plugins?.AppNotifications?.updateBackgroundAlerts === 'function';
+}
+
+export async function updateBackgroundAlerts(plan: BackgroundAlertPlan | null) {
+  await getCapacitor()?.Plugins?.AppNotifications?.updateBackgroundAlerts?.({ plan });
+}
+
 type NativeAppNotificationsPlugin = {
+  updateBackgroundAlerts?: (opts: { plan: BackgroundAlertPlan | null }) => Promise<void>;
   getPermissionStatus?: () => Promise<{ state?: string }>;
   requestPermission?: () => Promise<{ state?: string }>;
   showNotification?: (
