@@ -484,6 +484,12 @@ test('update manifest validator rejects insecure HTTP URLs and accepts valid HTT
   assert.equal(pausedManifest.paused, true);
 });
 
+test('Reminder timing retains morning summary hours without a diagnostic panel', () => {
+  const settings = fs.readFileSync(path.join(ROOT, 'src/components/SettingsTab.tsx'), 'utf8');
+  assert.match(settings, /morningSummaryHour: Number\(e.target.value\)/);
+  assert.doesNotMatch(settings, /NotificationHealth|Notification health|Send test alert/i);
+});
+
 test('Call history preserves localized day labels across year boundaries and repeated days', () => {
   const times = [new Date(2023, 11, 31, 9), new Date(2024, 0, 1, 12), new Date(2024, 0, 1, 13)];
   const history = times.map((time, index) => ({ id: String(index), timestamp: time.getTime() })) as Parameters<typeof groupCalls>[0];

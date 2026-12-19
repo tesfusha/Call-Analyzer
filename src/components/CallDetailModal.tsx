@@ -1,4 +1,4 @@
-import { ReminderStatus } from './NotificationHealth';
+import { ReminderStatus } from './ReminderStatus';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';

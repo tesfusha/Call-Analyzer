@@ -1,4 +1,4 @@
-import { NotificationHealth } from './NotificationHealth';
+import { formatMorningHourLabel, clampMorningSummaryHour } from '@/src/lib/dailyDigest';
 import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -206,10 +206,10 @@ const ACCORDION_SECTIONS: AccordionSectionMeta[] = [
   {
     id: 'reminders',
     titleKey: 'settings.sectionReminders',
-    title: 'Reminders & Notification Health',
+    title: 'Reminders, Alerts & Reconnect Goal',
     icon: Bell,
     keywords:
-      'reminders alerts notification health morning summary exact alarms test missed call saved contacts battery permissions bell badge ማስታወሻ',
+      'reminders alerts notifications morning summary exact alarms missed call saved contacts battery permissions bell badge ማስታወሻ',
   },
   {
     id: 'calendar',
@@ -1512,7 +1512,6 @@ const SettingsTabContent = memo(function SettingsTabContent({
               </button>
             </div>
 
-              <NotificationHealth manage={onOpenAndroidSetup} />
             {remindersSubTab === 'timing' ? (
               <div>
                 <InlineSettingRow
@@ -1544,6 +1543,23 @@ const SettingsTabContent = memo(function SettingsTabContent({
                     onChange={(next) => setNotificationsEnabled(next)}
                   />
                 </InlineSettingRow>
+              <label className="flex items-center flex-wrap justify-between gap-2 text-sm py-2">
+                {uiLang === 'am' ? 'የጠዋት ማጠቃለያ' : 'Morning summary'}
+                <select
+                  className="min-h-12 px-2 rounded-xl bg-slate-100 dark:bg-slate-800"
+                  disabled={alertTypePrefs.morningSummary === false}
+                  value={clampMorningSummaryHour(alertTypePrefs.morningSummaryHour)}
+                  onChange={(e) =>
+                    setAlertTypePrefs({ ...alertTypePrefs, morningSummaryHour: Number(e.target.value) })
+                  }
+                >
+                  {Array.from({ length: 8 }, (_, i) => i + 5).map((hour) => (
+                    <option key={hour} value={hour}>
+                      {formatMorningHourLabel(hour)}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
                 <InlineSettingRow
                   layout="inline"

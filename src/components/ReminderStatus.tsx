@@ -1,12 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useCalls } from '@/src/store/CallsContext';
 import {
   isNativeCapacitor,
   openExactAlarmSettings,
-  showNativeNotification,
 } from '@/src/lib/capacitor';
 import { getContactKey } from '@/src/lib/contacts';
-import { formatMorningHourLabel, clampMorningSummaryHour } from '@/src/lib/dailyDigest';
 
 export function ReminderStatus({ number, compact }: { number?: string; compact?: boolean }) {
   const {
@@ -109,80 +107,5 @@ export function ReminderStatus({ number, compact }: { number?: string; compact?:
         </button>
       )}
     </div>
-  );
-}
-
-export function NotificationHealth({ manage }: { manage?: () => void }) {
-  const {
-    nativeAlarmReliability: status,
-    alertTypePrefs,
-    setAlertTypePrefs,
-    notificationsEnabled,
-    uiLang,
-  } = useCalls();
-  const [result, setResult] = useState('');
-  const am = uiLang === 'am';
-  const test = async () => {
-    const sent = await showNativeNotification(
-      'health-test',
-      'Call Analyzer',
-      am ? 'የሙከራ ማሳወቂያ' : 'Test notification received',
-    );
-    setResult(
-      sent
-        ? am
-          ? 'ማሳወቂያዎን ይመልከቱ'
-          : 'Check your notification tray. This tests immediate delivery only.'
-        : am
-          ? 'አልተላከም'
-          : 'Could not send. Check notification permissions.',
-    );
-  };
-  return (
-    <section className="rounded-2xl p-4 border border-slate-200 dark:border-white/15 space-y-2 text-sm">
-      <h3 className="font-bold text-base">{am ? 'የማሳወቂያ ሁኔታ' : 'Notification health'}</h3>
-      {isNativeCapacitor() && (
-        <>
-          <ReminderStatus />
-          <p>
-            {am ? 'የባትሪ ቁጠባ' : 'Battery optimization'} ·{' '}
-            {status.batteryOptimizationIgnored ? (am ? 'ጠፍቷል' : 'Off') : am ? 'በርቷል' : 'On'}
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={test}
-              disabled={!notificationsEnabled || status.notifications !== 'granted'}
-              className="rounded-xl px-3 min-h-12 font-semibold bg-[#08246B] text-white dark:bg-white dark:text-slate-900 disabled:opacity-50"
-            >
-              {am ? 'ሙከራ ላክ' : 'Send test alert'}
-            </button>
-            {manage && (
-              <button type="button" className="min-h-12 underline" onClick={manage}>
-                {am ? 'ፈቃዶች' : 'Permissions'}
-              </button>
-            )}
-          </div>
-          <p role="status">{result}</p>
-        </>
-      )}
-      <label className="flex items-center flex-wrap justify-between gap-2">
-        {am ? 'የጠዋት ማጠቃለያ' : 'Morning summary'}
-        <select
-          className="min-h-12 px-2 rounded-xl bg-slate-100 dark:bg-slate-800"
-          disabled={alertTypePrefs.morningSummary === false}
-          value={clampMorningSummaryHour(alertTypePrefs.morningSummaryHour)}
-          onChange={(e) =>
-            setAlertTypePrefs({ ...alertTypePrefs, morningSummaryHour: Number(e.target.value) })
-          }
-        >
-          {Array.from({ length: 8 }, (_, i) => i + 5).map((hour) => (
-            <option key={hour} value={hour}>
-              {formatMorningHourLabel(hour)}
-            </option>
-          ))}
-        </select>
-      </label>
-    </section>
   );
 }
