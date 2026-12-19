@@ -1,3 +1,4 @@
+import { NotificationHealth } from './NotificationHealth';
 import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -205,10 +206,10 @@ const ACCORDION_SECTIONS: AccordionSectionMeta[] = [
   {
     id: 'reminders',
     titleKey: 'settings.sectionReminders',
-    title: 'Reminders, Alerts & Reconnect Goal',
+    title: 'Reminders & Notification Health',
     icon: Bell,
     keywords:
-      'reminders alerts notifications missed call saved contacts battery permissions bell badge ማስታወሻ',
+      'reminders alerts notification health morning summary exact alarms test missed call saved contacts battery permissions bell badge ማስታወሻ',
   },
   {
     id: 'calendar',
@@ -1511,6 +1512,7 @@ const SettingsTabContent = memo(function SettingsTabContent({
               </button>
             </div>
 
+              <NotificationHealth manage={onOpenAndroidSetup} />
             {remindersSubTab === 'timing' ? (
               <div>
                 <InlineSettingRow

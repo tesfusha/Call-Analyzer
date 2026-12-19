@@ -1,3 +1,4 @@
+import { ReportRangeProvider } from './components/ReportRange';
 import {
   Suspense,
   lazy,
@@ -1505,7 +1506,9 @@ function AppShell() {
     handleHardRefreshAll,
   ]);
 
-  const handleSelectCall = useCallback((call: CallRecord) => {
+  const [detailMode, setDetailMode] = useState<'details' | 'schedule'>('details');
+  const handleSelectCall = useCallback((call: CallRecord, mode: 'details' | 'schedule' = 'details') => {
+    setDetailMode(mode);
     triggerHaptic('tap');
     setDetailId(call.id);
   }, []);
@@ -2015,7 +2018,7 @@ function AppShell() {
                 type="button"
                 onClick={() => handleSwitchTab('calendar')}
                 className="pl-[44px] space-y-0.5 text-left hover:opacity-80 transition-opacity"
-                aria-label="Open Ethiopian Calendar"
+                title="Open Ethiopian Calendar"
               >
                 <p className="text-[11px] font-mono font-semibold tabular-nums text-[#FF6A00] leading-tight">
                   {headerDates.ec}
@@ -2293,7 +2296,7 @@ function AppShell() {
             <button
               type="button"
               onClick={handleOpenReminders}
-              aria-label="Notifications, wishes, and follow-ups"
+              aria-label={`Notifications, wishes, and follow-ups ${pendingFollowUps || ''}`}
               className="min-h-[44px] px-2 flex items-center justify-center gap-1 rounded-xl text-[#FF6A00] hover:bg-[#FFF0E6] dark:hover:bg-[#FF6A00]/15 shrink-0"
             >
               <Bell size={18} />
@@ -2310,7 +2313,7 @@ function AppShell() {
           <button
             type="button"
             onClick={() => handleSwitchTab('calendar')}
-            aria-label="Open Ethiopian Calendar"
+            title="Open Ethiopian Calendar"
             className="w-full px-4 py-1.5 border-t border-[#EEF2F6] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)]/70 flex items-center justify-between gap-2 text-left active:opacity-80 transition-opacity"
           >
             <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
@@ -2411,12 +2414,12 @@ function AppShell() {
           )}
 
           {visitedTabs.has('calls') && (
-            <div className={activeTab === 'calls' ? 'block ca-view-enter' : 'hidden'}>
+              <div className={activeTab === 'calls' ? 'block' : 'hidden'}>
               {dateHeaderStyle === 'calls-strip' && (
                 <button
                   type="button"
                   onClick={() => handleSwitchTab('calendar')}
-                  aria-label="Open Ethiopian Calendar"
+                  title="Open Ethiopian Calendar"
                   className="md:hidden mb-3 w-full px-3.5 py-2 rounded-xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00]/60 flex items-center justify-between gap-2 text-left transition-colors"
                 >
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
@@ -2446,6 +2449,7 @@ function AppShell() {
               />
             </div>
           )}
+            <ReportRangeProvider>
           {visitedTabs.has('analytics') && (
             <div className={activeTab === 'analytics' ? 'block ca-view-enter' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
@@ -2470,6 +2474,7 @@ function AppShell() {
               </Suspense>
             </div>
           )}
+            </ReportRangeProvider>
           {visitedTabs.has('calendar') && (
             <div className={activeTab === 'calendar' ? 'block ca-view-enter' : 'hidden'}>
               <Suspense fallback={<TabLoadingFallback />}>
@@ -2519,7 +2524,8 @@ function AppShell() {
       </main>
 
       <MobileBottomNav
-        visibleTabs={visibleTabs}
+            visibleTabs={visibleTabs}
+            amharic={uiLang === 'am'}
         activeTab={displayActiveTab}
         onSelectTab={handleSwitchTab}
         onPrefetchTab={prefetchTabChunk}
@@ -2538,9 +2544,10 @@ function AppShell() {
         {detailCall && (
           <CallDetailModal
             call={detailCall}
+            initialCategory={detailMode}
             isFavorite={favorites.has(detailCall.number)}
             onToggleFavorite={() => toggleFavorite(detailCall.number)}
-            onClose={() => setDetailId(null)}
+            onClose={() => { setDetailId(null); setDetailMode('details'); }}
             onSave={(patch, options) => {
               patchCall(detailCall.id, patch, options);
               showNotice('Saved.');

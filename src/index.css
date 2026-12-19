@@ -927,3 +927,16 @@ html.dark[data-design-version="v1.1.0"] textarea:focus-visible {
 
 
 
+
+/* Keep orange for highlights. Text and primary controls need stronger contrast. */
+html:not(.dark) .text-\[\#FF6A00\] { color: #a43f00; }
+html .bg-\[\#FF6A00\].text-white { background-color: #b44400; }
+html.dark .text-\[\#FF6A00\] { color: #ff9e59; }
+html :is(button, [role="tab"], label, p, span):is(.text-\[10px\],.text-\[11px\],.text-\[10\.5px\]) {
+  font-size: max(12px, .75rem);
+}
+#calls-filter-drawer [role="group"] { flex-wrap: wrap; }
+#calls-filter-drawer button { min-height: 44px; }
+@media (max-width: 480px) {
+  #calls-filter-drawer .ca-accordion-inner > div > div { flex-wrap: wrap; }
+}

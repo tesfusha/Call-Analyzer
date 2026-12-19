@@ -3753,6 +3753,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           return;
         }
 
+        // Only clear native alarms once Firebase has confirmed sign-out. During
+        // cold startup authUser can still be null after local data is hydrated.
+        if (isNativeCapacitor()) void updateBackgroundAlerts(null).catch(console.error);
         writeSessionHintStorage(false);
         setCachedSession(null);
         preHydratedRef.current = null;
@@ -3795,6 +3798,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       writeSessionHintStorage(true);
 
       if (!user.emailVerified) {
+        if (isNativeCapacitor()) void updateBackgroundAlerts(null).catch(console.error);
         setCachedSession(null);
         preHydratedRef.current = null;
         hydratedUidRef.current = null;
@@ -5544,6 +5548,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       lastPushedCallsFingerprintRef.current = '';
       resetCloudCallBatchCache();
       setCallLogCloudSyncProgress(null);
+      if (isNativeCapacitor()) await updateBackgroundAlerts(null).catch(console.error);
       preHydratedRef.current = null;
       writeSessionHintStorage(false);
       setCachedSession(null);
@@ -5827,7 +5832,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   // Sync Android native morning yesterday-call summary alarm settings
   useEffect(() => {
     if (!isNativeCapacitor() || !hasNativeNotificationsPlugin()) return;
-    if (!hydratedUid) return;
+    if (authLoading || !hydratedUid || isGuest || hydratedUid !== getActiveVerifiedUid()) return;
 
     const enabled = !isGuest && notificationsEnabled && alertTypePrefs.morningSummary !== false;
     const hour = clampMorningSummaryHour(alertTypePrefs.morningSummaryHour);
@@ -5840,7 +5845,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       lang: calendarPrefs.defaultLang,
     });
   }, [
-    hydratedUid,
+    hydratedUid, authUser, authLoading, isGuest, getActiveVerifiedUid,
     notificationsEnabled,
     alertTypePrefs.morningSummary,
     alertTypePrefs.morningSummaryHour,
@@ -5853,11 +5858,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   // Android keeps one daily alarm and recomputes the next local wake-up on boot.
   useEffect(() => {
     if (!nativeAlerts || authLoading) return;
-    if (!authUser && !isGuest) {
-      void updateBackgroundAlerts(null).catch(console.error);
-      return;
-    }
-    if (!hydratedUid || hydratedUid !== authUser?.uid && !(isGuest && hydratedUid === 'guest')) return;
+    if (!hydratedUid || (!isGuest && hydratedUid !== getActiveVerifiedUid())) return;
     if (!notificationsEnabled || isGuest) {
       void updateBackgroundAlerts(null).catch(console.error);
       return;
@@ -5905,7 +5906,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       people: quiet || longGap ? backgroundContacts(calls, muted, snoozedQuietUntil,
         quiet ? reminderPrefs.quietContactDays : null, longGap) : [],
     }).catch(() => showNotice('Android could not save background alerts.', 'warning'));
-  }, [nativeAlerts, authLoading, authUser, isGuest, hydratedUid, todayEat, notificationsEnabled,
+  }, [nativeAlerts, authLoading, authUser, isGuest, getActiveVerifiedUid, hydratedUid, todayEat, notificationsEnabled,
     contacts, calls, calendarPrefs.defaultLang, alertTypePrefs, reminderPrefs.quietContactDays,
     alertSnoozedDate, mutedAlertKeys, snoozedQuietUntil, profileName, showNotice]);
 
@@ -9594,7 +9595,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         const sig = `${nextTime}|${title}|${body}|${nativeAlarmReliability.exactAlarm}`;
         if (skipNativeAlarm) {
           nativeScheduledSigRef.current.set(id, sig);
-        } else if (notificationsEnabled) {
+        } else if (notificationsEnabled && alertTypePrefs.scheduledCalls &&
+          !mutedAlertKeys.includes(`contact:${getContactKey(updatedItem.number)}`) &&
+          !mutedAlertKeys.includes(`sched:${id}`)) {
           nativeScheduledSigRef.current.set(id, sig);
           void scheduleNativeNotificationDetailed(
             id,
@@ -9615,10 +9618,10 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           });
         }
       }
-      showNotice(`Snoozed reminder by ${minutes} minutes.`, 'tap');
+      showNotice(customNextTime ? 'Reminder time updated.' : `Snoozed reminder by ${minutes} minutes.`, 'tap');
     },
     [
-      nativeAlarmReliability.exactAlarm,
+      nativeAlarmReliability.exactAlarm, alertTypePrefs.scheduledCalls, mutedAlertKeys,
       notificationsEnabled,
       requireLocalAccountUid,
       showNotice,

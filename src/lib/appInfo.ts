@@ -1,9 +1,9 @@
 export const APP_NAME = 'Call Analyzer - ETH';
-export const APP_VERSION_NAME = '1.0.11';
-export const APP_VERSION_CODE = 25;
+export const APP_VERSION_NAME = '1.0.12';
+export const APP_VERSION_CODE = 26;
 export const APP_VERSION = APP_VERSION_NAME;
 export const APP_RELEASE_LABEL =
-  'Background reminders and Google Sign-In';
+  'Precise reminders and clearer calls';
 export const APP_CONTACT_EMAIL = 'tesfutilahun33@gmail.com';
 export const DEMO_RECORDING_ADMIN_EMAIL = 'tesfutilahun66@gmail.com';
 export const APP_TELEGRAM_HANDLE = 't.me/callanalyzer_eth';
@@ -17,6 +17,16 @@ export const APP_PRIVACY_NOTE =
   'Call logs, contacts, schedules, wishes, and notes stay strictly local on your device.';
 
 export const LATEST_RELEASE_NOTES = [
+  {
+    id: 'reminder-health',
+    title: 'Check your reminders',
+    detail: 'Check alarm access, send a test alert and choose your morning summary time. See upcoming callbacks above recent calls.',
+  },
+  {
+    id: 'calls-navigation',
+    title: 'Faster access to calls',
+    detail: 'Swipe a call for actions, open More for extra tools and compare spending across periods in Analytics.',
+  },
   {
     id: 'background-reminders',
     title: 'Reminders while the app is closed',

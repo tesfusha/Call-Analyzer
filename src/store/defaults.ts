@@ -51,7 +51,7 @@ export const DEFAULT_ALERT_TYPE_PREFS: AlertTypePrefs = {
   longGapCalls: true,
   longGapDays: 30,
   morningSummary: true,
-  morningSummaryHour: 2,
+  morningSummaryHour: 8,
   unansweredOutgoingReminderEnabled: true,
   unansweredOutgoingReminderDelayMinutes: 10,
   streakEncouragementEnabled: true,

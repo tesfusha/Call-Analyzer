@@ -1,3 +1,4 @@
+import { useReportRange } from './ReportRange';
 import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
@@ -48,7 +49,7 @@ import {
   contactStats,
   dailyBuckets,
   durationTrends,
-  filterByRange,
+  filterByRange, previousPeriod,
   heatmapBuckets,
   topByDuration,
   totalSpendEtb,
@@ -63,7 +64,7 @@ import {
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
 import { useCalls } from '@/src/store/CallsContext';
-import type { CallRecord, DateRangeFilter, TimeRange } from '@/src/types/call';
+import type { CallRecord, TimeRange } from '@/src/types/call';
 
 const CallWrappedModal = lazy(() =>
   import('@/src/components/CallWrappedModal').then((m) => ({
@@ -174,8 +175,7 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
   t,
   showNotice,
 }: AnalyticsTabProps & { isActive: boolean } & AnalyticsContextSlice) {
-  const [range, setRange] = useState<TimeRange>('all');
-  const [customRange, setCustomRange] = useState<DateRangeFilter>(null);
+  const { range, setRange, customRange, setCustomRange } = useReportRange();
   const [subTab, setSubTab] = useState<SubTab>('overview');
   const [openBreakdownSection, setOpenBreakdownSection] = useState<
     'most_callers' | 'missed_calls' | 'work_report' | null
@@ -245,10 +245,13 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
     };
   }, [exportMenuOpen]);
 
-  const scoped = useMemo(
-    () => filterByRange(calls, range, new Date(), customRange),
-    [calls, range, customRange],
-  );
+  const { scoped, previous } = useMemo(() => {
+    const now = new Date();
+    return {
+      scoped: filterByRange(calls, range, now, customRange),
+      previous: previousPeriod(calls, range, now, customRange),
+    };
+  }, [calls, range, customRange, isActive]);
   const breakdown = useMemo(
     () => computePeriodBreakdown(scoped, calls, contactProfiles),
     [scoped, calls, contactProfiles],
@@ -279,6 +282,7 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
     [scoped, contactProfiles],
   );
   const carriers = useMemo(() => carrierStats(scoped, tariffs), [scoped, tariffs]);
+  const previousSpend = useMemo(() => previous ? totalSpendEtb(previous, tariffs) : 0, [previous, tariffs]);
   const scopedSpend = useMemo(() => totalSpendEtb(scoped, tariffs), [scoped, tariffs]);
   const monthlySpend = useMemo(
     () => totalSpendEtb(filterByRange(calls, '30d'), tariffs),
@@ -531,7 +535,20 @@ const AnalyticsTabContent = memo(function AnalyticsTabContent({
             ))}
           </div>
 
-          {/* Top Caller & Longest Single Call ("Long minute") Spotlight */}
+          <section className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-slate-200 dark:border-white/10 p-4 space-y-2 text-sm">
+              <h3 className="font-semibold">{uiLang === 'am' ? 'የወጪ ማነፃፀሪያ' : 'Spending comparison'}</h3>
+              {previous === null ? <p>{uiLang === 'am' ? 'ለማነፃፀር ጊዜ ይምረጡ' : 'Choose a date range to compare with the previous period.'}</p>
+                : !previous.length ? <p>{uiLang === 'am' ? 'ቀደም ያሉ ጥሪዎች የሉም' : 'No calls recorded in the previous period.'}</p>
+                : <p className="tabular-nums">
+                  {uiLang === 'am' ? 'ያለፈው ጊዜ' : 'Previous period'} · {formatEtb(previousSpend)} · {previous.length} {uiLang === 'am' ? t('nav.calls') : previous.length === 1 ? 'call' : 'calls'}
+                  <br/>{uiLang === 'am' ? 'ልዩነት' : 'Change'} · {scopedSpend > previousSpend ? '+' : ''}{formatEtb(scopedSpend - previousSpend)} · {scoped.length > previous.length ? '+' : ''}{scoped.length - previous.length} {uiLang === 'am' ? t('nav.calls') : Math.abs(scoped.length - previous.length) === 1 ? 'call' : 'calls'}
+                </p>}
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                {uiLang === 'am' ? 'ግምታዊ ዋጋ' : 'Estimated at current rates'} · SIM 1 {tariffs.sim1RatePerMin} / SIM 2 {tariffs.sim2RatePerMin} ETB/min · {tariffs.billingMode}
+              </p>
+            </section>
+
+            {/* Top Caller & Longest Single Call ("Long minute") Spotlight */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"

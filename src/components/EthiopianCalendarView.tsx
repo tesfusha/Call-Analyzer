@@ -259,7 +259,7 @@ const EthiopianCalendarViewContent = memo(function EthiopianCalendarViewContent(
         <div className="lg:col-span-2 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 sm:p-5 space-y-4">
           {/* Month / Year Controls */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+              <div className="flex w-full min-w-0 items-center justify-between gap-1 sm:w-auto sm:gap-2">
               <button
                 type="button"
                 onClick={() => stepMonth(-1)}
@@ -268,6 +268,7 @@ const EthiopianCalendarViewContent = memo(function EthiopianCalendarViewContent(
               >
                 <ChevronLeft size={16} />
               </button>
+                <div className="min-w-0 flex-1 sm:flex-none">
               <CustomSelect
                 ariaLabel="Select Ethiopian month"
                 value={String(viewMonth)}
@@ -279,23 +280,24 @@ const EthiopianCalendarViewContent = memo(function EthiopianCalendarViewContent(
                 }))}
                 onChange={(val) => setViewMonth(Number(val))}
               />
+                </div>
               <div className="flex items-center rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]">
                 <button
                   type="button"
                   onClick={() => setViewYear((y) => y - 1)}
                   aria-label="Previous year"
-                  className="px-2.5 py-2 text-xs font-bold text-[#08246B] dark:text-white"
+                  className="px-1.5 sm:px-2.5 py-2 text-xs font-bold text-[#08246B] dark:text-white"
                 >
                   −
                 </button>
-                <span className="px-2 text-sm font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
+                <span className="px-0.5 sm:px-2 text-sm font-mono font-bold tabular-nums text-[#08246B] dark:text-white">
                   {grid.yearDisplay}
                 </span>
                 <button
                   type="button"
                   onClick={() => setViewYear((y) => y + 1)}
                   aria-label="Next year"
-                  className="px-2.5 py-2 text-xs font-bold text-[#08246B] dark:text-white"
+                  className="px-1.5 sm:px-2.5 py-2 text-xs font-bold text-[#08246B] dark:text-white"
                 >
                   +
                 </button>
@@ -318,8 +320,8 @@ const EthiopianCalendarViewContent = memo(function EthiopianCalendarViewContent(
           {/* Weekday Headers */}
           <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
             {grid.headers.map((head) => (
-              <div key={head} className="py-1 whitespace-nowrap">
-                {head}
+                  <div key={head} aria-label={head} title={head} className="py-1 min-w-0 text-xs whitespace-nowrap">
+                    {head.slice(0, 3)}
               </div>
             ))}
           </div>

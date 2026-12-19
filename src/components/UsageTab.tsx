@@ -1,3 +1,4 @@
+import { useReportRange } from './ReportRange';
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
@@ -54,7 +55,7 @@ import {
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
 import { useCalls } from '@/src/store/CallsContext';
-import type { CallDirection, CallRecord, DateRangeFilter, TimeRange } from '@/src/types/call';
+import type { CallDirection, CallRecord } from '@/src/types/call';
 
 type SimFilter = 'all' | 'SIM 1' | 'SIM 2';
 type DirectionFilter = 'all' | CallDirection;
@@ -168,8 +169,7 @@ const UsageTabContent = memo(function UsageTabContent({
 }: UsageTabProps & { isActive: boolean } & UsageContextSlice) {
   const prefersReducedMotion = useReducedMotion();
   const [activeCategory, setActiveCategory] = useState<UsageCategory>('sim');
-  const [range, setRange] = useState<TimeRange>('all');
-  const [customRange, setCustomRange] = useState<DateRangeFilter>(null);
+  const { range, setRange, customRange, setCustomRange } = useReportRange();
   const [simFilter, setSimFilter] = useState<SimFilter>('all');
   const [dirFilter, setDirFilter] = useState<DirectionFilter>('all');
   const [metric, setMetric] = useState<'duration' | 'count'>('duration');

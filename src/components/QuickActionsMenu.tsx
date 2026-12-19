@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/react';
 import {
   Car,
@@ -169,13 +169,9 @@ export const QuickActionsMenu = memo(function QuickActionsMenu({
 }) {
   const prefersReducedMotion = useReducedMotion();
   const [open, setOpen] = useState(false);
-  const [isScrolling, setIsScrolling] = useState(false);
-  const scrollTimerRef = useRef<number | null>(null);
-  const lastScrollYRef = useRef<number>(typeof window !== 'undefined' ? window.scrollY : 0);
 
   const handleClose = useCallback(() => setOpen(false), []);
   const handleToggle = useCallback(() => setOpen((prev) => !prev), []);
-  const handleClearScrolling = useCallback(() => setIsScrolling(false), []);
 
   useLockBodyScroll(open);
   useBackHandler({
@@ -186,37 +182,11 @@ export const QuickActionsMenu = memo(function QuickActionsMenu({
   });
 
   useEffect(() => {
-    if (!isActive) {
-      setOpen(false);
-      setIsScrolling(false);
-      return;
-    }
-    const handleScroll = () => {
-      const currentY = window.scrollY;
-      if (Math.abs(currentY - lastScrollYRef.current) <= 4) return;
-      lastScrollYRef.current = currentY;
-      setIsScrolling(true);
-      if (scrollTimerRef.current !== null) {
-        window.clearTimeout(scrollTimerRef.current);
-      }
-      scrollTimerRef.current = window.setTimeout(() => {
-        setIsScrolling(false);
-        scrollTimerRef.current = null;
-      }, 650);
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-      if (scrollTimerRef.current !== null) {
-        window.clearTimeout(scrollTimerRef.current);
-      }
-    };
+    if (!isActive) setOpen(false);
   }, [isActive]);
 
   useEffect(() => {
     if (!open) return;
-    setIsScrolling(false);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
@@ -383,7 +353,7 @@ export const QuickActionsMenu = memo(function QuickActionsMenu({
       )}
 
       {/* Bottom-Right Floating Anchor (FAB + Morph Card / Speed-Dial Stack) */}
-      <div className="fixed bottom-[calc(5rem+var(--ca-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40 flex flex-col items-end gap-2.5">
+      <div className={open ? 'fixed bottom-[calc(5rem+var(--ca-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40 flex flex-col items-end gap-2.5' : 'relative shrink-0'}>
         {/* STYLE 2: Morphing Floating Card */}
         {style === 'morph' && (
           <AnimatePresence>
@@ -585,18 +555,8 @@ export const QuickActionsMenu = memo(function QuickActionsMenu({
             type="button"
             onClick={() => {
               triggerHaptic('tap');
-              handleClearScrolling();
               handleToggle();
             }}
-            onMouseEnter={handleClearScrolling}
-            onFocus={handleClearScrolling}
-            animate={
-              isScrolling && !open
-                ? prefersReducedMotion
-                  ? { opacity: 0.35 }
-                  : { opacity: 0.3, scale: 0.88, y: 6 }
-                : { opacity: 1, scale: 1, y: 0 }
-            }
             transition={{
               duration: prefersReducedMotion ? 0.06 : 0.12,
               ease: [0.16, 1, 0.3, 1],

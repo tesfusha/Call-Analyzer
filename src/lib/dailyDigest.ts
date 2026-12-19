@@ -3,9 +3,9 @@ import type { CalendarLang, UpcomingHoliday } from '@/src/lib/ethiopianCalendar'
 import { isPhoneLikeName } from '@/src/lib/format';
 import type { CallRecord } from '@/src/types/call';
 
-export const DEFAULT_MORNING_SUMMARY_HOUR = 2;
+export const DEFAULT_MORNING_SUMMARY_HOUR = 8;
 export const DEFAULT_HOLIDAY_NOTIFICATION_HOUR = 7;
-export const MIN_MORNING_SUMMARY_HOUR = 2;
+export const MIN_MORNING_SUMMARY_HOUR = 5;
 export const MAX_MORNING_SUMMARY_HOUR = 12;
 
 export type YesterdayCallSummary = {
@@ -31,7 +31,8 @@ export type HolidayUserGreeting = {
 
 export function clampMorningSummaryHour(hour: unknown): number {
   const n = Number(hour);
-  if (!Number.isFinite(n)) return DEFAULT_MORNING_SUMMARY_HOUR;
+  // Earlier builds wrote 2 even when the user had never chosen a time.
+  if (!Number.isFinite(n) || n < MIN_MORNING_SUMMARY_HOUR) return DEFAULT_MORNING_SUMMARY_HOUR;
   return Math.max(
     MIN_MORNING_SUMMARY_HOUR,
     Math.min(MAX_MORNING_SUMMARY_HOUR, Math.round(n)),

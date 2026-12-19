@@ -170,11 +170,11 @@ test('morning and holiday trigger timestamps schedule accurately', () => {
   assert.equal(holidayTrigger.getDate(), 11);
   assert.equal(holidayTrigger.getHours(), 8);
 
-  assert.equal(clampMorningSummaryHour(0), 2);
-  assert.equal(clampMorningSummaryHour(2), 2);
+  assert.equal(clampMorningSummaryHour(0), 8);
+  assert.equal(clampMorningSummaryHour(2), 8);
   assert.equal(clampMorningSummaryHour(22), 12);
-  assert.equal(clampMorningSummaryHour(undefined), 2);
-  assert.equal(formatMorningHourLabel(2), '2:00 AM');
+  assert.equal(clampMorningSummaryHour(undefined), 8);
+  assert.equal(formatMorningHourLabel(2), '8:00 AM');
   assert.equal(formatMorningHourLabel(7), '7:00 AM');
   assert.equal(formatMorningHourLabel(8), '8:00 AM');
   assert.equal(formatMorningHourLabel(12), '12:00 PM');
@@ -218,5 +218,25 @@ test('backup import preserves and clamps morningSummary alert settings', () => {
   });
   const parsedDefault = parseBackupImport(defaultPayload);
   assert.equal(parsedDefault.settings?.alertTypePrefs?.morningSummary, true);
-  assert.equal(parsedDefault.settings?.alertTypePrefs?.morningSummaryHour, 2);
+  assert.equal(parsedDefault.settings?.alertTypePrefs?.morningSummaryHour, 8);
+});
+
+test('morning preferences migrate legacy 2 AM and preserve selected hours', async () => {
+  const { sanitizeAlertTypePrefs } = await import('../src/store/sanitizers');
+  for (const hour of [undefined, 2, 5, 7, 8, 10, 12]) {
+    const prefs = sanitizeAlertTypePrefs({ morningSummaryHour: hour });
+    assert.equal(prefs.morningSummaryHour, hour && hour >= 5 ? hour : 8);
+  }
+});
+
+test('period comparisons exclude current calls and handle custom and open ranges', async () => {
+  const { previousPeriod } = await import('../src/lib/stats');
+  const now = new Date(2026, 11, 18, 11);
+  const calls = [2, 4, 11, 16, 17, 18].map(day => makeCall({
+    id: String(day), timestamp: new Date(2026, 11, day, 11).getTime(),
+  }));
+  assert.deepEqual(previousPeriod(calls, '7d', now, null)?.map(c=>c.id), ['4']);
+  assert.deepEqual(previousPeriod(calls, 'yesterday', now, null)?.map(c=>c.id), ['16']);
+  assert.deepEqual(previousPeriod(calls, 'custom', now, { start:'2026-12-17', end:'2026-12-18' })?.map(c=>c.id), ['16']);
+  assert.equal(previousPeriod(calls, 'all', now, null), null);
 });

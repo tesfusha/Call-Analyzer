@@ -1,3 +1,4 @@
+import { clampMorningSummaryHour } from '../lib/dailyDigest';
 import { getContactKey } from '@/src/lib/contacts';
 import { normaliseEthPhone } from '@/src/lib/ethiopia';
 import { computeScoreFromHistory, toEatDateString } from '@/src/lib/gamification';
@@ -750,9 +751,7 @@ function sanitiseImportedSettings(raw: unknown): BackupSettingsSnapshot | null {
         ? Math.max(7, Math.min(180, Math.round(rawGap)))
         : 30,
       morningSummary: typeof a.morningSummary === 'boolean' ? a.morningSummary : true,
-      morningSummaryHour: Number.isFinite(rawMorningHour)
-        ? Math.max(2, Math.min(12, Math.round(rawMorningHour)))
-        : 2,
+      morningSummaryHour: clampMorningSummaryHour(rawMorningHour),
       unansweredOutgoingReminderEnabled:
         typeof a.unansweredOutgoingReminderEnabled === 'boolean'
           ? a.unansweredOutgoingReminderEnabled

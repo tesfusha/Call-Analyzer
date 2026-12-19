@@ -42,6 +42,34 @@ export function filterByRange(
   return calls.filter((call) => call.timestamp >= cutoff);
 }
 
+// Rolling ranges use the same cut-off as filterByRange. Calendar ranges
+// compare whole local days, except today which compares elapsed time.
+export function previousPeriod(calls: CallRecord[], range: TimeRange, now: Date, custom: DateRangeFilter) {
+  if (range === 'all') return null;
+  let start: number;
+  let end: number;
+  if (range === 'today' || range === 'yesterday') {
+    const offset = range === 'today' ? 1 : 2;
+    start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset).getTime();
+    const before = new Date(now);
+    before.setDate(now.getDate() - 1);
+    if (range === 'yesterday') before.setHours(0, 0, 0, 0);
+    end = before.getTime();
+  } else if (range === 'custom') {
+    if (!custom?.start || !custom.end || custom.end < custom.start) return null;
+    const first = new Date(custom.start + 'T00:00:00');
+    end = first.getTime();
+    const days = 1 + (Date.parse(custom.end) - Date.parse(custom.start)) / MS_PER_DAY;
+    first.setDate(first.getDate() - days);
+    start = first.getTime();
+  } else {
+    const duration = (range === '7d' ? 7 : range === '30d' ? 30 : range === '90d' ? 90 : 365) * MS_PER_DAY;
+    end = now.getTime() - duration;
+    start = end - duration;
+  }
+  return calls.filter(c => c.timestamp >= start && c.timestamp < end);
+}
+
 export type Totals = {
   totalCalls: number;
   totalDuration: number;

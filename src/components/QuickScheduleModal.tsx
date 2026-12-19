@@ -1,3 +1,4 @@
+import { ReminderStatus } from './NotificationHealth';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -31,7 +32,7 @@ export function QuickScheduleModal({
   onClose: () => void;
 }) {
   const {
-    contacts,
+    contacts, isGuest, openAuthPrompt,
     scheduleCall,
     showNotice,
     notificationsEnabled,
@@ -113,6 +114,11 @@ export function QuickScheduleModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isGuest) {
+      onClose();
+      openAuthPrompt('signin', 'Sign in to schedule calls.');
+      return;
+    }
     if (!targetNumber) {
       showNotice('Pick a contact or enter a phone number.');
       return;
@@ -170,7 +176,7 @@ export function QuickScheduleModal({
                     Schedule Call
                   </h2>
                   <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Pick who and when — takes 2 taps
+                    Choose a contact and time
                   </p>
                 </div>
               </div>
@@ -199,7 +205,7 @@ export function QuickScheduleModal({
                         ? 'Notifications are off — reminders stay silent while closed.'
                         : nativeAlarmReliability.exactAlarm !== 'granted'
                           ? 'Allow Alarms & reminders so closed-app alerts ring on time.'
-                          : `Allow Unrestricted battery on ${nativeAlarmReliability.oemFamily} so background alarms stay active.`}
+                          : `Battery optimization is on. If reminders are late, check your ${nativeAlarmReliability.oemFamily} settings.`}
                     </p>
                   </div>
                   <button
@@ -332,6 +338,7 @@ export function QuickScheduleModal({
                 <span className="block text-xs font-semibold text-[#08246B] dark:text-white">
                   When
                 </span>
+                <ReminderStatus number={targetNumber} compact />
                 <SimpleScheduleTimePicker
                   value={scheduledAt}
                   onChange={setScheduledAt}

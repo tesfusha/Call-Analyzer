@@ -1,4 +1,6 @@
-import { memo } from 'react';
+import { memo, useRef, useState } from 'react';
+import { Ellipsis, Upload, X } from 'lucide-react';
+import { useBackHandler } from '@/src/lib/backNavigation';
 import type { LucideIcon } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { useScrollHideOnScroll } from '@/src/lib/useScrollDirection';
@@ -12,6 +14,7 @@ export interface MobileNavTabItem {
 
 interface MobileBottomNavProps {
   visibleTabs: MobileNavTabItem[];
+  amharic?: boolean;
   activeTab: TabKey;
   onSelectTab: (tab: TabKey) => void;
   onPrefetchTab?: (tab: TabKey) => void;
@@ -24,7 +27,91 @@ interface MobileBottomNavProps {
   unreadAdminSupportCount: number;
 }
 
-export const MobileBottomNav = memo(function MobileBottomNav({
+export const MobileBottomNav = memo(function MobileBottomNav(props: MobileBottomNavProps) {
+  const { visibleTabs, activeTab, onSelectTab, amharic } = props;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [opened, setOpened] = useState(false);
+  const secondary = visibleTabs.filter((t) => ['settings', 'admin', 'career'].includes(t.key));
+  const primary = visibleTabs.filter((t) => !secondary.includes(t));
+  const more = amharic ? 'ተጨማሪ' : 'More';
+  const close = () => dialog.current?.close();
+  useBackHandler({ id: 'mobile-more', active: opened, priority: 80, onBack: close });
+  return (
+    <>
+      <NavigationBar
+        {...props}
+        visibleTabs={[...primary, { key: 'settings', label: more, icon: Ellipsis }]}
+        activeTab={secondary.some((t) => t.key === activeTab) ? 'settings' : activeTab}
+        onSelectTab={(key) => {
+          if (key !== 'settings') return onSelectTab(key);
+          dialog.current?.showModal();
+          setOpened(true);
+        }}
+      />
+      <dialog
+        ref={dialog}
+        aria-label={more}
+        onClose={() => setOpened(false)}
+        onClick={(e) => {
+          if (e.target === dialog.current) close();
+        }}
+        className="m-auto mb-4 w-[92%] max-w-sm rounded-3xl bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white backdrop:bg-black/50"
+      >
+        <div className="p-4 ca-safe-pb">
+          <div className="flex items-center justify-between px-2">
+            <strong>{more}</strong>
+            <button
+              type="button"
+              aria-label={amharic ? 'ዝጋ' : 'Close'}
+              className="p-3"
+              onClick={close}
+            >
+              <X />
+            </button>
+          </div>
+          {secondary.map(({ key, icon: Icon, label }) => {
+            const unread =
+              key === 'career'
+                ? props.unreadCareerCount
+                : key === 'admin'
+                  ? props.unreadAdminSupportCount
+                  : 0;
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-current={activeTab === key ? 'page' : undefined}
+                className="flex items-center gap-3 min-h-14 w-full px-3 rounded-xl aria-[current]:bg-orange-500/15"
+                onClick={() => {
+                  close();
+                  onSelectTab(key);
+                }}
+              >
+                <Icon size={20} />
+                {label}
+                {unread > 0 && <b>{unread}</b>}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className="flex items-center min-h-14 gap-3 px-3 w-full"
+            onClick={() => {
+              close();
+              onSelectTab('calls');
+              window.dispatchEvent(new Event('ca-import-calls'));
+            }}
+          >
+            <Upload size={20} />
+            {amharic ? 'ጥሪዎችን አስገባ' : 'Import calls'}
+          </button>
+        </div>
+      </dialog>
+    </>
+  );
+});
+
+function NavigationBar({
   visibleTabs,
   activeTab,
   onSelectTab,
@@ -51,7 +138,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
     const showCareerUnreadBadge =
       tabKey === 'career' && unreadCareerCount > 0 && activeTab !== 'career';
     const showAdminUnreadBadge =
-      tabKey === 'admin' && adminUnreadTotal > 0 && activeTab !== 'admin';
+      (tabKey === 'admin' || tabKey === 'settings') && adminUnreadTotal > 0 && activeTab !== tabKey;
 
     if (showNewBadge) {
       return (
@@ -113,7 +200,9 @@ export const MobileBottomNav = memo(function MobileBottomNav({
                 onFocus={() => onPrefetchTab?.(tab.key)}
                 onClick={() => onSelectTab(tab.key)}
                 className={`relative h-14 min-w-0 px-0.5 flex flex-col items-center justify-center gap-1 rounded-xl select-none touch-manipulation transition-colors active:scale-[0.96] ${
-                  active ? 'text-[#FF6A00]' : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
+                  active
+                    ? 'text-[#FF6A00]'
+                    : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)]'
                 }`}
               >
                 {active && (
@@ -125,9 +214,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
                 {renderBadge(tab.key, false)}
                 <Icon size={18} className="shrink-0" />
                 <span
-                  className={`${
-                    visibleTabs.length === 6 ? 'text-[9px] tracking-tight' : 'text-[10px]'
-                  } font-semibold leading-none whitespace-nowrap truncate max-w-full`}
+                  className={`${'text-[11px]'} font-semibold leading-none whitespace-nowrap truncate max-w-full`}
                 >
                   {tab.label}
                 </span>
@@ -257,9 +344,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
                         : 'translate3d(0, 16px, 0) scale(0.8)',
                       opacity: hasVisibleLabels ? 1 : 0,
                     }}
-                    className={`pointer-events-none absolute inset-x-0.5 text-center ${
-                      visibleTabs.length === 6 ? 'text-[8.5px] tracking-tight' : 'text-[9.5px]'
-                    } font-semibold leading-none whitespace-nowrap truncate transition-[transform,opacity] ${durationClass} ease-[cubic-bezier(0.22,1,0.36,1)]`}
+                    className={`pointer-events-none absolute inset-x-0.5 text-center ${'text-[11px]'} font-semibold leading-none whitespace-nowrap truncate transition-[transform,opacity] ${durationClass} ease-[cubic-bezier(0.22,1,0.36,1)]`}
                   >
                     {tab.label}
                   </span>
@@ -271,4 +356,4 @@ export const MobileBottomNav = memo(function MobileBottomNav({
       </div>
     </nav>
   );
-});
+}

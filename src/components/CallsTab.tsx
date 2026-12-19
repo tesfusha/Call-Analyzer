@@ -1,3 +1,4 @@
+import { toDateTimeLocalValue, parseDateTimeLocalValue, validateScheduledTime } from '@/src/lib/schedule';
 import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -87,7 +88,7 @@ import {
   formatEthiopianShort,
   getHolidaysInGregorianYearOrUpcoming,
 } from '@/src/lib/ethiopianCalendar';
-import { formatCompactCount, formatDuration, formatTime, isPhoneLikeName } from '@/src/lib/format';
+import { formatCompactCount, formatDuration, formatTime, initials, isPhoneLikeName } from '@/src/lib/format';
 import { triggerHaptic } from '@/src/lib/haptics';
 import { buildImportPreview, parseBackupImport } from '@/src/lib/import';
 import {
@@ -167,7 +168,7 @@ function formatCallStatus(direction: CallDirection, isAm = false): string {
 }
 
 function callStatusTextClass(direction: CallDirection): string {
-  if (direction === 'missed') return 'text-[#EF4444] dark:text-[#F28B82] font-medium';
+  if (direction === 'missed') return 'text-[#BB2424] dark:text-[#F28B82] font-medium';
   if (direction === 'rejected' || direction === 'blocked') {
     return 'text-[#64748B] dark:text-[#94A3B8] font-medium';
   }
@@ -177,7 +178,7 @@ function callStatusTextClass(direction: CallDirection): string {
 
 type CallsTabProps = {
   isActive?: boolean;
-  onSelectCall: (call: CallRecord) => void;
+  onSelectCall: (call: CallRecord, mode?: 'details' | 'schedule') => void;
   onSelectContact: (number: string) => void;
   onCallBack: (number: string) => void;
   onOpenReminders: () => void;
@@ -248,7 +249,7 @@ const CallsTabContent = memo(function CallsTabContent({
     syncPhoneCalls,
     scheduleCall,
     completeScheduledCall,
-    snoozeScheduledCall,
+    snoozeScheduledCall, removeScheduledCall,
     dismissMissedCall,
     effectiveStreaks,
     score,
@@ -685,17 +686,38 @@ const CallsTabContent = memo(function CallsTabContent({
     setUssdOpen(true);
   };
 
-  const triggerCallImport = () => {
+  const triggerCallImport = useCallback(() => {
     if (isGuest || !activeAccount) {
       openAuthPrompt('signin', 'Login or create an account to import your own call history.');
       return;
     }
     fileInputRef.current?.click();
-  };
+  }, [isGuest, activeAccount, openAuthPrompt]);
 
+  const openScheduler = useCallback(() => {
+    if (isGuest || !activeAccount) {
+      openAuthPrompt('signin', 'Sign in to save a scheduled call.');
+      return;
+    }
+    setQuickScheduleOpen(true);
+  }, [isGuest, activeAccount, openAuthPrompt]);
+  useEffect(() => {
+    window.addEventListener('ca-import-calls', triggerCallImport);
+    return () => window.removeEventListener('ca-import-calls', triggerCallImport);
+  }, [triggerCallImport]);
+  const [swiped, setSwiped] = useState<string | null>(null);
+  const swipeStart = useRef<{x:number; y:number} | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [editTime, setEditTime] = useState('');
+  const next = pendingScheduled.find(s => !s.notifiedAt && s.scheduledFor > Date.now());
+  const am = uiLang === 'am';
+  useBackHandler({
+    id: 'calls-row-actions', active: isActive && Boolean(swiped || editing), priority: 32,
+    onBack: () => { setSwiped(null); setEditing(null); },
+  });
   const quickActionsHandlers = useMemo<QuickActionsHandlers>(
     () => ({
-      onScheduleCall: () => setQuickScheduleOpen(true),
+      onScheduleCall: openScheduler,
       onOpenAnalytics,
       onOpenReminders,
       onOpenEmergency: () => {
@@ -710,12 +732,49 @@ const CallsTabContent = memo(function CallsTabContent({
         setRideDeliveryOpen(true);
       },
     }),
-    [onOpenAnalytics, onOpenReminders],
+    [onOpenAnalytics, onOpenReminders, openScheduler],
   );
 
   return (
     <div className="relative pb-16 md:pb-14">
-      <div className="space-y-5">
+      <div className="space-y-3">
+        <div className="sticky top-[calc(57px+var(--ca-inset-top))] md:top-12 z-[41] flex gap-2 items-center py-1 bg-[#F5F7FA] dark:bg-[var(--dark-canvas)]">
+          <button type="button" onClick={openScheduler}
+            className="flex-1 flex justify-center items-center gap-2 min-h-12 rounded-2xl bg-[#08246B] dark:bg-[#FF8738] text-white dark:text-slate-950 font-semibold text-sm">
+            <Clock size={18}/>{am ? 'ጥሪ ያቅዱ' : 'Schedule Call'}
+          </button>
+          {quickActionsStyle !== 'top-strip' && <QuickActionsMenu
+            style={quickActionsStyle} isActive={isActive} handlers={quickActionsHandlers} />}
+        </div>
+        {next && <section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[var(--dark-surface)] px-4 py-3 text-sm">
+          <div className="flex flex-wrap justify-between gap-x-3 items-center">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-[#A44200] dark:text-orange-300">{am ? 'ቀጣይ ጥሪ' : 'Next callback'} · {new Date(next.scheduledFor).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</p>
+              <p className="font-bold truncate">{formatDisplayNameOrPhone(next.name, next.number)}</p>
+            </div>
+            <button type="button" className="px-3 min-h-12 font-semibold" aria-expanded={editing === next.id}
+              onClick={() => {setEditing(editing === next.id ? null : next.id);setEditTime(toDateTimeLocalValue(next.scheduledFor));}}>
+              {editing === next.id ? (am ? 'ዝጋ' : 'Close') : (am ? 'አስተካክል' : 'Edit')}
+            </button>
+          </div>
+          {editing === next.id && <div className="space-y-2 pt-2">
+            <input type="datetime-local" className="w-full min-w-0 rounded-xl p-3 bg-slate-100 dark:bg-slate-800"
+              aria-label="New callback time" value={editTime} onChange={e=>setEditTime(e.target.value)} />
+            <div className="flex flex-wrap justify-between gap-2">
+              <button type="button" className="min-h-12 text-red-700 dark:text-red-300" onClick={()=>{
+                if (window.confirm(am ? 'ማስታወሻው ይሰረዝ?' : 'Cancel this callback reminder?')) {
+                  removeScheduledCall(next.id); setEditing(null);
+                }
+              }}>{am ? 'ሰርዝ' : 'Cancel reminder'}</button>
+              <button type="button" className="min-h-12 font-bold" onClick={()=>{
+                const valid=validateScheduledTime(parseDateTimeLocalValue(editTime));
+                if (valid.ok === false) return showNotice(valid.reason, 'warning');
+                snoozeScheduledCall(next.id, 0, valid.scheduledFor);
+                setEditing(null);
+              }}>{am ? 'አስቀምጥ' : 'Update time'}</button>
+            </div>
+          </div>}
+        </section>}
       <input
         ref={fileInputRef}
         type="file"
@@ -767,7 +826,8 @@ const CallsTabContent = memo(function CallsTabContent({
           ? formatDisplayNameOrPhone(encouragedContact.displayName, encouragedContact.number)
           : '';
         return (
-          <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-4 py-3 space-y-3">
+              <details className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-4 space-y-3 open:pb-3">
+                <summary className="cursor-pointer text-sm font-semibold py-3.5">{am ? 'ውጤት እና ተከታታይ ቀናት' : 'Score & streaks'} · {effectiveStreaks.currentStreak}d</summary>
             {/* Top row: Day streaks | Trophy + General Points */}
             <div className="grid grid-cols-2 gap-3 sm:gap-5 min-w-0">
               <div className="flex items-center gap-2 min-w-0">
@@ -974,14 +1034,14 @@ const CallsTabContent = memo(function CallsTabContent({
                 <ChevronRight size={14} />
               </button>
             </div>
-          </div>
+              </details>
         );
       })()}
 
       {quickActionsStyle === 'top-strip' && (
         <QuickActionsTopStrip
           handlers={{
-            onScheduleCall: () => setQuickScheduleOpen(true),
+              onScheduleCall: openScheduler,
             onOpenAnalytics,
             onOpenReminders,
             onOpenEmergency: () => openUssdModal('emergency'),
@@ -1000,14 +1060,14 @@ const CallsTabContent = memo(function CallsTabContent({
           ref={callsControlsRef}
           className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3"
         >
-          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
             {/* Left: All Calls + Orange Compact Count Pill (e.g. 2.2K) */}
             <div className="relative min-w-0">
               <button
                 type="button"
                 aria-expanded={categoryMenuOpen}
                 aria-haspopup="listbox"
-                aria-label="Calls view filter"
+                title={activeCategoryOption.label}
                 onClick={() => {
                   triggerHaptic('tap');
                   setCategoryMenuOpen((prev) => !prev);
@@ -1075,7 +1135,7 @@ const CallsTabContent = memo(function CallsTabContent({
             </div>
 
             {/* Right: Compact single-baseline icon-pill buttons */}
-            <div className="flex items-center gap-1 shrink-0">
+              <div className="flex flex-wrap gap-1 items-center justify-end">
               {activeCategory === 'log' && (
                 <button
                   type="button"
@@ -1092,7 +1152,7 @@ const CallsTabContent = memo(function CallsTabContent({
                   aria-expanded={searchOpen || Boolean(query)}
                   aria-label={uiLang === 'am' ? 'ስልክ ቁጥር፣ ስም ወይም መለያ ፈልግ' : 'Search phone numbers, names, and tags'}
                   title={uiLang === 'am' ? 'ስልክ ቁጥር፣ ስም ወይም መለያ ፈልግ' : 'Search phone no., names & tags'}
-                  className={`h-8 px-1.5 sm:px-2 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                  className={`min-h-12 px-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
                     searchOpen || query.trim().length > 0
                       ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
                       : 'bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]/60'
@@ -1112,7 +1172,7 @@ const CallsTabContent = memo(function CallsTabContent({
                   }}
                   aria-expanded={filtersOpen}
                   aria-controls="calls-filter-drawer"
-                  className={`h-8 px-1.5 sm:px-2 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                  className={`min-h-12 px-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
                     filtersOpen || activeFilterCount > 0
                       ? 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 border-[#FF6A00] text-[#FF6A00]'
                       : 'bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] border-[#DDE4EA] dark:border-[var(--dark-border)] text-[#08246B] dark:text-white hover:border-[#FF6A00]/60'
@@ -1137,7 +1197,7 @@ const CallsTabContent = memo(function CallsTabContent({
                     void syncPhoneCalls({ fullResync: true }).finally(() => setSyncingPhone(false));
                   }}
                   aria-label={syncingPhone ? t('common.syncing') : t('calls.syncCalls')}
-                  className="h-8 px-1.5 sm:px-2 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]/60 disabled:opacity-50 inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                  className="min-h-12 min-w-12 justify-center px-2 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]/60 disabled:opacity-50 inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                 >
                   <RefreshCw
                     size={12}
@@ -1147,10 +1207,10 @@ const CallsTabContent = memo(function CallsTabContent({
                 </button>
               )}
 
-              <button
+                <button
                 type="button"
                 onClick={triggerCallImport}
-                className="h-8 px-1.5 sm:px-2 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]/60 inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                className="hidden md:inline-flex min-h-12 px-1.5 sm:px-2 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]/60 items-center gap-1 whitespace-nowrap transition-colors"
               >
                 <Upload size={12} className="shrink-0" />
                 <span>{uiLang === 'am' ? 'አስገባ' : 'Import'}</span>
@@ -1163,7 +1223,8 @@ const CallsTabContent = memo(function CallsTabContent({
               {/* Expandable Search Bar (toggled from Search pill) */}
               <div
                 data-open={searchOpen || query.trim().length > 0 ? 'true' : 'false'}
-                aria-hidden={!(searchOpen || query.trim().length > 0)}
+                  inert={!(searchOpen || query.trim().length > 0)}
+                  aria-hidden={!(searchOpen || query.trim().length > 0)}
                 className="ca-accordion-grid"
               >
                 <div className="ca-accordion-inner">
@@ -1286,6 +1347,7 @@ const CallsTabContent = memo(function CallsTabContent({
                 <div
                   id="calls-filter-drawer"
                   data-open={filtersOpen ? 'true' : 'false'}
+                  inert={!filtersOpen}
                   aria-hidden={!filtersOpen}
                   className="ca-accordion-grid"
                 >
@@ -1518,13 +1580,23 @@ const CallsTabContent = memo(function CallsTabContent({
                         );
 
                         return (
-                          <div key={cluster.id}>
+                      <div key={cluster.id} className="touch-pan-y touch-pinch-zoom" onTouchStart={e => {
+                        const t = e.touches[0];
+                        swipeStart.current = e.touches.length === 1 ? { x:t.clientX, y:t.clientY } : null;
+                      }} onTouchCancel={() => {swipeStart.current = null;}} onTouchEnd={e => {
+                        const start = swipeStart.current;
+                        swipeStart.current = null;
+                        if (!start) return;
+                        const dx=e.changedTouches[0].clientX-start.x, dy=e.changedTouches[0].clientY-start.y;
+                        if (Math.abs(dx) < 60 || Math.abs(dx) < 2*Math.abs(dy)) return;
+                        setSwiped(dx < 0 ? cluster.id : null);
+                      }}>
                             <div className="flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-3 hover:bg-[#EEF2F6]/60 dark:hover:bg-[var(--dark-elevated-60)] transition-colors">
                               <button
                                 type="button"
                                 onClick={() => onSelectContact(call.number)}
-                                aria-label={`Open ${displayName} contact card`}
-                                className="rounded-full shrink-0 hover:ring-2 hover:ring-[#FF6A00] transition-shadow"
+                                aria-label={`${initials(hasSavedName ? savedName : undefined, call.number)} · ${displayName} · ${am ? 'እውቂያ' : 'Open contact'}`}
+                                className="rounded-full shrink-0 min-h-12 min-w-12 grid place-items-center hover:ring-2 hover:ring-[#FF6A00] transition-shadow"
                               >
                                 <ContactAvatar
                                   name={hasSavedName ? savedName : undefined}
@@ -1668,6 +1740,11 @@ const CallsTabContent = memo(function CallsTabContent({
                                 </button>
                               </div>
                             </div>
+                        {swiped === cluster.id && <div className="grid grid-cols-3 bg-slate-100 dark:bg-white/5 text-sm font-semibold">
+                          <button type="button" className="min-h-12" onClick={()=>{setSwiped(null);onCallBack(call.number);}}>{am?'ይደውሉ':'Call'}</button>
+                          <button type="button" className="min-h-12" onClick={()=>{setSwiped(null);if (isGuest) openScheduler(); else onSelectCall(call,'schedule');}}>{am?'ያቅዱ':'Schedule'}</button>
+                          <button type="button" className="min-h-12" onClick={()=>{setSwiped(null);onSelectCall(call);}}>{am?'ማስታወሻ':'Note'}</button>
+                        </div>}
 
                             {/* Expanded consecutive calls in group */}
                             <AnimatePresence initial={false}>
@@ -1751,7 +1828,7 @@ const CallsTabContent = memo(function CallsTabContent({
 
                 {totalClusterCount > 0 && (
                   <motion.div
-                    initial={prefersReducedMotion ? false : { opacity: 0.45, y: 12, scale: 0.97 }}
+                    initial={prefersReducedMotion ? false : { y: 12, scale: 0.97 }}
                     whileInView={{ opacity: 1, y: 0, scale: 1 }}
                     viewport={{ once: false, amount: 0.25 }}
                     transition={{ type: 'spring', stiffness: 360, damping: 24 }}
@@ -2265,7 +2342,7 @@ const CallsTabContent = memo(function CallsTabContent({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setQuickScheduleOpen(true)}
+                onClick={openScheduler}
                   className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white whitespace-nowrap"
                 >
                   Schedule New Call
@@ -2385,7 +2462,7 @@ const CallsTabContent = memo(function CallsTabContent({
                 type="button"
                 onClick={() => {
                   triggerHaptic('tap');
-                  setQuickScheduleOpen(true);
+                  openScheduler();
                 }}
                 className="min-h-[48px] px-3.5 py-3 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] flex items-center gap-2.5 text-left transition-colors"
               >
@@ -2649,13 +2726,6 @@ const CallsTabContent = memo(function CallsTabContent({
       </CategoryPanel>
       </div>
 
-      {quickActionsStyle !== 'top-strip' && (
-        <QuickActionsMenu
-          style={quickActionsStyle}
-          isActive={isActive}
-          handlers={quickActionsHandlers}
-        />
-      )}
 
       <QuickReplyModal
         target={quickReplyTarget}

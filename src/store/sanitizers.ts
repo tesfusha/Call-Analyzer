@@ -1,3 +1,4 @@
+import { clampMorningSummaryHour } from '../lib/dailyDigest';
 import { decodeIfQuotedPrintableText } from '@/src/lib/contacts';
 import { formatCarrierShort, type TariffConfig } from '@/src/lib/ethiopia';
 import { clampStr } from '@/src/lib/firebase';
@@ -162,7 +163,7 @@ export function sanitizeReminderPrefs(r: Partial<ReminderPrefs> | undefined): Re
 
 export function sanitizeAlertTypePrefs(a: Partial<AlertTypePrefs> | undefined): AlertTypePrefs {
   const longGapDays = DEFAULT_ALERT_TYPE_PREFS.longGapDays ?? 30;
-  const morningSummaryHour = DEFAULT_ALERT_TYPE_PREFS.morningSummaryHour ?? 2;
+  const morningSummaryHour = clampMorningSummaryHour(a?.morningSummaryHour);
   const rawOutgoingDelay = Number(a?.unansweredOutgoingReminderDelayMinutes);
   const unansweredOutgoingReminderDelayMinutes: 5 | 10 | 15 | 30 =
     rawOutgoingDelay === 5

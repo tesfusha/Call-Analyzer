@@ -1,7 +1,7 @@
 {
-  "versionCode": 25,
-  "versionName": "1.0.11",
-  "apkUrl": "https://github.com/tesfusha/Call-Analyzer/releases/download/v1.0.11/call-analyzer-eth-1.0.11.apk",
-  "notes": "Call Analyzer - ETH v1.0.11 (Build 25) improves Android background reminders, missed-call retries and Google Sign-In.",
+  "versionCode": 26,
+  "versionName": "1.0.12",
+  "apkUrl": "https://github.com/tesfusha/Call-Analyzer/releases/download/v1.0.12/call-analyzer-eth-1.0.12.apk",
+  "notes": "Call Analyzer - ETH v1.0.12 (Build 26) adds notification health, adjustable morning summaries, faster callback scheduling and spending comparisons.",
   "mandatory": false
 }

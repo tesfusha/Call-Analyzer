@@ -1,3 +1,4 @@
+import { ReminderStatus } from './NotificationHealth';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -32,7 +33,7 @@ import type { CallPatch, CallRecord } from '@/src/types/call';
 type CallModalCategory = 'details' | 'schedule';
 
 export function CallDetailModal({
-  call,
+  call, initialCategory = 'details',
   isFavorite,
   onToggleFavorite,
   onClose,
@@ -42,6 +43,7 @@ export function CallDetailModal({
   onOpenContact,
 }: {
   call: CallRecord | null;
+  initialCategory?: CallModalCategory;
   isFavorite: boolean;
   onToggleFavorite: () => void;
   onClose: () => void;
@@ -51,7 +53,7 @@ export function CallDetailModal({
   onOpenContact: (number: string) => void;
 }) {
   const {
-    contacts,
+    contacts, isGuest, openAuthPrompt,
     tariffs,
     simLabels,
     availableTags,
@@ -76,7 +78,7 @@ export function CallDetailModal({
   useEffect(() => {
     if (!call) return;
     const contactProfile = contacts[getContactKey(call.number)];
-    setActiveCategory('details');
+    setActiveCategory(initialCategory);
     setName(call.name ?? '');
     setNote(call.note ?? '');
     setTag(call.tag?.trim() || contactProfile?.tag?.trim() || '');
@@ -84,7 +86,7 @@ export function CallDetailModal({
     setConfirmDelete(false);
     setScheduleAt(toDateTimeLocalValue(Date.now() + 60 * 60_000));
     setScheduleNote(call.direction === 'missed' ? 'Return missed call' : '');
-  }, [call, contacts]);
+  }, [call, contacts, initialCategory]);
 
   useEffect(() => {
     if (!call || activeCategory !== 'schedule') return;
@@ -415,7 +417,8 @@ export function CallDetailModal({
                 </span>
               </div>
 
-              <SimpleScheduleTimePicker
+                    <ReminderStatus number={call.number} />
+                    <SimpleScheduleTimePicker
                 value={scheduleAt}
                 onChange={setScheduleAt}
                 variant="surface"
@@ -435,7 +438,12 @@ export function CallDetailModal({
               <button
                 type="button"
                 onClick={() => {
-                  const parsed = parseDateTimeLocalValue(scheduleAt);
+                        if (isGuest) {
+                          onClose();
+                          openAuthPrompt('signin', 'Sign in to save a callback.');
+                          return;
+                        }
+                        const parsed = parseDateTimeLocalValue(scheduleAt);
                   const checked = validateScheduledTime(parsed);
                   if (checked.ok === false) {
                     showNotice(checked.reason, 'warning');
@@ -455,14 +463,14 @@ export function CallDetailModal({
                 }}
                 className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-white text-xs font-semibold whitespace-nowrap"
               >
-                Schedule Call
+                {isGuest ? 'Sign in to schedule' : 'Schedule Call'}
               </button>
             </div>
           )}
         </CategoryPanel>
             </div>
 
-            {/* Pinned Footer Actions */}
+          {activeCategory === 'details' && (
             <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-5 pt-3.5 pb-[calc(0.875rem+var(--ca-inset-bottom))] sm:pb-3.5 border-t border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/80 dark:bg-[var(--dark-canvas)]/70">
               {!confirmDelete ? (
                 <button
@@ -514,7 +522,7 @@ export function CallDetailModal({
                   Save
                 </button>
               </div>
-            </div>
+          </div>)}
           </motion.div>
         </motion.div>
       )}
