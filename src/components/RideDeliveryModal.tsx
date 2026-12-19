@@ -1,3 +1,5 @@
+import { serviceMatches } from '@/src/lib/serviceSearch';
+import { Bike } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -28,6 +30,10 @@ const FILTER_META: Record<RideDeliveryFilter, { title: string; description: stri
     title: 'Food Delivery Hotlines',
     description: 'Restaurant, grocery & pharmacy delivery lines',
   },
+  motors: {
+    title: 'Motors',
+    description: 'Motorbike taxis, couriers and electric motorcycles',
+  },
   courier: {
     title: 'Package & Express Delivery',
     description: 'Addis & nationwide parcel delivery numbers',
@@ -35,6 +41,7 @@ const FILTER_META: Record<RideDeliveryFilter, { title: string; description: stri
 };
 
 function RideDeliveryIcon({ category }: { category: RideDeliveryCategory }) {
+  if (category === 'motors') return <Bike size={16} />;
   if (category === 'food') return <UtensilsCrossed size={15} />;
   if (category === 'courier') return <Package size={15} />;
   return <Car size={15} />;
@@ -49,13 +56,14 @@ function rideCategoryIconTone(category: RideDeliveryCategory): string {
 export function RideDeliveryModal({
   open,
   onClose,
-  initialFilter = 'all',
+  initialFilter = 'ride',
 }: {
   open: boolean;
   onClose: () => void;
   initialFilter?: RideDeliveryFilter;
 }) {
-  const { showNotice } = useCalls();
+  const { showNotice, uiLang } = useCalls();
+  const am = uiLang === 'am';
   useLockBodyScroll(open);
   useBackHandler({
     id: 'ride-delivery-modal',
@@ -67,11 +75,13 @@ export function RideDeliveryModal({
   const bodyScrollRef = useRef<HTMLDivElement>(null);
   const [activeFilter, setActiveFilter] = useState<RideDeliveryFilter>(initialFilter);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     if (open) {
       setActiveFilter(initialFilter);
       setExpandedId(null);
+      setQuery('');
     }
   }, [open, initialFilter]);
 
@@ -88,7 +98,7 @@ export function RideDeliveryModal({
     if (bodyScrollRef.current) {
       bodyScrollRef.current.scrollTop = 0;
     }
-  }, [activeFilter, open]);
+  }, [activeFilter, query, open]);
 
   const categories: Array<CategoryItem<RideDeliveryFilter>> = [
     { key: 'all', label: 'All', icon: Layers, count: ETHIOPIAN_RIDE_SHORT_CALLS.length },
@@ -98,6 +108,7 @@ export function RideDeliveryModal({
       icon: Car,
       count: ETHIOPIAN_RIDE_SHORT_CALLS.filter((i) => i.category === 'ride').length,
     },
+    { key: 'motors', label: 'Motors', icon: Bike, count: ETHIOPIAN_RIDE_SHORT_CALLS.filter(i => i.category === 'motors').length },
     {
       key: 'food',
       label: 'Food',
@@ -122,10 +133,12 @@ export function RideDeliveryModal({
   };
 
   const activeMeta = FILTER_META[activeFilter];
-  const visibleGroups =
-    activeFilter === 'all'
-      ? RIDE_DELIVERY_CATEGORIES
-      : RIDE_DELIVERY_CATEGORIES.filter((c) => c.key === activeFilter);
+  const results = ETHIOPIAN_RIDE_SHORT_CALLS.filter(item =>
+    (activeFilter === 'all' || item.category === activeFilter) &&
+    serviceMatches(query, item.label, item.amharicLabel, item.number, item.alternateCode,
+      item.email, item.description, item.serviceLabel, item.hours, item.category, ...item.directPhones));
+  const visibleGroups = RIDE_DELIVERY_CATEGORIES.filter(group =>
+    results.some(item => item.category === group.key));
 
   const modalContent = (
     <AnimatePresence>
@@ -152,7 +165,7 @@ export function RideDeliveryModal({
             aria-label="Ethiopian Ride and Delivery Directory"
           >
             {/* Pinned Header + Top Options (All / Ride / Food / Package) */}
-            <div className="shrink-0 p-5 pb-3.5 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3.5">
+          <div className="shrink-0 px-4 pt-4 pb-3 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-2">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
@@ -160,7 +173,7 @@ export function RideDeliveryModal({
                   </div>
                   <div className="min-w-0">
                     <h2 className="text-base font-semibold text-[#08246B] dark:text-white leading-snug">
-                      Ride &amp; Delivery
+                {am ? 'ትራንስፖርት እና ዴሊቨሪ' : 'Rides, Motors & Delivery'}
                     </h2>
                     <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                       {activeMeta.description}
@@ -177,14 +190,15 @@ export function RideDeliveryModal({
                 </button>
               </div>
 
-              <CategoryTabs
-                items={categories}
-                activeKey={activeFilter}
-                onChange={setActiveFilter}
-                ariaLabel="Ride and delivery categories"
-                variant="inset"
-                showIcons
-              />
+            <input type="search" value={query} onChange={e => {setQuery(e.target.value);setExpandedId(null);}}
+              placeholder={am ? 'ስም ወይም ስልክ ይፈልጉ' : 'Search by name or number'}
+              aria-label="Search transport services" className="min-h-11 px-3 w-full rounded-xl bg-slate-100 dark:bg-white/10 text-sm" />
+            <CategoryTabs items={categories.map(item => ({ key: item.key, label: am ? ({
+              all: 'ሁሉም', ride: 'ታክሲ', motors: 'ሞተር', food: 'ምግብ', courier: 'ዕቃ'
+            })[item.key] : item.label }))}
+              activeKey={activeFilter}
+              onChange={key => {setActiveFilter(key); setExpandedId(null); setQuery('');}}
+              ariaLabel="Ride and delivery categories" variant="inset" />
             </div>
 
             {/* Dedicated Scrollable Body */}
@@ -194,10 +208,9 @@ export function RideDeliveryModal({
             >
               <CategoryPanel activeKey={activeFilter} label={activeMeta.title} transitionStyle="fade">
                 <div className="space-y-3.5">
-                  {visibleGroups.map((group) => {
-                    const groupItems = ETHIOPIAN_RIDE_SHORT_CALLS.filter(
-                      (item) => item.category === group.key,
-                    );
+                {!results.length && <p role="status" className="text-sm">{am ? 'ምንም አልተገኘም' : 'No matches here. Try All or check the number.'}</p>}
+                {visibleGroups.map((group) => {
+                  const groupItems = results.filter(item => item.category === group.key);
                     return (
                       <div key={group.key} className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2 px-0.5">
@@ -211,7 +224,7 @@ export function RideDeliveryModal({
                         <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] rounded-2xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/60 dark:bg-[var(--dark-canvas)] overflow-hidden">
                           {groupItems.map((entry) => {
                             const isExpanded = expandedId === entry.id;
-                            const extraDirectPhones = entry.shortCode ? entry.directPhones : [];
+                      const extraDirectPhones = [...(entry.alternateCode ? [entry.alternateCode] : []), ...entry.directPhones].filter(n => n !== entry.number);
                             return (
                               <div key={entry.id} className="px-3.5 py-2.5">
                                 <div className="flex items-center justify-between gap-2.5">
@@ -237,9 +250,9 @@ export function RideDeliveryModal({
                                           {entry.number}
                                         </span>
                                       </div>
-                                      <p className="text-[11px] text-[#6B7280] dark:text-[var(--dark-text-muted)] leading-snug truncate">
-                                        {entry.hours}
-                                        {!entry.supportsPhoneOrder ? ' · Support line' : ''}
+                                      <p className="text-[11px] text-[#6B7280] dark:text-[var(--dark-text-muted)] leading-snug break-words">
+                                        {entry.serviceLabel ?? entry.hours}
+                                        {entry.category !== 'motors' && !entry.supportsPhoneOrder ? ' · Support line' : ''}
                                       </p>
                                     </div>
                                   </button>
@@ -284,12 +297,13 @@ export function RideDeliveryModal({
                                       <p className="text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                                         {entry.description}
                                       </p>
+                                {entry.email && <a className="block underline break-all py-2 text-sm" href={`mailto:${entry.email}`}>{entry.email}</a>}
                                     </div>
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       <button
                                         type="button"
                                         onClick={() => void copyNumber(entry.number, entry.label)}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-medium text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
+                                        className="inline-flex min-h-11 items-center gap-1 px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-medium text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
                                       >
                                         <Copy size={11} />
                                         Copy {entry.number}
@@ -301,7 +315,7 @@ export function RideDeliveryModal({
                                           onClick={() =>
                                             showNotice(`Opening dialer for ${entry.label} (${phone})...`)
                                           }
-                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-mono tabular-nums text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
+                                          className="inline-flex min-h-11 items-center gap-1 px-2.5 py-1 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[11px] font-mono tabular-nums text-[#08246B] dark:text-white hover:border-[#FF6A00] transition-colors"
                                         >
                                           <Phone size={11} className="text-[#FF6A00]" />
                                           {phone}
@@ -319,7 +333,7 @@ export function RideDeliveryModal({
                   })}
 
                   <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                    Call ride, food, and package delivery centers directly — works even without mobile data.
+                  {am ? 'መደወያውን ለመክፈት ቁጥሩን ይጫኑ።' : 'Tap a name for details or the phone icon to open your dialer.'}
                   </p>
                 </div>
               </CategoryPanel>

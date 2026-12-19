@@ -364,6 +364,8 @@ function AppShell() {
     clearSessionNewCalls,
     pendingMilestoneCelebration,
     markContactMilestoneCelebrated,
+    dismissAllPendingMilestones,
+    contactMilestones,
     reminderPrefs,
     activeBroadcasts,
     refreshActiveBroadcasts,
@@ -391,7 +393,9 @@ function AppShell() {
   const [selectedContactNumber, setSelectedContactNumber] = useState<string | null>(null);
   const [manualMilestone, setManualMilestone] = useState<ContactMilestoneRecord | null>(null);
   const [remindersOpen, setRemindersOpen] = useState(false);
+  // Preserve the reminders view only after the user first opens it.
   const [remindersWarmed, setRemindersWarmed] = useState(false);
+  useEffect(() => { if (remindersOpen) setRemindersWarmed(true); }, [remindersOpen]);
   const [remindersInitialCategory, setRemindersInitialCategory] = useState<
     'action' | 'wishes' | 'quiet'
   >('action');
@@ -437,43 +441,42 @@ function AppShell() {
   canUseMainTabsRef.current = canUseMainTabs;
   const exitingWebRef = useRef(false);
 
-  // Silently prefetch lazy modal & main tab chunks after first paint so switching views is instant
+  // Warm common destinations in separate idle slots. Infrequent screens
+  // already prefetch on pointer-down, so they need not compete with startup.
   useEffect(() => {
     if (!canUseMainTabs) return;
-    let tabTimer: number | null = null;
-    const prefetch = () => {
-      void import('@/src/components/RemindersModal').then(() => setRemindersWarmed(true));
-      void import('@/src/components/HelpSupportModal');
-      void import('@/src/components/CallDetailModal');
-      void import('@/src/components/ContactDetailModal');
-      void import('@/src/components/WishComposerModal');
-      void import('@/src/components/ContactMilestoneModal');
-
-      tabTimer = window.setTimeout(() => {
-        prefetchTabChunk('analytics');
-        prefetchTabChunk('usage');
-        prefetchTabChunk('calendar');
-        prefetchTabChunk('settings');
-        prefetchTabChunk(isAdmin ? 'admin' : 'career');
-      }, 220);
+    const queue = [
+      () => import('@/src/components/CallDetailModal'),
+      () => import('@/src/components/RemindersModal'),
+      () => import('@/src/components/ContactDetailModal'),
+      () => prefetchTabChunk('analytics'),
+      () => prefetchTabChunk('usage'),
+    ];
+    let timer: number;
+    let idle: number | undefined;
+    const run = () => {
+      if (document.hidden) return;
+      const load = queue.shift();
+      if (load) void Promise.resolve(load()).catch(() => undefined);
+      if (queue.length) schedule();
     };
-    const w = window as unknown as {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
+    const schedule = (delay = 650) => {
+      timer = window.setTimeout(() => {
+        if (window.requestIdleCallback) idle = window.requestIdleCallback(run, { timeout: 1500 });
+        else run();
+      }, delay);
     };
-    if (typeof w.requestIdleCallback === 'function') {
-      const id = w.requestIdleCallback(prefetch, { timeout: 1400 });
-      return () => {
-        w.cancelIdleCallback?.(id);
-        if (tabTimer !== null) window.clearTimeout(tabTimer);
-      };
-    }
-    const timer = window.setTimeout(prefetch, 600);
+    schedule(1800);
     return () => {
       window.clearTimeout(timer);
-      if (tabTimer !== null) window.clearTimeout(tabTimer);
+      if (idle !== undefined) window.cancelIdleCallback?.(idle);
     };
-  }, [canUseMainTabs, isAdmin]);
+  }, [canUseMainTabs]);
+
+  const pendingCount = useMemo(
+    () => contactMilestones.filter(item => item.celebratedAt === null).length,
+    [contactMilestones],
+  );
 
   const notifiedUpdateVersionsRef = useRef<Set<number>>(new Set());
   const [analyticsLaunchRequest, setAnalyticsLaunchRequest] = useState<AnalyticsLaunchRequest | null>(
@@ -2378,6 +2381,23 @@ function AppShell() {
         >
           <BroadcastBanners />
 
+            {activeTab === 'calls' && pendingMilestoneCelebration && (
+              <aside className="mb-3 flex items-center gap-2 rounded-xl bg-orange-50 dark:bg-orange-500/10 px-2 text-[#833700] dark:text-orange-200">
+                <button type="button" className="flex min-h-12 flex-1 items-center gap-2 min-w-0 px-1 text-left text-sm font-semibold"
+                  onClick={() => {
+                    setManualMilestone(pendingMilestoneCelebration);
+                  markContactMilestoneCelebrated(pendingMilestoneCelebration.id);
+                  }}>
+                  <span className="truncate">{pendingCount > 1
+                    ? uiLang === 'am' ? `${pendingCount} አዲስ ስኬቶች` : `${pendingCount} new milestones`
+                    : pendingMilestoneCelebration.badgeTitle}</span>
+                  <ChevronRight size={16} className="shrink-0" />
+                </button>
+                <button type="button" className="grid size-12 place-items-center" onClick={dismissAllPendingMilestones}
+                  aria-label={uiLang === 'am' ? 'የስኬት መልዕክት ዝጋ' : 'Dismiss milestone notice'}><X size={16}/></button>
+              </aside>
+            )}
+
           {isGuest && (
             <div className="mb-4 rounded-2xl bg-[#FFF0E6] dark:bg-[#FF6A00]/12 border border-[#FF6A00]/35 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
               <div className="min-w-0">
@@ -2525,7 +2545,6 @@ function AppShell() {
 
       <MobileBottomNav
             visibleTabs={visibleTabs}
-            amharic={uiLang === 'am'}
         activeTab={displayActiveTab}
         onSelectTab={handleSwitchTab}
         onPrefetchTab={prefetchTabChunk}
@@ -2562,17 +2581,8 @@ function AppShell() {
           />
         )}
 
-        {(manualMilestone || pendingMilestoneCelebration) && (
-          <ContactMilestoneModal
-            milestone={manualMilestone ?? pendingMilestoneCelebration}
-            onClose={() => {
-              if (manualMilestone) {
-                setManualMilestone(null);
-              } else if (pendingMilestoneCelebration) {
-                markContactMilestoneCelebrated(pendingMilestoneCelebration.id);
-              }
-            }}
-          />
+        {manualMilestone && (
+          <ContactMilestoneModal milestone={manualMilestone} onClose={() => setManualMilestone(null)} />
         )}
 
         {(remindersOpen || remindersWarmed) && (

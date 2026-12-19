@@ -897,7 +897,8 @@ html.dark[data-design-version="v1.1.0"] textarea:focus-visible {
 }
 
 .ca-view-enter {
-  animation: ca-view-enter 180ms ease-out both;
+  /* Release the transform after entry so fixed menus use the viewport. */
+  animation: ca-view-enter 150ms ease-out backwards;
 }
 
 @layer base {

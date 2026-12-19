@@ -95,7 +95,7 @@ export const UI_STRINGS_EN = {
   'analytics.workPdf': 'Work Expense PDF',
 
   // Usage Tab
-  'usage.title': 'SIM Usage & Carrier',
+  'usage.title': 'SIM Usage & Services',
   'usage.subtitle': 'Ethio Telecom (09x) & Safaricom (07x)',
   'usage.tabSim': 'SIM Usage',
   'usage.tabBundles': 'Packages',
@@ -299,7 +299,7 @@ export const UI_STRINGS_AM: Record<UiStringKey, string> = {
   'analytics.workPdf': 'የስራ ወጪ PDF',
 
   // Usage Tab
-  'usage.title': 'SIM አጠቃቀም',
+  'usage.title': 'SIM አጠቃቀም እና አገልግሎቶች',
   'usage.subtitle': 'ኢትዮ ቴሌኮም (09x) እና ሳፋሪኮም (07x)',
   'usage.tabSim': 'SIM አጠቃቀም',
   'usage.tabBundles': 'ፓኬጆች',

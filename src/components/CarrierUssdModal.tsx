@@ -1,3 +1,4 @@
+import { serviceMatches } from '@/src/lib/serviceSearch';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -28,7 +29,7 @@ export type UssdCategory = 'all' | 'emergency' | 'ethio' | 'safaricom' | 'custom
 
 const USSD_META: Record<UssdCategory, { title: string; description: string }> = {
   all: {
-    title: 'All Carrier USSD Codes',
+    title: 'Mobile codes',
     description: 'All ETC & SFC balance, package, and callback codes',
   },
   emergency: {
@@ -65,7 +66,8 @@ export function CarrierUssdModal({
   onClose: () => void;
   initialCategory?: UssdCategory;
 }) {
-  const { showNotice } = useCalls();
+  const { showNotice, uiLang } = useCalls();
+  const am = uiLang === 'am';
   useLockBodyScroll(open);
   useBackHandler({
     id: 'carrier-ussd-modal',
@@ -77,10 +79,13 @@ export function CarrierUssdModal({
   const bodyScrollRef = useRef<HTMLDivElement>(null);
   const [activeCategory, setActiveCategory] = useState<UssdCategory>(initialCategory);
   const [customCode, setCustomCode] = useState('*127#');
+  const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(6);
 
   useEffect(() => {
     if (open) {
       setActiveCategory(initialCategory);
+      setQuery('');
     }
   }, [open, initialCategory]);
 
@@ -97,7 +102,8 @@ export function CarrierUssdModal({
     if (bodyScrollRef.current) {
       bodyScrollRef.current.scrollTop = 0;
     }
-  }, [activeCategory, open]);
+    setLimit(6);
+  }, [activeCategory, query, open]);
 
   const ethioCount = ETHIOPIAN_USSD_CODES.filter((c) => c.carrier === 'ETC').length;
   const safariCount = ETHIOPIAN_USSD_CODES.filter((c) => c.carrier === 'SFC').length;
@@ -115,7 +121,7 @@ export function CarrierUssdModal({
     { key: 'custom', label: 'Custom', icon: SlidersHorizontal },
   ];
 
-  const visibleCodes =
+  const codes =
     activeCategory === 'all'
       ? ETHIOPIAN_USSD_CODES
       : activeCategory === 'ethio'
@@ -123,6 +129,10 @@ export function CarrierUssdModal({
         : activeCategory === 'safaricom'
           ? ETHIOPIAN_USSD_CODES.filter((item) => item.carrier === 'SFC')
           : [];
+  const visibleCodes = codes.filter(item => serviceMatches(query, item.label, item.code, item.carrier,
+    item.carrier === 'ETC' ? 'Ethio Telecom' : 'Safaricom', item.description));
+  const hotlines = ETHIOPIAN_EMERGENCY_HOTLINES.filter(item =>
+    serviceMatches(query, item.label, item.amharicLabel, item.number, item.description));
 
   const copyCode = async (code: string, label: string) => {
     try {
@@ -158,7 +168,7 @@ export function CarrierUssdModal({
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            aria-label="Ethiopian Emergency Hotlines and Carrier USSD Shortcuts"
+            aria-label="Mobile codes and emergency numbers"
           >
             {/* Pinned Header + Tabs */}
             <div className="shrink-0 p-5 pb-3.5 border-b border-[#DDE4EA] dark:border-[var(--dark-border)] space-y-3.5">
@@ -181,7 +191,7 @@ export function CarrierUssdModal({
                     <h2 className="text-base font-semibold text-[#08246B] dark:text-white leading-snug">
                       {activeCategory === 'emergency'
                         ? 'Ethiopian Emergency Hotlines'
-                        : 'Carrier USSD & Hotlines'}
+                        : am ? 'የስልክ ኮዶች' : 'Mobile codes (USSD)'}
                     </h2>
                     <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
                       {activeMeta.description}
@@ -201,10 +211,14 @@ export function CarrierUssdModal({
               <CategoryTabs
                 items={categories}
                 activeKey={activeCategory}
-                onChange={setActiveCategory}
-                ariaLabel="Carrier USSD and emergency categories"
+                onChange={key => {setActiveCategory(key);setQuery('');}}
+                ariaLabel="Mobile codes and emergency categories"
                 variant="inset"
               />
+              {activeCategory !== 'custom' && <input type="search" aria-label="Search codes and numbers"
+                className="w-full px-3 min-h-11 text-sm rounded-xl bg-slate-100 dark:bg-white/10"
+                value={query} onChange={e => setQuery(e.target.value)}
+                placeholder={am ? 'ስም ወይም ቁጥር ይፈልጉ' : activeCategory === 'emergency' ? 'Find a hotline' : 'Find a code, network or service'} />}
             </div>
 
             {/* Dedicated Scrollable Body */}
@@ -215,15 +229,17 @@ export function CarrierUssdModal({
                     {activeMeta.title}
                   </h3>
                 </div>
+              {activeCategory !== 'custom' && !(activeCategory === 'emergency' ? hotlines : visibleCodes).length &&
+                <p role="status" className="text-sm">{am ? 'ምንም አልተገኘም' : 'No matches. Try another name or number.'}</p>}
           {activeCategory === 'emergency' ? (
             <div className="space-y-2.5">
               <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] rounded-2xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/60 dark:bg-[var(--dark-canvas)] overflow-hidden">
-                {ETHIOPIAN_EMERGENCY_HOTLINES.map((hotline) => {
+                    {hotlines.map((hotline) => {
                   const isUrgent = hotline.category !== 'utility';
                   return (
                     <div
                       key={hotline.id}
-                      className="px-3.5 py-3 flex items-center justify-between gap-3"
+                      className="px-3.5 py-3 flex flex-col min-[420px]:flex-row min-[420px]:items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
@@ -257,12 +273,12 @@ export function CarrierUssdModal({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center justify-end gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => void copyCode(hotline.number, hotline.label)}
                           aria-label={`Copy ${hotline.number}`}
-                          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white"
+                          className="min-h-11 min-w-11 flex items-center justify-center rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-white dark:bg-[var(--dark-surface)] text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white"
                         >
                           <Copy size={14} />
                         </button>
@@ -271,7 +287,7 @@ export function CarrierUssdModal({
                           onClick={() =>
                             showNotice(`Opening dialer for ${hotline.label} (${hotline.number})...`)
                           }
-                          className={`min-h-[38px] px-3 rounded-xl text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                          className={`min-h-11 justify-center flex-1 px-3 rounded-xl text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                             isUrgent
                               ? 'bg-[#EF4444] hover:bg-[#DC2626]'
                               : 'bg-[#FF6A00] hover:bg-[#E65F00]'
@@ -291,7 +307,7 @@ export function CarrierUssdModal({
             </div>
           ) : activeCategory !== 'custom' ? (
             <div className="divide-y divide-[#DDE4EA] dark:divide-[var(--dark-border)] rounded-2xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/60 dark:bg-[var(--dark-canvas)] overflow-hidden">
-              {visibleCodes.map((item) => (
+                  {visibleCodes.slice(0, limit).map((item) => (
                 <div key={item.id} className="px-3.5 py-3 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -326,6 +342,8 @@ export function CarrierUssdModal({
                   </div>
                 </div>
               ))}
+                  {visibleCodes.length > limit && <button type="button" onClick={() => setLimit(n=>n+6)}
+                    className="min-h-12 w-full text-sm font-semibold">{am ? 'ተጨማሪ' : 'Show more codes'} ({visibleCodes.length-limit})</button>}
             </div>
           ) : (
             <div className="rounded-2xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] p-4 space-y-3">

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-
+import { serviceMatches } from '../src/lib/serviceSearch';
 import {
   buildAmharicSsml,
   convertAmharicNumbersAndAcronymsToFidel,
@@ -484,19 +484,31 @@ test('update manifest validator rejects insecure HTTP URLs and accepts valid HTT
   assert.equal(pausedManifest.paused, true);
 });
 
-test('release v1.0.12 Build 26 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
-  assert.equal(APP_VERSION_NAME, '1.0.12');
-  assert.equal(APP_VERSION_CODE, 26);
+test('Call history preserves localized day labels across year boundaries and repeated days', () => {
+  const times = [new Date(2023, 11, 31, 9), new Date(2024, 0, 1, 12), new Date(2024, 0, 1, 13)];
+  const history = times.map((time, index) => ({ id: String(index), timestamp: time.getTime() })) as Parameters<typeof groupCalls>[0];
+  const sections = groupCalls(history);
+  assert.deepEqual(sections.map(s => s.data.map(c => c.id)), [['2', '1'], ['0']]);
+  for (const section of sections) {
+    assert.equal(section.title, new Date(section.data[0].timestamp).toLocaleDateString([], {
+      weekday: 'short', month: 'short', day: 'numeric',
+    }));
+  }
+});
+
+test('release v1.0.13 Build 27 versions and Telegram URL stay synchronized across app, package, Android, and version.json', () => {
+  assert.equal(APP_VERSION_NAME, '1.0.13');
+  assert.equal(APP_VERSION_CODE, 27);
   assert.equal(APP_TELEGRAM_URL, 'https://t.me/callanalyzer_eth');
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
     version: string;
   };
-  assert.equal(pkg.version, '1.0.12');
+  assert.equal(pkg.version, '1.0.13');
 
   const gradle = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
-  assert.match(gradle, /\bversionCode\s+26\b/);
-  assert.match(gradle, /\bversionName\s+"1\.0\.12"/);
+  assert.match(gradle, /\bversionCode\s+27\b/);
+  assert.match(gradle, /\bversionName\s+"1\.0\.13"/);
 
   const versionJson = JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public/version.json'), 'utf8'),
@@ -506,10 +518,10 @@ test('release v1.0.12 Build 26 versions and Telegram URL stay synchronized acros
     apkUrl: string;
     notes: string;
   };
-  assert.equal(versionJson.versionCode, 26);
-  assert.equal(versionJson.versionName, '1.0.12');
-  assert.match(versionJson.apkUrl, /^https:\/\/.*1\.0\.12\.apk$/);
-  assert.match(versionJson.notes, /Build 26/i);
+  assert.equal(versionJson.versionCode, 27);
+  assert.equal(versionJson.versionName, '1.0.13');
+  assert.match(versionJson.apkUrl, /^https:\/\/.*1\.0\.13\.apk$/);
+  assert.match(versionJson.notes, /Build 27/i);
   assert.equal(/promo/i.test(versionJson.notes), false);
 
   for (const note of LATEST_RELEASE_NOTES) {
@@ -2249,7 +2261,7 @@ test('Schedule Reminder delivery keys isolate snoozed timestamps and validate fu
 });
 
 test('Ethiopian Ride & Delivery directory provides Ride 8294, Yango 8610, food delivery, and Addis couriers with 1-tap dial wiring', () => {
-  assert.equal(ETHIOPIAN_RIDE_SHORT_CALLS.length, 22);
+  assert.equal(ETHIOPIAN_RIDE_SHORT_CALLS.length, 29);
   const byId = new Map(ETHIOPIAN_RIDE_SHORT_CALLS.map((r) => [r.id, r]));
 
   assert.equal(byId.get('ride')?.number, '8294');
@@ -2282,10 +2294,10 @@ test('Ethiopian Ride & Delivery directory provides Ride 8294, Yango 8610, food d
   assert.equal(byId.get('yes_express')?.number, '+251911240719');
 
   for (const entry of ETHIOPIAN_RIDE_SHORT_CALLS) {
-    assert.ok(['ride', 'food', 'courier'].includes(entry.category));
+    assert.ok(['ride', 'food', 'courier', 'motors'].includes(entry.category));
     assert.match(entry.number, /^(?:\d{3,4}|\+251\d{9})$/);
     assert.ok(entry.amharicLabel.trim().length > 0);
-    assert.ok(entry.hours.trim().length > 0);
+    assert.ok((entry.serviceLabel ?? entry.hours)?.trim());
     assert.ok(entry.coverage.trim().length > 0);
     assert.equal(toDialableUssdHref(entry.number), `tel:${entry.number}`);
     for (const phone of entry.directPhones) {
@@ -2307,13 +2319,11 @@ test('Ethiopian Ride & Delivery directory provides Ride 8294, Yango 8610, food d
 
   const usageTabSrc = fs.readFileSync(path.join(ROOT, 'src/components/UsageTab.tsx'), 'utf8');
   assert.match(usageTabSrc, /RideDeliveryModal/);
-  assert.match(usageTabSrc, /setRideDeliveryOpen\(true\)/);
-  assert.match(usageTabSrc, /Ride &amp; Delivery/);
+  assert.match(usageTabSrc, /ServicesGrid.*onTransport=.setTransport/);
 
   const callsTabSrc = fs.readFileSync(path.join(ROOT, 'src/components/CallsTab.tsx'), 'utf8');
   assert.match(callsTabSrc, /RideDeliveryModal/);
-  assert.match(callsTabSrc, /Ethiopian Ride &amp; Delivery Short Calls/);
-  assert.match(callsTabSrc, /setRideDeliveryOpen\(true\)/);
+  assert.match(callsTabSrc, /ServicesGrid.*onTransport=.setTransport/);
 
   const quickActionsSrc = fs.readFileSync(path.join(ROOT, 'src/components/QuickActionsMenu.tsx'), 'utf8');
   assert.match(quickActionsSrc, /Ride &amp; Delivery|Ride & Delivery/);
@@ -2321,14 +2331,33 @@ test('Ethiopian Ride & Delivery directory provides Ride 8294, Yango 8610, food d
   assert.match(quickActionsSrc, /onOpenRides/);
 });
 
-test('Usage page Option B improvements: filtered SIM stats, per-contact search & 10-call cap, prioritized Bundles, 3-tile Carrier, and Merge in Contacts', () => {
+test('Motors supports primary and alternate contacts and local number search', () => {
+  const entries = ETHIOPIAN_RIDE_SHORT_CALLS.filter(item => item.category === 'motors');
+  assert.deepEqual(Object.fromEntries(entries.map(item => [item.id,
+    [item.number, item.alternateCode, ...item.directPhones, item.email].filter(Boolean)])), {
+    tolo: ['9558', 'info@tolotransport.com'],
+    moteregna: ['6633', '+251942526798', 'info@moteregnatransport.com'],
+    motorride: ['+251969000001'],
+    'addis-motor-taxi': ['9530', '6303'],
+    'agent-delivery': ['8284'],
+    motobike: ['+251931323328'],
+    dodai: ['+251944080088', '+251944090099'],
+  });
+  assert.ok(serviceMatches('094 409-0099', '+251944090099'));
+  assert.ok(serviceMatches('TOLO', 'Tolo Transport'));
+  assert.ok(serviceMatches('*123#', '*123#'));
+  assert.equal(serviceMatches('094 409-0099', '+251944080088'), false);
+});
+test('Usage page Option B improvements: filtered SIM stats, per-contact search & 10-call cap, prioritized Bundles, categorized Services, and Merge in Contacts', () => {
   const usageTabSrc = fs.readFileSync(path.join(ROOT, 'src/components/UsageTab.tsx'), 'utf8');
   assert.match(usageTabSrc, /simStats\(filtered\)/);
   assert.match(usageTabSrc, /usageContactSearch/);
   assert.match(usageTabSrc, /contact\.calls\.slice\(0,\s*10\)/);
   assert.match(usageTabSrc, /openUsageSection === 'bundle_insights'/);
-  assert.match(usageTabSrc, /Emergency Hotlines/);
-  assert.match(usageTabSrc, /Carrier USSD Codes/);
+  const grid = fs.readFileSync(path.join(ROOT, 'src/components/ServicesGrid.tsx'), 'utf8');
+  for (const label of ['Emergency','Mobile codes','Motors','Rides','Food','Parcels']) {
+    assert.ok(grid.includes(label));
+  }
   assert.doesNotMatch(usageTabSrc, /Merge Two Numbers Into One Contact/);
 
   // Ensure active SIM bundle cards appear before the collapsible 30-day split & savings card
@@ -2520,7 +2549,8 @@ test('Tab switching performance Option B: inactive freeze comparator, idle/point
   // Verify AppShell wires idle + pointer prefetch, non-blocking startTransition, isolated scroll, and isActive on every tab
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
   assert.match(appSrc, /prefetchTabChunk\('analytics'\)/);
-  assert.match(appSrc, /prefetchTabChunk\('settings'\)/);
+  assert.match(appSrc, /prefetchTabChunk\('usage'\)/);
+  assert.match(appSrc, /queue\.shift\(\)/);
   assert.match(appSrc, /startTabTransition/);
   assert.match(appSrc, /pendingNavTab/);
   assert.doesNotMatch(appSrc, /useScrollHideOnScroll/);
@@ -3653,7 +3683,7 @@ test('Single-open accordions, tap-outside-to-collapse, and 60fps CSS transitions
   assert.match(cssSrc, /grid-template-rows:\s*0fr/);
   assert.match(cssSrc, /220ms cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
   assert.match(cssSrc, /\.ca-view-enter/);
-  assert.match(cssSrc, /ca-view-enter 180ms ease-out/);
+  assert.match(cssSrc, /ca-view-enter 150ms ease-out backwards/);
   assert.match(cssSrc, /scale:\s*0\.97/);
   assert.match(cssSrc, /prefers-reduced-motion:\s*reduce/);
 
@@ -3741,7 +3771,7 @@ test('Calls Header Layout Lab provides 4 interactive options inside Promo & Lab 
   // Compact K formatting & live Option 4 Unified Card-Header Strip on CallsTab
   assert.match(labSrc, /formatCompactCount\(callCount\)/);
   const callsSrc = fs.readFileSync(path.join(ROOT, 'src/components/CallsTab.tsx'), 'utf8');
-  assert.match(callsSrc, /Option 4: Unified Card-Header Strip/);
+  assert.match(callsSrc, /onClick=.openScheduler. aria-label=/);
   assert.match(callsSrc, /formatCompactCount\(activeCategoryOption\.count\)/);
 });
 

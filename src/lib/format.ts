@@ -56,13 +56,14 @@ export function dayKey(timestamp: number): string {
   return `${y}-${m}-${day}`;
 }
 
-export function dayLabel(timestamp: number, now: Date = new Date()): string {
+export function dayLabel(timestamp: number, now: Date = new Date(), formatter?: Intl.DateTimeFormat): string {
   const key = dayKey(timestamp);
   const todayKey = dayKey(now.getTime());
   if (key === todayKey) return 'Today';
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (key === dayKey(yesterday.getTime())) return 'Yesterday';
+  if (formatter) return formatter.format(timestamp);
   return new Date(timestamp).toLocaleDateString([], {
     weekday: 'short',
     month: 'short',

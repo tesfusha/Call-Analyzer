@@ -1075,7 +1075,7 @@ export const ETHIOPIAN_EMERGENCY_HOTLINES: EmergencyHotline[] = [
   },
 ];
 
-export type RideDeliveryCategory = 'ride' | 'food' | 'courier';
+export type RideDeliveryCategory = 'ride' | 'food' | 'courier' | 'motors';
 
 export const RIDE_DELIVERY_CATEGORIES: Array<{
   key: RideDeliveryCategory;
@@ -1088,6 +1088,12 @@ export const RIDE_DELIVERY_CATEGORIES: Array<{
     label: 'Ride',
     shortLabel: 'Ride',
     description: '24/7 taxi & ride dispatch short codes',
+  },
+  {
+    key: 'motors',
+    label: 'Motors',
+    shortLabel: 'Motors',
+    description: 'Motorbike taxis, couriers and electric motorcycles',
   },
   {
     key: 'food',
@@ -1113,12 +1119,57 @@ export type RideShortCall = {
   directPhones: string[];
   supportsPhoneOrder: boolean;
   coverage: string;
-  hours: string;
+  hours?: string;
+  serviceLabel?: string;
   description: string;
   badge?: string;
+  email?: string;
+  alternateCode?: string;
 };
 
 export const ETHIOPIAN_RIDE_SHORT_CALLS: RideShortCall[] = [
+  {
+    id: 'tolo', category: 'motors', label: 'Tolo Transport', amharicLabel: 'ቶሎ ትራንስፖርት',
+    number: '9558', shortCode: '9558', directPhones: [], email: 'info@tolotransport.com',
+    coverage: 'Addis Ababa', serviceLabel: 'Rides & parcels', supportsPhoneOrder: true,
+    description: 'Tech City P.L.C. offers motorbike taxis, on-demand parcel delivery and pay-as-you-go electric motorbike financing.',
+  },
+  {
+    id: 'moteregna', category: 'motors', label: 'Moteregna Transport', amharicLabel: 'ሞተረኛ ትራንስፖርት',
+    number: '6633', shortCode: '6633', directPhones: ['+251942526798'], email: 'info@moteregnatransport.com',
+    coverage: 'Addis Ababa', serviceLabel: 'Electric courier', supportsPhoneOrder: true,
+    description: 'All-electric motorcycle courier, light goods transport and scheduled business deliveries by app or call center.',
+  },
+  {
+    id: 'motorride', category: 'motors', label: 'Motorride', amharicLabel: 'ሞተርራይድ',
+    number: '+251969000001', shortCode: null, directPhones: [],
+    coverage: 'Addis Ababa', serviceLabel: '24/7 delivery', supportsPhoneOrder: false,
+    description: 'App-based motorcycle ridesharing and 24-hour restaurant and parcel delivery.',
+  },
+  {
+    id: 'addis-motor-taxi', category: 'motors', label: 'Addis Motor Taxi', amharicLabel: 'አዲስ ሞተር ታክሲ',
+    number: '9530', shortCode: '9530', alternateCode: '6303', directPhones: [],
+    coverage: 'Addis Ababa', serviceLabel: 'Parcel dispatch', supportsPhoneOrder: true,
+    description: 'Motorcycle dispatch with ZayRide for licensed parcel delivery and urban logistics via app or call center.',
+  },
+  {
+    id: 'agent-delivery', category: 'motors', label: 'Agent Delivery', amharicLabel: 'ኤጀንት ዴሊቨሪ',
+    number: '8284', shortCode: '8284', directPhones: [],
+    coverage: 'Addis Ababa', serviceLabel: 'Express courier', supportsPhoneOrder: true,
+    description: 'DreamX Venture PLC offers express motorbike, scooter and van delivery with Fayda biometric driver verification. Book by app or hotline.',
+  },
+  {
+    id: 'motobike', category: 'motors', label: 'MotoBike', amharicLabel: 'ሞቶባይክ',
+    number: '+251931323328', shortCode: null, directPhones: [],
+    coverage: 'Addis Ababa', serviceLabel: 'Bicycle & motorbike', supportsPhoneOrder: false,
+    description: 'Distance-based bicycle and motorbike courier for documents, food and parcels.',
+  },
+  {
+    id: 'dodai', category: 'motors', label: 'Dodai Manufacturing PLC', amharicLabel: 'ዶዳይ',
+    number: '+251944080088', shortCode: null, directPhones: ['+251944090099'],
+    coverage: 'Addis Ababa', serviceLabel: 'Electric motorcycles', supportsPhoneOrder: false,
+    description: 'Local assembler and distributor of swap-ready electric motorcycles for commuters, delivery riders and commercial fleets.',
+  },
   {
     id: 'ride',
     category: 'ride',

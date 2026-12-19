@@ -1,3 +1,5 @@
+import { ServicesGrid } from './ServicesGrid';
+import type { RideDeliveryCategory } from '@/src/lib/ethiopia';
 import { useReportRange } from './ReportRange';
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
@@ -84,9 +86,9 @@ const USAGE_META: Record<
     descriptionAm: 'ልደቶች፣ መለያዎች እና እውቂያ ማዋሃድ',
   },
   tools: {
-    title: 'Carrier & Quick Services',
-    titleAm: 'ኦፕሬተር እና ፈጣን አገልግሎቶች',
-    description: 'Emergency, USSD & Ride Delivery',
+    title: 'Services',
+    titleAm: 'አገልግሎቶች',
+    description: 'Find numbers and mobile codes by category',
     descriptionAm: 'የአደጋ፣ USSD እና የትራንስፖርት/ዴሊቨሪ ኮዶች',
   },
 };
@@ -178,7 +180,7 @@ const UsageTabContent = memo(function UsageTabContent({
   const [expandedTimelineFull, setExpandedTimelineFull] = useState<Record<string, boolean>>({});
   const [ussdOpen, setUssdOpen] = useState(false);
   const [ussdInitialCategory, setUssdInitialCategory] = useState<UssdCategory>('all');
-  const [rideDeliveryOpen, setRideDeliveryOpen] = useState(false);
+  const [transport, setTransport] = useState<RideDeliveryCategory | null>(null);
   const [editingBundleSlot, setEditingBundleSlot] = useState<'sim1' | 'sim2' | null>(null);
   const [bundleDraft, setBundleDraft] = useState<{
     name: string;
@@ -261,11 +263,6 @@ const UsageTabContent = memo(function UsageTabContent({
     setUssdInitialCategory(initialCategory);
     setUssdOpen(true);
   };
-
-  const savedContactsCount = Object.keys(contactProfiles).length;
-  const activeBundlesCount =
-    (simSyncPrefs.sim1Enabled && voiceBundles.sim1.enabled ? 1 : 0) +
-    (simSyncPrefs.sim2Enabled && voiceBundles.sim2.enabled ? 1 : 0);
 
   const ranged = useMemo(
     () => filterByRange(calls, range, new Date(), customRange),
@@ -360,16 +357,15 @@ const UsageTabContent = memo(function UsageTabContent({
 
   const categories: Array<CategoryItem<UsageCategory>> = useMemo(
     () => [
-      { key: 'sim', label: t('usage.tabSim'), count: filtered.length },
-      { key: 'bundles', label: t('usage.tabBundles'), count: activeBundlesCount },
+      { key: 'sim', label: uiLang === 'am' ? 'ሲም' : 'SIM' },
+      { key: 'bundles', label: t('usage.tabBundles') },
       {
         key: 'contacts',
         label: uiLang === 'am' ? 'እውቂያዎች' : 'Contacts',
-        count: savedContactsCount,
       },
-      { key: 'tools', label: uiLang === 'am' ? 'ኦፕሬተር' : 'Carrier' },
+      { key: 'tools', label: uiLang === 'am' ? 'አገልግሎቶች' : 'Services' },
     ],
-    [filtered.length, activeBundlesCount, savedContactsCount, t, uiLang],
+    [t, uiLang],
   );
 
   const activeMeta = USAGE_META[activeCategory];
@@ -383,7 +379,7 @@ const UsageTabContent = memo(function UsageTabContent({
               {t('usage.title')}
             </h1>
             <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-              {uiLang === 'am' ? t('usage.subtitle') : activeMeta.description}
+            {uiLang === 'am' ? activeMeta.descriptionAm : activeMeta.description}
             </p>
           </div>
         </div>
@@ -392,6 +388,7 @@ const UsageTabContent = memo(function UsageTabContent({
           items={categories}
           activeKey={activeCategory}
           onChange={setActiveCategory}
+          className="!grid grid-cols-[0.65fr_1fr_1fr_1fr] [&>button]:min-w-0 [&>button]:px-0.5 [&>button]:whitespace-normal"
           ariaLabel="Usage categories"
         />
       </div>
@@ -921,7 +918,7 @@ const UsageTabContent = memo(function UsageTabContent({
                 className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] text-xs font-semibold text-[#08246B] dark:text-white hover:bg-[#EEF2F6] dark:hover:bg-[var(--dark-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               >
                 <Hash size={13} className="text-[#FF6A00]" />
-                Check Carrier USSD
+                    Check mobile codes
               </button>
             </div>
 
@@ -1497,79 +1494,7 @@ const UsageTabContent = memo(function UsageTabContent({
         )}
 
         {activeCategory === 'tools' && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex flex-col justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#FEF2F2] dark:bg-[#EF4444]/15 text-[#DC2626] dark:text-[#F87171] flex items-center justify-center shrink-0">
-                  <ShieldAlert size={18} />
-                </div>
-                <div className="min-w-0 space-y-0.5">
-                  <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                    Emergency Hotlines
-                  </h2>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                    991 Police · 939 Fire · 907 Red Cross
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => openUssd('emergency')}
-                className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#EF4444] hover:bg-[#DC2626] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <ShieldAlert size={14} />
-                Emergency
-              </button>
-            </div>
-
-            <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex flex-col justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                  <Hash size={18} />
-                </div>
-                <div className="min-w-0 space-y-0.5">
-                  <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                    Carrier USSD Codes
-                  </h2>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                    *804# ETC · *704# SFC · Balance &amp; packages
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => openUssd('all')}
-                className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#E65F00] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Hash size={14} />
-                USSD Codes
-              </button>
-            </div>
-
-            <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 flex flex-col justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#EEF2F6] dark:bg-[#2563EB]/15 text-[#08246B] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
-                  <Car size={18} />
-                </div>
-                <div className="min-w-0 space-y-0.5">
-                  <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                    Ride &amp; Delivery
-                  </h2>
-                  <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)] tabular-nums">
-                    Ride 8294 · Yango 8610 · Food &amp; Package
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRideDeliveryOpen(true)}
-                className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#08246B] hover:bg-[#0D308C] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Car size={14} />
-                Ride &amp; Delivery
-              </button>
-            </div>
-          </div>
+          <ServicesGrid am={uiLang === 'am'} onCodes={openUssd} onTransport={setTransport} />
         )}
       </CategoryPanel>
 
@@ -1579,8 +1504,9 @@ const UsageTabContent = memo(function UsageTabContent({
         initialCategory={ussdInitialCategory}
       />
       <RideDeliveryModal
-        open={rideDeliveryOpen}
-        onClose={() => setRideDeliveryOpen(false)}
+        open={transport !== null}
+        initialFilter={transport ?? 'ride'}
+        onClose={() => setTransport(null)}
       />
     </div>
   );

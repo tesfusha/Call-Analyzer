@@ -1,6 +1,4 @@
-import { memo, useRef, useState } from 'react';
-import { Ellipsis, Upload, X } from 'lucide-react';
-import { useBackHandler } from '@/src/lib/backNavigation';
+import { memo } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { useScrollHideOnScroll } from '@/src/lib/useScrollDirection';
@@ -14,7 +12,6 @@ export interface MobileNavTabItem {
 
 interface MobileBottomNavProps {
   visibleTabs: MobileNavTabItem[];
-  amharic?: boolean;
   activeTab: TabKey;
   onSelectTab: (tab: TabKey) => void;
   onPrefetchTab?: (tab: TabKey) => void;
@@ -27,91 +24,7 @@ interface MobileBottomNavProps {
   unreadAdminSupportCount: number;
 }
 
-export const MobileBottomNav = memo(function MobileBottomNav(props: MobileBottomNavProps) {
-  const { visibleTabs, activeTab, onSelectTab, amharic } = props;
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [opened, setOpened] = useState(false);
-  const secondary = visibleTabs.filter((t) => ['settings', 'admin', 'career'].includes(t.key));
-  const primary = visibleTabs.filter((t) => !secondary.includes(t));
-  const more = amharic ? 'ተጨማሪ' : 'More';
-  const close = () => dialog.current?.close();
-  useBackHandler({ id: 'mobile-more', active: opened, priority: 80, onBack: close });
-  return (
-    <>
-      <NavigationBar
-        {...props}
-        visibleTabs={[...primary, { key: 'settings', label: more, icon: Ellipsis }]}
-        activeTab={secondary.some((t) => t.key === activeTab) ? 'settings' : activeTab}
-        onSelectTab={(key) => {
-          if (key !== 'settings') return onSelectTab(key);
-          dialog.current?.showModal();
-          setOpened(true);
-        }}
-      />
-      <dialog
-        ref={dialog}
-        aria-label={more}
-        onClose={() => setOpened(false)}
-        onClick={(e) => {
-          if (e.target === dialog.current) close();
-        }}
-        className="m-auto mb-4 w-[92%] max-w-sm rounded-3xl bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white backdrop:bg-black/50"
-      >
-        <div className="p-4 ca-safe-pb">
-          <div className="flex items-center justify-between px-2">
-            <strong>{more}</strong>
-            <button
-              type="button"
-              aria-label={amharic ? 'ዝጋ' : 'Close'}
-              className="p-3"
-              onClick={close}
-            >
-              <X />
-            </button>
-          </div>
-          {secondary.map(({ key, icon: Icon, label }) => {
-            const unread =
-              key === 'career'
-                ? props.unreadCareerCount
-                : key === 'admin'
-                  ? props.unreadAdminSupportCount
-                  : 0;
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-current={activeTab === key ? 'page' : undefined}
-                className="flex items-center gap-3 min-h-14 w-full px-3 rounded-xl aria-[current]:bg-orange-500/15"
-                onClick={() => {
-                  close();
-                  onSelectTab(key);
-                }}
-              >
-                <Icon size={20} />
-                {label}
-                {unread > 0 && <b>{unread}</b>}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className="flex items-center min-h-14 gap-3 px-3 w-full"
-            onClick={() => {
-              close();
-              onSelectTab('calls');
-              window.dispatchEvent(new Event('ca-import-calls'));
-            }}
-          >
-            <Upload size={20} />
-            {amharic ? 'ጥሪዎችን አስገባ' : 'Import calls'}
-          </button>
-        </div>
-      </dialog>
-    </>
-  );
-});
-
-function NavigationBar({
+export const MobileBottomNav = memo(function MobileBottomNav({
   visibleTabs,
   activeTab,
   onSelectTab,
@@ -138,7 +51,7 @@ function NavigationBar({
     const showCareerUnreadBadge =
       tabKey === 'career' && unreadCareerCount > 0 && activeTab !== 'career';
     const showAdminUnreadBadge =
-      (tabKey === 'admin' || tabKey === 'settings') && adminUnreadTotal > 0 && activeTab !== tabKey;
+      tabKey === 'admin' && adminUnreadTotal > 0 && activeTab !== tabKey;
 
     if (showNewBadge) {
       return (
@@ -214,7 +127,7 @@ function NavigationBar({
                 {renderBadge(tab.key, false)}
                 <Icon size={18} className="shrink-0" />
                 <span
-                  className={`${'text-[11px]'} font-semibold leading-none whitespace-nowrap truncate max-w-full`}
+                  className={`text-[clamp(10px,2.85vw,12px)] font-semibold leading-none whitespace-nowrap truncate max-w-full`}
                 >
                   {tab.label}
                 </span>
@@ -270,7 +183,7 @@ function NavigationBar({
       aria-label="Mobile navigation"
       aria-hidden={isAutoHidden || undefined}
       style={outerStyle}
-      className={`md:hidden fixed left-3 right-3 mx-auto max-w-[430px] bottom-[calc(0.625rem+var(--ca-inset-bottom))] z-40 transition-[transform,opacity] ${durationClass} ease-[cubic-bezier(0.22,1,0.36,1)]`}
+      className={`md:hidden fixed left-1.5 right-1.5 mx-auto max-w-[430px] bottom-[calc(0.625rem+var(--ca-inset-bottom))] z-40 transition-[transform,opacity] ${durationClass} ease-[cubic-bezier(0.22,1,0.36,1)]`}
     >
       <div className={`relative ${pillHeightClass}`}>
         {/* Floating Glass Capsule Layer (GPU scale-only compacting) */}
@@ -285,7 +198,7 @@ function NavigationBar({
         />
 
         {/* Tab Buttons */}
-        <div className={`relative h-full grid items-center px-2 ${colsClass}`}>
+        <div className={`relative h-full grid items-center px-0.5 ${colsClass}`}>
           {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.key;
@@ -344,7 +257,7 @@ function NavigationBar({
                         : 'translate3d(0, 16px, 0) scale(0.8)',
                       opacity: hasVisibleLabels ? 1 : 0,
                     }}
-                    className={`pointer-events-none absolute inset-x-0.5 text-center ${'text-[11px]'} font-semibold leading-none whitespace-nowrap truncate transition-[transform,opacity] ${durationClass} ease-[cubic-bezier(0.22,1,0.36,1)]`}
+                    className={`pointer-events-none absolute inset-x-0.5 text-center text-[clamp(10px,2.85vw,12px)] font-semibold leading-none whitespace-nowrap truncate transition-[transform,opacity] ${durationClass} ease-[cubic-bezier(0.22,1,0.36,1)]`}
                   >
                     {tab.label}
                   </span>
@@ -356,4 +269,4 @@ function NavigationBar({
       </div>
     </nav>
   );
-}
+});

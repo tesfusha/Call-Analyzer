@@ -50,7 +50,7 @@ function buildPrimaryItems(handlers: QuickActionsHandlers): PrimaryActionItem[] 
     },
     {
       id: 'ussd',
-      label: 'Carrier USSD',
+      label: 'Mobile codes (USSD)',
       shortLabel: 'USSD',
       subtitle: 'ETC & SFC codes',
       iconBg: 'bg-[#8B5CF6]/15',

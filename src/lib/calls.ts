@@ -100,13 +100,16 @@ export function groupCalls(calls: CallRecord[]): CallSection[] {
   if (calls.length === 0) return [];
   const sorted = [...calls].sort((a, b) => b.timestamp - a.timestamp);
   const sections: CallSection[] = [];
+  // Reuse the locale formatter for the whole call history.
+  const now = new Date();
+  const formatter = new Intl.DateTimeFormat([], { weekday: 'short', month: 'short', day: 'numeric' });
   let currentKey = '';
   let current: CallSection | undefined;
 
   sorted.forEach((call) => {
     const key = dayKey(call.timestamp);
     if (key !== currentKey) {
-      current = { key, title: dayLabel(call.timestamp), data: [] };
+      current = { key, title: dayLabel(call.timestamp, now, formatter), data: [] };
       sections.push(current);
       currentKey = key;
     }

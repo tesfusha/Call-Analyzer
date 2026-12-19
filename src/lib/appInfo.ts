@@ -1,9 +1,9 @@
 export const APP_NAME = 'Call Analyzer - ETH';
-export const APP_VERSION_NAME = '1.0.12';
-export const APP_VERSION_CODE = 26;
+export const APP_VERSION_NAME = '1.0.13';
+export const APP_VERSION_CODE = 27;
 export const APP_VERSION = APP_VERSION_NAME;
 export const APP_RELEASE_LABEL =
-  'Precise reminders and clearer calls';
+  'Faster calls and searchable services';
 export const APP_CONTACT_EMAIL = 'tesfutilahun33@gmail.com';
 export const DEMO_RECORDING_ADMIN_EMAIL = 'tesfutilahun66@gmail.com';
 export const APP_TELEGRAM_HANDLE = 't.me/callanalyzer_eth';
@@ -18,19 +18,19 @@ export const APP_PRIVACY_NOTE =
 
 export const LATEST_RELEASE_NOTES = [
   {
-    id: 'reminder-health',
-    title: 'Check your reminders',
-    detail: 'Check alarm access, send a test alert and choose your morning summary time. See upcoming callbacks above recent calls.',
+    id: 'calls-first',
+    title: 'More room for recent calls',
+    detail: 'Score & streaks starts collapsed. Tap it to see details. Find Schedule beside your call history and open milestones when you choose.',
   },
   {
-    id: 'calls-navigation',
-    title: 'Faster access to calls',
-    detail: 'Swipe a call for actions, open More for extra tools and compare spending across periods in Analytics.',
+    id: 'services',
+    title: 'Find a service by name or number',
+    detail: 'Open Usage → Services for mobile codes, emergency numbers, rides, food and parcels. Motors includes seven listings with alternative numbers where available.',
   },
   {
-    id: 'background-reminders',
-    title: 'Reminders while the app is closed',
-    detail: 'Android schedules callbacks, birthdays, holidays and check-ins in the background. Allow notifications and Alarms & reminders for timely alerts.',
+    id: 'direct-navigation',
+    title: 'Fewer taps to get around',
+    detail: 'Settings and Career or Admin now have their own tabs. Import calls directly from the Calls toolbar.',
   },
   {
     id: 'unanswered-checkins-and-holiday-alerts',

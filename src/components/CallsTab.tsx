@@ -1,5 +1,6 @@
+import { ServicesGrid } from './ServicesGrid';
 import { toDateTimeLocalValue, parseDateTimeLocalValue, validateScheduledTime } from '@/src/lib/schedule';
-import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
@@ -75,13 +76,9 @@ import {
   readUploadedTextFile,
 } from '@/src/lib/contacts';
 import {
-  ETHIOPIAN_EMERGENCY_HOTLINES,
-  ETHIOPIAN_RIDE_SHORT_CALLS,
-  RIDE_DELIVERY_CATEGORIES,
   formatEtb,
   formatSimCompact,
   formatSimDisplay,
-  toDialableUssdHref,
   type RideDeliveryCategory,
 } from '@/src/lib/ethiopia';
 import {
@@ -107,7 +104,7 @@ import type { CallDirection, CallRecord } from '@/src/types/call';
 
 type CallsCategory = 'log' | 'action' | 'vip' | 'tools';
 
-const CALLS_PAGE_SIZE = 100;
+const CALLS_PAGE_SIZE = 40;
 
 const CALLS_META: Record<
   CallsCategory,
@@ -132,10 +129,10 @@ const CALLS_META: Record<
     descriptionAm: 'በ1 ንክኪ ለመደወል የተመረጡ እውቂያዎች',
   },
   tools: {
-    title: 'Quick Tools, USSD & Schedules',
-    titleAm: 'ፈጣን መሳሪያዎች፣ USSD እና ቀጠሮዎች',
-    description: 'Import calls, schedule callbacks & USSD',
-    descriptionAm: 'ጥሪዎችን ያስገቡ፣ መልሶ መደወያ ያቅዱ እና USSD',
+    title: 'Services',
+    titleAm: 'አገልግሎቶች',
+    description: 'Mobile codes, hotlines and transport',
+    descriptionAm: 'የስልክ ኮዶች፣ የአደጋ ጊዜ እና መጓጓዣ',
   },
 };
 
@@ -281,14 +278,17 @@ const CallsTabContent = memo(function CallsTabContent({
   const [tagFilter, setTagFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'longest'>('newest');
   const [hideSpamFlash, setHideSpamFlash] = useState(false);
+  const [scoreOpen, setScoreOpen] = useState(false);
+  useEffect(() => {
+    if (!isActive) setScoreOpen(false);
+  }, [isActive]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [expandedClusterId, setExpandedClusterId] = useState<string | null>(null);
   const [visibleClusterLimit, setVisibleClusterLimit] = useState(CALLS_PAGE_SIZE);
   const [quickScheduleOpen, setQuickScheduleOpen] = useState(false);
   const [ussdOpen, setUssdOpen] = useState(false);
   const [ussdInitialCategory, setUssdInitialCategory] = useState<UssdCategory>('all');
-  const [rideDeliveryOpen, setRideDeliveryOpen] = useState(false);
-  const [rideFilter, setRideFilter] = useState<'all' | RideDeliveryCategory>('all');
+  const [transport, setTransport] = useState<RideDeliveryCategory | null>(null);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [achievementsTab, setAchievementsTab] = useState<'general' | 'contacts'>('general');
   const [budgetAlertDismissed, setBudgetAlertDismissed] = useState(false);
@@ -373,6 +373,7 @@ const CallsTabContent = memo(function CallsTabContent({
   );
 
   const tagOptions = useMemo(() => {
+    if (!filtersOpen) return [];
     const counts = new Map<string, number>();
     calls.forEach((c) => {
       const t = resolveCallTag(c);
@@ -384,11 +385,12 @@ const CallsTabContent = memo(function CallsTabContent({
       { value: 'all', label: 'All tags', count: calls.length },
       ...sorted.map(([tag, count]) => ({ value: tag, label: tag, count })),
     ];
-  }, [calls, resolveCallTag]);
+  }, [calls, resolveCallTag, filtersOpen]);
 
+  const needsSpamCheck = filtersOpen || hideSpamFlash;
   const spamFlashDetection = useMemo(
-    () => detectSpamOrFlashCallers(calls, contacts),
-    [calls, contacts],
+    () => needsSpamCheck ? detectSpamOrFlashCallers(calls, contacts) : { allKeys: new Set<string>() },
+    [calls, contacts, needsSpamCheck],
   );
 
   const unreturnedTriaged = useMemo(
@@ -422,7 +424,7 @@ const CallsTabContent = memo(function CallsTabContent({
   ]);
 
   const monthlySpendEtb = useMemo(
-    () => totalSpendEtb(filterByRange(calls, '30d'), tariffs),
+    () => tariffs.monthlyBudgetEtb > 0 ? totalSpendEtb(filterByRange(calls, '30d'), tariffs) : 0,
     [calls, tariffs],
   );
   const budgetPercent =
@@ -447,8 +449,12 @@ const CallsTabContent = memo(function CallsTabContent({
     [scheduledCalls],
   );
 
+  const searchQuery = useDeferredValue(query);
   const visible = useMemo(() => {
-    const searched = filterCalls(calls, query, contacts);
+    const searched = filterCalls(calls, searchQuery, contacts);
+    if (!hideSpamFlash && dirFilter === 'all' && simFilter === 'all' && tagFilter === 'all') {
+      return searched;
+    }
     return searched.filter((call) => {
       if (hideSpamFlash && spamFlashDetection.allKeys.has(getContactKey(call.number))) {
         return false;
@@ -465,7 +471,7 @@ const CallsTabContent = memo(function CallsTabContent({
   }, [
     calls,
     contacts,
-    query,
+    searchQuery,
     dirFilter,
     simFilter,
     tagFilter,
@@ -554,8 +560,9 @@ const CallsTabContent = memo(function CallsTabContent({
     };
   }, [sections, visibleClusterLimit]);
 
+  const needsVipList = categoryMenuOpen || activeCategory === 'vip';
   const vipContactsList = useMemo(() => {
-    if (favorites.size === 0) return [];
+    if (!needsVipList || favorites.size === 0) return [];
     const byKey = new Map<
       string,
       { key: string; number: string; rawFavorite: string; name: string; tag: string; lastTimestamp: number }
@@ -589,7 +596,7 @@ const CallsTabContent = memo(function CallsTabContent({
       if (b.lastTimestamp !== a.lastTimestamp) return b.lastTimestamp - a.lastTimestamp;
       return (a.name || a.number).localeCompare(b.name || b.number);
     });
-  }, [calls, contacts, favorites]);
+  }, [calls, contacts, favorites, needsVipList]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -670,7 +677,7 @@ const CallsTabContent = memo(function CallsTabContent({
       { value: 'log', label: uiLang === 'am' ? 'ሁሉም ጥሪዎች' : 'All Calls', count: calls.length },
       { value: 'action', label: uiLang === 'am' ? 'ክትትሎች' : 'Follow-ups', count: actionNeededCount },
       { value: 'vip', label: 'VIP', count: vipContactsList.length },
-      { value: 'tools', label: uiLang === 'am' ? 'መሳሪያዎች' : 'Tools' },
+      { value: 'tools', label: uiLang === 'am' ? 'አገልግሎቶች' : 'Services' },
     ],
     [calls.length, actionNeededCount, vipContactsList.length, uiLang],
   );
@@ -701,10 +708,6 @@ const CallsTabContent = memo(function CallsTabContent({
     }
     setQuickScheduleOpen(true);
   }, [isGuest, activeAccount, openAuthPrompt]);
-  useEffect(() => {
-    window.addEventListener('ca-import-calls', triggerCallImport);
-    return () => window.removeEventListener('ca-import-calls', triggerCallImport);
-  }, [triggerCallImport]);
   const [swiped, setSwiped] = useState<string | null>(null);
   const swipeStart = useRef<{x:number; y:number} | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -729,7 +732,7 @@ const CallsTabContent = memo(function CallsTabContent({
         setUssdOpen(true);
       },
       onOpenRides: () => {
-        setRideDeliveryOpen(true);
+        setTransport('ride');
       },
     }),
     [onOpenAnalytics, onOpenReminders, openScheduler],
@@ -738,14 +741,6 @@ const CallsTabContent = memo(function CallsTabContent({
   return (
     <div className="relative pb-16 md:pb-14">
       <div className="space-y-3">
-        <div className="sticky top-[calc(57px+var(--ca-inset-top))] md:top-12 z-[41] flex gap-2 items-center py-1 bg-[#F5F7FA] dark:bg-[var(--dark-canvas)]">
-          <button type="button" onClick={openScheduler}
-            className="flex-1 flex justify-center items-center gap-2 min-h-12 rounded-2xl bg-[#08246B] dark:bg-[#FF8738] text-white dark:text-slate-950 font-semibold text-sm">
-            <Clock size={18}/>{am ? 'ጥሪ ያቅዱ' : 'Schedule Call'}
-          </button>
-          {quickActionsStyle !== 'top-strip' && <QuickActionsMenu
-            style={quickActionsStyle} isActive={isActive} handlers={quickActionsHandlers} />}
-        </div>
         {next && <section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[var(--dark-surface)] px-4 py-3 text-sm">
           <div className="flex flex-wrap justify-between gap-x-3 items-center">
             <div className="min-w-0 flex-1">
@@ -803,7 +798,14 @@ const CallsTabContent = memo(function CallsTabContent({
         />
       )}
 
-      {!isGuest && activeAccount && (() => {
+        {!isGuest && activeAccount && (
+          <section className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-4 space-y-3">
+            <button type="button" className="flex items-center gap-1 text-sm font-semibold w-full min-h-12"
+              aria-expanded={scoreOpen} onClick={() => setScoreOpen(open => !open)}>
+              <ChevronRight aria-hidden="true" size={16} className={scoreOpen ? 'rotate-90' : ''} />
+              {am ? 'ውጤት እና ተከታታይ ቀናት' : 'Score & streaks'} · {effectiveStreaks.currentStreak}d
+            </button>
+            {scoreOpen && (() => {
         const topContact = topContactStatuses[0] ?? null;
         const specialCount = topContactStatuses.filter(
           (c) => c.hasDaySpecialRecognition || c.hasSpecialRecognition,
@@ -826,8 +828,7 @@ const CallsTabContent = memo(function CallsTabContent({
           ? formatDisplayNameOrPhone(encouragedContact.displayName, encouragedContact.number)
           : '';
         return (
-              <details className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] px-4 space-y-3 open:pb-3">
-                <summary className="cursor-pointer text-sm font-semibold py-3.5">{am ? 'ውጤት እና ተከታታይ ቀናት' : 'Score & streaks'} · {effectiveStreaks.currentStreak}d</summary>
+            <div className="space-y-3 pb-3">
             {/* Top row: Day streaks | Trophy + General Points */}
             <div className="grid grid-cols-2 gap-3 sm:gap-5 min-w-0">
               <div className="flex items-center gap-2 min-w-0">
@@ -1034,9 +1035,11 @@ const CallsTabContent = memo(function CallsTabContent({
                 <ChevronRight size={14} />
               </button>
             </div>
-              </details>
-        );
-      })()}
+            </div>
+          );
+            })()}
+          </section>
+        )}
 
       {quickActionsStyle === 'top-strip' && (
         <QuickActionsTopStrip
@@ -1046,7 +1049,7 @@ const CallsTabContent = memo(function CallsTabContent({
             onOpenReminders,
             onOpenEmergency: () => openUssdModal('emergency'),
             onOpenUssd: () => openUssdModal('all'),
-            onOpenRides: () => setRideDeliveryOpen(true),
+                onOpenRides: () => setTransport('ride'),
           }}
         />
       )}
@@ -1055,7 +1058,7 @@ const CallsTabContent = memo(function CallsTabContent({
         activeKey={activeCategory}
         label={uiLang === 'am' ? activeMeta.titleAm : activeMeta.title}
       >
-        {/* Option 4: Unified Card-Header Strip */}
+            {/* Call history and search are the primary actions. */}
         <div
           ref={callsControlsRef}
           className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-3"
@@ -1134,8 +1137,16 @@ const CallsTabContent = memo(function CallsTabContent({
               )}
             </div>
 
-            {/* Right: Compact single-baseline icon-pill buttons */}
-              <div className="flex flex-wrap gap-1 items-center justify-end">
+              <div className="flex gap-1 items-center justify-end">
+                <button type="button" onClick={openScheduler} aria-label={am ? 'ጥሪ ያቅዱ' : 'Schedule Call'}
+                  className="flex min-h-11 items-center gap-1.5 px-2 text-xs font-semibold rounded-xl text-[#08246B] dark:text-white hover:bg-slate-100 dark:hover:bg-white/10">
+                  <Clock size={16}/>{am ? 'ያቅዱ' : 'Schedule'}
+                </button>
+                {quickActionsStyle !== 'top-strip' && <QuickActionsMenu
+                  style={quickActionsStyle} isActive={isActive} handlers={quickActionsHandlers} />}
+              </div>
+              </div>
+              <div className="mt-2 flex items-center gap-1.5 [&>button]:justify-center [&>button]:flex-1">
               {activeCategory === 'log' && (
                 <button
                   type="button"
@@ -1210,13 +1221,12 @@ const CallsTabContent = memo(function CallsTabContent({
                 <button
                 type="button"
                 onClick={triggerCallImport}
-                className="hidden md:inline-flex min-h-12 px-1.5 sm:px-2 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]/60 items-center gap-1 whitespace-nowrap transition-colors"
+                className="inline-flex min-h-12 px-1.5 sm:px-2 rounded-lg border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F8FAFC] dark:bg-[var(--dark-canvas)] text-[11px] font-semibold text-[#08246B] dark:text-white hover:border-[#FF6A00]/60 items-center gap-1 whitespace-nowrap transition-colors"
               >
                 <Upload size={12} className="shrink-0" />
                 <span>{uiLang === 'am' ? 'አስገባ' : 'Import'}</span>
               </button>
             </div>
-          </div>
 
           {activeCategory === 'log' && (
             <div>
@@ -1622,25 +1632,10 @@ const CallsTabContent = memo(function CallsTabContent({
                                 className="flex-1 min-w-0 text-left space-y-1 py-0.5"
                               >
                                 <div className="flex items-center gap-1.5 min-w-0">
-                                  {hasSavedName ? (
-                                    <AutoScrollText
-                                      text={savedName}
-                                      className="text-sm font-semibold text-[#08246B] dark:text-white leading-tight"
-                                    />
-                                  ) : hasUnsavedTag ? (
-                                    <>
-                                      <Tag size={12} className="text-[#FF6A00] shrink-0" />
-                                      <AutoScrollText
-                                        text={resolvedTag}
-                                        className="text-sm font-semibold text-[#08246B] dark:text-white leading-tight"
-                                      />
-                                    </>
-                                  ) : (
-                                    <AutoScrollText
-                                      text={displayName}
-                                      className="text-sm font-semibold text-[#08246B] dark:text-white leading-tight tabular-nums"
-                                    />
-                                  )}
+                          {hasUnsavedTag && <Tag size={12} className="text-[#FF6A00] shrink-0" />}
+                          <span title={displayName} className="min-w-0 truncate text-sm font-semibold text-[#08246B] dark:text-white leading-tight">
+                            {displayName}
+                          </span>
                                   {hasNewCall && (
                                     <span className="px-1.5 py-0.5 rounded bg-[#FF6A00] text-white text-[10px] font-bold uppercase tracking-wider leading-none shrink-0">
                                       NEW
@@ -2455,273 +2450,7 @@ const CallsTabContent = memo(function CallsTabContent({
         )}
 
         {activeCategory === 'tools' && (
-          <div className="space-y-4">
-            {/* Quick Shortcuts & Hotlines */}
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  openScheduler();
-                }}
-                className="min-h-[48px] px-3.5 py-3 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] flex items-center gap-2.5 text-left transition-colors"
-              >
-                <span className="w-8 h-8 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                  <Clock size={16} />
-                </span>
-                <span className="text-xs font-semibold text-[#08246B] dark:text-white leading-tight break-words">
-                  Schedule Call
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  openUssdModal('all');
-                }}
-                className="min-h-[48px] px-3.5 py-3 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] flex items-center gap-2.5 text-left transition-colors"
-              >
-                <span className="w-8 h-8 rounded-xl bg-[#8B5CF6]/15 text-[#8B5CF6] flex items-center justify-center shrink-0">
-                  <Hash size={16} />
-                </span>
-                <span className="text-xs font-semibold text-[#08246B] dark:text-white leading-tight break-words">
-                  Carrier USSD
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  openUssdModal('emergency');
-                }}
-                className="min-h-[48px] px-3.5 py-3 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#EF4444] flex items-center gap-2.5 text-left transition-colors"
-              >
-                <span className="w-8 h-8 rounded-xl bg-[#EF4444]/15 text-[#EF4444] flex items-center justify-center shrink-0">
-                  <ShieldAlert size={16} />
-                </span>
-                <span className="text-xs font-semibold text-[#08246B] dark:text-white leading-tight break-words">
-                  Emergency Hotlines
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  setRideDeliveryOpen(true);
-                }}
-                className="min-h-[48px] px-3.5 py-3 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] flex items-center gap-2.5 text-left transition-colors"
-              >
-                <span className="w-8 h-8 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                  <Car size={16} />
-                </span>
-                <span className="text-xs font-semibold text-[#08246B] dark:text-white leading-tight break-words">
-                  Ride &amp; Delivery
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  triggerCallImport();
-                }}
-                className="min-h-[48px] px-3.5 py-3 rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] hover:border-[#FF6A00] flex items-center gap-2.5 text-left transition-colors col-span-2 lg:col-span-1"
-              >
-                <span className="w-8 h-8 rounded-xl bg-[#10B981]/15 text-[#10B981] flex items-center justify-center shrink-0">
-                  <Upload size={16} />
-                </span>
-                <span className="text-xs font-semibold text-[#08246B] dark:text-white leading-tight break-words">
-                  Import CSV/JSON/TXT
-                </span>
-              </button>
-            </div>
-
-            <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 sm:p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00] flex items-center justify-center shrink-0">
-                    <Car size={18} />
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                      Ethiopian Ride &amp; Delivery Short Calls
-                    </h2>
-                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      RIDE 8294, Yango 8610, beU 9533, klik 664, Wanza 9575, Eshi 670 &amp; more — works offline
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setRideDeliveryOpen(true)}
-                  className="text-xs font-semibold text-[#FF6A00] hover:underline whitespace-nowrap"
-                >
-                  Open full directory
-                </button>
-              </div>
-
-              <div
-                role="group"
-                aria-label="Filter ride and delivery services"
-                className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#EEF2F6] dark:bg-[var(--dark-canvas)] border border-[#DDE4EA] dark:border-[var(--dark-border)]"
-              >
-                {[
-                  { key: 'all' as const, label: 'All', count: ETHIOPIAN_RIDE_SHORT_CALLS.length },
-                  ...RIDE_DELIVERY_CATEGORIES.map((cat) => ({
-                    key: cat.key,
-                    label: cat.shortLabel,
-                    count: ETHIOPIAN_RIDE_SHORT_CALLS.filter((i) => i.category === cat.key).length,
-                  })),
-                ].map((opt) => {
-                  const selected = rideFilter === opt.key;
-                  return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      onClick={() => setRideFilter(opt.key)}
-                      className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
-                        selected
-                          ? 'bg-white dark:bg-[var(--dark-surface)] text-[#08246B] dark:text-white shadow-xs'
-                          : 'text-[#4B5563] dark:text-[var(--dark-text-secondary)] hover:text-[#08246B] dark:hover:text-white'
-                      }`}
-                    >
-                      <span>{opt.label}</span>
-                      <span className="font-mono tabular-nums text-[10px] opacity-75">
-                        {opt.count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {ETHIOPIAN_RIDE_SHORT_CALLS.filter(
-                  (item) => rideFilter === 'all' || item.category === rideFilter,
-                ).map((ride) => {
-                  const iconBox =
-                    ride.category === 'food'
-                      ? 'bg-[#10B981]/12 text-[#059669] dark:text-[#34D399]'
-                      : ride.category === 'courier'
-                        ? 'bg-[#2563EB]/12 text-[#2563EB] dark:text-[#60A5FA]'
-                        : 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00]';
-                  return (
-                    <a
-                      key={ride.id}
-                      href={toDialableUssdHref(ride.number)}
-                      onClick={() =>
-                        showNotice(`Opening dialer for ${ride.label} (${ride.number})...`)
-                      }
-                      className="min-h-[56px] px-3 py-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/70 dark:bg-[var(--dark-canvas)] hover:border-[#FF6A00] flex items-center justify-between gap-2 transition-colors"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${iconBox}`}
-                        >
-                          {ride.category === 'food' ? (
-                            <UtensilsCrossed size={14} />
-                          ) : ride.category === 'courier' ? (
-                            <Package size={14} />
-                          ) : (
-                            <Car size={14} />
-                          )}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
-                            {ride.label}
-                          </p>
-                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
-                            {ride.amharicLabel}
-                          </p>
-                        </div>
-                      </div>
-                      <span className="text-xs sm:text-sm font-mono font-bold tabular-nums text-[#FF6A00] shrink-0">
-                        {ride.number}
-                      </span>
-                    </a>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="rounded-2xl bg-white dark:bg-[var(--dark-surface)] border border-[#DDE4EA] dark:border-[var(--dark-border)] p-4 sm:p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-[#EF4444]/12 text-[#EF4444] flex items-center justify-center shrink-0">
-                    <ShieldAlert size={18} />
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-semibold text-[#08246B] dark:text-white">
-                      Ethiopian Emergency Hotlines
-                    </h2>
-                    <p className="text-xs text-[#4B5563] dark:text-[var(--dark-text-secondary)]">
-                      One-tap dial for police, fire emergency, ambulance, and public utilities
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openUssdModal('emergency')}
-                  className="text-xs font-semibold text-[#FF6A00] hover:underline whitespace-nowrap"
-                >
-                  Open full directory
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                {ETHIOPIAN_EMERGENCY_HOTLINES.map((hotline) => {
-                  const isUrgent = hotline.category !== 'utility';
-                  return (
-                    <a
-                      key={hotline.id}
-                      href={toDialableUssdHref(hotline.number)}
-                      onClick={() =>
-                        showNotice(`Opening dialer for ${hotline.label} (${hotline.number})...`)
-                      }
-                      className="min-h-[56px] px-3 py-2.5 rounded-xl border border-[#DDE4EA] dark:border-[var(--dark-border)] bg-[#F5F7FA]/70 dark:bg-[var(--dark-canvas)] hover:border-[#EF4444] flex items-center justify-between gap-2 transition-colors"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                            isUrgent
-                              ? 'bg-[#EF4444]/12 text-[#EF4444]'
-                              : 'bg-[#FFF0E6] dark:bg-[#FF6A00]/15 text-[#FF6A00]'
-                          }`}
-                        >
-                          {hotline.id === 'fire' ? (
-                            <Flame size={14} />
-                          ) : hotline.category === 'medical' ? (
-                            <HeartPulse size={14} />
-                          ) : hotline.category === 'utility' ? (
-                            <Wrench size={14} />
-                          ) : (
-                            <ShieldAlert size={14} />
-                          )}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#08246B] dark:text-white leading-snug break-words">
-                            {hotline.label}
-                          </p>
-                          <p className="text-[11px] text-[#4B5563] dark:text-[var(--dark-text-secondary)] leading-snug break-words">
-                            {hotline.amharicLabel}
-                          </p>
-                        </div>
-                      </div>
-                      <span
-                        className={`text-sm font-mono font-bold tabular-nums shrink-0 ${
-                          isUrgent ? 'text-[#EF4444]' : 'text-[#FF6A00]'
-                        }`}
-                      >
-                        {hotline.number}
-                      </span>
-                    </a>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+              <ServicesGrid am={am} onCodes={openUssdModal} onTransport={setTransport} />
         )}
       </CategoryPanel>
       </div>
@@ -2742,8 +2471,9 @@ const CallsTabContent = memo(function CallsTabContent({
         initialCategory={ussdInitialCategory}
       />
       <RideDeliveryModal
-        open={rideDeliveryOpen}
-        onClose={() => setRideDeliveryOpen(false)}
+        open={transport !== null}
+        initialFilter={transport ?? 'ride'}
+        onClose={() => setTransport(null)}
       />
       <ImportPreviewModal
         pending={pendingImport}
