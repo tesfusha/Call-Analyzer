@@ -1,0 +1,228 @@
+# Agent Instructions: Call Analyzer - ETH
+
+You are working in the `Call-Analyzer` repository: a React 19, TypeScript and Vite app wrapped for Android with Capacitor (`com.callanalyzer.eth`), plus an Express backend in `server.ts`. Read this whole file before starting. Do the tasks in order. Each numbered task ships as its own commit or PR.
+
+---
+
+## 0. Ground rules (always apply)
+
+1. **Use the knowledge graph before reading code.** If `graphify-out/graph.json` exists:
+   - run `graphify query "<question>"` before you grep or open source files
+   - use `graphify path "<A>" "<B>"` to see how two things are connected
+   - use `graphify explain "<node>"` to see one concept's links
+   
+   Read raw files only at the lines the graph points you to. After changing code, run `graphify update .`. (This comes from `AGENTS.md`.)
+2. **No behaviour change.** This work is refactoring only. Users must not notice anything different.
+3. **Do not lose user data.** All call, contact and wish data lives in per-user IndexedDB (`${uid}::*`). Never write default values over stored data. See the hydration rules in Task 2.
+4. **Every commit must pass:**
+   ```bash
+   npm run lint        # tsc --noEmit
+   npm run lint:rules  # firestore rules
+   npm test            # tsx --test tests/*.test.ts
+   npm run build
+   ```
+5. Keep commits small and mechanical. Do not mix moving code with changing logic in one commit.
+6. Never commit secrets, `.env` files, or these local files:
+   - `graphify-out/.graphify_python`
+   - `graphify-out/.graphify_root`
+   - `graphify-out/20*/` (dated backups)
+   - `graphify-out/cache/`
+
+---
+
+## 1. Get the branch onto GitHub
+
+Branch: `claude/wizardly-heisenberg-czo3r9`, based on `57b3a31` ("Remove Notification health diagnostics…").
+
+These 4 commits were made but **not pushed**, because the earlier session had no GitHub access (403):
+
+| Commit | Content |
+|---|---|
+| `9e051f6` | Adds `graphify-out/` (`graph.json`, `graph.html`, `GRAPH_REPORT.md`, `manifest.json`, `cost.json`) |
+| `959a27f` | `.gitignore`: `graphify-out/.graphify_python`, `graphify-out/.graphify_root` |
+| `f931a57` | Adds `docs/CALLS_CONTEXT_SPLIT_PLAN.md` |
+| `997aa53` | `.gitignore`: `graphify-out/.graphify_labels.json.sig`, `graphify-out/20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/` |
+
+**If those commits are not on the remote**, recreate them:
+
+1. Add the four `.gitignore` lines above.
+2. Rebuild the graph:
+   ```bash
+   uv tool install graphifyy   # or: pipx install graphifyy
+   graphify update .           # code-only, free; full build with docs: run /graphify . in your agent
+   ```
+   The earlier build used these excludes in `graphify-out/.graphify_build.json`:
+   `{"excludes": [".claude/skills/**", "**/*.png", "**/*.ogg"]}`.
+   Those files are launcher icons, splash screens, sound effects and vendored skill prompts, and they add nothing useful to the graph.
+3. Commit `graph.json`, `graph.html`, `GRAPH_REPORT.md`, `manifest.json` and `cost.json`, then commit this file. Task 2 below fully replaces `docs/CALLS_CONTEXT_SPLIT_PLAN.md`.
+
+**Done when** the branch is on the remote and `git status` is clean.
+
+---
+
+## 2. Split `src/store/CallsContext.tsx` (main task)
+
+### The problem
+
+- The file is **11,641 lines**.
+- `CallsProvider()` runs from **L1527 to L11634**, about 10,100 lines, with 84 `useState`, 150 `useCallback` and 71 `useEffect` calls.
+- `CallsContextValue` (**L742–1037**) exposes **228 fields and actions** through one `useMemo` value (L11161), and its dependency array is about 230 lines long.
+- **48 files** call `useCalls()`, and most read only 2–4 fields. Any state change creates a new context value, so all of them re-render.
+- In the knowledge graph, `CallsProvider()` (153 edges) and `CallsContextValue` (132 edges) are the two most connected nodes. The "Calls Context API" community has the lowest cohesion in the graph (0.015).
+
+### Constraints you must not break
+
+1. **Atomic hydration.** When the uid changes:
+   - `readScopedUserStateAsync(uid)` (L1177) loads one `ScopedUserSnapshot` (L1086) holding about 39 slices
+   - `applySnapshotToState` (L2219) applies the whole snapshot in one pass
+   - `setHydratedUid(uid)` (L3636) is called last
+   
+   Slices must not hydrate separately, or the UI briefly shows defaults.
+2. **Persistence gate.** Every slice is saved with `idbSetScoped(hydratedUid, …)` (L2308 onward), and only after `hydratedUid` is set. **A slice that saves before hydration finishes wipes real user data.** Keep this gate in every slice.
+3. **Operations that touch every slice** need one central coordinator:
+   - `mergeTelegramWorkspaceIntoGoogleUid` (L1390)
+   - `importBackupPackage`
+   - `deleteAllLocalData` and `deleteUserAccount`
+   - demo showcase load and clear
+   - the sign-out and uid-reset paths (`setHydratedUid(null)` at L3465, L3763, L3805, L3887, L5317, L5556)
+4. **Shared helpers belong in the lowest layer.** `showNotice` (L2553) is called about 150 times inside the provider, and `t` (L10356) is used inside actions.
+5. **Derived data spans domains.** `contactStatuses`, streaks, score and milestones are computed from `calls` and `contacts` together, keyed by `getContactKey()`.
+
+### Target structure
+
+```text
+src/store/
+  CallsContext.tsx          # thin: composes providers + legacy useCalls()
+  persistence/              # storageKeys, scopedSnapshot, sessionCache, workspaceMerge, authErrors
+  hydration/HydrationProvider.tsx
+  slices/
+    notice.tsx       showNotice, popNotifications
+    i18n.tsx         uiLang, setUiLang, t
+    appearance.tsx   theme*, font*, dateHeaderStyle, nav/layout styles
+    auth.tsx         authUser, cachedSession, isGuest, isAdmin, sign-in/out, auth prompt, profile
+    security.tsx     PIN, lock, autoLock, biometrics
+    settings.tsx     tariffs, SIM*, calendarPrefs, reminderPrefs, voiceBundles, expandedSettingsSections
+    calls.tsx        calls, scheduledCalls, favorites, dismissed*, tags, import/patch/remove, unseen ids
+    contacts.tsx     contacts + phone-number actions, syncPhoneContacts
+    sync.tsx         syncStatus, phone + cloud call-log sync, device stats
+    engagement.tsx   streaks, badges, score, milestones, contactStatuses, wishes, quiet contacts
+    alerts.tsx       alert prefs, mute/snooze/read, notification permission, native alarms
+    broadcasts.tsx   active/dismissed broadcasts, career/admin chat pointers
+    admin.tsx        registered users, daily active, broadcast CRUD, release config
+```
+
+Provider order, outermost first. A layer may only read from layers above it:
+
+`Notice → I18n → Appearance → Auth → Hydration → Security → Settings → Calls/Contacts → Sync → Engagement → Alerts → Broadcasts → Admin`
+
+Appearance and i18n live in device-scoped localStorage (keys at L301–311), not in the per-user snapshot. That is why they can sit above Auth.
+
+### Phases (one PR each)
+
+**Phase 0: Safety net**
+- Add tests for:
+  - `readScopedUserStateAsync` and its sanitizers (add `fake-indexeddb` as a dev dependency)
+  - `createEmptySnapshot`
+  - the cached-session and project-uid migration helpers
+  - `mapFirebaseAuthError`
+  - `sanitizeAutoLockMinutes`
+- Add a backup round-trip test: export, then import twice, with zero duplicates.
+- Record a re-render baseline with the React Profiler for three actions: changing the language, a call-log sync, and opening the Calls tab.
+- Done when the tests pass on the current code without any changes to it.
+
+**Phase 1: Move the pure code out**
+- Move the non-React module code from L1–1526 into `src/store/persistence/*`.
+- `CallsContext.tsx` re-exports the public types (`ThemePreference`, `AutoLockMinutes`, `ImportCounts` and the rest), so no other import changes.
+- Done when the diff only moves code and Phase 0 tests still pass.
+
+**Phase 2: Split the published value, not the state**
+- `CallsProvider` keeps all its state but builds one `useMemo` per slice and nests one provider per slice.
+- Add the narrow hooks `useNotice()`, `useI18n()`, `useAppearance()`, `useAuth()`, `useSettings()`, `useCallsData()`, `useContacts()` and the rest.
+- `useCalls()` keeps returning the full combined object.
+- Done when nothing that renders has changed and all existing consumers still compile.
+
+**Phase 3: Move consumers to the narrow hooks**
+- Move the most-read fields first:
+
+  | Field | Files reading it |
+  |---|---|
+  | `showNotice` | 25 |
+  | `contacts` | 19 |
+  | `calls` | 16 |
+  | `uiLang`, `authUser`, `openAuthPrompt` | 12 each |
+  | `calendarPrefs` | 9 |
+  | `isAdmin`, `isGuest`, `cachedSession`, `tariffs`, `scheduledCalls` | 8 each |
+
+- Component order: leaf components first, then `RemindersModal` (36 fields) and `ContactDetailModal` (26), then the preview shells (`src/preview/v106`, `v107`, `v110`, about 16 each). Do `src/App.tsx` (99 fields) **last**.
+- `App.tsx` passes many fields down as props. When a tab moves to a hook, delete that prop from `App.tsx` and from the tab's props type (`SettingsTabProps`, `CallsTabProps`, `UsageTabProps`, `EthiopianCalendarViewProps`).
+- Done when the Profiler shows fewer re-renders than the Phase 0 baseline for the three actions.
+
+**Phase 4: Move state into slices behind one hydration coordinator**
+- `HydrationProvider` owns `uid → readScopedUserStateAsync → hydratedUid` and exposes `registerSlice({ apply(snapshot), reset() })` plus `hydratedUid`.
+- Each slice owns its `useState`, actions and save effect, with the `hydratedUid` gate unchanged. The coordinator still applies one snapshot to every slice in a single pass.
+- The operations from Constraint 3 live in the coordinator.
+- Migrate slices least-coupled first:
+  1. appearance and i18n
+  2. notice
+  3. admin and broadcasts
+  4. security
+  5. settings
+  6. alerts
+  7. engagement
+  8. contacts
+  9. calls and sync
+  10. auth last
+- Move each `useEffect` along with the state it writes. An effect that reads several slices goes to the lowest one it reads, or to the coordinator.
+- Add a test that mounts the providers over a pre-filled fake IndexedDB and asserts **nothing is overwritten before hydration**.
+- Done when that test passes and the manual checks below pass.
+
+**Phase 5: Clean up**
+- Remove `useCalls()`, or keep it as a deprecated wrapper used only by `src/preview/*`.
+- Delete unused re-exports and props.
+- Run `graphify update .` and confirm the slice files now form their own groups in the graph.
+
+### Manual checks after Phases 2, 3 and 4
+
+These are from the README "Android APK & Physical Phone Checklist":
+- An in-place APK upgrade keeps calls, tags, contacts, wishes, streaks and settings.
+- Signing out and back in keeps local data.
+- Importing the same backup twice creates no duplicates.
+- PIN lockout after 5 wrong attempts still works, and the Back button minimizes the app while it is locked.
+- Telegram sign-in followed by "Connect Google" merges the two workspaces correctly.
+- Settings → Data & Backup → "Delete all my data on this device" resets every slice.
+
+---
+
+## 3. Optional follow-up: split `src/lib/capacitor.ts`
+
+`capacitor.ts` is 1,863 lines and forms a weakly connected community in the graph (cohesion 0.051). It holds the TypeScript interfaces and wrappers for every native plugin:
+- CallLogSync
+- AppNotifications
+- BiometricAuth
+- FileExport
+- PhoneContacts
+- HomeWidgetBridge
+- FirebaseAuthentication
+- StatusBar
+- NativeThemeBars
+
+Split it into `src/lib/native/<plugin>.ts`, keep `capacitor.ts` as a re-export barrel, and change no behaviour. Do this only after Task 2 Phase 1, so the two refactors don't conflict.
+
+---
+
+## 4. Do NOT "fix" these (they are expected)
+
+- graphify warns about parse errors in 5 Gradle files (`android/app/build.gradle`, `android/build.gradle`, and the capacitor and cordova `.gradle` files). That is a limit of graphify's parser; the files are valid.
+- graphify reports about 184 dangling edges, 34 self-loops and about 255 duplicate edges merged together. These are artefacts of how the graph was built, not bugs in the app.
+- `src/components/SegmentedPillGroup.tsx` reports no symbols. It is a 5-line re-export that `SettingsTab.tsx` and `AppearanceCompactPanel.tsx` use. Keep it.
+- A large diff to `graphify-out/graph.json` in a PR is expected, because the file is rewritten whole on every build.
+
+---
+
+## Reporting
+
+At the end of each phase, report:
+- what moved, and the line count of `CallsContext.tsx` before and after
+- the test and build results, with output if anything failed
+- re-render counts against the baseline (Phase 2 onward)
+- any manual check you could not run, and why
