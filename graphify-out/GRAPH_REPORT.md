@@ -1,30 +1,35 @@
 # Graph Report - Call-Analyzer  (2026-12-21)
 
 ## Corpus Check
-- 266 files · ~464,972 words
+- 265 files · ~466,568 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 40 file(s) not represented in the graph (top: .xml 23, (none) 8, .example 2)
 
 ## Summary
-- 3385 nodes · 10358 edges · 126 communities (86 shown, 40 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 97 edges (avg confidence: 0.84)
+- 3400 nodes · 10390 edges · 127 communities (88 shown, 39 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 115 edges (avg confidence: 0.86)
 - Token cost: 191,153 input · 0 output
+
+## Graph Freshness
+- Built from commit: `959a27fe`
+- Run `git rev-parse HEAD` and compare to check if the graph is stale.
+- Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - Calls Context API
 - State Store & Sanitizers
 - Capacitor Bridge & Provider
 - Telegram Support Bot
-- Contacts & Ethiopian Calendar UI
+- ethiopianCalendar.ts
 - Back Navigation & Hooks
 - Native App Notification Store
 - Call Records & Wrapped
 - Promo Audio & TTS
 - Missed Call Alarm Engine
 - Android Notification Helper
-- Admin UI Labs & Icons
-- Auth Form & API Base
-- Analytics Tab & Stats
+- AdminCallsHeaderLab.tsx
+- apkUploader.ts
+- AnalyticsTab.tsx
 - Career Hub Tab
 - Wish & Quick Reply Composer
 - Call Log Import Parser
@@ -34,16 +39,16 @@
 - Promo Video Studio
 - Agent Rules & Spec Templates
 - Admin Tab & Broadcasts
-- Reminders & Scheduling
+- ContactDetailModal.tsx
 - Preview Lab Call Screens
 - App Info & Promo Kit
-- Firebase & Career Data
+- career.ts
 - Ethiopia Carriers & i18n
 - Android Call Log Reader
-- Business Mode Store
+- useCalls
 - Call Log Sync Plugin
-- Preview Lab App Shells
-- Usage Tab & Carrier USSD
+- package.json
+- AdminPopToastStyleLab.tsx
 - Spec Kit Shell Scripts
 - Help & FAQ Bot
 - Background Sync Workers
@@ -54,32 +59,32 @@
 - Promo Reference Analyzer (Gemini)
 - Compact Settings Controls
 - Gamification & Milestones
-- Calls Tab & Formatting
+- AuthForm.tsx
 - Settings Tab
-- Runtime Dependencies
+- dependencies
 - Promo Tests & UI Sounds
 - Call Log Cloud Sync
 - Biometric Auth Plugin
 - Milestone Share Cards
-- Missed Call Triage
+- apiBase.ts
 - File Export Plugin
 - Home Screen Widget
 - Career Profile Editing
 - Dev Dependencies & Lint
-- PDF & HTML Reports
+- HomeWidgetBridgePlugin.kt
 - APK Hosting Routes
-- Charts Components
+- Phases
 - Phone Contacts Plugin
 - IndexedDB Storage
 - Explainer Promo Renderer
 - Design Version Switcher
-- Lock Screen, Guide & What's New
+- triggerHaptic
 - Date Time Picker
-- Amharic TTS Polish
+- Plan: Splitting `src/store/CallsContext.tsx`
 - Firebase Auth Native Plugin
 - APK Update Download
 - Higgsfield Promo Renderer
-- Daily Digest Summary
+- ReportRange.tsx
 - Product Roadmap Phases
 - TypeScript Config
 - Native Theme Bars Plugin
@@ -95,7 +100,7 @@
 - Trend Chart (Preview)
 - Android Main Activity
 - Career Hub Docs
-- Landing & Welcome Hero
+- homeWidget.ts
 - PIN Lock Security
 - README Feature Overview
 - Boot Receiver & Sync Engine
@@ -112,9 +117,9 @@
 - Promo SFX Licences
 - Biometric TS Interface
 - index.html Boot Scripts
-- Calls Tab Props
-- Phone Contacts TS Interface
-- Biometric Prompt Callback
+- AnalyticsTabProps
+- dispatchBackNavigation
+- signInWithGooglePopupSync
 - Call Log Listener Interface
 - File Export TS Interface
 - Capacitor Config
@@ -123,51 +128,52 @@
 - Firebase Auth TS Interface
 - Home Widget TS Interface
 - Status Bar TS Interface
-- Firebase Connection Checks
+- firebase.ts
 - Calendar View Props
 - Usage Tab Props
 - Back Handler Entry
 - Vercel Config
-- Capacitor App Package
+- @capacitor/android@^8.6.2
+- recharts
 
 ## God Nodes (most connected - your core abstractions)
-1. `CallsProvider()` - 153 edges
-2. `CallsContextValue` - 132 edges
+1. `CallsProvider()` - 155 edges
+2. `CallsContextValue` - 133 edges
 3. `triggerHaptic()` - 118 edges
-4. `useCalls()` - 102 edges
+4. `useCalls()` - 105 edges
 5. `react` - 89 edges
 6. `lucide-react` - 81 edges
 7. `AppShell()` - 78 edges
-8. `getContactKey()` - 76 edges
-9. `useBackHandler()` - 61 edges
-10. `getCapacitor()` - 61 edges
+8. `getContactKey()` - 77 edges
+9. `getCapacitor()` - 61 edges
+10. `useBackHandler()` - 61 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Shareable Digital Business Card & QR Code` --semantically_similar_to--> `Streaks, Score, Badges & Milestone Cards`  [INFERRED] [semantically similar]
-  docs/CAREER_ROADMAP.md → README.md
-- `Secrets & Environment Boundaries` --semantically_similar_to--> `Google Secret Manager secrets`  [INFERRED] [semantically similar]
-  walkthrough.md → docs/CLOUD_RUN_DEPLOY.md
-- `robots.txt (disallow /api/)` --conceptually_related_to--> `Express backend (server.ts) on port 8080`  [INFERRED]
-  public/robots.txt → docs/CLOUD_RUN_DEPLOY.md
-- `startServer()` --calls--> `registerApkHostingRoutes()`  [EXTRACTED]
-  server.ts → server/apkHosting.ts
-- `startServer()` --calls--> `registerPromoReferenceRoutes()`  [EXTRACTED]
-  server.ts → server/promoReferenceAnalyzer.ts
+- `Phase 5: Clean up` --references--> `useCalls()`  [INFERRED]
+  docs/CALLS_CONTEXT_SPLIT_PLAN.md → src/store/CallsContext.tsx
+- `Why` --references--> `CallsContextValue`  [INFERRED]
+  docs/CALLS_CONTEXT_SPLIT_PLAN.md → src/store/CallsContext.tsx
+- `Why` --references--> `CallsProvider()`  [INFERRED]
+  docs/CALLS_CONTEXT_SPLIT_PLAN.md → src/store/CallsContext.tsx
+- `Why` --references--> `useCalls()`  [INFERRED]
+  docs/CALLS_CONTEXT_SPLIT_PLAN.md → src/store/CallsContext.tsx
+- `Constraints the split must respect` --references--> `getContactKey()`  [INFERRED]
+  docs/CALLS_CONTEXT_SPLIT_PLAN.md → src/lib/contacts.ts
 
 ## Import Cycles
 - None detected.
 
 ## Hyperedges (group relationships)
-- **Spec-Kit SDD Workflow Artifacts** — _specify_memory_constitution_project_constitution, _specify_templates_spec_template_feature_specification_template, _specify_templates_plan_template_implementation_plan_template, _specify_templates_tasks_template_tasks_template, _specify_templates_checklist_template_checklist_template [INFERRED 0.95]
-- **On-device privacy & Firestore minimization model** — readme_privacy_first_local_storage, security_spec_local_only_storage_invariant, security_spec_admin_pii_isolation, security_spec_global_default_deny, walkthrough_firestore_rules_pii_isolation [INFERRED 0.85]
-- **Screen lock PIN protection across docs** — readme_screen_lock_pin, security_spec_screen_lock_erasure, walkthrough_pin_bruteforce_protection, walkthrough_biometric_prelock_gate [INFERRED 0.85]
 - **Cloud Run backend services** — docs_cloud_run_deploy_express_backend_server, docs_cloud_run_deploy_api_health_endpoint, docs_cloud_run_deploy_telegram_support_bot, docs_cloud_run_deploy_promo_tts_routes, docs_cloud_run_deploy_secret_manager [EXTRACTED 1.00]
+- **Screen lock PIN protection across docs** — readme_screen_lock_pin, security_spec_screen_lock_erasure, walkthrough_pin_bruteforce_protection, walkthrough_biometric_prelock_gate [INFERRED 0.85]
+- **On-device privacy & Firestore minimization model** — readme_privacy_first_local_storage, security_spec_local_only_storage_invariant, security_spec_admin_pii_isolation, security_spec_global_default_deny, walkthrough_firestore_rules_pii_isolation [INFERRED 0.85]
+- **Spec-Kit SDD Workflow Artifacts** — _specify_memory_constitution_project_constitution, _specify_templates_spec_template_feature_specification_template, _specify_templates_plan_template_implementation_plan_template, _specify_templates_tasks_template_tasks_template, _specify_templates_checklist_template_checklist_template [INFERRED 0.95]
 
-## Communities (126 total, 40 thin omitted)
+## Communities (127 total, 39 thin omitted)
 
 ### Community 1 - "State Store & Sanitizers"
-Cohesion: 0.03
-Nodes (101): GUIDE_SEEN_KEY, WHATS_NEW_SEEN_KEY, BackgroundAlertPlan, DeviceCallLogStats, NativeActiveSimInfo, NativeAlarmReliabilityStatus, NativeBiometricStatus, NotificationActionEvent (+93 more)
+Cohesion: 0.04
+Nodes (93): Phase 0: Safety net, BackgroundAlertPlan, DeviceCallLogStats, NativeActiveSimInfo, NativeAlarmReliabilityStatus, NativeBiometricStatus, NotificationActionEvent, decodeIfQuotedPrintableText() (+85 more)
 
 ### Community 2 - "Capacitor Bridge & Provider"
 Cohesion: 0.05
@@ -175,15 +181,15 @@ Nodes (89): AndroidPermissionsModal(), handleBatteryExemption(), handleOpenExact
 
 ### Community 3 - "Telegram Support Bot"
 Cohesion: 0.06
-Nodes (84): AdminMiddleware, adminReplyTargetMap, allowSlidingWindow(), buildLoginExpiredReply(), buildLoginStartPromptReply(), callTelegramApi(), chatFeedbackModeMap, chatLanguageMap (+76 more)
+Nodes (85): AdminMiddleware, adminReplyTargetMap, allowSlidingWindow(), buildLoginExpiredReply(), buildLoginStartPromptReply(), callTelegramApi(), chatFeedbackModeMap, chatLanguageMap (+77 more)
 
-### Community 4 - "Contacts & Ethiopian Calendar UI"
-Cohesion: 0.06
-Nodes (65): AutoScrollText(), ContactDetailModal, DirectionIcon(), formatCallDirectionLabel(), GREGORIAN_MONTHS, CustomSelect(), CustomSelectOption, MenuCoords (+57 more)
+### Community 4 - "ethiopianCalendar.ts"
+Cohesion: 0.10
+Nodes (32): CallWrappedModal(), DateRangePicker(), PRESETS, CALENDAR_META, CalendarCategory, CalendarContextSlice, MONTHS_1_TO_13, buildCallWrappedCaption() (+24 more)
 
 ### Community 5 - "Back Navigation & Hooks"
-Cohesion: 0.08
-Nodes (48): lucide-react, motion, react, react-dom, AchievementsModal(), BadgeIcon(), ContactMilestoneModal, CallWrappedModal() (+40 more)
+Cohesion: 0.06
+Nodes (63): lucide-react, motion, react, react-dom, AchievementsModal(), BadgeIcon(), ContactMilestoneModal, AppGuideModal() (+55 more)
 
 ### Community 6 - "Native App Notification Store"
 Cohesion: 0.10
@@ -191,31 +197,31 @@ Nodes (4): AppNotificationDisplay, AppNotificationStore, MorningSummaryConfig, S
 
 ### Community 7 - "Call Records & Wrapped"
 Cohesion: 0.06
-Nodes (57): DEMO_RECORDING_ADMIN_EMAIL, MonthlyCallWrappedData, parseIsoDayEndMs(), parseIsoDayStartMs(), WEEKDAYS_AM, WEEKDAYS_EN, WrappedLang, bytesToBase64() (+49 more)
+Nodes (51): hasNativeFileExportPlugin(), runNativeFileExport(), isLegacySampleCall(), isLegacySampleContactProfile(), isLegacySampleScheduledCall(), buildAdmin2DemoShowcase(), DEMO_RECORDING_SCENE_PLAN, DemoRecordingSceneItem (+43 more)
 
 ### Community 8 - "Promo Audio & TTS"
-Cohesion: 0.07
-Nodes (56): PromoAudioPanel(), handleAuditionEnglishScene(), handleGenerateAddisVoice(), synthesizeSingleChunk(), handleGenerateAllEnglishScenes(), handleInsertEnglishCue(), handleMusicFileChange(), handleRegenerateSingleEnglishScene() (+48 more)
+Cohesion: 0.06
+Nodes (64): PromoAudioPanel(), handleAuditionEnglishScene(), handleGenerateAddisVoice(), synthesizeSingleChunk(), handleGenerateAllEnglishScenes(), handleMusicFileChange(), handleStartMicRecording(), handleVoiceFileChange() (+56 more)
 
 ### Community 9 - "Missed Call Alarm Engine"
-Cohesion: 0.09
+Cohesion: 0.10
 Nodes (4): CallLogSyncEngine, CallLogSyncStore, RecentCallSim, PendingMissedAlarm
 
 ### Community 10 - "Android Notification Helper"
 Cohesion: 0.07
 Nodes (5): CallbackActionActivity, MissedCallActionReceiver, NotificationHelper, AppNotificationActionActivity, AppNotificationActionReceiver
 
-### Community 11 - "Admin UI Labs & Icons"
-Cohesion: 0.08
-Nodes (43): AdminCallsHeaderLab(), handleSelectWinner(), CallsHeaderLayoutOptionId, DirFilterKey, InteractiveHeaderPreview(), resetFilters(), toggleFilters(), toggleSearch() (+35 more)
+### Community 11 - "AdminCallsHeaderLab.tsx"
+Cohesion: 0.13
+Nodes (19): AdminCallsHeaderLab(), handleSelectWinner(), CallsHeaderLayoutOptionId, DirFilterKey, LAYOUT_META, loadSavedWinner(), SAMPLE_PREVIEW_CALLS, saveWinner() (+11 more)
 
-### Community 12 - "Auth Form & API Base"
-Cohesion: 0.09
-Nodes (39): AuthForm(), handleSaveServerUrl(), handleTelegram(), AuthFormMode, TelegramBotAdminCard(), handleActivateWebhook(), handleCopyCloudRunCmd(), handleTogglePolling() (+31 more)
+### Community 12 - "apkUploader.ts"
+Cohesion: 0.20
+Nodes (21): TelegramStatusResponse, getConfiguredApiBaseUrl(), isStaticOnlyClient(), resolveApiUrl(), deleteHostedApk(), fetchLatestHostedApk(), listHostedApks(), MAX_CLIENT_APK_BYTES (+13 more)
 
-### Community 13 - "Analytics Tab & Stats"
-Cohesion: 0.07
-Nodes (40): AnalyticsContextSlice, AnalyticsLaunchRequest, AnalyticsTab, AnalyticsTabContent, AnalyticsTabProps, CallWrappedModal, SUB_TAB_META, SubTab (+32 more)
+### Community 13 - "AnalyticsTab.tsx"
+Cohesion: 0.05
+Nodes (96): AnalyticsContextSlice, AnalyticsTab, AnalyticsTabContent, CallWrappedModal, SUB_TAB_META, SubTab, CarrierUssdModal(), EmergencyIcon() (+88 more)
 
 ### Community 14 - "Career Hub Tab"
 Cohesion: 0.08
@@ -223,23 +229,23 @@ Nodes (44): AvailabilityBadge(), CAREER_CATEGORIES, CAREER_CATEGORY_KEY_MAP, Car
 
 ### Community 15 - "Wish & Quick Reply Composer"
 Cohesion: 0.08
-Nodes (43): QuickReplyModal(), handleSelectLang(), handleSelectTemplate(), QuickReplyTarget, buildTemplateKey(), ComposerCategory, getInitials(), getTemplateCategory() (+35 more)
+Nodes (45): QuickReplyModal(), handleCopy(), handleSelectLang(), handleSelectTemplate(), buildTemplateKey(), ComposerCategory, getInitials(), getTemplateCategory() (+37 more)
 
 ### Community 16 - "Call Log Import Parser"
 Cohesion: 0.08
-Nodes (44): buildCallDedupKey(), buildSampleCalls(), Column, COLUMN_ALIASES, CURRENT_BACKUP_SCHEMA_VERSION, detectTextDelimiter(), evaluateTable(), fnv1a() (+36 more)
+Nodes (43): buildCallDedupKey(), buildSampleCalls(), Column, COLUMN_ALIASES, CURRENT_BACKUP_SCHEMA_VERSION, detectTextDelimiter(), evaluateTable(), fnv1a() (+35 more)
 
 ### Community 17 - "Contact Import & Insights"
 Cohesion: 0.06
-Nodes (41): RFC-2426, handleImportFile(), BestCallTimeInsight, computeBestCallTimeInsight(), ContactPickerEntry, countLinkedNumbersByName(), decodeBase64Text(), decodeQuotedPrintable() (+33 more)
+Nodes (48): RFC-2426, CONTACT_COLLATOR, ContactSort, handleImportFile(), TagFilter, UNSAVED_QUICK_TAGS, UnsavedQuickTag, BestCallTimeInsight (+40 more)
 
 ### Community 19 - "App Shell & Tab Prefetch"
-Cohesion: 0.08
-Nodes (42): AdminTab, AnalyticsTab, AndroidPermissionsModal, AppGuideModal, AppShell(), AppShellV106, AppShellV107, AppShellV110 (+34 more)
+Cohesion: 0.09
+Nodes (36): AdminTab, AnalyticsTab, AndroidPermissionsModal, AppGuideModal, AppShell(), AppShellV106, AppShellV107, AppShellV110 (+28 more)
 
 ### Community 20 - "Promo Video Studio"
-Cohesion: 0.08
-Nodes (42): ActiveScene, ALL_FEATURE_IDS, ASPECT_CONFIG, AspectKey, canvasToPngBlob(), ExportQualityKey, FEATURE_CATALOG, FeatureSceneTemplate (+34 more)
+Cohesion: 0.05
+Nodes (63): ActiveScene, ALL_FEATURE_IDS, ASPECT_CONFIG, AspectKey, canvasToPngBlob(), ExportQualityKey, FEATURE_CATALOG, FeatureSceneTemplate (+55 more)
 
 ### Community 21 - "Agent Rules & Spec Templates"
 Cohesion: 0.06
@@ -247,71 +253,71 @@ Nodes (31): Project Constitution (unfilled placeholder), Checklist Template, Con
 
 ### Community 22 - "Admin Tab & Broadcasts"
 Cohesion: 0.08
-Nodes (42): ADMIN_QUICK_REPLIES, AdminCategory, AdminTabContent, AdminTabContentProps, AdminTabProps, BROADCAST_SAMPLES, broadcastKindMeta(), BroadcastSamplePreset (+34 more)
+Nodes (43): ADMIN_QUICK_REPLIES, AdminCategory, AdminTabContent, AdminTabContentProps, AdminTabProps, BROADCAST_SAMPLES, broadcastKindMeta(), BroadcastSamplePreset (+35 more)
 
-### Community 23 - "Reminders & Scheduling"
-Cohesion: 0.13
-Nodes (33): CallDetailModal(), CallModalCategory, CompactSegmentedPills(), QuickScheduleModal(), handleSubmit(), formatMutedAlertLabel(), REMINDERS_META, RemindersCategory (+25 more)
+### Community 23 - "ContactDetailModal.tsx"
+Cohesion: 0.07
+Nodes (75): AdminCompactSettingsLab(), PreviewWidthMode, CallDetailModal(), CallModalCategory, CategoryPanel(), CompactSegmentedPillOption, CompactSegmentedPills(), CompactSegmentedPillsProps (+67 more)
 
 ### Community 24 - "Preview Lab Call Screens"
-Cohesion: 0.08
-Nodes (36): PendingImportState, CallCluster, CallSection, editDistance(), filterCalls(), groupCalls(), normalizeSearchDigits(), decodeUtf8OrFallback() (+28 more)
+Cohesion: 0.06
+Nodes (53): AutoScrollText(), AchievementsModal, CALLS_META, CallsCategory, CallsTabContent, CallsTabContentProps, callStatusTextClass(), DirectionIcon() (+45 more)
 
 ### Community 25 - "App Info & Promo Kit"
-Cohesion: 0.07
-Nodes (39): ADMIN_RELEASE_NOTES, APP_NAME, APP_TELEGRAM_HANDLE, APP_TELEGRAM_URL, APP_VERSION, APP_VERSION_CODE, APP_VERSION_NAME, LATEST_RELEASE_NOTES (+31 more)
+Cohesion: 0.06
+Nodes (43): ADMIN_RELEASE_NOTES, APP_FEATURES, APP_PRIVACY_NOTE, APP_RELEASE_LABEL, APP_TELEGRAM_HANDLE, APP_TELEGRAM_URL, APP_VERSION, APP_VERSION_CODE (+35 more)
 
-### Community 26 - "Firebase & Career Data"
-Cohesion: 0.10
-Nodes (35): firebase@^13.4.0, firebase, clearCloudCallLogBatches(), fetchMyCareerProfile(), parseCareerMessageDoc(), parseCareerProfileDoc(), rateCareerProfile(), saveCareerProfile() (+27 more)
+### Community 26 - "career.ts"
+Cohesion: 0.22
+Nodes (19): clearCloudCallLogBatches(), fetchMyCareerProfile(), parseCareerMessageDoc(), parseCareerProfileDoc(), rateCareerProfile(), saveCareerProfile(), sendCareerMessage(), setCareerProfileVerified() (+11 more)
 
 ### Community 27 - "Ethiopia Carriers & i18n"
-Cohesion: 0.06
-Nodes (38): applyDetectedSimsToConfig(), BundleAlertItem, BundleSavingsRecommendation, BundleStatus, CarrierName, CarrierPreset, DEFAULT_SIM_LABELS, DEFAULT_SIM_SYNC_PREFS (+30 more)
+Cohesion: 0.08
+Nodes (26): applyDetectedSimsToConfig(), BundleAlertItem, BundleSavingsRecommendation, BundleStatus, CarrierName, CarrierPreset, DEFAULT_SIM_LABELS, DEFAULT_VOICE_BUNDLES (+18 more)
 
 ### Community 28 - "Android Call Log Reader"
-Cohesion: 0.12
+Cohesion: 0.15
 Nodes (6): CallLogReader, ActiveSimInfo, CallLogPageResult, CallLogStats, SimLookup, NativeCallEntry
 
-### Community 29 - "Business Mode Store"
+### Community 29 - "useCalls"
+Cohesion: 0.07
+Nodes (76): AdminTab, BrandLogo(), ContactAvatar(), ContactAvatarSize, ICON_SIZES, SIZE_CLASSES, DarkModeToggle(), EthiopianCalendarView (+68 more)
+
+### Community 31 - "package.json"
 Cohesion: 0.12
-Nodes (36): formatEtb(), downloadTextFile(), quietContacts(), quietMessage(), filterCallsForInsightsRange(), BizCallFilter, buildSmsHref(), BusinessLeadsV107() (+28 more)
+Nodes (16): @flaticon/flaticon-uicons@^3.3.1, jspdf@^4.2.1, jspdf-autotable@^5.0.9, kenat@^4.0.0, qrcode@^1.5.4, tsx@^4.23.15, name, private (+8 more)
 
-### Community 31 - "Preview Lab App Shells"
-Cohesion: 0.13
-Nodes (30): AdminTab, BroadcastBanners(), DarkModeToggle(), EthiopianCalendarView, SettingsTab, computeBundleStatus(), firstGraphemes(), simStats() (+22 more)
-
-### Community 32 - "Usage Tab & Carrier USSD"
-Cohesion: 0.11
-Nodes (30): CarrierUssdModal(), EmergencyIcon(), USSD_META, UssdCategory, CategoryItem, CategoryPanel(), CategoryTabs(), GRID_CLASS (+22 more)
+### Community 32 - "AdminPopToastStyleLab.tsx"
+Cohesion: 0.18
+Nodes (15): AdminPopToastStyleLab(), handlePopLive(), buildSamplePop(), SAMPLE_TABS, SampleKey, TOAST_OPTIONS, accentBarColor(), DEFAULT_POP_TOAST_STYLE (+7 more)
 
 ### Community 33 - "Spec Kit Shell Scripts"
 Cohesion: 0.12
 Nodes (32): check-prerequisites.sh script, check_dir(), check_file(), find_specify_root(), format_speckit_command(), get_current_branch(), get_feature_paths(), get_invoke_separator() (+24 more)
 
 ### Community 34 - "Help & FAQ Bot"
-Cohesion: 0.09
-Nodes (35): ADMIN_STARTER_PROMPTS, BotChatItem, createInitialBotMessages(), getCategoryIcon(), HelpSupportInitialTab, HelpSupportModal(), handleActionClick(), handleBotSubmit() (+27 more)
+Cohesion: 0.11
+Nodes (27): ADMIN_STARTER_PROMPTS, BotChatItem, createInitialBotMessages(), getCategoryIcon(), HelpSupportInitialTab, HelpSupportModal(), handleActionClick(), handleBotSubmit() (+19 more)
 
 ### Community 35 - "Background Sync Workers"
-Cohesion: 0.08
-Nodes (4): CallLogSyncWorker, MissedCallAlarmReceiver, PhoneStateReceiver, ScheduledNotificationWorker
+Cohesion: 0.09
+Nodes (3): CallLogSyncWorker, PhoneStateReceiver, ScheduledNotificationWorker
 
 ### Community 36 - "Spec Kit Workflow Config"
 Cohesion: 0.05
 Nodes (37): args, inputs, integration, spec, speckit_review_plan_verdict, speckit_review_spec_verdict, default, prompt (+29 more)
 
 ### Community 37 - "ShotCraft Promo Renderer"
-Cohesion: 0.23
-Nodes (36): AMHARIC_SHOTCRAFT_SCENE_LINES, clamp01(), computeDeckDealCueNormalized(), drawBrushedGraphiteStage(), drawCaptionOverlay(), drawFittedText(), drawRecipeTag(), drawShotBillSlider() (+28 more)
+Cohesion: 0.29
+Nodes (31): clamp01(), computeDeckDealCueNormalized(), drawBrushedGraphiteStage(), drawCaptionOverlay(), drawFittedText(), drawRecipeTag(), drawShotBillSlider(), drawShotCalendarCrane() (+23 more)
 
 ### Community 38 - "Background Call Alerts"
-Cohesion: 0.13
+Cohesion: 0.12
 Nodes (3): PhoneNormalizer, BackgroundAlerts, BackgroundAlertsTest
 
 ### Community 39 - "Promo Scene Renderer"
-Cohesion: 0.12
-Nodes (34): isPromoExplainerSceneId(), PromoExplainerSceneId, isPromoHiggsfieldSceneId(), PromoHiggsfieldSceneId, APP_TABS, clamp01(), computeTouchMotion(), drawCallDirectionIcon() (+26 more)
+Cohesion: 0.17
+Nodes (27): isPromoExplainerSceneId(), isPromoHiggsfieldSceneId(), APP_TABS, clamp01(), computeTouchMotion(), drawCallDirectionIcon(), drawFittedLine(), drawNavIcon() (+19 more)
 
 ### Community 40 - "Promo Reference Analyzer (Gemini)"
 Cohesion: 0.07
@@ -319,39 +325,39 @@ Nodes (30): express@^5.3.0, @google/genai@^3.6.1, express, @google/genai, ALLOWE
 
 ### Community 41 - "Compact Settings Controls"
 Cohesion: 0.11
-Nodes (22): AdminCompactSettingsLab(), PreviewWidthMode, AppearanceCompactPanel(), AppearanceSubTab, BOTTOM_NAV_OPTIONS, DATE_HEADER_OPTIONS, FONT_STYLE_OPTIONS, QUICK_ACTION_OPTIONS (+14 more)
+Nodes (25): AppearanceCompactPanel(), AppearanceSubTab, BOTTOM_NAV_OPTIONS, DATE_HEADER_OPTIONS, FONT_STYLE_OPTIONS, QUICK_ACTION_OPTIONS, SAVED_CONTACTS_LAYOUT_OPTIONS, CompactToggleSwitch() (+17 more)
 
 ### Community 42 - "Gamification & Milestones"
-Cohesion: 0.11
-Nodes (31): applyDailyAppOpen(), createTagOrNotePointEntry(), detectContactMilestonePoints(), detectQuickMissedCallbacks(), formatCompactTalkTime(), getEffectiveStreak(), mergePointsHistory(), parseEatDateToUtcMidnight() (+23 more)
+Cohesion: 0.06
+Nodes (51): applyDailyAppOpen(), computeContactStatuses(), createTagOrNotePointEntry(), detectContactMilestonePoints(), detectQuickMissedCallbacks(), eatDateDiffDays(), formatCompactTalkTime(), getEffectiveStreak() (+43 more)
 
-### Community 43 - "Calls Tab & Formatting"
-Cohesion: 0.12
-Nodes (27): AchievementsModal, CALLS_META, CallsCategory, CallsTabContent, CallsTabContentProps, callStatusTextClass(), DirectionIcon(), formatCallStatus() (+19 more)
+### Community 43 - "AuthForm.tsx"
+Cohesion: 0.17
+Nodes (8): AuthForm(), handleTelegram(), AuthFormMode, COMPACT_HIGHLIGHTS, LandingHero(), PrivacyPolicyModal(), LandingHeroV105(), LEDGER_PILLARS
 
 ### Community 44 - "Settings Tab"
-Cohesion: 0.09
-Nodes (31): ACCORDION_SECTIONS, AccordionSectionMeta, AchievementsModal, ALERT_TYPE_OPTIONS, AlertTypeToggleKey, AutoBackupFrequency, CALLBACK_DELAY_OPTIONS, EVENT_LEAD_OPTIONS (+23 more)
+Cohesion: 0.08
+Nodes (39): ACCORDION_SECTIONS, AccordionSectionMeta, AchievementsModal, ALERT_TYPE_OPTIONS, AlertTypeToggleKey, AutoBackupFrequency, CALLBACK_DELAY_OPTIONS, EVENT_LEAD_OPTIONS (+31 more)
 
-### Community 45 - "Runtime Dependencies"
-Cohesion: 0.06
-Nodes (31): dependencies, @capacitor/android@^8.6.2, @capacitor/share@^8.0.3, @flaticon/flaticon-uicons@^3.3.1, jspdf@^4.2.1, jspdf-autotable@^5.0.9, kenat@^4.0.0, lucide-react@^0.546.0 (+23 more)
+### Community 45 - "dependencies"
+Cohesion: 0.09
+Nodes (22): dependencies, @capacitor/app@^8.1.2, @capacitor/core@^8.6.2, @capacitor/filesystem@^8.1.5, @capacitor/share@^8.0.3, firebase@^13.4.0, lucide-react@^0.546.0, motion@^12.23.24 (+14 more)
 
 ### Community 46 - "Promo Tests & UI Sounds"
-Cohesion: 0.10
-Nodes (24): AMHARIC_SCENE_LINES, ENGLISH_SCENE_LINES, MixPromoAudioOptions, preloadPromoSfxSamples(), AMHARIC_EXPLAINER_SCENE_LINES, ENGLISH_EXPLAINER_SCENE_LINES, getPromoExplainerPackById(), PROMO_EXPLAINER_PACKS (+16 more)
+Cohesion: 0.12
+Nodes (18): AMHARIC_SCENE_LINES, ENGLISH_SCENE_LINES, MixPromoAudioOptions, AMHARIC_EXPLAINER_SCENE_LINES, ENGLISH_EXPLAINER_SCENE_LINES, getPromoExplainerPackById(), PROMO_EXPLAINER_PACKS, PROMO_EXPLAINER_SCENE_CATALOG (+10 more)
 
 ### Community 47 - "Call Log Cloud Sync"
-Cohesion: 0.09
-Nodes (28): chunkCallsForCloud(), ChunkedCloudBatch, CLOUD_CALL_SYNC_BATCH_SIZE, CLOUD_CALL_SYNC_COMMIT_MAX_BYTES, CLOUD_CALL_SYNC_COMMIT_MAX_OPS, CLOUD_CALL_SYNC_MAX_BATCHES, CLOUD_CALL_SYNC_MAX_CALLS, CLOUD_CALL_SYNC_MAX_DOC_BYTES (+20 more)
+Cohesion: 0.12
+Nodes (22): chunkCallsForCloud(), ChunkedCloudBatch, CLOUD_CALL_SYNC_PULL_PAGE_SIZE, CloudCallSyncProgress, CloudWriteOp, CompactCloudCall, computeCallsSyncFingerprint(), computeChunkHash() (+14 more)
 
 ### Community 49 - "Milestone Share Cards"
-Cohesion: 0.11
-Nodes (26): @capacitor/filesystem@^8.1.5, @capacitor/filesystem, fitSvgFontSize(), MilestoneShareCardPreview(), RADAR_RINGS, RING_CIRCUMFERENCE, blobToBase64(), buildMilestoneCardDisplayModel() (+18 more)
+Cohesion: 0.10
+Nodes (30): handleDownload(), handleShare(), handleDownload(), handleShare(), fitSvgFontSize(), MilestoneShareCardPreview(), RADAR_RINGS, RING_CIRCUMFERENCE (+22 more)
 
-### Community 50 - "Missed Call Triage"
-Cohesion: 0.16
-Nodes (25): findUnsavedFrequentCallers(), getContactKey(), isHiddenCallerNumber(), computeContactStatuses(), eatDateDiffDays(), backgroundContacts(), detectSpamOrFlashCallers(), DORMANT_DAYS (+17 more)
+### Community 50 - "apiBase.ts"
+Cohesion: 0.32
+Nodes (11): handleSaveServerUrl(), VercelBackendCard(), handleResetSameOrigin(), handleSaveAndTest(), ApiServerHealthResult, clearConfiguredApiBaseUrl(), getEnvApiBaseUrl(), getSavedApiBaseUrl() (+3 more)
 
 ### Community 53 - "Career Profile Editing"
 Cohesion: 0.12
@@ -359,55 +365,51 @@ Nodes (16): CareerPhotoCropModal(), handleApplyCrop(), handlePointerMove(), hand
 
 ### Community 54 - "Dev Dependencies & Lint"
 Cohesion: 0.11
-Nodes (23): @capacitor/core@^8.6.2, devDependencies, eslint@^10.15.0, @firebase/eslint-plugin-security-rules@^0.0.2, tailwindcss@^4.3.3, @types/node@^22.14.0, @types/react@^19.3.0, @types/react-dom@^19.3.0 (+15 more)
-
-### Community 55 - "PDF & HTML Reports"
-Cohesion: 0.20
-Nodes (22): estimateCallCostEtb(), callsToHtmlReport(), escapeHtml(), ExportDeliveryResult, createHiDpiCanvas(), drawCardShell(), drawRoundedRect(), exportCallHistoryPdfReport() (+14 more)
+Nodes (17): devDependencies, eslint@^10.15.0, @firebase/eslint-plugin-security-rules@^0.0.2, tailwindcss@^4.3.3, @types/node@^22.14.0, @types/react@^19.3.0, @types/react-dom@^19.3.0, typescript@^7.0.2 (+9 more)
 
 ### Community 56 - "APK Hosting Routes"
 Cohesion: 0.17
 Nodes (20): activeUploads, APK_UPLOAD_CHUNK_BYTES, AuthedRequest, cleanupExpiredUploads(), computeFileSha256(), ensureApkStorageDir(), getApkStorageDir(), getStatsFilePath() (+12 more)
 
-### Community 57 - "Charts Components"
-Cohesion: 0.12
-Nodes (23): CARRIER_COLORS, CarrierTooltip(), CarrierUsageChart(), CustomTooltipProps, DAYS, DirectionSegment, DirectionSplitChart(), DirectionTooltip() (+15 more)
+### Community 57 - "Phases"
+Cohesion: 0.25
+Nodes (8): Phase 1: Move the pure code out (no React changes), Phase 2: Split the published value, not the state, Phase 4: Move state into slice modules, behind one hydration coordinator, Phase 5: Clean up, Phases, AutoLockMinutes, ImportCounts, ThemePreference
 
 ### Community 59 - "IndexedDB Storage"
-Cohesion: 0.16
-Nodes (22): clearLegacyUserLocalStorage(), getScopedWithLegacyMigration(), idbClearUser(), idbDeleteScoped(), idbGetAllScopedForUser(), idbGetScoped(), idbSetScoped(), idbSetScopedBatch() (+14 more)
+Cohesion: 0.14
+Nodes (24): Constraints the split must respect, clearLegacyUserLocalStorage(), getScopedWithLegacyMigration(), idbClearUser(), idbDeleteScoped(), idbGetAllScopedForUser(), idbGetScoped(), idbSetScoped() (+16 more)
 
 ### Community 60 - "Explainer Promo Renderer"
-Cohesion: 0.31
+Cohesion: 0.33
 Nodes (22): clamp01(), drawDefaultDemo(), drawExplainerCaption(), drawExplainerOutro(), drawFittedText(), drawGridStage(), drawHighEnergySignature(), drawHighEnergySpark() (+14 more)
 
 ### Community 61 - "Design Version Switcher"
 Cohesion: 0.13
 Nodes (18): App(), Window, applyDomAttribute(), currentVersion, DesignVersion, getDesignVersion(), initDesignVersion(), listeners (+10 more)
 
-### Community 62 - "Lock Screen, Guide & What's New"
-Cohesion: 0.12
-Nodes (16): AppGuideModal(), GUIDE_STEPS, GuideStep, StepPreview(), AppLockOverlay(), closeRecovery(), handleBackspace(), handleDigit() (+8 more)
+### Community 62 - "triggerHaptic"
+Cohesion: 0.10
+Nodes (24): InteractiveHeaderPreview(), resetFilters(), toggleFilters(), toggleSearch(), SampleCallRows(), ViewDropdownPill(), AppLockOverlay(), closeRecovery() (+16 more)
 
 ### Community 63 - "Date Time Picker"
 Cohesion: 0.15
 Nodes (18): buildCalendarCells(), DatePickerField(), DateTimePicker(), commitDate(), selectDay(), setHour12(), setMinuteVal(), setPeriod() (+10 more)
 
-### Community 64 - "Amharic TTS Polish"
-Cohesion: 0.12
-Nodes (20): AMHARIC_DELIVERY_STYLES, AMHARIC_ONES, AMHARIC_TEENS, AMHARIC_TENS, AmharicDeliveryStyle, buildAmharicSsml(), convertAmharicNumbersAndAcronymsToFidel(), escapeXml() (+12 more)
+### Community 64 - "Plan: Splitting `src/store/CallsContext.tsx`"
+Cohesion: 0.29
+Nodes (6): Effort estimate, Plan: Splitting `src/store/CallsContext.tsx`, Risks and mitigations, Target shape, Verification after each phase, Why
 
 ### Community 66 - "APK Update Download"
 Cohesion: 0.16
 Nodes (13): UpdateNoticeModal(), handleCancelDownload(), handleInstallApk(), handlePauseClick(), handleStartDownload(), UpdateNoticeModalProps, ApkDownloader, bytesToHex() (+5 more)
 
 ### Community 67 - "Higgsfield Promo Renderer"
-Cohesion: 0.33
-Nodes (20): clamp01(), drawChannelMotionScene(), drawEditorialCollageScene(), drawFittedText(), drawHiggsfieldCaption(), drawPaperDioramaScene(), drawPaperTexture(), drawQrBlock() (+12 more)
+Cohesion: 0.27
+Nodes (22): clamp01(), drawChannelMotionScene(), drawEditorialCollageScene(), drawFittedText(), drawHiggsfieldCaption(), drawPaperDioramaScene(), drawPaperTexture(), drawQrBlock() (+14 more)
 
-### Community 68 - "Daily Digest Summary"
-Cohesion: 0.17
-Nodes (17): buildHolidayUserGreeting(), buildYesterdayCallSummary(), clampMorningSummaryHour(), computeHolidayMorningTriggerMs(), computeNextMorningTriggerMs(), DEFAULT_HOLIDAY_NOTIFICATION_HOUR, DEFAULT_MORNING_SUMMARY_HOUR, extractSafeFirstName() (+9 more)
+### Community 68 - "ReportRange.tsx"
+Cohesion: 0.40
+Nodes (5): ReportRange, ReportRangeProvider(), useRangeState(), DateRangeFilter, TimeRange
 
 ### Community 69 - "Product Roadmap Phases"
 Cohesion: 0.12
@@ -430,12 +432,12 @@ Cohesion: 0.12
 Nodes (12): ALLOWED_AUDIO_HOSTS, ALLOWED_LANGUAGES, AuthedRequest, AuthenticatedUser, FALLBACK_VOICES_BY_LANG, FIREBASE_CONFIG, FirebaseAppletConfig, tokenVerifyCache (+4 more)
 
 ### Community 75 - "Screen Recorder"
-Cohesion: 0.25
-Nodes (14): createMediaRecorderWithFallback(), RecordScreenButtonProps, ScreenRecorderController, ScreenRecorderPolicyPromptProps, ScreenRecordingPillProps, useScreenRecorder(), formatRecordingFilename(), isDisplayCaptureBlockedByPolicy() (+6 more)
+Cohesion: 0.22
+Nodes (17): createMediaRecorderWithFallback(), RecordScreenButton(), RecordScreenButtonProps, ScreenRecorderController, ScreenRecorderPolicyPromptProps, ScreenRecordingPill(), ScreenRecordingPillProps, useScreenRecorder() (+9 more)
 
 ### Community 76 - "Update Checker"
-Cohesion: 0.21
-Nodes (16): UPDATE_CHECK_INTERVAL_MS, UPDATE_VERSION_URL, checkForAppUpdateDetailed(), evaluateNoticeAgainstCurrentBuild(), fetchFirestoreReleaseConfig(), getDismissedUpdateCode(), getLastUpdateCheckAt(), getSessionPausedUpdateCode() (+8 more)
+Cohesion: 0.18
+Nodes (18): UPDATE_CHECK_INTERVAL_MS, UPDATE_VERSION_URL, checkForAppUpdate(), checkForAppUpdateDetailed(), clearSessionPausedUpdate(), evaluateNoticeAgainstCurrentBuild(), fetchFirestoreReleaseConfig(), getDismissedUpdateCode() (+10 more)
 
 ### Community 78 - "Vite Build Config"
 Cohesion: 0.13
@@ -453,9 +455,9 @@ Nodes (13): buildTrendSeries(), computePreviousPeriodDelta(), valueOf(), formatM
 Cohesion: 0.32
 Nodes (13): Career Chat (CareerChatModal), Career Hub Next Features Roadmap, Shareable Digital Business Card & QR Code, Ethiopian Talent Hub (CareerTab), Job / Gig Board, Languages & Years of Experience, Profile Photo Crop & Resize (CareerPhotoCropModal), Portfolio Image Gallery (+5 more)
 
-### Community 84 - "Landing & Welcome Hero"
-Cohesion: 0.27
-Nodes (10): COMPACT_HIGHLIGHTS, LandingHero(), getTimeGreeting(), WelcomeHero(), UpcomingHoliday, buildHomeWidgetSnapshot(), translateUi(), uiLangToCalendarLang() (+2 more)
+### Community 84 - "homeWidget.ts"
+Cohesion: 0.14
+Nodes (20): getTimeGreeting(), WelcomeHero(), DEFAULT_SIM_SYNC_PREFS, CalendarLang, UpcomingHoliday, buildHomeWidgetSnapshot(), HomeWidgetSnapshot, WidgetBundleStatusLevel (+12 more)
 
 ### Community 85 - "PIN Lock Security"
 Cohesion: 0.24
@@ -469,9 +471,13 @@ Nodes (12): Interactive Analytics & PDF/HTML/CSV/JSON Exports, Call Analyzer - E
 Cohesion: 0.25
 Nodes (11): decodeInlineAudioBuffer(), detectAudioMimeStrict(), extractStringField(), extractUpstreamErrorSummary(), isTrustedAudioDownloadUrl(), callAddisTtsEndpoint(), callEasyVoiceSingle(), attemptCall() (+3 more)
 
+### Community 90 - "Settings Tab Props"
+Cohesion: 0.11
+Nodes (3): Phase 3: Move consumers to the narrow hooks, CallsTabProps, SettingsTabProps
+
 ### Community 93 - "Bottom Nav & Scroll"
-Cohesion: 0.31
-Nodes (8): MobileBottomNavProps, MobileNavTabItem, computeNextScrollHideState(), INITIAL_SCROLL_DIRECTION_STATE, ScrollDirectionState, useScrollHideOnScroll(), BottomNavStyle, TabKey
+Cohesion: 0.29
+Nodes (9): MobileBottomNav, MobileBottomNavProps, MobileNavTabItem, computeNextScrollHideState(), INITIAL_SCROLL_DIRECTION_STATE, ScrollDirectionState, useScrollHideOnScroll(), BottomNavStyle (+1 more)
 
 ### Community 94 - "npm Scripts"
 Cohesion: 0.22
@@ -497,6 +503,14 @@ Nodes (7): CC0 bundled sound effects, Freesound CC0 sounds, Kenney audio packs, 
 Cohesion: 0.40
 Nodes (6): Boot error watchdog (__markAppMounted / __reportBootError), Defaults migration v109 (localStorage), Deferred Google Fonts loader, index.html app entry, /src/main.tsx module entry, Pre-boot theme & font-scale script
 
+### Community 102 - "dispatchBackNavigation"
+Cohesion: 0.67
+Nodes (3): dispatchBackNavigation(), getTopBackEntry(), setDiscardPrompt()
+
+### Community 103 - "signInWithGooglePopupSync"
+Cohesion: 1.00
+Nodes (3): signInWithGooglePopupSync(), restoreOpen(), wrappedOpen()
+
 ### Community 107 - "Capacitor Config"
 Cohesion: 0.50
 Nodes (3): config, @capacitor/cli@^8.6.2, @capacitor/cli
@@ -505,29 +519,29 @@ Nodes (3): config, @capacitor/cli@^8.6.2, @capacitor/cli
 Cohesion: 0.50
 Nodes (4): Bilingual & Accessibility Checks, English / Amharic UI Language Toggle, Native Android Home-Screen Widget (CallSummaryWidgetProvider), Phase 4 - Native Retention & Full Reach
 
-### Community 113 - "Firebase Connection Checks"
-Cohesion: 0.67
-Nodes (3): hasValidFirebaseConfig(), isFirestoreDatabaseMisconfigured(), testConnection()
+### Community 113 - "firebase.ts"
+Cohesion: 0.08
+Nodes (26): firebase, app, db, FirestoreErrorInfo, googleProvider, hasValidFirebaseConfig(), isFirestoreDatabaseMisconfigured(), OperationType (+18 more)
 
 ## Knowledge Gaps
-- **59 isolated node(s):** `RFC-2426`, `CREATE`, `UPDATE`, `DELETE`, `LIST` (+54 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 973 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **40 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **59 isolated node(s):** `RFC-2426`, `CREATE`, `DELETE`, `GET`, `LIST` (+54 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 976 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **39 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `CallsContextValue` connect `Calls Context API` to `State Store & Sanitizers`?**
-  _High betweenness centrality (0.064) - this node is a cross-community bridge._
-- **What connects `RFC-2426`, `CREATE`, `UPDATE` to the rest of the system?**
+- **Why does `CallsContextValue` connect `Calls Context API` to `State Store & Sanitizers`, `Plan: Splitting `src/store/CallsContext.tsx``?**
+  _High betweenness centrality (0.036) - this node is a cross-community bridge._
+- **Are the 2 inferred relationships involving `CallsProvider()` (e.g. with `Phase 2: Split the published value, not the state` and `Why`) actually correct?**
+  _`CallsProvider()` has 2 INFERRED edges - model-reasoned connections that need verification._
+- **What connects `RFC-2426`, `CREATE`, `DELETE` to the rest of the system?**
   _59 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Calls Context API` be split into smaller, more focused modules?**
   _Cohesion score 0.015151515151515152 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `Back Navigation & Hooks` to `State Store & Sanitizers`, `Capacitor Bridge & Provider`, `Contacts & Ethiopian Calendar UI`, `Promo Audio & TTS`, `Admin UI Labs & Icons`, `Auth Form & API Base`, `Analytics Tab & Stats`, `Career Hub Tab`, `Wish & Quick Reply Composer`, `App Shell & Tab Prefetch`, `Promo Video Studio`, `Admin Tab & Broadcasts`, `Reminders & Scheduling`, `Preview Lab Call Screens`, `Business Mode Store`, `Preview Lab App Shells`, `Usage Tab & Carrier USSD`, `Help & FAQ Bot`, `Compact Settings Controls`, `Calls Tab & Formatting`, `Settings Tab`, `Runtime Dependencies`, `Milestone Share Cards`, `Dev Dependencies & Lint`, `Charts Components`, `Design Version Switcher`, `Lock Screen, Guide & What's New`, `Date Time Picker`, `APK Update Download`, `Screen Recorder`, `Trend Chart (Preview)`, `Landing & Welcome Hero`, `Bottom Nav & Scroll`, `Error Boundary`, `PWA Install & Offline`?**
-  _High betweenness centrality (0.031) - this node is a cross-community bridge._
+- **Why does `useCalls()` connect `useCalls` to `State Store & Sanitizers`, `Capacitor Bridge & Provider`, `ethiopianCalendar.ts`, `Back Navigation & Hooks`, `AnalyticsTab.tsx`, `Career Hub Tab`, `Wish & Quick Reply Composer`, `Contact Import & Insights`, `App Shell & Tab Prefetch`, `Promo Video Studio`, `Admin Tab & Broadcasts`, `ContactDetailModal.tsx`, `Preview Lab Call Screens`, `Help & FAQ Bot`, `Compact Settings Controls`, `AuthForm.tsx`, `Settings Tab`, `Career Profile Editing`, `Phases`, `Design Version Switcher`, `Plan: Splitting `src/store/CallsContext.tsx``, `homeWidget.ts`?**
+  _High betweenness centrality (0.026) - this node is a cross-community bridge._
+- **Are the 3 inferred relationships involving `useCalls()` (e.g. with `Phase 2: Split the published value, not the state` and `Phase 5: Clean up`) actually correct?**
+  _`useCalls()` has 3 INFERRED edges - model-reasoned connections that need verification._
 - **Should `State Store & Sanitizers` be split into smaller, more focused modules?**
-  _Cohesion score 0.03424908424908425 - nodes in this community are weakly interconnected._
-- **Why does `lucide-react` connect `Back Navigation & Hooks` to `Capacitor Bridge & Provider`, `Contacts & Ethiopian Calendar UI`, `Promo Audio & TTS`, `Admin UI Labs & Icons`, `Auth Form & API Base`, `Analytics Tab & Stats`, `Career Hub Tab`, `Wish & Quick Reply Composer`, `App Shell & Tab Prefetch`, `Promo Video Studio`, `Admin Tab & Broadcasts`, `Reminders & Scheduling`, `Preview Lab Call Screens`, `Business Mode Store`, `Preview Lab App Shells`, `Usage Tab & Carrier USSD`, `Help & FAQ Bot`, `Compact Settings Controls`, `Calls Tab & Formatting`, `Settings Tab`, `Runtime Dependencies`, `Dev Dependencies & Lint`, `Charts Components`, `Design Version Switcher`, `Lock Screen, Guide & What's New`, `Date Time Picker`, `APK Update Download`, `Screen Recorder`, `Landing & Welcome Hero`, `Bottom Nav & Scroll`, `Error Boundary`, `PWA Install & Offline`?**
-  _High betweenness centrality (0.022) - this node is a cross-community bridge._
-- **Should `Capacitor Bridge & Provider` be split into smaller, more focused modules?**
-  _Cohesion score 0.05112347969490827 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.0390893470790378 - nodes in this community are weakly interconnected._
