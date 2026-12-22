@@ -14,7 +14,7 @@ import { isPhoneLikeName } from '@/src/lib/format';
 import { sanitizeSocialUsername } from '@/src/lib/security';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type {
   CalendarKind,
   ContactBirthday,
@@ -22,6 +22,7 @@ import type {
   ContactProfile,
 } from '@/src/types/call';
 
+import { useNotice, useCallsData, useContacts } from '@/src/store/callsSlices';
 const GREGORIAN_MONTHS = [
   'January',
   'February',
@@ -50,7 +51,9 @@ export function SavedContactFormModal({
   initialNumber?: string;
   initialName?: string;
 }) {
-  const { contacts, availableTags, addCustomTag, upsertContactProfile, showNotice } = useCalls();
+  const { showNotice } = useNotice();
+  const { availableTags, addCustomTag } = useCallsData();
+  const { contacts, upsertContactProfile } = useContacts();
   useLockBodyScroll(open);
   const prefersReducedMotion = useReducedMotion();
 

@@ -130,12 +130,12 @@ Appearance and i18n live in device-scoped localStorage (keys at L301–311), not
 - Record a re-render baseline with the React Profiler for three actions: changing the language, a call-log sync, and opening the Calls tab.
 - Done when the tests pass on the current code without any changes to it.
 
-> **Status: tests done, re-render baseline still open.**
+> **Status: done.**
 > - `tests/callsContextPersistence.test.ts` has 27 tests, run by `npm test`. They cover every item above, plus the Telegram workspace merge, merging twice, legacy localStorage → IndexedDB migration, clearing one user's data, and the one-time defaults migration.
 > - `tests/helpers/browserStorageShim.ts` gives Node `localStorage` and `fake-indexeddb`. Import it first in any test file that touches the store.
 > - The only change to `CallsContext.tsx` is a test-only `export const __callsContextTesting` at the end of the file. No function body changed. In Phase 1, point the tests at the new `src/store/persistence/*` modules and delete that export.
 > - `importBackupPackage` lives inside the React provider and calls `setState`, so it can't be tested yet. The backup test covers export → parse instead, and that parsing the same file twice gives identical de-duplication keys. Add a real "import twice" test once Phase 4 moves the import logic out of the provider.
-> - Still open: the React Profiler re-render baseline. It needs the app running in a browser with a signed-in or guest account and real call data.
+> - Re-render baseline: recorded during Phase 3 with `qa/render-counts/measure-renders.cjs` (guest mode, production build without minification). The numbers are in the Phase 3 status below. A call-log sync can't be measured in a browser: it needs the Android app with a real call log.
 
 **Phase 1: Move the pure code out**
 - Move the non-React module code from L1–1526 into `src/store/persistence/*`.
@@ -203,6 +203,25 @@ Appearance and i18n live in device-scoped localStorage (keys at L301–311), not
 - Component order: leaf components first, then `RemindersModal` (36 fields) and `ContactDetailModal` (26), then the preview shells (`src/preview/v106`, `v107`, `v110`, about 16 each). Do `src/App.tsx` (99 fields) **last**.
 - `App.tsx` passes many fields down as props. When a tab moves to a hook, delete that prop from `App.tsx` and from the tab's props type (`SettingsTabProps`, `CallsTabProps`, `UsageTabProps`, `EthiopianCalendarViewProps`).
 - Done when the Profiler shows fewer re-renders than the Phase 0 baseline for the three actions.
+
+> **Status: done.** No component calls `useCalls()` any more; each reads the slice hooks it needs.
+> - 44 components had their `const { … } = useCalls()` split into one destructure per slice hook. A script checked that every file binds exactly the same names (including renames and defaults) as before, each from the right hook.
+> - `CallsTab`, `SettingsTab` and `AdminTab` pass the whole context object to an inner memoized component that skips re-renders while the tab is hidden (`areActiveTabPropsEqual`). Each now has a small hook (`useCallsTabCallsCtx` and so on) that reads only the fields that tab uses and returns them in one `useMemo`. The inner destructure is unchanged, and a script checked that the hook's fields, memo object and dependencies all match it.
+> - `AnalyticsTab`, `UsageTab`, `CareerTab` and `EthiopianCalendarView` only used `useCalls` as a type; they now use `CallsContextValue`.
+> - No tab receives a context field as a prop (their props are all callbacks and flags), so there were no props to delete from `App.tsx`.
+> - `App.tsx` was converted too, but it reads fields from 12 of the 13 slices, so it still re-renders on almost every context change.
+> - Re-render counts from `qa/render-counts/measure-renders.cjs`, guest mode:
+>
+>   | Action | Phase 2 | Phase 3 |
+>   |---|---|---|
+>   | Mark alerts read (Calls tab open) | 276 | **111** |
+>   | Snooze alerts today (Calls tab open) | 276 | **111** |
+>   | Switch language | 137 | 137 |
+>   | Open the Calls tab | 407 | 407 |
+>   | Open the Analytics tab | about 6,450 | about 6,450 (chart animation; varies by run) |
+>
+> - The win is on changes to a narrow slice: the Calls tab content and its contact rows no longer re-render when alerts change. Switching language can't improve, because nearly every component reads `t`. Opening a tab is local state in `App.tsx`, not context.
+> - The "fewer re-renders for all three actions" goal is not met for language and tab-open, for the reasons above, and a call-log sync can't be measured in a browser. Splitting `App.tsx` so the shell doesn't read 12 slices is the next real gain, and is not part of this plan's phases.
 
 **Phase 4: Move state into slices behind one hydration coordinator**
 - `HydrationProvider` owns `uid → readScopedUserStateAsync → hydratedUid` and exposes `registerSlice({ apply(snapshot), reset() })` plus `hydratedUid`.

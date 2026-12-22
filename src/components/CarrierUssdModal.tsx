@@ -23,8 +23,9 @@ import {
 } from '@/src/lib/ethiopia';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useNotice, useI18n } from '@/src/store/callsSlices';
 export type UssdCategory = 'all' | 'emergency' | 'ethio' | 'safaricom' | 'custom';
 
 const USSD_META: Record<UssdCategory, { title: string; description: string }> = {
@@ -66,7 +67,8 @@ export function CarrierUssdModal({
   onClose: () => void;
   initialCategory?: UssdCategory;
 }) {
-  const { showNotice, uiLang } = useCalls();
+  const { showNotice } = useNotice();
+  const { uiLang } = useI18n();
   const am = uiLang === 'am';
   useLockBodyScroll(open);
   useBackHandler({

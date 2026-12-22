@@ -107,7 +107,7 @@ import {
   type DesignVersion,
 } from '@/src/preview/designVersion';
 import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
-import { useCalls } from '@/src/store/CallsContext';
+import { useNotice, useAuth, useSettings, useCallsData, useSync, useAlerts, useBroadcasts, useAdmin } from '@/src/store/callsSlices';
 import type {
   BroadcastAudience,
   BroadcastDisplayMode,
@@ -427,13 +427,113 @@ type AdminTabProps = {
   isActive?: boolean;
 };
 
+/** The context fields AdminTab reads, memoized so its content re-renders only when one of them changes. */
+function useAdminTabCallsCtx() {
+  const { pushPopNotification, showNotice } = useNotice();
+  const { isAdmin, profileName, isDemoRecordingAccount } = useAuth();
+  const { tariffs, calendarPrefs } = useSettings();
+  const { calls, loadDemoShowcaseData, clearDemoShowcaseData } = useCallsData();
+  const { serverClockOffsetMs } = useSync();
+  const {
+    notificationPermission,
+    requestAlertPermissions,
+    deliverSystemNotification,
+    sendTestAlertNotification,
+  } = useAlerts();
+  const {
+    pendingAdminChatThreadUid,
+    setPendingAdminChatThreadUid,
+    unreadCareerCount,
+    pendingCareerChatPeer,
+  } = useBroadcasts();
+  const {
+    fetchRegisteredUsers,
+    subscribeRegisteredUsers,
+    fetchDailyActiveRecords,
+    subscribeDailyActiveRecords,
+    fetchAllBroadcasts,
+    createBroadcast,
+    updateBroadcast,
+    toggleBroadcastActive,
+    deleteBroadcast,
+    fetchLatestReleaseConfig,
+    saveLatestReleaseConfig,
+  } = useAdmin();
+  return useMemo(
+    () => ({
+      isAdmin,
+      serverClockOffsetMs,
+      profileName,
+      calls,
+      tariffs,
+      notificationPermission,
+      requestAlertPermissions,
+      deliverSystemNotification,
+      sendTestAlertNotification,
+      pushPopNotification,
+      fetchRegisteredUsers,
+      subscribeRegisteredUsers,
+      fetchDailyActiveRecords,
+      subscribeDailyActiveRecords,
+      fetchAllBroadcasts,
+      createBroadcast,
+      updateBroadcast,
+      toggleBroadcastActive,
+      deleteBroadcast,
+      fetchLatestReleaseConfig,
+      saveLatestReleaseConfig,
+      calendarPrefs,
+      pendingAdminChatThreadUid,
+      setPendingAdminChatThreadUid,
+      unreadCareerCount,
+      pendingCareerChatPeer,
+      isDemoRecordingAccount,
+      loadDemoShowcaseData,
+      clearDemoShowcaseData,
+      showNotice,
+    }),
+    [
+      isAdmin,
+      serverClockOffsetMs,
+      profileName,
+      calls,
+      tariffs,
+      notificationPermission,
+      requestAlertPermissions,
+      deliverSystemNotification,
+      sendTestAlertNotification,
+      pushPopNotification,
+      fetchRegisteredUsers,
+      subscribeRegisteredUsers,
+      fetchDailyActiveRecords,
+      subscribeDailyActiveRecords,
+      fetchAllBroadcasts,
+      createBroadcast,
+      updateBroadcast,
+      toggleBroadcastActive,
+      deleteBroadcast,
+      fetchLatestReleaseConfig,
+      saveLatestReleaseConfig,
+      calendarPrefs,
+      pendingAdminChatThreadUid,
+      setPendingAdminChatThreadUid,
+      unreadCareerCount,
+      pendingCareerChatPeer,
+      isDemoRecordingAccount,
+      loadDemoShowcaseData,
+      clearDemoShowcaseData,
+      showNotice,
+    ],
+  );
+}
+
 type AdminTabContentProps = {
   isActive: boolean;
-  callsCtx: ReturnType<typeof useCalls>;
+  callsCtx: ReturnType<typeof useAdminTabCallsCtx>;
 };
 
 export const AdminTab = memo(function AdminTab({ isActive = true }: AdminTabProps) {
-  const callsCtx = useCalls();
+  const callsCtx = useAdminTabCallsCtx();
   return <AdminTabContent isActive={isActive} callsCtx={callsCtx} />;
 });
 

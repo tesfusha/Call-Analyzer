@@ -69,7 +69,7 @@ import { formatDisplayNameOrPhone, sanitizeSocialUsername } from '@/src/lib/secu
 import { findLongGapReturnCalls, getEatWeekKey } from '@/src/lib/reminders';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type {
   CalendarKind,
   CallDirection,
@@ -80,6 +80,7 @@ import type {
   ContactProfile,
 } from '@/src/types/call';
 
+import { useNotice, useSettings, useCallsData, useContacts, useEngagement, useAlerts } from '@/src/store/callsSlices';
 const GREGORIAN_MONTHS = [
   'January',
   'February',
@@ -134,34 +135,31 @@ export const ContactDetailModal = memo(function ContactDetailModal({
   onOpenContact?: (number: string) => void;
   onShareMilestone?: (milestone: ContactMilestoneRecord) => void;
 }) {
+  const { showNotice } = useNotice();
+  const { tariffs, calendarPrefs, reminderPrefs } = useSettings();
   const {
     calls,
-    contacts,
     scheduledCalls,
     favorites,
-    tariffs,
-    calendarPrefs,
     availableTags,
     addCustomTag,
     toggleFavorite,
+    scheduleCall,
+    completeScheduledCall,
+    snoozeScheduledCall,
+    dismissedMissedIds,
+    dismissLongGapCall,
+  } = useCallsData();
+  const {
+    contacts,
     upsertContactProfile,
     removeContactProfile,
     addContactPhoneNumber,
     updateContactPhoneNumber,
     setPrimaryContactPhone,
-    scheduleCall,
-    completeScheduledCall,
-    snoozeScheduledCall,
-    contactStatuses,
-    contactMilestones,
-    sentWishes,
-    alertTypePrefs,
-    reminderPrefs,
-    dismissedMissedIds,
-    dismissLongGapCall,
-    openWishComposer,
-    showNotice,
-  } = useCalls();
+  } = useContacts();
+  const { contactStatuses, contactMilestones, sentWishes, openWishComposer } = useEngagement();
+  const { alertTypePrefs } = useAlerts();
 
   const contactKey = contactNumber ? getContactKey(contactNumber) : '';
   const profile = contactKey ? contacts[contactKey] : undefined;

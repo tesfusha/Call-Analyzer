@@ -41,9 +41,10 @@ import {
 } from '@/src/lib/quickReply';
 import { measureSmsLength } from '@/src/lib/smsUtils';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type { WishChannel, WishOccasionType } from '@/src/types/call';
 
+import { useNotice, useSettings, useContacts, useEngagement } from '@/src/store/callsSlices';
 type ComposerCategory = 'holiday' | 'birthday' | 'other';
 type SelectableWishPlatform = 'telegram' | 'whatsapp' | 'sms' | 'instagram';
 
@@ -98,18 +99,18 @@ function toComposerCategory(t: WishOccasionType): ComposerCategory {
 }
 
 export function WishComposerModal() {
+  const { showNotice } = useNotice();
+  const { calendarPrefs } = useSettings();
+  const { contacts } = useContacts();
   const {
     wishComposerRequest,
     closeWishComposer,
-    calendarPrefs,
     wishTemplates,
     sentWishes,
-    contacts,
     saveWishTemplate,
     recordWishOpened,
     recordQuietReconnect,
-    showNotice,
-  } = useCalls();
+  } = useEngagement();
 
   const isOpen = Boolean(wishComposerRequest);
   useLockBodyScroll(isOpen);

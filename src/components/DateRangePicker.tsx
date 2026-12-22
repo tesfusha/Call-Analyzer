@@ -6,9 +6,10 @@ import {
   toEthiopianDate,
   toIsoYmd,
 } from '@/src/lib/ethiopianCalendar';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type { DateRangeFilter, TimeRange } from '@/src/types/call';
 
+import { useI18n } from '@/src/store/callsSlices';
 const PRESETS: Array<{ value: TimeRange; labelEn: string; labelAm: string }> = [
   { value: 'all', labelEn: 'All', labelAm: 'ሁሉም' },
   { value: 'today', labelEn: 'Today', labelAm: 'ዛሬ' },
@@ -31,7 +32,7 @@ export function DateRangePicker({
   onChangeRange: (next: TimeRange) => void;
   onChangeCustomRange: (next: DateRangeFilter) => void;
 }) {
-  const { uiLang } = useCalls();
+  const { uiLang } = useI18n();
   const isAm = uiLang === 'am';
   const today = new Date();
   const ecToday = toEthiopianDate(today);

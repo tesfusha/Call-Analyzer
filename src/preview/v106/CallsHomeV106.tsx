@@ -21,9 +21,10 @@ import { dayKey, dayLabel, formatDuration, formatTime } from '@/src/lib/format';
 import { buildImportPreview, parseBackupImport } from '@/src/lib/import';
 import { unreturnedMissedCalls } from '@/src/lib/reminders';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type { CallDirection, CallRecord } from '@/src/types/call';
 
+import { useNotice, useAuth, useSettings, useCallsData, useContacts, useSync } from '@/src/store/callsSlices';
 type QuickFilter = 'all' | 'missed' | 'vip';
 type SimChoice = 'all' | 'SIM 1' | 'SIM 2';
 type DirectionChoice = 'all' | CallDirection;
@@ -57,21 +58,19 @@ export function CallsHomeV106({
   onCallBack: (number: string) => void;
   onOpenReminders: () => void;
 }) {
+  const { showNotice } = useNotice();
+  const { authUser, cachedSession, openAuthPrompt } = useAuth();
+  const { simLabels } = useSettings();
   const {
     calls,
-    contacts,
     availableTags,
     scheduledCalls,
     favorites,
     dismissedMissedIds,
-    simLabels,
-    authUser,
-    cachedSession,
-    openAuthPrompt,
-    syncPhoneCalls,
     importBackupPackage,
-    showNotice,
-  } = useCalls();
+  } = useCallsData();
+  const { contacts } = useContacts();
+  const { syncPhoneCalls } = useSync();
 
   const activeAccount =
     authUser ?? (cachedSession?.emailVerified ? cachedSession : null);

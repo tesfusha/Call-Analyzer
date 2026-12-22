@@ -25,9 +25,10 @@ import {
   setConfiguredApiBaseUrl,
   testApiServerHealth,
 } from '@/src/lib/apiBase';
-import { useCalls } from '@/src/store/CallsContext';
+
 import { PrivacyPolicyModal } from '@/src/components/PrivacyPolicyModal';
 
+import { useI18n, useAuth } from '@/src/store/callsSlices';
 type AuthFormMode = 'signin' | 'signup';
 
 export function AuthForm({
@@ -43,6 +44,7 @@ export function AuthForm({
   onClose?: () => void;
   onOpenGuide?: () => void;
 }) {
+  const { uiLang } = useI18n();
   const {
     signInWithGoogle,
     startTelegramLogin,
@@ -52,8 +54,7 @@ export function AuthForm({
     createAccountWithEmail,
     sendPasswordReset,
     enterGuestMode,
-    uiLang,
-  } = useCalls();
+  } = useAuth();
 
   const isAm = uiLang === 'am';
   const prefersReducedMotion = useReducedMotion();

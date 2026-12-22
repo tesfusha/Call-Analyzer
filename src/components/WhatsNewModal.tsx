@@ -40,8 +40,9 @@ import {
 } from '@/src/lib/appInfo';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useAuth } from '@/src/store/callsSlices';
 const NOTE_ICONS = {
   'quick-action-styles': LayoutGrid,
   'collapsible-clean-ui': SlidersHorizontal,
@@ -101,7 +102,7 @@ export function WhatsNewModal({
 }) {
   useLockBodyScroll(open);
   const prefersReducedMotion = useReducedMotion();
-  const { isAdmin } = useCalls();
+  const { isAdmin } = useAuth();
   const visibleReleaseNotes = isAdmin
     ? [...LATEST_RELEASE_NOTES, ...ADMIN_RELEASE_NOTES]
     : [...LATEST_RELEASE_NOTES];

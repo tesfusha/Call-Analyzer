@@ -11,9 +11,10 @@ import { FlaticonIcon } from '@/src/components/FlaticonIcon';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { triggerHaptic } from '@/src/lib/haptics';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type { BroadcastKind, BroadcastMessage } from '@/src/types/call';
 
+import { useBroadcasts } from '@/src/store/callsSlices';
 function isSafeHttpsUrl(url: string | null | undefined): url is string {
   if (!url) return false;
   return /^https:\/\/[^\s]+$/i.test(url.trim());
@@ -65,7 +66,7 @@ function getKindMeta(kind: BroadcastKind) {
 }
 
 export function BroadcastBanners() {
-  const { activeBroadcasts, dismissedBroadcastIds, dismissBroadcast } = useCalls();
+  const { activeBroadcasts, dismissedBroadcastIds, dismissBroadcast } = useBroadcasts();
 
   const items = activeBroadcasts
     .filter(
@@ -317,7 +318,7 @@ export function BroadcastBannerCard({
 }
 
 export function BroadcastPopupModal() {
-  const { activeBroadcasts, dismissedBroadcastIds, dismissBroadcast } = useCalls();
+  const { activeBroadcasts, dismissedBroadcastIds, dismissBroadcast } = useBroadcasts();
   const prefersReducedMotion = useReducedMotion();
 
   const popup =

@@ -63,7 +63,8 @@ import {
 } from '@/src/lib/workMode';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
-import { useCalls } from '@/src/store/CallsContext';
+import type { CallsContextValue } from '@/src/store/CallsContext';
+import { useNotice, useI18n, useSettings, useCallsData, useContacts } from '@/src/store/callsSlices';
 import type { CallRecord, TimeRange } from '@/src/types/call';
 
 const CallWrappedModal = lazy(() =>
@@ -104,7 +105,7 @@ type AnalyticsTabProps = {
 };
 
 type AnalyticsContextSlice = Pick<
-  ReturnType<typeof useCalls>,
+  CallsContextValue,
   | 'calls'
   | 'contacts'
   | 'dismissedMissedIds'
@@ -124,18 +125,11 @@ export const AnalyticsTab = memo(function AnalyticsTab({
   onCallBack,
   launchRequest,
 }: AnalyticsTabProps) {
-  const {
-    calls,
-    contacts,
-    dismissedMissedIds,
-    favorites,
-    tariffs,
-    simLabels,
-    simSyncPrefs,
-    uiLang,
-    t,
-    showNotice,
-  } = useCalls();
+  const { showNotice } = useNotice();
+  const { uiLang, t } = useI18n();
+  const { tariffs, simLabels, simSyncPrefs } = useSettings();
+  const { calls, dismissedMissedIds, favorites } = useCallsData();
+  const { contacts } = useContacts();
 
   return (
     <AnalyticsTabContent

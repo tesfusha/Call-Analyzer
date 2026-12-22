@@ -103,8 +103,9 @@ import {
   type ExtractedReferenceVideo,
   type ReferenceStoryboardResult,
 } from '@/src/lib/promoVideoAnalyzer';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useNotice } from '@/src/store/callsSlices';
 type AspectKey = '19.5:9' | '9:16' | '1:1' | '16:9';
 type ExportQualityKey = '720p' | '1080p';
 type PromoContentType = 'story' | 'features' | 'shotcraft' | 'explainer' | 'higgsfield';
@@ -418,7 +419,7 @@ type ReadyExportAsset = {
 };
 
 export function PromoVideoStudio() {
-  const { showNotice } = useCalls();
+  const { showNotice } = useNotice();
 
   const [studioTab, setStudioTab] = useState<StudioTabKey>('story');
   const [contentType, setContentType] = useState<PromoContentType>('story');

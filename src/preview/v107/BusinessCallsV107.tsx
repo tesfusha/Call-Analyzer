@@ -26,9 +26,10 @@ import {
   type BusinessConfig,
   type CrmContactMeta,
 } from '@/src/preview/v107/businessStore';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type { CallRecord } from '@/src/types/call';
 
+import { useNotice, useAuth, useCallsData, useContacts, useSync } from '@/src/store/callsSlices';
 type BizCallFilter = 'all' | 'missed' | 'afterHours' | 'newCallers';
 
 export function BusinessCallsV107({
@@ -48,18 +49,11 @@ export function BusinessCallsV107({
   onSelectContact: (number: string) => void;
   onCallBack: (number: string) => void;
 }) {
-  const {
-    calls,
-    contacts,
-    availableTags,
-    scheduledCalls,
-    authUser,
-    cachedSession,
-    openAuthPrompt,
-    syncPhoneCalls,
-    importBackupPackage,
-    showNotice,
-  } = useCalls();
+  const { showNotice } = useNotice();
+  const { authUser, cachedSession, openAuthPrompt } = useAuth();
+  const { calls, availableTags, scheduledCalls, importBackupPackage } = useCallsData();
+  const { contacts } = useContacts();
+  const { syncPhoneCalls } = useSync();
 
   const activeAccount =
     authUser ?? (cachedSession?.emailVerified ? cachedSession : null);

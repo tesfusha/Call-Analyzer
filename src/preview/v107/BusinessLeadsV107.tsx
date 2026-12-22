@@ -16,8 +16,9 @@ import {
   type BusinessStage,
   type CrmContactMeta,
 } from '@/src/preview/v107/businessStore';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useSettings, useCallsData } from '@/src/store/callsSlices';
 type LeadQueueTab = 'unreturned' | 'inquiries' | 'cooling';
 
 function buildSmsHref(rawNumber: string, text: string): string {
@@ -38,7 +39,8 @@ export function BusinessLeadsV107({
   onCallBack: (number: string) => void;
   onSelectContact: (number: string) => void;
 }) {
-  const { calls, tariffs, reminderPrefs } = useCalls();
+  const { tariffs, reminderPrefs } = useSettings();
+  const { calls } = useCallsData();
   const [tab, setTab] = useState<LeadQueueTab>('unreturned');
 
   const last30Calls = useMemo(() => filterCallsForInsightsRange(calls, '30d'), [calls]);
