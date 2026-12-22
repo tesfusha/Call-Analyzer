@@ -11639,3 +11639,38 @@ export function useCalls(): CallsContextValue {
   if (!ctx) throw new Error('useCalls must be used within CallsProvider');
   return ctx;
 }
+
+/**
+ * Internal persistence helpers, exposed only for characterization tests
+ * (tests/callsContextPersistence.test.ts). Not part of the app API: do not
+ * import this from app code. Removed once Phase 1 of
+ * docs/CALLS_CONTEXT_SPLIT_PLAN.md moves these helpers into src/store/persistence/.
+ */
+export const __callsContextTesting = {
+  applyOneTimeDefaultsMigration,
+  userStorageKey,
+  detectAuthProvider,
+  captureLegacyUidForEmail,
+  peekLegacyUidForEmail,
+  clearLegacyUidForEmail,
+  readCachedSessionMeta,
+  writeCachedSessionMeta,
+  writeSessionHintStorage,
+  mapFirebaseAuthError,
+  clearUserScopedStorage,
+  sanitizeAutoLockMinutes,
+  createEmptySnapshot,
+  readScopedUserStateAsync,
+  mergeTelegramWorkspaceIntoGoogleUid,
+  keys: {
+    CACHED_SESSION_KEY,
+    SESSION_HINT_KEY,
+    PROJECT_UID_MIGRATION_KEY,
+    DEFAULTS_MIGRATION_V109_KEY,
+    FONT_SCALE_KEY,
+    FONT_FAMILY_KEY,
+    DATE_HEADER_STYLE_KEY,
+    QUICK_ACTIONS_STYLE_KEY,
+    PHOTO_CLEARED_SENTINEL,
+  },
+};

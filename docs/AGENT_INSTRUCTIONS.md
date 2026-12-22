@@ -130,6 +130,13 @@ Appearance and i18n live in device-scoped localStorage (keys at L301–311), not
 - Record a re-render baseline with the React Profiler for three actions: changing the language, a call-log sync, and opening the Calls tab.
 - Done when the tests pass on the current code without any changes to it.
 
+> **Status: tests done, re-render baseline still open.**
+> - `tests/callsContextPersistence.test.ts` has 27 tests, run by `npm test`. They cover every item above, plus the Telegram workspace merge, merging twice, legacy localStorage → IndexedDB migration, clearing one user's data, and the one-time defaults migration.
+> - `tests/helpers/browserStorageShim.ts` gives Node `localStorage` and `fake-indexeddb`. Import it first in any test file that touches the store.
+> - The only change to `CallsContext.tsx` is a test-only `export const __callsContextTesting` at the end of the file. No function body changed. In Phase 1, point the tests at the new `src/store/persistence/*` modules and delete that export.
+> - `importBackupPackage` lives inside the React provider and calls `setState`, so it can't be tested yet. The backup test covers export → parse instead, and that parsing the same file twice gives identical de-duplication keys. Add a real "import twice" test once Phase 4 moves the import logic out of the provider.
+> - Still open: the React Profiler re-render baseline. It needs the app running in a browser with a signed-in or guest account and real call data.
+
 **Phase 1: Move the pure code out**
 - Move the non-React module code from L1–1526 into `src/store/persistence/*`.
 - `CallsContext.tsx` re-exports the public types (`ThemePreference`, `AutoLockMinutes`, `ImportCounts` and the rest), so no other import changes.
