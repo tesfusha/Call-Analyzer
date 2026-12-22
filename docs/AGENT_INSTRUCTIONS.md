@@ -164,6 +164,30 @@ Appearance and i18n live in device-scoped localStorage (keys at L301–311), not
 - `useCalls()` keeps returning the full combined object.
 - Done when nothing that renders has changed and all existing consumers still compile.
 
+> **Status: done.** The slice types, contexts and hooks are in `src/store/callsSlices.ts`:
+>
+> | Hook | Slice |
+> |---|---|
+> | `useNotice()` | toasts and pop notifications |
+> | `useI18n()` | `uiLang`, `setUiLang`, `t` |
+> | `useAppearance()` | theme, fonts, layout styles |
+> | `useAuth()` | account, sign-in/out, profile, onboarding flags |
+> | `useSecurity()` | PIN and biometrics |
+> | `useSettings()` | tariffs, SIMs, calendar/reminder prefs, voice bundles, expanded sections |
+> | `useCallsData()` | calls, scheduled calls, favorites, tags, imports, demo data, `deleteAllLocalData` |
+> | `useContacts()` | contact profiles and phone numbers |
+> | `useSync()` | sync status, phone and cloud call-log sync |
+> | `useEngagement()` | streaks, score, badges, milestones, contact statuses, wishes, quiet contacts |
+> | `useAlerts()` | alert prefs, mute/snooze/read, notification permission, native alarms |
+> | `useBroadcasts()` | broadcasts and career/admin chat pointers |
+> | `useAdmin()` | registered users, daily actives, broadcast CRUD, release config |
+>
+> - Each slice memo uses the original value entries verbatim, and the 228 original dependencies are split so each is used by exactly one slice (checked by script).
+> - The combined value for `useCalls()` is now the 13 slices spread together, memoized on the slices.
+> - `sliceCoverageCheck` in `callsSlices.ts` fails the type check, naming the field, if a `CallsContextValue` field is not in a slice. When you add a context field, add it to a slice as well.
+> - Checked in Chromium against the production build: switching language both ways, guest mode (17 demo calls), and all six bottom tabs, with no page or console errors.
+> - Re-renders are unchanged until components move off `useCalls()` in Phase 3.
+
 **Phase 3: Move consumers to the narrow hooks**
 - Move the most-read fields first:
 
