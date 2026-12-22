@@ -102,13 +102,9 @@ import {
 } from '@/src/lib/i18n';
 import {
   DEFAULT_RELATIONSHIP_TAGS,
-  LEGACY_SAMPLE_FAVORITE_KEYS,
   canSyncAllPhoneContacts,
   getContactKey,
   getUpcomingContactEvents,
-  isLegacySampleCall,
-  isLegacySampleContactProfile,
-  isLegacySampleScheduledCall,
   loadAllPhoneContactsIfGranted,
   mergeTagOptions,
 } from '@/src/lib/contacts';
@@ -208,11 +204,9 @@ import {
   clearLegacyUserLocalStorage,
   idbClearUser,
   idbDeleteScoped,
-  idbGetAllScopedForUser,
   idbGetScoped,
   idbSetScoped,
   idbSetScopedBatch,
-  migrateUserLocalStorageToIdb,
   getScopedWithLegacyMigration,
 } from '@/src/lib/idbStorage';
 import { triggerHaptic, type HapticKind } from '@/src/lib/haptics';
@@ -235,20 +229,14 @@ import {
   healContactProfile,
   healScheduledCall,
   sanitizeAlertTypePrefs,
-  sanitizeBadges,
   sanitizeCalendarPrefs,
-  sanitizeCallsTabState,
-  sanitizeContactMilestones,
   sanitizeExpandedSettingsSections,
-  sanitizePointsHistory,
   sanitizeReconnectProgress,
   sanitizeReminderPrefs,
-  sanitizeSentWishes,
   sanitizeSimCarriers,
   sanitizeSimLabels,
   sanitizeSimSyncPrefs,
   sanitizeSnoozedQuietUntil,
-  sanitizeStreaks,
   sanitizeTariffs,
   sanitizeVoiceBundles,
   sanitizeWishTemplates,
@@ -295,99 +283,72 @@ import type {
   WishComposerContext,
   WishTemplateMap,
 } from '@/src/types/call';
+import {
+  BOTTOM_NAV_LABELS_KEY,
+  BOTTOM_NAV_STYLE_KEY,
+  CUSTOM_TAGS_KEY,
+  DATE_HEADER_STYLE_KEY,
+  DEVICE_META_SCOPE,
+  DISMISSED_BROADCASTS_PREFIX,
+  FONT_FAMILY_KEY,
+  FONT_SCALE_KEY,
+  LEGACY_PREFERRED_DARK_THEME_KEY,
+  LEGACY_THEME_KEY,
+  PHOTO_CLEARED_SENTINEL,
+  QUICK_ACTIONS_STYLE_KEY,
+  SAVED_CONTACTS_LAYOUT_KEY,
+  SEEN_BROADCAST_POPS_PREFIX,
+  SESSION_HINT_KEY,
+  THEME_KEY,
+  userStorageKey,
+} from '@/src/store/persistence/storageKeys';
+import {
+  applyOneTimeDefaultsMigration,
+  clearLegacyUnscopedKeys,
+  clearUserScopedStorage,
+  readJson,
+  removeStorageKey,
+  writeJson,
+} from '@/src/store/persistence/deviceStorage';
+import {
+  detectAuthProvider,
+  mapFirebaseAuthError,
+} from '@/src/store/persistence/authHelpers';
+import {
+  type CachedSessionMeta,
+  clearLegacyUidForEmail,
+  type LinkedTelegramMeta,
+  peekLegacyUidForEmail,
+  readCachedSessionMeta,
+  writeCachedSessionMeta,
+  writeSessionHintStorage,
+} from '@/src/store/persistence/sessionCache';
+import {
+  type AutoLockMinutes,
+  createEmptySnapshot,
+  DEFAULT_AUTO_LOCK_MINUTES,
+  type HydratedScopedUserData,
+  type PendingRegistration,
+  readScopedUserStateAsync,
+  sanitizeAutoLockMinutes,
+  type ScopedUserSnapshot,
+} from '@/src/store/persistence/scopedSnapshot';
+import {
+  mergeTelegramWorkspaceIntoGoogleUid,
+} from '@/src/store/persistence/workspaceMerge';
 
 export { DEFAULT_ALERT_TYPE_PREFS, DEFAULT_CALENDAR_PREFS, DEFAULT_REMINDER_PREFS };
 
-const THEME_KEY = 'callanalyzer.theme.v3';
-const LEGACY_THEME_KEY = 'callanalyzer.theme.v2';
-const LEGACY_PREFERRED_DARK_THEME_KEY = 'callanalyzer.preferredDarkTheme.v1';
-const FONT_SCALE_KEY = 'callanalyzer.fontSize.v1';
-const FONT_FAMILY_KEY = 'callanalyzer.fontFamily.v1';
-const DATE_HEADER_STYLE_KEY = 'callanalyzer.dateHeaderStyle.v1';
-const QUICK_ACTIONS_STYLE_KEY = 'callanalyzer.quickActionsStyle.v1';
-const SAVED_CONTACTS_LAYOUT_KEY = 'callanalyzer.savedContactsLayout.v1';
-const BOTTOM_NAV_STYLE_KEY = 'callanalyzer.bottomNavStyle.v1';
-const BOTTOM_NAV_LABELS_KEY = 'callanalyzer.bottomNavLabels.v1';
-const DEFAULTS_MIGRATION_V109_KEY = 'callanalyzer.defaults_migration.v109';
-const PHOTO_CLEARED_SENTINEL = '__none__';
-const DISMISSED_BROADCASTS_PREFIX = 'callanalyzer.dismissedBroadcasts.v1.';
-const SEEN_BROADCAST_POPS_PREFIX = 'callanalyzer.seenBroadcastPops.v1.';
-const CUSTOM_TAGS_KEY = 'callanalyzer.customTags.v1';
+// Types that moved to src/store/persistence/ but are still part of this module's public surface.
+export type { AutoLockMinutes } from '@/src/store/persistence/scopedSnapshot';
+export type {
+  CachedSessionMeta,
+  CachedSessionProvider,
+  LinkedTelegramMeta,
+} from '@/src/store/persistence/sessionCache';
 
-function applyOneTimeDefaultsMigration(): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    if (localStorage.getItem(DEFAULTS_MIGRATION_V109_KEY) === '1') return;
-    localStorage.setItem(FONT_SCALE_KEY, 'large');
-    localStorage.setItem(FONT_FAMILY_KEY, 'outfit');
-    localStorage.setItem(DATE_HEADER_STYLE_KEY, 'calls-strip');
-    localStorage.setItem('callanalyzer.ui_sounds.v1', '0');
-    localStorage.setItem(QUICK_ACTIONS_STYLE_KEY, 'speed-dial');
-    localStorage.setItem(DEFAULTS_MIGRATION_V109_KEY, '1');
-  } catch {
-    // ignore storage errors
-  }
-}
 
-const LEGACY_UNSCOPED_KEYS = [
-  'callanalyzer.calls.v1',
-  'callanalyzer.favorites.v1',
-  'callanalyzer.profile.v1',
-  'callanalyzer.tariffs.v1',
-  'callanalyzer.dismissedMissed.v1',
-  'callanalyzer.contacts.v1',
-  'callanalyzer.notifications.v1',
-  'callanalyzer.scheduledCalls.v1',
-  'callanalyzer.simLabels.v1',
-  'callanalyzer.calendarPrefs.v1',
-  'callanalyzer.reminderPrefs.v1',
-  'callanalyzer.privacyMode.v1',
-  'callanalyzer.pinHash.v1',
-  'callanalyzer.voiceBundles.v1',
-  'callanalyzer.welcomeDismissed.v2',
-] as const;
 
-const SCOPED_SUFFIXES = [
-  'calls',
-  'contacts',
-  'scheduledCalls',
-  'favorites',
-  'dismissedMissed',
-  'mutedAlerts',
-  'tariffs',
-  'simLabels',
-  'simCarriers',
-  'simSyncPrefs',
-  'calendarPrefs',
-  'reminderPrefs',
-  'voiceBundles',
-  'profile',
-  'userPhone',
-  'photoUrl',
-  'userBio',
-  'profileUpdatedAt',
-  'notifications',
-  'privacyMode',
-  'pinHash',
-  'pinLockout',
-  'welcomeDismissed',
-  'pendingRegistration',
-  'streaks',
-  'badges',
-  'pointsHistory',
-  'contactMilestones',
-  'callsTabState',
-  'wishTemplates',
-  'sentWishes',
-  'snoozedQuietUntil',
-  'reconnectProgress',
-  'expandedSettingsSections',
-  'linkedTelegram',
-] as const;
-
-function userStorageKey(uid: string, suffix: (typeof SCOPED_SUFFIXES)[number]): string {
-  return `callanalyzer.u.${uid}.${suffix}`;
-}
 
 export type ThemePreference = 'system' | 'light' | 'dark-gray';
 export type ThemeMode = 'light' | 'dark-gray';
@@ -417,17 +378,8 @@ export type AuthActionResult = {
   error?: string;
 };
 
-type PendingRegistration = {
-  phone: string;
-  termsAccepted: boolean;
-  termsAcceptedAt: number;
-};
 
-function detectAuthProvider(user: User): AuthProviderType {
-  return user.providerData.some((p) => p.providerId === 'google.com') ? 'google' : 'password';
-}
 
-export type CachedSessionProvider = AuthProviderType | 'telegram';
 
 export type TelegramAuthUser = {
   telegramId: number;
@@ -458,231 +410,11 @@ export type TelegramLoginPollResult = {
   error?: string;
 };
 
-export type LinkedTelegramMeta = {
-  telegramId: number;
-  username: string | null;
-  displayName: string;
-  linkedAt: number;
-};
 
-export type CachedSessionMeta = {
-  uid: string;
-  displayName: string | null;
-  email: string | null;
-  photoURL: string | null;
-  emailVerified: boolean;
-  providerId: CachedSessionProvider | null;
-  projectId?: string | null;
-  telegramId?: number | null;
-  telegramUsername?: string | null;
-  telegramSessionToken?: string | null;
-};
 
-type ProjectUidMigrationRecord = {
-  oldUid: string;
-  fromProjectId: string;
-  capturedAt: number;
-};
 
-const CACHED_SESSION_KEY = 'callanalyzer.cachedSession.v1';
-const SESSION_HINT_KEY = 'callanalyzer.sessionHint.v1';
-const PROJECT_UID_MIGRATION_KEY = 'callanalyzer.projectUidMigration.v1';
 
-function readProjectUidMigrationMap(): Record<string, ProjectUidMigrationRecord> {
-  try {
-    if (typeof localStorage === 'undefined') return {};
-    const raw = localStorage.getItem(PROJECT_UID_MIGRATION_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, Partial<ProjectUidMigrationRecord>>;
-    if (!parsed || typeof parsed !== 'object') return {};
-    const out: Record<string, ProjectUidMigrationRecord> = {};
-    for (const [emailKey, rec] of Object.entries(parsed)) {
-      if (
-        emailKey &&
-        rec &&
-        typeof rec.oldUid === 'string' &&
-        rec.oldUid.trim() &&
-        !rec.oldUid.startsWith('tg:')
-      ) {
-        out[emailKey.toLowerCase()] = {
-          oldUid: rec.oldUid.trim(),
-          fromProjectId: typeof rec.fromProjectId === 'string' ? rec.fromProjectId : 'legacy',
-          capturedAt: typeof rec.capturedAt === 'number' ? rec.capturedAt : Date.now(),
-        };
-      }
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
 
-function writeProjectUidMigrationMap(map: Record<string, ProjectUidMigrationRecord>): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    const entries = Object.entries(map)
-      .sort((a, b) => b[1].capturedAt - a[1].capturedAt)
-      .slice(0, 10);
-    if (entries.length === 0) {
-      localStorage.removeItem(PROJECT_UID_MIGRATION_KEY);
-      return;
-    }
-    localStorage.setItem(PROJECT_UID_MIGRATION_KEY, JSON.stringify(Object.fromEntries(entries)));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function captureLegacyUidForEmail(
-  email: string | null | undefined,
-  oldUid: string,
-  fromProjectId: string | null | undefined,
-): void {
-  const cleanEmail = (email ?? '').trim().toLowerCase();
-  const cleanUid = oldUid.trim();
-  if (!cleanEmail || !cleanUid || cleanUid.startsWith('tg:')) return;
-  const map = readProjectUidMigrationMap();
-  map[cleanEmail] = {
-    oldUid: cleanUid,
-    fromProjectId: (fromProjectId ?? '').trim() || 'legacy',
-    capturedAt: Date.now(),
-  };
-  writeProjectUidMigrationMap(map);
-}
-
-function peekLegacyUidForEmail(
-  email: string | null | undefined,
-  newUid: string,
-): ProjectUidMigrationRecord | null {
-  const cleanEmail = (email ?? '').trim().toLowerCase();
-  if (!cleanEmail) return null;
-  const map = readProjectUidMigrationMap();
-  const rec = map[cleanEmail];
-  if (!rec || !rec.oldUid || rec.oldUid === newUid) return null;
-  return rec;
-}
-
-function clearLegacyUidForEmail(email: string | null | undefined): void {
-  const cleanEmail = (email ?? '').trim().toLowerCase();
-  if (!cleanEmail) return;
-  const map = readProjectUidMigrationMap();
-  if (!map[cleanEmail]) return;
-  delete map[cleanEmail];
-  writeProjectUidMigrationMap(map);
-}
-
-function readCachedSessionMeta(): CachedSessionMeta | null {
-  try {
-    if (typeof localStorage === 'undefined') return null;
-    const raw = localStorage.getItem(CACHED_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CachedSessionMeta>;
-    if (
-      !parsed ||
-      typeof parsed.uid !== 'string' ||
-      !parsed.uid.trim() ||
-      parsed.emailVerified !== true
-    ) {
-      return null;
-    }
-    const providerId: CachedSessionProvider | null =
-      parsed.providerId === 'google' ||
-      parsed.providerId === 'password' ||
-      parsed.providerId === 'telegram'
-        ? parsed.providerId
-        : null;
-    const storedProjectId =
-      typeof parsed.projectId === 'string' && parsed.projectId.trim()
-        ? parsed.projectId.trim()
-        : null;
-    const currentProjectId = (firebaseConfig.projectId ?? '').trim();
-
-    // If this cached Firebase session came from a previous Firebase project,
-    // preserve its { email -> oldUid } pointer so local IndexedDB data auto-migrates
-    // the moment the user signs into the new Firebase project with the same email.
-    if (providerId !== 'telegram' && currentProjectId && storedProjectId !== currentProjectId) {
-      captureLegacyUidForEmail(parsed.email, parsed.uid.trim(), storedProjectId);
-      localStorage.removeItem(CACHED_SESSION_KEY);
-      return null;
-    }
-
-    return {
-      uid: parsed.uid.trim(),
-      displayName: typeof parsed.displayName === 'string' ? parsed.displayName : null,
-      email: typeof parsed.email === 'string' ? parsed.email : null,
-      photoURL: typeof parsed.photoURL === 'string' ? parsed.photoURL : null,
-      emailVerified: true,
-      providerId,
-      projectId: storedProjectId,
-      telegramId:
-        typeof parsed.telegramId === 'number' && Number.isFinite(parsed.telegramId)
-          ? parsed.telegramId
-          : null,
-      telegramUsername:
-        typeof parsed.telegramUsername === 'string' ? parsed.telegramUsername : null,
-      telegramSessionToken:
-        typeof parsed.telegramSessionToken === 'string' ? parsed.telegramSessionToken : null,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function writeCachedSessionMeta(meta: CachedSessionMeta | null): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    if (!meta || !meta.emailVerified || !meta.uid) {
-      localStorage.removeItem(CACHED_SESSION_KEY);
-      return;
-    }
-    localStorage.setItem(CACHED_SESSION_KEY, JSON.stringify(meta));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function writeSessionHintStorage(signedIn: boolean): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    if (signedIn) {
-      localStorage.setItem(SESSION_HINT_KEY, '1');
-    } else {
-      localStorage.removeItem(SESSION_HINT_KEY);
-    }
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function mapFirebaseAuthError(error: unknown, fallback: string): string {
-  const code = (error as { code?: string })?.code ?? '';
-  switch (code) {
-    case 'auth/email-already-in-use':
-      return 'An account with this email already exists. Try signing in instead.';
-    case 'auth/invalid-email':
-      return 'Please enter a valid email address.';
-    case 'auth/weak-password':
-      return 'Password must be at least 6 characters long.';
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password':
-    case 'auth/user-not-found':
-      return 'Incorrect email or password. Check your details or use Forgot password.';
-    case 'auth/operation-not-allowed':
-      return 'Email/Password sign-in is not enabled yet in Firebase Console Authentication.';
-    case 'auth/too-many-requests':
-      return 'Too many attempts. Please wait a moment and try again.';
-    case 'auth/user-disabled':
-      return 'This account has been disabled.';
-    case 'auth/network-request-failed':
-      return isNativeCapacitor()
-        ? 'Network error connecting to Firebase. Check your Wi-Fi/mobile data and confirm INTERNET permission is enabled in the APK.'
-        : 'Network error. Check your connection and try again.';
-    default:
-      return fallback;
-  }
-}
-
-const DEVICE_META_SCOPE = '__device__';
 
 type AppSeenMeta = {
   guideSeen: boolean;
@@ -1038,491 +770,7 @@ type CallsContextValue = {
 
 const CallsContext = createContext<CallsContextValue | null>(null);
 
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
 
-function writeJson(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // ignore storage quota errors
-  }
-}
-
-function removeStorageKey(key: string) {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function clearLegacyUnscopedKeys() {
-  LEGACY_UNSCOPED_KEYS.forEach(removeStorageKey);
-}
-
-async function clearUserScopedStorage(uid: string): Promise<void> {
-  await idbClearUser(uid);
-  clearLegacyUserLocalStorage(uid);
-  SCOPED_SUFFIXES.forEach((suffix) => removeStorageKey(userStorageKey(uid, suffix)));
-}
-
-export type AutoLockMinutes = 0 | 1 | 5 | 15;
-
-const DEFAULT_AUTO_LOCK_MINUTES: AutoLockMinutes = 5;
-
-function sanitizeAutoLockMinutes(raw: unknown): AutoLockMinutes {
-  if (raw === 0 || raw === 1 || raw === 5 || raw === 15) return raw;
-  return DEFAULT_AUTO_LOCK_MINUTES;
-}
-
-type ScopedUserSnapshot = {
-  calls: CallRecord[];
-  contacts: Record<string, ContactProfile>;
-  scheduledCalls: ScheduledCall[];
-  favoritesArray: string[];
-  dismissedMissedArray: string[];
-  mutedAlertKeys: string[];
-  tariffs: TariffConfig;
-  simLabels: SimLabels;
-  simCarriers: SimCarriers;
-  simSyncPrefs: SimSyncPrefs;
-  calendarPrefs: CalendarPrefs;
-  reminderPrefs: ReminderPrefs;
-  alertTypePrefs: AlertTypePrefs;
-  alertSnoozedDate: string | null;
-  readAlertKeys: string[];
-  voiceBundles: VoiceBundles;
-  callLogSyncEnabled: boolean;
-  includeHiddenCallNumbers: boolean;
-  profileName: string;
-  userPhone: string | null;
-  userPhoneExplicitlySet: boolean;
-  userPhotoUrl: string | null;
-  userPhotoExplicitlySet: boolean;
-  userBio: string;
-  profileUpdatedAt: number;
-  notificationsEnabled: boolean;
-  pinHash: string;
-  autoLockMinutes: AutoLockMinutes;
-  streaks: StreakRecord;
-  badges: BadgeRecord[];
-  pointsHistory: PointsHistoryEntry[];
-  contactMilestones: ContactMilestoneRecord[];
-  callsTabState: CallsTabState;
-  wishTemplates: WishTemplateMap;
-  sentWishes: SentWishRecord[];
-  snoozedQuietUntil: Record<string, number>;
-  reconnectProgress: ReconnectProgressRecord;
-  expandedSettingsSections: SettingsSectionId[];
-  linkedTelegram: LinkedTelegramMeta | null;
-};
-
-type HydratedScopedUserData = {
-  snapshot: ScopedUserSnapshot;
-  pendingReg: PendingRegistration | null;
-};
-
-function createEmptySnapshot(): ScopedUserSnapshot {
-  return {
-    calls: [],
-    contacts: {},
-    scheduledCalls: [],
-    favoritesArray: [],
-    dismissedMissedArray: [],
-    mutedAlertKeys: [],
-    tariffs: { ...DEFAULT_TARIFFS },
-    simLabels: { ...DEFAULT_SIM_LABELS },
-    simCarriers: { ...DEFAULT_SIM_CARRIERS },
-    simSyncPrefs: { ...DEFAULT_SIM_SYNC_PREFS },
-    calendarPrefs: { ...DEFAULT_CALENDAR_PREFS },
-    reminderPrefs: { ...DEFAULT_REMINDER_PREFS },
-    alertTypePrefs: { ...DEFAULT_ALERT_TYPE_PREFS },
-    alertSnoozedDate: null,
-    readAlertKeys: [],
-    voiceBundles: sanitizeVoiceBundles(DEFAULT_VOICE_BUNDLES),
-    callLogSyncEnabled: false,
-    includeHiddenCallNumbers: true,
-    profileName: '',
-    userPhone: null,
-    userPhoneExplicitlySet: false,
-    userPhotoUrl: null,
-    userPhotoExplicitlySet: false,
-    userBio: '',
-    profileUpdatedAt: 0,
-    notificationsEnabled: true,
-    pinHash: '',
-    autoLockMinutes: DEFAULT_AUTO_LOCK_MINUTES,
-    streaks: { ...DEFAULT_STREAKS },
-    badges: [],
-    pointsHistory: [],
-    contactMilestones: [],
-    callsTabState: { ...DEFAULT_CALLS_TAB_STATE },
-    wishTemplates: {},
-    sentWishes: [],
-    snoozedQuietUntil: {},
-    reconnectProgress: { ...DEFAULT_RECONNECT_PROGRESS, weekKey: getEatWeekKey() },
-    expandedSettingsSections: [...DEFAULT_SETTINGS_SECTIONS],
-    linkedTelegram: null,
-  };
-}
-
-async function readScopedUserStateAsync(uid: string): Promise<HydratedScopedUserData> {
-  const data = await migrateUserLocalStorageToIdb(uid);
-  const pick = <T,>(key: string, fallback: T): T =>
-    Object.prototype.hasOwnProperty.call(data, key) && data[key] !== undefined
-      ? (data[key] as T)
-      : fallback;
-
-  const rawContacts = pick<Record<string, ContactProfile>>('contacts', {});
-  const healedContacts: Record<string, ContactProfile> = {};
-  let removedSampleContacts = false;
-  if (rawContacts && typeof rawContacts === 'object') {
-    Object.entries(rawContacts).forEach(([k, profile]) => {
-      if (profile && typeof profile === 'object') {
-        const healed = healContactProfile(profile);
-        if (isLegacySampleContactProfile(healed)) {
-          removedSampleContacts = true;
-          return;
-        }
-        healedContacts[k] = healed;
-      }
-    });
-  }
-
-  const rawCalls = pick<CallRecord[]>('calls', []);
-  const rawScheduled = pick<ScheduledCall[]>('scheduledCalls', []);
-  const rawFavorites = pick<string[]>('favorites', []);
-  const rawDismissed = pick<string[]>('dismissedMissed', []);
-  const rawMuted = pick<string[]>('mutedAlerts', []);
-  const rawProfile = pick<string>('profile', '');
-  const rawPhone = pick<string | null | undefined>('userPhone', undefined);
-  const rawPhoto = pick<string | null | undefined>('photoUrl', undefined);
-  const rawBio = pick<string>('userBio', '');
-  const rawProfileUpdatedAt = pick<number>('profileUpdatedAt', 0);
-  const rawPinHash = pick<string>('pinHash', '');
-  const rawAutoLockMinutes = pick<unknown>('autoLockMinutes', DEFAULT_AUTO_LOCK_MINUTES);
-  const rawStreaks = pick<StreakRecord>('streaks', DEFAULT_STREAKS);
-  const rawBadges = pick<BadgeRecord[]>('badges', []);
-  const rawPointsHistory = pick<PointsHistoryEntry[]>('pointsHistory', []);
-  const rawContactMilestones = pick<ContactMilestoneRecord[]>('contactMilestones', []);
-  const rawCallsTabState = pick<CallsTabState>('callsTabState', DEFAULT_CALLS_TAB_STATE);
-  const rawAlertTypePrefs = pick<Partial<AlertTypePrefs>>('alertTypePrefs', {});
-  const rawAlertSnoozedDate = pick<string | null>('alertSnoozedDate', null);
-  const rawReadAlertKeys = pick<string[]>('readAlertKeys', []);
-  const rawWishTemplates = pick<WishTemplateMap>('wishTemplates', {});
-  const rawSentWishes = pick<SentWishRecord[]>('sentWishes', []);
-  const rawSnoozedQuietUntil = pick<Record<string, number>>('snoozedQuietUntil', {});
-  const rawReconnectProgress = pick<ReconnectProgressRecord>(
-    'reconnectProgress',
-    DEFAULT_RECONNECT_PROGRESS,
-  );
-  const rawExpandedSections = pick<SettingsSectionId[]>(
-    'expandedSettingsSections',
-    DEFAULT_SETTINGS_SECTIONS,
-  );
-  const rawLinkedTelegram = pick<LinkedTelegramMeta | null>('linkedTelegram', null);
-  const linkedTelegram: LinkedTelegramMeta | null =
-    rawLinkedTelegram &&
-    typeof rawLinkedTelegram === 'object' &&
-    typeof rawLinkedTelegram.telegramId === 'number' &&
-    Number.isFinite(rawLinkedTelegram.telegramId) &&
-    rawLinkedTelegram.telegramId > 0
-      ? {
-          telegramId: Math.round(rawLinkedTelegram.telegramId),
-          username:
-            typeof rawLinkedTelegram.username === 'string' && rawLinkedTelegram.username.trim()
-              ? rawLinkedTelegram.username.trim()
-              : null,
-          displayName:
-            typeof rawLinkedTelegram.displayName === 'string' && rawLinkedTelegram.displayName.trim()
-              ? rawLinkedTelegram.displayName.trim()
-              : 'Telegram User',
-          linkedAt:
-            typeof rawLinkedTelegram.linkedAt === 'number' &&
-            Number.isFinite(rawLinkedTelegram.linkedAt)
-              ? Math.round(rawLinkedTelegram.linkedAt)
-              : Date.now(),
-        }
-      : null;
-  const rawPendingReg = pick<PendingRegistration | null>('pendingRegistration', null);
-  const pendingReg =
-    rawPendingReg && typeof rawPendingReg === 'object' && typeof rawPendingReg.phone === 'string'
-      ? rawPendingReg
-      : null;
-
-  const allHealedCalls = Array.isArray(rawCalls) ? rawCalls.map(healCallRecord) : [];
-  const cleanedCalls = allHealedCalls.filter((call) => !isLegacySampleCall(call));
-  const removedSampleCalls = cleanedCalls.length !== allHealedCalls.length;
-
-  const allHealedScheduled = Array.isArray(rawScheduled)
-    ? rawScheduled.map(healScheduledCall)
-    : [];
-  const cleanedScheduled = allHealedScheduled.filter((s) => !isLegacySampleScheduledCall(s));
-  const removedSampleScheduled = cleanedScheduled.length !== allHealedScheduled.length;
-
-  const remainingCallKeys = new Set(cleanedCalls.map((c) => getContactKey(c.number)));
-  const rawFavArray = Array.isArray(rawFavorites) ? rawFavorites : [];
-  const cleanedFavorites =
-    removedSampleContacts || removedSampleCalls
-      ? rawFavArray.filter((fav) => {
-          const favKey = getContactKey(fav);
-          return (
-            !LEGACY_SAMPLE_FAVORITE_KEYS.has(favKey) ||
-            remainingCallKeys.has(favKey) ||
-            Boolean(healedContacts[favKey])
-          );
-        })
-      : rawFavArray;
-  const removedSampleFavorites = cleanedFavorites.length !== rawFavArray.length;
-
-  if (
-    removedSampleContacts ||
-    removedSampleCalls ||
-    removedSampleScheduled ||
-    removedSampleFavorites
-  ) {
-    const cleanupEntries: Array<{ key: string; value: unknown }> = [];
-    if (removedSampleContacts) cleanupEntries.push({ key: 'contacts', value: healedContacts });
-    if (removedSampleCalls) cleanupEntries.push({ key: 'calls', value: cleanedCalls });
-    if (removedSampleScheduled) {
-      cleanupEntries.push({ key: 'scheduledCalls', value: cleanedScheduled });
-    }
-    if (removedSampleFavorites) {
-      cleanupEntries.push({ key: 'favorites', value: cleanedFavorites });
-    }
-    void idbSetScopedBatch(uid, cleanupEntries);
-  }
-
-  return {
-    snapshot: {
-      calls: cleanedCalls,
-      contacts: healedContacts,
-      scheduledCalls: cleanedScheduled,
-      favoritesArray: cleanedFavorites,
-      dismissedMissedArray: Array.isArray(rawDismissed) ? rawDismissed : [],
-      mutedAlertKeys: Array.isArray(rawMuted) ? rawMuted : [],
-      tariffs: sanitizeTariffs({
-        ...DEFAULT_TARIFFS,
-        ...(pick<Partial<TariffConfig>>('tariffs', {}) || {}),
-      }),
-      simLabels: sanitizeSimLabels({
-        ...DEFAULT_SIM_LABELS,
-        ...(pick<Partial<SimLabels>>('simLabels', {}) || {}),
-      }),
-      simCarriers: sanitizeSimCarriers({
-        ...DEFAULT_SIM_CARRIERS,
-        ...(pick<Partial<SimCarriers>>('simCarriers', {}) || {}),
-      }),
-      simSyncPrefs: sanitizeSimSyncPrefs({
-        ...DEFAULT_SIM_SYNC_PREFS,
-        ...(pick<Partial<SimSyncPrefs>>('simSyncPrefs', {}) || {}),
-      }),
-      calendarPrefs: sanitizeCalendarPrefs({
-        ...DEFAULT_CALENDAR_PREFS,
-        ...(pick<Partial<CalendarPrefs>>('calendarPrefs', {}) || {}),
-      }),
-      reminderPrefs: sanitizeReminderPrefs({
-        ...DEFAULT_REMINDER_PREFS,
-        ...(pick<Partial<ReminderPrefs>>('reminderPrefs', {}) || {}),
-      }),
-      alertTypePrefs: sanitizeAlertTypePrefs(rawAlertTypePrefs),
-      alertSnoozedDate:
-        typeof rawAlertSnoozedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawAlertSnoozedDate)
-          ? rawAlertSnoozedDate
-          : null,
-      readAlertKeys: Array.isArray(rawReadAlertKeys)
-        ? Array.from(
-            new Set(
-              rawReadAlertKeys.filter((k): k is string => typeof k === 'string' && k.trim().length > 0),
-            ),
-          ).slice(0, 600)
-        : [],
-      voiceBundles: sanitizeVoiceBundles(
-        pick<Partial<VoiceBundles>>('voiceBundles', DEFAULT_VOICE_BUNDLES),
-      ),
-      callLogSyncEnabled: Boolean(pick<boolean>('callLogSyncEnabled', false)),
-      includeHiddenCallNumbers: pick<boolean>('includeHiddenCallNumbers', true) !== false,
-      profileName: typeof rawProfile === 'string' ? rawProfile : '',
-      userPhone:
-        typeof rawPhone === 'string' && rawPhone !== PHOTO_CLEARED_SENTINEL && rawPhone.trim().length > 0
-          ? rawPhone.trim()
-          : null,
-      userPhoneExplicitlySet:
-        rawPhone === PHOTO_CLEARED_SENTINEL ||
-        (typeof rawPhone === 'string' && rawPhone.trim().length > 0),
-      userPhotoUrl:
-        typeof rawPhoto === 'string' && rawPhoto !== PHOTO_CLEARED_SENTINEL && rawPhoto.trim().length > 0
-          ? rawPhoto.trim()
-          : null,
-      userPhotoExplicitlySet: rawPhoto === PHOTO_CLEARED_SENTINEL || (typeof rawPhoto === 'string' && rawPhoto.trim().length > 0),
-      userBio: typeof rawBio === 'string' ? rawBio : '',
-      profileUpdatedAt:
-        typeof rawProfileUpdatedAt === 'number' && Number.isFinite(rawProfileUpdatedAt) && rawProfileUpdatedAt > 0
-          ? Math.round(rawProfileUpdatedAt)
-          : 0,
-      notificationsEnabled: Boolean(pick<boolean>('notifications', true)),
-      pinHash: typeof rawPinHash === 'string' ? rawPinHash : '',
-      autoLockMinutes: sanitizeAutoLockMinutes(rawAutoLockMinutes),
-      streaks: sanitizeStreaks(rawStreaks),
-      badges: sanitizeBadges(rawBadges),
-      pointsHistory: sanitizePointsHistory(rawPointsHistory),
-      contactMilestones: sanitizeContactMilestones(rawContactMilestones),
-      callsTabState: sanitizeCallsTabState(rawCallsTabState),
-      wishTemplates: sanitizeWishTemplates(rawWishTemplates),
-      sentWishes: sanitizeSentWishes(rawSentWishes),
-      snoozedQuietUntil: sanitizeSnoozedQuietUntil(rawSnoozedQuietUntil),
-      reconnectProgress: sanitizeReconnectProgress(rawReconnectProgress),
-      expandedSettingsSections: sanitizeExpandedSettingsSections(rawExpandedSections),
-      linkedTelegram,
-    },
-    pendingReg,
-  };
-}
-
-async function mergeTelegramWorkspaceIntoGoogleUid(
-  fromUid: string,
-  toUid: string,
-  telegramMeta?: LinkedTelegramMeta | null,
-): Promise<{ callsAdded: number; contactsMerged: number }> {
-  if (!fromUid || !toUid || fromUid === toUid) {
-    return { callsAdded: 0, contactsMerged: 0 };
-  }
-  const [sourceData, targetData, rawTargetMap] = await Promise.all([
-    readScopedUserStateAsync(fromUid),
-    readScopedUserStateAsync(toUid),
-    idbGetAllScopedForUser(toUid),
-  ]);
-  const src = sourceData.snapshot;
-  const tgt = targetData.snapshot;
-
-  const mergedCalls = [...tgt.calls];
-  const byId = new Map<string, number>();
-  const byDedup = new Map<string, number>();
-  mergedCalls.forEach((c, idx) => {
-    byId.set(c.id, idx);
-    byDedup.set(buildCallDedupKey(c), idx);
-  });
-  let callsAdded = 0;
-  src.calls.forEach((rawSrc) => {
-    const rec = healCallRecord(rawSrc);
-    const dedup = buildCallDedupKey(rec);
-    const matchIdx = byId.get(rec.id) ?? byDedup.get(dedup);
-    if (matchIdx !== undefined) {
-      const { merged, changed } = mergeCallWithoutOverwrite(mergedCalls[matchIdx], rec);
-      if (changed) mergedCalls[matchIdx] = merged;
-    } else {
-      const nextIdx = mergedCalls.length;
-      mergedCalls.push(rec);
-      byId.set(rec.id, nextIdx);
-      byDedup.set(dedup, nextIdx);
-      callsAdded += 1;
-    }
-  });
-  mergedCalls.sort((a, b) => b.timestamp - a.timestamp);
-
-  const mergedContacts: Record<string, ContactProfile> = { ...src.contacts };
-  let contactsMerged = 0;
-  Object.entries(tgt.contacts).forEach(([k, tProf]) => {
-    const sProf = mergedContacts[k];
-    if (!sProf) {
-      mergedContacts[k] = tProf;
-      return;
-    }
-    mergedContacts[k] = {
-      ...sProf,
-      ...tProf,
-      name:
-        tProf.name && !isPhoneLikeName(tProf.name)
-          ? tProf.name
-          : sProf.name || tProf.name,
-      tag: tProf.tag || sProf.tag,
-      notes: tProf.notes || sProf.notes,
-      events: tProf.events?.length ? tProf.events : sProf.events,
-      birthday: tProf.birthday || sProf.birthday,
-      telegramUsername: tProf.telegramUsername || sProf.telegramUsername,
-      instagramUsername: tProf.instagramUsername || sProf.instagramUsername,
-      updatedAt: Math.max(sProf.updatedAt ?? 0, tProf.updatedAt ?? 0),
-    };
-  });
-  contactsMerged = Math.max(0, Object.keys(mergedContacts).length - Object.keys(tgt.contacts).length);
-
-  const schedMap = new Map<string, ScheduledCall>();
-  src.scheduledCalls.forEach((s) => schedMap.set(s.id, s));
-  tgt.scheduledCalls.forEach((s) => schedMap.set(s.id, s));
-
-  const resolvedLinkedTelegram = telegramMeta ?? tgt.linkedTelegram ?? src.linkedTelegram ?? null;
-
-  const entries: Array<{ key: string; value: unknown }> = [
-    ...(resolvedLinkedTelegram ? [{ key: 'linkedTelegram', value: resolvedLinkedTelegram }] : []),
-    { key: 'calls', value: mergedCalls },
-    { key: 'contacts', value: mergedContacts },
-    { key: 'scheduledCalls', value: Array.from(schedMap.values()) },
-    { key: 'favorites', value: Array.from(new Set([...tgt.favoritesArray, ...src.favoritesArray])) },
-    {
-      key: 'dismissedMissed',
-      value: Array.from(new Set([...tgt.dismissedMissedArray, ...src.dismissedMissedArray])),
-    },
-    {
-      key: 'mutedAlerts',
-      value: Array.from(new Set([...tgt.mutedAlertKeys, ...src.mutedAlertKeys])),
-    },
-    {
-      key: 'readAlertKeys',
-      value: Array.from(new Set([...tgt.readAlertKeys, ...src.readAlertKeys])).slice(0, 600),
-    },
-  ];
-
-  const hasTargetKey = (k: string) =>
-    Object.prototype.hasOwnProperty.call(rawTargetMap, k) && rawTargetMap[k] !== undefined;
-
-  if (!tgt.profileName.trim() && src.profileName.trim()) {
-    entries.push({ key: 'profile', value: src.profileName });
-  }
-  if (!tgt.userPhone && src.userPhone) {
-    entries.push({ key: 'userPhone', value: src.userPhone });
-  }
-  if (!tgt.userPhotoUrl && src.userPhotoUrl) {
-    entries.push({ key: 'photoUrl', value: src.userPhotoUrl });
-  }
-  if (!tgt.userBio.trim() && src.userBio.trim()) {
-    entries.push({ key: 'userBio', value: src.userBio });
-  }
-  if (!hasTargetKey('tariffs')) entries.push({ key: 'tariffs', value: src.tariffs });
-  if (!hasTargetKey('simLabels')) entries.push({ key: 'simLabels', value: src.simLabels });
-  if (!hasTargetKey('simCarriers')) entries.push({ key: 'simCarriers', value: src.simCarriers });
-  if (!hasTargetKey('simSyncPrefs')) entries.push({ key: 'simSyncPrefs', value: src.simSyncPrefs });
-  if (!hasTargetKey('calendarPrefs')) entries.push({ key: 'calendarPrefs', value: src.calendarPrefs });
-  if (!hasTargetKey('reminderPrefs')) entries.push({ key: 'reminderPrefs', value: src.reminderPrefs });
-  if (!hasTargetKey('alertTypePrefs')) entries.push({ key: 'alertTypePrefs', value: src.alertTypePrefs });
-  if (!hasTargetKey('voiceBundles')) entries.push({ key: 'voiceBundles', value: src.voiceBundles });
-  if (!hasTargetKey('pinHash') && src.pinHash) {
-    entries.push({ key: 'pinHash', value: src.pinHash });
-    entries.push({ key: 'autoLockMinutes', value: src.autoLockMinutes });
-  }
-  if (src.pointsHistory.length > 0) {
-    entries.push({
-      key: 'pointsHistory',
-      value: mergePointsHistory(tgt.pointsHistory, src.pointsHistory),
-    });
-  }
-  if (Object.keys(src.wishTemplates).length > 0) {
-    entries.push({
-      key: 'wishTemplates',
-      value: { ...src.wishTemplates, ...tgt.wishTemplates },
-    });
-  }
-
-  await idbSetScopedBatch(toUid, entries);
-  return { callsAdded, contactsMerged };
-}
 
 export function CallsProvider({ children }: { children: ReactNode }) {
   const [calls, setCalls] = useState<CallRecord[]>([]);
@@ -11639,38 +10887,3 @@ export function useCalls(): CallsContextValue {
   if (!ctx) throw new Error('useCalls must be used within CallsProvider');
   return ctx;
 }
-
-/**
- * Internal persistence helpers, exposed only for characterization tests
- * (tests/callsContextPersistence.test.ts). Not part of the app API: do not
- * import this from app code. Removed once Phase 1 of
- * docs/CALLS_CONTEXT_SPLIT_PLAN.md moves these helpers into src/store/persistence/.
- */
-export const __callsContextTesting = {
-  applyOneTimeDefaultsMigration,
-  userStorageKey,
-  detectAuthProvider,
-  captureLegacyUidForEmail,
-  peekLegacyUidForEmail,
-  clearLegacyUidForEmail,
-  readCachedSessionMeta,
-  writeCachedSessionMeta,
-  writeSessionHintStorage,
-  mapFirebaseAuthError,
-  clearUserScopedStorage,
-  sanitizeAutoLockMinutes,
-  createEmptySnapshot,
-  readScopedUserStateAsync,
-  mergeTelegramWorkspaceIntoGoogleUid,
-  keys: {
-    CACHED_SESSION_KEY,
-    SESSION_HINT_KEY,
-    PROJECT_UID_MIGRATION_KEY,
-    DEFAULTS_MIGRATION_V109_KEY,
-    FONT_SCALE_KEY,
-    FONT_FAMILY_KEY,
-    DATE_HEADER_STYLE_KEY,
-    QUICK_ACTIONS_STYLE_KEY,
-    PHOTO_CLEARED_SENTINEL,
-  },
-};

@@ -142,6 +142,22 @@ Appearance and i18n live in device-scoped localStorage (keys at L301–311), not
 - `CallsContext.tsx` re-exports the public types (`ThemePreference`, `AutoLockMinutes`, `ImportCounts` and the rest), so no other import changes.
 - Done when the diff only moves code and Phase 0 tests still pass.
 
+> **Status: done.** `CallsContext.tsx` went from 11,641 to 10,889 lines. The moved code lives in six modules under `src/store/persistence/`:
+>
+> | File | Contents |
+> |---|---|
+> | `storageKeys.ts` | key names, `SCOPED_SUFFIXES`, `userStorageKey` |
+> | `deviceStorage.ts` | `readJson`/`writeJson`, the defaults migration, `clearUserScopedStorage` |
+> | `authHelpers.ts` | `detectAuthProvider`, `mapFirebaseAuthError` |
+> | `sessionCache.ts` | cached session and Firebase project uid migration |
+> | `scopedSnapshot.ts` | `ScopedUserSnapshot`, `createEmptySnapshot`, `readScopedUserStateAsync` |
+> | `workspaceMerge.ts` | `mergeTelegramWorkspaceIntoGoogleUid` |
+>
+> - All 35 moved blocks are identical to the original apart from an added `export`.
+> - The context API types (`ThemePreference`, `ImportCounts` and the rest) stayed in `CallsContext.tsx`; they move with their slices in Phase 4. The moved types (`AutoLockMinutes`, `CachedSessionMeta`, `CachedSessionProvider`, `LinkedTelegramMeta`) are re-exported from `CallsContext.tsx`.
+> - The Phase 0 tests now import the new modules directly, and the test-only `__callsContextTesting` export is gone.
+> - One source-text check in `tests/app.test.ts` (the Telegram / Connect Google test) now reads `CallsContext.tsx` plus `src/store/persistence/*.ts`. Other source-text checks in that file still read `CallsContext.tsx` alone. When a later phase moves code they look for, point them at the files that now hold it; don't delete them.
+
 **Phase 2: Split the published value, not the state**
 - `CallsProvider` keeps all its state but builds one `useMemo` per slice and nests one provider per slice.
 - Add the narrow hooks `useNotice()`, `useI18n()`, `useAppearance()`, `useAuth()`, `useSettings()`, `useCallsData()`, `useContacts()` and the rest.

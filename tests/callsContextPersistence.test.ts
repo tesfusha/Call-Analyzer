@@ -1,8 +1,9 @@
-// Characterization tests for the persistence helpers inside
-// src/store/CallsContext.tsx (Phase 0 of docs/CALLS_CONTEXT_SPLIT_PLAN.md).
+// Characterization tests for the calls store's persistence helpers, written in
+// Phase 0 of docs/CALLS_CONTEXT_SPLIT_PLAN.md against src/store/CallsContext.tsx
+// and pointed at src/store/persistence/ in Phase 1, when that code moved there.
 //
-// They pin down how user data is loaded, cleaned, merged and cleared TODAY, so
-// the CallsContext split can prove it changed none of it. If one of these fails
+// They pin down how user data is loaded, cleaned, merged and cleared, so the
+// CallsContext split can prove it changed none of it. If one of these fails
 // after a refactor, the refactor changed behaviour.
 import { freshUid } from './helpers/browserStorageShim';
 
@@ -10,13 +11,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import firebaseConfig from '@/firebase-applet-config.json';
-import { __callsContextTesting as T } from '@/src/store/CallsContext';
+import * as authHelpers from '@/src/store/persistence/authHelpers';
+import * as deviceStorage from '@/src/store/persistence/deviceStorage';
+import * as scopedSnapshot from '@/src/store/persistence/scopedSnapshot';
+import * as sessionCache from '@/src/store/persistence/sessionCache';
+import * as storageKeys from '@/src/store/persistence/storageKeys';
+import * as workspaceMerge from '@/src/store/persistence/workspaceMerge';
 import { idbGetAllScopedForUser, idbSetScoped, idbSetScopedBatch } from '@/src/lib/idbStorage';
 import { buildVersionedBackupJson } from '@/src/lib/export';
 import { buildCallDedupKey, parseBackupImport } from '@/src/lib/import';
 import type { CallRecord, ContactProfile, ScheduledCall } from '@/src/types/call';
 
 const PROJECT_ID = (firebaseConfig.projectId ?? '').trim();
+
+const T = {
+  ...authHelpers,
+  ...deviceStorage,
+  ...scopedSnapshot,
+  ...sessionCache,
+  ...workspaceMerge,
+  userStorageKey: storageKeys.userStorageKey,
+  keys: storageKeys,
+};
 
 function makeCall(overrides: Partial<CallRecord> = {}): CallRecord {
   return {

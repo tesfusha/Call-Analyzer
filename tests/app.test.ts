@@ -2917,7 +2917,16 @@ test('Telegram bot deep-link login challenge, confirmation guard, token signing,
   assert.equal(expiredStatus.status, 'expired');
 
   // 8. Client wiring & strict Firebase Rules integrity
-  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  // The store is CallsContext.tsx plus the helpers it moved into src/store/persistence/.
+  const persistenceDir = path.join(ROOT, 'src/store/persistence');
+  const ctxSrc = [
+    fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8'),
+    ...fs
+      .readdirSync(persistenceDir)
+      .filter((f) => f.endsWith('.ts'))
+      .sort()
+      .map((f) => fs.readFileSync(path.join(persistenceDir, f), 'utf8')),
+  ].join('\n');
   assert.match(ctxSrc, /providerId:\s*'telegram'/);
   assert.match(ctxSrc, /mergeTelegramWorkspaceIntoGoogleUid/);
   assert.match(ctxSrc, /connectGoogleFromTelegram/);
