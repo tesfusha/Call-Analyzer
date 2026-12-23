@@ -215,6 +215,7 @@ import {
   type ThemePreference,
 } from '@/src/store/slices/appearance';
 import { useI18nState } from '@/src/store/slices/i18n';
+import { useNoticeState } from '@/src/store/slices/notice';
 import {
   DEFAULT_ALERT_TYPE_PREFS,
   DEFAULT_CALENDAR_PREFS,
@@ -958,7 +959,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const biometricStatusRef = useRef<NativeBiometricStatus | null>(null);
   biometricStatusRef.current = biometricStatus;
   const lastPasswordCredRef = useRef<{ uid: string; email: string; password: string } | null>(null);
-  const [popNotifications, setPopNotifications] = useState<InAppNotificationPop[]>([]);
+  const {
+    popNotifications,
+    notice,
+    showNotice,
+    pushPopNotification,
+    dismissPopNotification,
+  } = useNoticeState();
   const [pendingAdminChatThreadUid, setPendingAdminChatThreadUid] = useState<string | null>(null);
   const [unreadCareerCount, setUnreadCareerCount] = useState<number>(0);
   const [pendingCareerChatPeer, setPendingCareerChatPeer] = useState<{
@@ -1084,8 +1091,6 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const nativeAlerts = isNativeCapacitor() && supportsBackgroundAlerts();
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('signed-out');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
-  const [noticeState, setNoticeState] = useState<{ text: string; id: number } | null>(null);
-  const notice = noticeState?.text ?? null;
 
   useEffect(() => {
     isGuestRef.current = isGuest;
@@ -1540,17 +1545,6 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  useEffect(() => {
-    if (!noticeState) return;
-    const timer = setTimeout(() => setNoticeState(null), 3000);
-    return () => clearTimeout(timer);
-  }, [noticeState]);
-
-  const showNotice = useCallback((msg: string, haptic: HapticKind | false = 'tap') => {
-    if (haptic !== false) triggerHaptic(haptic);
-    setNoticeState({ text: msg, id: Date.now() + Math.random() });
   }, []);
 
   const registryActiveTotalsRef = useRef<{
@@ -4803,29 +4797,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const dismissedBroadcastIdsRef = useRef<string[]>([]);
   dismissedBroadcastIdsRef.current = dismissedBroadcastIds;
 
-  const pushPopNotification = useCallback(
-    (item: Omit<InAppNotificationPop, 'createdAtMs'>) => {
-      const entry: InAppNotificationPop = {
-        ...item,
-        createdAtMs: Date.now(),
-      };
-      setPopNotifications((prev) => {
-        if (entry.id.startsWith('admin-toast-lab-')) {
-          const withoutPriorLab = prev.filter((p) => !p.id.startsWith('admin-toast-lab-'));
-          return [entry, ...withoutPriorLab.slice(-4)];
-        }
-        const filtered = prev.filter((p) => p.id !== entry.id);
-        return [...filtered.slice(-4), entry];
-      });
-    },
-    [],
-  );
-
   pushPopNotificationRef.current = pushPopNotification;
-
-  const dismissPopNotification = useCallback((id: string) => {
-    setPopNotifications((prev) => prev.filter((p) => p.id !== id));
-  }, []);
 
   // Sync Android native morning yesterday-call summary alarm settings
   useEffect(() => {
