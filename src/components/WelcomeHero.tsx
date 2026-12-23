@@ -5,8 +5,9 @@ import type { UpcomingHoliday } from '@/src/lib/ethiopianCalendar';
 import { translateUi, uiLangToCalendarLang, type UiLang } from '@/src/lib/i18n';
 import { useDesignVersion } from '@/src/preview/designVersion';
 import { WelcomeHeroV105 } from '@/src/preview/WelcomeHeroV105';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useI18n, useAuth } from '@/src/store/callsSlices';
 function getTimeGreeting(name: string, lang: UiLang): string {
   const hour = new Date().getHours();
   const base =
@@ -45,7 +46,8 @@ export function WelcomeHero({
   onImportFile: () => void;
   onDismiss: () => void;
 }) {
-  const { isAdmin, uiLang, t } = useCalls();
+  const { uiLang, t } = useI18n();
+  const { isAdmin } = useAuth();
   const rawDesignVersion = useDesignVersion();
   const designVersion = isAdmin ? rawDesignVersion : 'v1.0.3';
   if (designVersion === 'v1.0.5') {

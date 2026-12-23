@@ -99,7 +99,7 @@ import { useOutsideCollapse } from '@/src/lib/useOutsideCollapse';
 import { filterByRange, totalSpendEtb } from '@/src/lib/stats';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
-import { useCalls } from '@/src/store/CallsContext';
+import { useNotice, useI18n, useAppearance, useAuth, useSettings, useCallsData, useContacts, useSync, useEngagement, useAlerts } from '@/src/store/callsSlices';
 import type { CallDirection, CallRecord } from '@/src/types/call';
 
 type CallsCategory = 'log' | 'action' | 'vip' | 'tools';
@@ -182,9 +182,127 @@ type CallsTabProps = {
   onOpenAnalytics: () => void;
 };
 
+/** The context fields CallsTab reads, memoized so its content re-renders only when one of them changes. */
+function useCallsTabCallsCtx() {
+  const { showNotice } = useNotice();
+  const { uiLang, t } = useI18n();
+  const { quickActionsStyle } = useAppearance();
+  const {
+    profileName,
+    authUser,
+    cachedSession,
+    needsEmailVerification,
+    isGuest,
+    openAuthPrompt,
+  } = useAuth();
+  const { tariffs, simLabels, simSyncPrefs, calendarPrefs, reminderPrefs } = useSettings();
+  const {
+    calls,
+    scheduledCalls,
+    favorites,
+    dismissedMissedIds,
+    toggleFavorite,
+    availableTags,
+    importBackupPackage,
+    scheduleCall,
+    completeScheduledCall,
+    snoozeScheduledCall,
+    removeScheduledCall,
+    dismissMissedCall,
+    sessionNewCallIds,
+    markCallSeen,
+  } = useCallsData();
+  const { contacts } = useContacts();
+  const { canSyncPhoneCalls, syncPhoneCalls } = useSync();
+  const { effectiveStreaks, score, badges, topContactStatuses } = useEngagement();
+  const { alertTypePrefs, mutedAlertSet } = useAlerts();
+  return useMemo(
+    () => ({
+      calls,
+      contacts,
+      scheduledCalls,
+      favorites,
+      dismissedMissedIds,
+      tariffs,
+      simLabels,
+      simSyncPrefs,
+      calendarPrefs,
+      uiLang,
+      t,
+      reminderPrefs,
+      alertTypePrefs,
+      mutedAlertSet,
+      profileName,
+      authUser,
+      cachedSession,
+      needsEmailVerification,
+      isGuest,
+      openAuthPrompt,
+      toggleFavorite,
+      availableTags,
+      importBackupPackage,
+      canSyncPhoneCalls,
+      syncPhoneCalls,
+      scheduleCall,
+      completeScheduledCall,
+      snoozeScheduledCall,
+      removeScheduledCall,
+      dismissMissedCall,
+      effectiveStreaks,
+      score,
+      badges,
+      topContactStatuses,
+      sessionNewCallIds,
+      markCallSeen,
+      quickActionsStyle,
+      showNotice,
+    }),
+    [
+      calls,
+      contacts,
+      scheduledCalls,
+      favorites,
+      dismissedMissedIds,
+      tariffs,
+      simLabels,
+      simSyncPrefs,
+      calendarPrefs,
+      uiLang,
+      t,
+      reminderPrefs,
+      alertTypePrefs,
+      mutedAlertSet,
+      profileName,
+      authUser,
+      cachedSession,
+      needsEmailVerification,
+      isGuest,
+      openAuthPrompt,
+      toggleFavorite,
+      availableTags,
+      importBackupPackage,
+      canSyncPhoneCalls,
+      syncPhoneCalls,
+      scheduleCall,
+      completeScheduledCall,
+      snoozeScheduledCall,
+      removeScheduledCall,
+      dismissMissedCall,
+      effectiveStreaks,
+      score,
+      badges,
+      topContactStatuses,
+      sessionNewCallIds,
+      markCallSeen,
+      quickActionsStyle,
+      showNotice,
+    ],
+  );
+}
+
 type CallsTabContentProps = CallsTabProps & {
   isActive: boolean;
-  callsCtx: ReturnType<typeof useCalls>;
+  callsCtx: ReturnType<typeof useCallsTabCallsCtx>;
 };
 
 export const CallsTab = memo(function CallsTab({
@@ -195,7 +313,7 @@ export const CallsTab = memo(function CallsTab({
   onOpenReminders,
   onOpenAnalytics,
 }: CallsTabProps) {
-  const callsCtx = useCalls();
+  const callsCtx = useCallsTabCallsCtx();
   return (
     <CallsTabContent
       isActive={isActive}

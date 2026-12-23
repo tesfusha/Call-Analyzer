@@ -13,8 +13,9 @@ import {
 } from '@/src/lib/ethiopia';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useNotice, useI18n } from '@/src/store/callsSlices';
 export type RideDeliveryFilter = 'all' | RideDeliveryCategory;
 
 const FILTER_META: Record<RideDeliveryFilter, { title: string; description: string }> = {
@@ -62,7 +63,8 @@ export function RideDeliveryModal({
   onClose: () => void;
   initialFilter?: RideDeliveryFilter;
 }) {
-  const { showNotice, uiLang } = useCalls();
+  const { showNotice } = useNotice();
+  const { uiLang } = useI18n();
   const am = uiLang === 'am';
   useLockBodyScroll(open);
   useBackHandler({

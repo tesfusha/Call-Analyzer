@@ -23,3 +23,7 @@ public/assets/aistudio/
 android/app/src/main/assets/public/
 qa/mobile-agent-testers/runs/
 data/
+graphify-out/.graphify_python
+graphify-out/.graphify_root
+graphify-out/.graphify_labels.json.sig
+graphify-out/20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/

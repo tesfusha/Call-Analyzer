@@ -19,9 +19,10 @@ import { ALOHE_AVATARS, AVATAR_COLLECTIONS, type AvatarCollection } from '@/src/
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { shareContactVcard } from '@/src/lib/export';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
+
 import { CategoryTabs, type CategoryItem } from '@/src/components/CategoryTabs';
 
+import { useNotice, useAuth } from '@/src/store/callsSlices';
 type ProfileTab = 'profile' | 'avatar' | 'password';
 
 const MAX_BIO_LENGTH = 120;
@@ -33,6 +34,7 @@ export const ProfileEditModal = memo(function ProfileEditModal({
   open: boolean;
   onClose: () => void;
 }) {
+  const { showNotice } = useNotice();
   const {
     authUser,
     authProvider,
@@ -45,8 +47,7 @@ export const ProfileEditModal = memo(function ProfileEditModal({
     updateUserProfile,
     changeUserPassword,
     sendPasswordReset,
-    showNotice,
-  } = useCalls();
+  } = useAuth();
 
   useLockBodyScroll(open);
   const prefersReducedMotion = useReducedMotion();

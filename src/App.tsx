@@ -244,7 +244,8 @@ import {
 } from '@/src/lib/supportChat';
 import { subscribeCareerMessages } from '@/src/lib/career';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { CallsProvider, useCalls } from '@/src/store/CallsContext';
+import { CallsProvider } from '@/src/store/CallsContext';
+import { useNotice, useI18n, useAppearance, useAuth, useSecurity, useSettings, useCallsData, useContacts, useSync, useEngagement, useAlerts, useBroadcasts, useAdmin } from '@/src/store/callsSlices';
 import type { AnalyticsLaunchRequest } from '@/src/components/AnalyticsTab';
 import type { AppUpdateNotice, CallRecord, ContactMilestoneRecord, TabKey } from '@/src/types/call';
 
@@ -273,25 +274,14 @@ function TabLoadingFallback({ label = 'Loading view...' }: { label?: string }) {
 
 function AppShell() {
   const {
-    calls,
-    contacts,
-    scheduledCalls,
-    completeScheduledCall,
-    snoozeScheduledCall,
-    favorites,
-    dismissedMissedIds,
-    mutedAlertSet,
-    alertTypePrefs,
-    isAlertsSnoozedToday,
-    readAlertSet,
-    calendarPrefs,
-    uiLang,
-    t,
-    guideSeen,
-    whatsNewSeenVersion,
-    seenMetaReady,
-    markGuideSeen,
-    markWhatsNewSeen,
+    popNotifications,
+    pushPopNotification,
+    dismissPopNotification,
+    notice,
+    showNotice,
+  } = useNotice();
+  const { uiLang, t } = useI18n();
+  const {
     theme,
     themePreference,
     setThemeMode,
@@ -299,19 +289,14 @@ function AppShell() {
     dateHeaderStyle,
     bottomNavStyle,
     bottomNavShowLabels,
-    expandedSettingsSections,
-    setExpandedSettingsSections,
-    pinEnabled,
-    isLocked,
-    pinLockoutUntil,
-    setAppPin,
-    unlockWithPin,
-    clearAppPin,
-    lockApp,
-    verifyIdentityForPinReset,
+  } = useAppearance();
+  const {
+    guideSeen,
+    whatsNewSeenVersion,
+    seenMetaReady,
+    markGuideSeen,
+    markWhatsNewSeen,
     sendPasswordReset,
-    biometricUnlockEnabled,
-    unlockWithBiometric,
     authUser,
     cachedSession,
     authProvider,
@@ -327,8 +312,6 @@ function AppShell() {
     userBio,
     userPhone,
     needsEmailVerification,
-    notificationActionTarget,
-    clearNotificationActionTarget,
     authPromptMode,
     authPromptReason,
     openAuthPrompt,
@@ -339,40 +322,74 @@ function AppShell() {
     signOutAccount,
     isAdmin,
     isDemoRecordingAccount,
-    notificationsEnabled,
-    deliverSystemNotification,
-    popNotifications,
-    pushPopNotification,
-    dismissPopNotification,
-    setPendingAdminChatThreadUid,
-    unreadCareerCount,
-    setUnreadCareerCount,
-    setPendingCareerChatPeer,
-    activeCareerChatPeerUid,
-    syncStatus,
-    syncNow,
-    callLogSyncEnabled,
-    syncCallLogsWithCloud,
-    canSyncPhoneCalls,
-    syncPhoneCalls,
-    syncPhoneContacts,
+  } = useAuth();
+  const {
+    pinEnabled,
+    isLocked,
+    pinLockoutUntil,
+    setAppPin,
+    unlockWithPin,
+    clearAppPin,
+    lockApp,
+    verifyIdentityForPinReset,
+    biometricUnlockEnabled,
+    unlockWithBiometric,
+  } = useSecurity();
+  const {
+    calendarPrefs,
+    expandedSettingsSections,
+    setExpandedSettingsSections,
+    reminderPrefs,
+  } = useSettings();
+  const {
+    calls,
+    scheduledCalls,
+    completeScheduledCall,
+    snoozeScheduledCall,
+    favorites,
+    dismissedMissedIds,
     toggleFavorite,
     patchCall,
     removeCall,
     unseenNewCallIds,
     markCallsTabOpened,
     clearSessionNewCalls,
+  } = useCallsData();
+  const { contacts, syncPhoneContacts } = useContacts();
+  const {
+    syncStatus,
+    syncNow,
+    callLogSyncEnabled,
+    syncCallLogsWithCloud,
+    canSyncPhoneCalls,
+    syncPhoneCalls,
+  } = useSync();
+  const {
     pendingMilestoneCelebration,
     markContactMilestoneCelebrated,
     dismissAllPendingMilestones,
     contactMilestones,
-    reminderPrefs,
+  } = useEngagement();
+  const {
+    mutedAlertSet,
+    alertTypePrefs,
+    isAlertsSnoozedToday,
+    readAlertSet,
+    notificationActionTarget,
+    clearNotificationActionTarget,
+    notificationsEnabled,
+    deliverSystemNotification,
+  } = useAlerts();
+  const {
+    setPendingAdminChatThreadUid,
+    unreadCareerCount,
+    setUnreadCareerCount,
+    setPendingCareerChatPeer,
+    activeCareerChatPeerUid,
     activeBroadcasts,
     refreshActiveBroadcasts,
-    saveLatestReleaseConfig,
-    notice,
-    showNotice,
-  } = useCalls();
+  } = useBroadcasts();
+  const { saveLatestReleaseConfig } = useAdmin();
 
   const isDark = theme === 'dark-gray';
   const rawDesignVersion = useDesignVersion();

@@ -19,8 +19,9 @@ import { ALOHE_AVATARS, AVATAR_COLLECTIONS, type AvatarCollection } from '@/src/
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { triggerHaptic } from '@/src/lib/haptics';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useI18n, useAuth, useSecurity } from '@/src/store/callsSlices';
 type SetupStepKey = 'identity' | 'bio' | 'avatar' | 'pin' | 'google';
 
 const MAX_BIO_LENGTH = 120;
@@ -33,6 +34,7 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
   open: boolean;
   onComplete: () => void;
 }) {
+  const { uiLang } = useI18n();
   const {
     authUser,
     isTelegramSession,
@@ -41,14 +43,11 @@ export const ProfileSetupModal = memo(function ProfileSetupModal({
     userPhone,
     userBio,
     userPhotoUrl,
-    biometricAvailable,
-    pinEnabled,
-    uiLang,
     updateUserProfile,
-    setAppPin,
     connectGoogleFromTelegram,
     signOutAccount,
-  } = useCalls();
+  } = useAuth();
+  const { biometricAvailable, pinEnabled, setAppPin } = useSecurity();
 
   const isAm = uiLang === 'am';
   useLockBodyScroll(open);

@@ -19,8 +19,9 @@ import { BrandLogo } from '@/src/components/BrandLogo';
 import { APP_NAME, APP_PRIVACY_NOTE, APP_VERSION } from '@/src/lib/appInfo';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useI18n } from '@/src/store/callsSlices';
 type GuideStep = {
   id: string;
   eyebrow: string;
@@ -327,7 +328,7 @@ export function AppGuideModal({
     priority: 65,
     onBack: onClose,
   });
-  const { uiLang } = useCalls();
+  const { uiLang } = useI18n();
   const isAm = uiLang === 'am';
   const prefersReducedMotion = useReducedMotion();
   const [stepIndex, setStepIndex] = useState(0);

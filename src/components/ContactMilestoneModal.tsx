@@ -21,9 +21,10 @@ import {
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type { ContactMilestoneRecord } from '@/src/types/call';
 
+import { useNotice, useCallsData, useContacts, useEngagement } from '@/src/store/callsSlices';
 export function ContactMilestoneModal({
   milestone,
   onClose,
@@ -33,7 +34,10 @@ export function ContactMilestoneModal({
 }) {
   useLockBodyScroll(Boolean(milestone));
   const prefersReducedMotion = useReducedMotion();
-  const { calls, contactStatuses, contacts, showNotice } = useCalls();
+  const { showNotice } = useNotice();
+  const { calls } = useCallsData();
+  const { contacts } = useContacts();
+  const { contactStatuses } = useEngagement();
 
   // Contact name is selected by default when available; user can toggle off for privacy
   const [includeName, setIncludeName] = useState(true);

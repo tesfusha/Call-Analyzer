@@ -4,8 +4,9 @@ import {
   type BusinessConfig,
   type BusinessSimScope,
 } from '@/src/preview/v107/businessStore';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useSettings } from '@/src/store/callsSlices';
 const WEEKDAYS = [
   { day: 1, label: 'Mon' },
   { day: 2, label: 'Tue' },
@@ -37,7 +38,7 @@ export function BusinessSetupV107({
   onSelectContact: (number: string) => void;
   onCheckForUpdates: () => Promise<void>;
 }) {
-  const { simLabels } = useCalls();
+  const { simLabels } = useSettings();
 
   const toggleWorkDay = (day: number) => {
     const exists = config.workDays.includes(day);

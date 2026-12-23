@@ -5,8 +5,9 @@ import { AuthForm } from '@/src/components/AuthForm';
 import { isNativeCapacitor } from '@/src/lib/capacitor';
 import { formatEthiopianShort } from '@/src/lib/ethiopianCalendar';
 import { uiLangToCalendarLang } from '@/src/lib/i18n';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useI18n } from '@/src/store/callsSlices';
 const COMPACT_HIGHLIGHTS = [
   {
     icon: Wallet,
@@ -38,7 +39,7 @@ export function LandingHero({
   onOpenGuide: () => void;
   onDownloadAndroidApp?: () => Promise<void>;
 }) {
-  const { uiLang, setUiLang } = useCalls();
+  const { uiLang, setUiLang } = useI18n();
   const prefersReducedMotion = useReducedMotion();
   const [downloadingApp, setDownloadingApp] = useState(false);
   const isAm = uiLang === 'am';

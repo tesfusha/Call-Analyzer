@@ -19,9 +19,10 @@ import {
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type { ContactProfile } from '@/src/types/call';
 
+import { useNotice, useAuth, useCallsData, useContacts, useAlerts } from '@/src/store/callsSlices';
 export function QuickScheduleModal({
   contact,
   open = false,
@@ -31,17 +32,18 @@ export function QuickScheduleModal({
   open?: boolean;
   onClose: () => void;
 }) {
+  const { showNotice } = useNotice();
+  const { isGuest, openAuthPrompt } = useAuth();
+  const { scheduleCall } = useCallsData();
+  const { contacts } = useContacts();
   const {
-    contacts, isGuest, openAuthPrompt,
-    scheduleCall,
-    showNotice,
     notificationsEnabled,
     setNotificationsEnabled,
     notificationPermission,
     requestAlertPermissions,
     nativeAlarmReliability,
     refreshNativeAlarmReliability,
-  } = useCalls();
+  } = useAlerts();
 
   const [pickedContact, setPickedContact] = useState<ContactProfile | null>(null);
   const [queryOrNumber, setQueryOrNumber] = useState('');

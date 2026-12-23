@@ -54,7 +54,8 @@ import type {
   CareerWorkMode,
 } from '@/src/types/call';
 import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
-import { useCalls } from '@/src/store/CallsContext';
+import type { CallsContextValue } from '@/src/store/CallsContext';
+import { useNotice, useI18n, useAuth, useBroadcasts } from '@/src/store/callsSlices';
 import { CustomSelect } from '@/src/components/CustomSelect';
 import {
   getCategoryQuickSkills,
@@ -252,7 +253,7 @@ type CareerTabProps = {
 };
 
 type CareerContextSlice = Pick<
-  ReturnType<typeof useCalls>,
+  CallsContextValue,
   | 'authUser'
   | 'isTelegramSession'
   | 'connectGoogleFromTelegram'
@@ -266,18 +267,17 @@ type CareerContextSlice = Pick<
 >;
 
 export const CareerTab = memo(function CareerTab({ isActive = true }: CareerTabProps) {
+  const { showNotice } = useNotice();
+  const { t } = useI18n();
   const {
     authUser,
     isTelegramSession,
     connectGoogleFromTelegram,
     isAdmin,
     isGuest,
-    t,
-    showNotice,
     openAuthPrompt,
-    pendingCareerChatPeer,
-    setPendingCareerChatPeer,
-  } = useCalls();
+  } = useAuth();
+  const { pendingCareerChatPeer, setPendingCareerChatPeer } = useBroadcasts();
 
   return (
     <CareerTabContent
@@ -1147,7 +1147,9 @@ function CareerProfileEditModal({
   onClose: () => void;
   onSaved: (p: CareerProfile) => void;
 }) {
-  const { authUser, showNotice, t } = useCalls();
+  const { showNotice } = useNotice();
+  const { t } = useI18n();
+  const { authUser } = useAuth();
   const [step, setStep] = useState(0);
   const [name, setName] = useState(initialProfile?.name || authUser?.displayName || '');
   const [title, setTitle] = useState(initialProfile?.title || '');
@@ -2146,7 +2148,8 @@ function CareerPhotoCropModal({
   onCancel: () => void;
   onApply: (dataUrl: string) => void;
 }) {
-  const { t, showNotice } = useCalls();
+  const { showNotice } = useNotice();
+  const { t } = useI18n();
   const imgRef = useRef<HTMLImageElement | null>(null);
   const dragStateRef = useRef<{
     active: boolean;
@@ -2452,7 +2455,9 @@ function CareerProfileDetailModal({
   onEdit: () => void;
   onSendMessage: (uid: string, name: string) => void;
 }) {
-  const { authUser, t, showNotice, openAuthPrompt } = useCalls();
+  const { showNotice } = useNotice();
+  const { t } = useI18n();
+  const { authUser, openAuthPrompt } = useAuth();
   const [ratings, setRatings] = useState<CareerRatingRecord[]>([]);
   const [myRating, setMyRating] = useState<number>(5);
   const [myReview, setMyReview] = useState<string>('');
@@ -2963,7 +2968,10 @@ function CareerChatModal({
   onViewProfile: (uid: string) => void;
   onClose: () => void;
 }) {
-  const { authUser, t, showNotice, setActiveCareerChatPeerUid } = useCalls();
+  const { showNotice } = useNotice();
+  const { t } = useI18n();
+  const { authUser } = useAuth();
+  const { setActiveCareerChatPeerUid } = useBroadcasts();
   const myUid = isGuestMode ? GUEST_DEMO_UID : authUser?.uid;
 
   const profilesByUid = useMemo(() => {

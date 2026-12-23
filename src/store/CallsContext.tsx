@@ -34,7 +34,6 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
-  getDocsFromServer,
   onSnapshot,
   query,
   serverTimestamp,
@@ -83,7 +82,6 @@ import {
   subscribeNativeNotificationActions,
   syncNativeCallLogIncremental,
   syncNativeHomeWidget,
-  syncNativeStatusBar,
   unlockNativeBiometricLogin,
   updateNativeMissedCallSettings,
   updateNativeMorningSummarySettings,
@@ -93,22 +91,16 @@ import {
 } from '@/src/lib/capacitor';
 import { buildHomeWidgetSnapshot } from '@/src/lib/homeWidget';
 import {
-  loadUiLang,
   saveUiLang,
-  translateUi,
   uiLangToCalendarLang,
   type UiLang,
   type UiStringKey,
 } from '@/src/lib/i18n';
 import {
   DEFAULT_RELATIONSHIP_TAGS,
-  LEGACY_SAMPLE_FAVORITE_KEYS,
   canSyncAllPhoneContacts,
   getContactKey,
   getUpcomingContactEvents,
-  isLegacySampleCall,
-  isLegacySampleContactProfile,
-  isLegacySampleScheduledCall,
   loadAllPhoneContactsIfGranted,
   mergeTagOptions,
 } from '@/src/lib/contacts';
@@ -131,7 +123,6 @@ import {
   filterCallsByEnabledSims,
   formatCarrierShort,
   isHiddenCallerNumber,
-  normaliseEthPhone,
   swapSimSlotsConfig,
   type TariffConfig,
 } from '@/src/lib/ethiopia';
@@ -197,7 +188,6 @@ import {
   resetCloudCallBatchCache,
   type CloudCallSyncProgress,
 } from '@/src/lib/callLogCloudSync';
-import { fetchFirestoreReleaseConfig, isSafeHttpsUrl } from '@/src/lib/updateChecker';
 import {
   getConfiguredApiBaseUrl,
   isStaticOnlyClient,
@@ -208,14 +198,23 @@ import {
   clearLegacyUserLocalStorage,
   idbClearUser,
   idbDeleteScoped,
-  idbGetAllScopedForUser,
   idbGetScoped,
   idbSetScoped,
   idbSetScopedBatch,
-  migrateUserLocalStorageToIdb,
   getScopedWithLegacyMigration,
 } from '@/src/lib/idbStorage';
 import { triggerHaptic, type HapticKind } from '@/src/lib/haptics';
+import {
+  useAppearanceState,
+  type FontFamilyOption,
+  type FontSizeScale,
+  type ThemeMode,
+  type ThemePreference,
+} from '@/src/store/slices/appearance';
+import { useI18nState } from '@/src/store/slices/i18n';
+import { useAdminBroadcastActions, useAdminRegistryActions } from '@/src/store/slices/admin';
+import { useContactActions } from '@/src/store/slices/contacts';
+import { useNoticeState } from '@/src/store/slices/notice';
 import {
   DEFAULT_ALERT_TYPE_PREFS,
   DEFAULT_CALENDAR_PREFS,
@@ -235,20 +234,14 @@ import {
   healContactProfile,
   healScheduledCall,
   sanitizeAlertTypePrefs,
-  sanitizeBadges,
   sanitizeCalendarPrefs,
-  sanitizeCallsTabState,
-  sanitizeContactMilestones,
   sanitizeExpandedSettingsSections,
-  sanitizePointsHistory,
   sanitizeReconnectProgress,
   sanitizeReminderPrefs,
-  sanitizeSentWishes,
   sanitizeSimCarriers,
   sanitizeSimLabels,
   sanitizeSimSyncPrefs,
   sanitizeSnoozedQuietUntil,
-  sanitizeStreaks,
   sanitizeTariffs,
   sanitizeVoiceBundles,
   sanitizeWishTemplates,
@@ -295,104 +288,96 @@ import type {
   WishComposerContext,
   WishTemplateMap,
 } from '@/src/types/call';
+import {
+  NoticeContext,
+  I18nContext,
+  AppearanceContext,
+  AuthContext,
+  SecurityContext,
+  SettingsContext,
+  CallsDataContext,
+  ContactsContext,
+  SyncContext,
+  EngagementContext,
+  AlertsContext,
+  BroadcastsContext,
+  AdminContext,
+  type NoticeSliceValue,
+  type I18nSliceValue,
+  type AppearanceSliceValue,
+  type AuthSliceValue,
+  type SecuritySliceValue,
+  type SettingsSliceValue,
+  type CallsDataSliceValue,
+  type ContactsSliceValue,
+  type SyncSliceValue,
+  type EngagementSliceValue,
+  type AlertsSliceValue,
+  type BroadcastsSliceValue,
+  type AdminSliceValue,
+} from '@/src/store/callsSlices';
+import {
+  CUSTOM_TAGS_KEY,
+  DEVICE_META_SCOPE,
+  DISMISSED_BROADCASTS_PREFIX,
+  PHOTO_CLEARED_SENTINEL,
+  SEEN_BROADCAST_POPS_PREFIX,
+  SESSION_HINT_KEY,
+  userStorageKey,
+} from '@/src/store/persistence/storageKeys';
+import {
+  clearLegacyUnscopedKeys,
+  clearUserScopedStorage,
+  readJson,
+  removeStorageKey,
+  writeJson,
+} from '@/src/store/persistence/deviceStorage';
+import {
+  detectAuthProvider,
+  mapFirebaseAuthError,
+} from '@/src/store/persistence/authHelpers';
+import {
+  type CachedSessionMeta,
+  clearLegacyUidForEmail,
+  type LinkedTelegramMeta,
+  peekLegacyUidForEmail,
+  readCachedSessionMeta,
+  writeCachedSessionMeta,
+  writeSessionHintStorage,
+} from '@/src/store/persistence/sessionCache';
+import {
+  type AutoLockMinutes,
+  createEmptySnapshot,
+  DEFAULT_AUTO_LOCK_MINUTES,
+  type HydratedScopedUserData,
+  type PendingRegistration,
+  readScopedUserStateAsync,
+  sanitizeAutoLockMinutes,
+  type ScopedUserSnapshot,
+} from '@/src/store/persistence/scopedSnapshot';
+import {
+  mergeTelegramWorkspaceIntoGoogleUid,
+} from '@/src/store/persistence/workspaceMerge';
 
 export { DEFAULT_ALERT_TYPE_PREFS, DEFAULT_CALENDAR_PREFS, DEFAULT_REMINDER_PREFS };
 
-const THEME_KEY = 'callanalyzer.theme.v3';
-const LEGACY_THEME_KEY = 'callanalyzer.theme.v2';
-const LEGACY_PREFERRED_DARK_THEME_KEY = 'callanalyzer.preferredDarkTheme.v1';
-const FONT_SCALE_KEY = 'callanalyzer.fontSize.v1';
-const FONT_FAMILY_KEY = 'callanalyzer.fontFamily.v1';
-const DATE_HEADER_STYLE_KEY = 'callanalyzer.dateHeaderStyle.v1';
-const QUICK_ACTIONS_STYLE_KEY = 'callanalyzer.quickActionsStyle.v1';
-const SAVED_CONTACTS_LAYOUT_KEY = 'callanalyzer.savedContactsLayout.v1';
-const BOTTOM_NAV_STYLE_KEY = 'callanalyzer.bottomNavStyle.v1';
-const BOTTOM_NAV_LABELS_KEY = 'callanalyzer.bottomNavLabels.v1';
-const DEFAULTS_MIGRATION_V109_KEY = 'callanalyzer.defaults_migration.v109';
-const PHOTO_CLEARED_SENTINEL = '__none__';
-const DISMISSED_BROADCASTS_PREFIX = 'callanalyzer.dismissedBroadcasts.v1.';
-const SEEN_BROADCAST_POPS_PREFIX = 'callanalyzer.seenBroadcastPops.v1.';
-const CUSTOM_TAGS_KEY = 'callanalyzer.customTags.v1';
+// Types that moved to src/store/persistence/ but are still part of this module's public surface.
+export type { AutoLockMinutes } from '@/src/store/persistence/scopedSnapshot';
+export type {
+  CachedSessionMeta,
+  CachedSessionProvider,
+  LinkedTelegramMeta,
+} from '@/src/store/persistence/sessionCache';
 
-function applyOneTimeDefaultsMigration(): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    if (localStorage.getItem(DEFAULTS_MIGRATION_V109_KEY) === '1') return;
-    localStorage.setItem(FONT_SCALE_KEY, 'large');
-    localStorage.setItem(FONT_FAMILY_KEY, 'outfit');
-    localStorage.setItem(DATE_HEADER_STYLE_KEY, 'calls-strip');
-    localStorage.setItem('callanalyzer.ui_sounds.v1', '0');
-    localStorage.setItem(QUICK_ACTIONS_STYLE_KEY, 'speed-dial');
-    localStorage.setItem(DEFAULTS_MIGRATION_V109_KEY, '1');
-  } catch {
-    // ignore storage errors
-  }
-}
 
-const LEGACY_UNSCOPED_KEYS = [
-  'callanalyzer.calls.v1',
-  'callanalyzer.favorites.v1',
-  'callanalyzer.profile.v1',
-  'callanalyzer.tariffs.v1',
-  'callanalyzer.dismissedMissed.v1',
-  'callanalyzer.contacts.v1',
-  'callanalyzer.notifications.v1',
-  'callanalyzer.scheduledCalls.v1',
-  'callanalyzer.simLabels.v1',
-  'callanalyzer.calendarPrefs.v1',
-  'callanalyzer.reminderPrefs.v1',
-  'callanalyzer.privacyMode.v1',
-  'callanalyzer.pinHash.v1',
-  'callanalyzer.voiceBundles.v1',
-  'callanalyzer.welcomeDismissed.v2',
-] as const;
 
-const SCOPED_SUFFIXES = [
-  'calls',
-  'contacts',
-  'scheduledCalls',
-  'favorites',
-  'dismissedMissed',
-  'mutedAlerts',
-  'tariffs',
-  'simLabels',
-  'simCarriers',
-  'simSyncPrefs',
-  'calendarPrefs',
-  'reminderPrefs',
-  'voiceBundles',
-  'profile',
-  'userPhone',
-  'photoUrl',
-  'userBio',
-  'profileUpdatedAt',
-  'notifications',
-  'privacyMode',
-  'pinHash',
-  'pinLockout',
-  'welcomeDismissed',
-  'pendingRegistration',
-  'streaks',
-  'badges',
-  'pointsHistory',
-  'contactMilestones',
-  'callsTabState',
-  'wishTemplates',
-  'sentWishes',
-  'snoozedQuietUntil',
-  'reconnectProgress',
-  'expandedSettingsSections',
-  'linkedTelegram',
-] as const;
 
-function userStorageKey(uid: string, suffix: (typeof SCOPED_SUFFIXES)[number]): string {
-  return `callanalyzer.u.${uid}.${suffix}`;
-}
-
-export type ThemePreference = 'system' | 'light' | 'dark-gray';
-export type ThemeMode = 'light' | 'dark-gray';
-export type FontSizeScale = 'small' | 'default' | 'large' | 'xlarge';
-export type FontFamilyOption = 'jakarta' | 'outfit' | 'manrope' | 'space' | 'dm';
+export type {
+  FontFamilyOption,
+  FontSizeScale,
+  ThemeMode,
+  ThemePreference,
+} from '@/src/store/slices/appearance';
 export type NotificationPermissionStatus = 'granted' | 'denied' | 'prompt' | 'unsupported';
 export type SyncStatus =
   | 'signed-out'
@@ -417,17 +402,8 @@ export type AuthActionResult = {
   error?: string;
 };
 
-type PendingRegistration = {
-  phone: string;
-  termsAccepted: boolean;
-  termsAcceptedAt: number;
-};
 
-function detectAuthProvider(user: User): AuthProviderType {
-  return user.providerData.some((p) => p.providerId === 'google.com') ? 'google' : 'password';
-}
 
-export type CachedSessionProvider = AuthProviderType | 'telegram';
 
 export type TelegramAuthUser = {
   telegramId: number;
@@ -458,231 +434,11 @@ export type TelegramLoginPollResult = {
   error?: string;
 };
 
-export type LinkedTelegramMeta = {
-  telegramId: number;
-  username: string | null;
-  displayName: string;
-  linkedAt: number;
-};
 
-export type CachedSessionMeta = {
-  uid: string;
-  displayName: string | null;
-  email: string | null;
-  photoURL: string | null;
-  emailVerified: boolean;
-  providerId: CachedSessionProvider | null;
-  projectId?: string | null;
-  telegramId?: number | null;
-  telegramUsername?: string | null;
-  telegramSessionToken?: string | null;
-};
 
-type ProjectUidMigrationRecord = {
-  oldUid: string;
-  fromProjectId: string;
-  capturedAt: number;
-};
 
-const CACHED_SESSION_KEY = 'callanalyzer.cachedSession.v1';
-const SESSION_HINT_KEY = 'callanalyzer.sessionHint.v1';
-const PROJECT_UID_MIGRATION_KEY = 'callanalyzer.projectUidMigration.v1';
 
-function readProjectUidMigrationMap(): Record<string, ProjectUidMigrationRecord> {
-  try {
-    if (typeof localStorage === 'undefined') return {};
-    const raw = localStorage.getItem(PROJECT_UID_MIGRATION_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, Partial<ProjectUidMigrationRecord>>;
-    if (!parsed || typeof parsed !== 'object') return {};
-    const out: Record<string, ProjectUidMigrationRecord> = {};
-    for (const [emailKey, rec] of Object.entries(parsed)) {
-      if (
-        emailKey &&
-        rec &&
-        typeof rec.oldUid === 'string' &&
-        rec.oldUid.trim() &&
-        !rec.oldUid.startsWith('tg:')
-      ) {
-        out[emailKey.toLowerCase()] = {
-          oldUid: rec.oldUid.trim(),
-          fromProjectId: typeof rec.fromProjectId === 'string' ? rec.fromProjectId : 'legacy',
-          capturedAt: typeof rec.capturedAt === 'number' ? rec.capturedAt : Date.now(),
-        };
-      }
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
 
-function writeProjectUidMigrationMap(map: Record<string, ProjectUidMigrationRecord>): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    const entries = Object.entries(map)
-      .sort((a, b) => b[1].capturedAt - a[1].capturedAt)
-      .slice(0, 10);
-    if (entries.length === 0) {
-      localStorage.removeItem(PROJECT_UID_MIGRATION_KEY);
-      return;
-    }
-    localStorage.setItem(PROJECT_UID_MIGRATION_KEY, JSON.stringify(Object.fromEntries(entries)));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function captureLegacyUidForEmail(
-  email: string | null | undefined,
-  oldUid: string,
-  fromProjectId: string | null | undefined,
-): void {
-  const cleanEmail = (email ?? '').trim().toLowerCase();
-  const cleanUid = oldUid.trim();
-  if (!cleanEmail || !cleanUid || cleanUid.startsWith('tg:')) return;
-  const map = readProjectUidMigrationMap();
-  map[cleanEmail] = {
-    oldUid: cleanUid,
-    fromProjectId: (fromProjectId ?? '').trim() || 'legacy',
-    capturedAt: Date.now(),
-  };
-  writeProjectUidMigrationMap(map);
-}
-
-function peekLegacyUidForEmail(
-  email: string | null | undefined,
-  newUid: string,
-): ProjectUidMigrationRecord | null {
-  const cleanEmail = (email ?? '').trim().toLowerCase();
-  if (!cleanEmail) return null;
-  const map = readProjectUidMigrationMap();
-  const rec = map[cleanEmail];
-  if (!rec || !rec.oldUid || rec.oldUid === newUid) return null;
-  return rec;
-}
-
-function clearLegacyUidForEmail(email: string | null | undefined): void {
-  const cleanEmail = (email ?? '').trim().toLowerCase();
-  if (!cleanEmail) return;
-  const map = readProjectUidMigrationMap();
-  if (!map[cleanEmail]) return;
-  delete map[cleanEmail];
-  writeProjectUidMigrationMap(map);
-}
-
-function readCachedSessionMeta(): CachedSessionMeta | null {
-  try {
-    if (typeof localStorage === 'undefined') return null;
-    const raw = localStorage.getItem(CACHED_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CachedSessionMeta>;
-    if (
-      !parsed ||
-      typeof parsed.uid !== 'string' ||
-      !parsed.uid.trim() ||
-      parsed.emailVerified !== true
-    ) {
-      return null;
-    }
-    const providerId: CachedSessionProvider | null =
-      parsed.providerId === 'google' ||
-      parsed.providerId === 'password' ||
-      parsed.providerId === 'telegram'
-        ? parsed.providerId
-        : null;
-    const storedProjectId =
-      typeof parsed.projectId === 'string' && parsed.projectId.trim()
-        ? parsed.projectId.trim()
-        : null;
-    const currentProjectId = (firebaseConfig.projectId ?? '').trim();
-
-    // If this cached Firebase session came from a previous Firebase project,
-    // preserve its { email -> oldUid } pointer so local IndexedDB data auto-migrates
-    // the moment the user signs into the new Firebase project with the same email.
-    if (providerId !== 'telegram' && currentProjectId && storedProjectId !== currentProjectId) {
-      captureLegacyUidForEmail(parsed.email, parsed.uid.trim(), storedProjectId);
-      localStorage.removeItem(CACHED_SESSION_KEY);
-      return null;
-    }
-
-    return {
-      uid: parsed.uid.trim(),
-      displayName: typeof parsed.displayName === 'string' ? parsed.displayName : null,
-      email: typeof parsed.email === 'string' ? parsed.email : null,
-      photoURL: typeof parsed.photoURL === 'string' ? parsed.photoURL : null,
-      emailVerified: true,
-      providerId,
-      projectId: storedProjectId,
-      telegramId:
-        typeof parsed.telegramId === 'number' && Number.isFinite(parsed.telegramId)
-          ? parsed.telegramId
-          : null,
-      telegramUsername:
-        typeof parsed.telegramUsername === 'string' ? parsed.telegramUsername : null,
-      telegramSessionToken:
-        typeof parsed.telegramSessionToken === 'string' ? parsed.telegramSessionToken : null,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function writeCachedSessionMeta(meta: CachedSessionMeta | null): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    if (!meta || !meta.emailVerified || !meta.uid) {
-      localStorage.removeItem(CACHED_SESSION_KEY);
-      return;
-    }
-    localStorage.setItem(CACHED_SESSION_KEY, JSON.stringify(meta));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function writeSessionHintStorage(signedIn: boolean): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    if (signedIn) {
-      localStorage.setItem(SESSION_HINT_KEY, '1');
-    } else {
-      localStorage.removeItem(SESSION_HINT_KEY);
-    }
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function mapFirebaseAuthError(error: unknown, fallback: string): string {
-  const code = (error as { code?: string })?.code ?? '';
-  switch (code) {
-    case 'auth/email-already-in-use':
-      return 'An account with this email already exists. Try signing in instead.';
-    case 'auth/invalid-email':
-      return 'Please enter a valid email address.';
-    case 'auth/weak-password':
-      return 'Password must be at least 6 characters long.';
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password':
-    case 'auth/user-not-found':
-      return 'Incorrect email or password. Check your details or use Forgot password.';
-    case 'auth/operation-not-allowed':
-      return 'Email/Password sign-in is not enabled yet in Firebase Console Authentication.';
-    case 'auth/too-many-requests':
-      return 'Too many attempts. Please wait a moment and try again.';
-    case 'auth/user-disabled':
-      return 'This account has been disabled.';
-    case 'auth/network-request-failed':
-      return isNativeCapacitor()
-        ? 'Network error connecting to Firebase. Check your Wi-Fi/mobile data and confirm INTERNET permission is enabled in the APK.'
-        : 'Network error. Check your connection and try again.';
-    default:
-      return fallback;
-  }
-}
-
-const DEVICE_META_SCOPE = '__device__';
 
 type AppSeenMeta = {
   guideSeen: boolean;
@@ -739,7 +495,7 @@ export type NotificationActionTarget = {
   openCareerChatPeer?: { uid: string; name: string };
 };
 
-type CallsContextValue = {
+export type CallsContextValue = {
   calls: CallRecord[];
   contacts: Record<string, ContactProfile>;
   scheduledCalls: ScheduledCall[];
@@ -1038,491 +794,7 @@ type CallsContextValue = {
 
 const CallsContext = createContext<CallsContextValue | null>(null);
 
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
 
-function writeJson(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // ignore storage quota errors
-  }
-}
-
-function removeStorageKey(key: string) {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function clearLegacyUnscopedKeys() {
-  LEGACY_UNSCOPED_KEYS.forEach(removeStorageKey);
-}
-
-async function clearUserScopedStorage(uid: string): Promise<void> {
-  await idbClearUser(uid);
-  clearLegacyUserLocalStorage(uid);
-  SCOPED_SUFFIXES.forEach((suffix) => removeStorageKey(userStorageKey(uid, suffix)));
-}
-
-export type AutoLockMinutes = 0 | 1 | 5 | 15;
-
-const DEFAULT_AUTO_LOCK_MINUTES: AutoLockMinutes = 5;
-
-function sanitizeAutoLockMinutes(raw: unknown): AutoLockMinutes {
-  if (raw === 0 || raw === 1 || raw === 5 || raw === 15) return raw;
-  return DEFAULT_AUTO_LOCK_MINUTES;
-}
-
-type ScopedUserSnapshot = {
-  calls: CallRecord[];
-  contacts: Record<string, ContactProfile>;
-  scheduledCalls: ScheduledCall[];
-  favoritesArray: string[];
-  dismissedMissedArray: string[];
-  mutedAlertKeys: string[];
-  tariffs: TariffConfig;
-  simLabels: SimLabels;
-  simCarriers: SimCarriers;
-  simSyncPrefs: SimSyncPrefs;
-  calendarPrefs: CalendarPrefs;
-  reminderPrefs: ReminderPrefs;
-  alertTypePrefs: AlertTypePrefs;
-  alertSnoozedDate: string | null;
-  readAlertKeys: string[];
-  voiceBundles: VoiceBundles;
-  callLogSyncEnabled: boolean;
-  includeHiddenCallNumbers: boolean;
-  profileName: string;
-  userPhone: string | null;
-  userPhoneExplicitlySet: boolean;
-  userPhotoUrl: string | null;
-  userPhotoExplicitlySet: boolean;
-  userBio: string;
-  profileUpdatedAt: number;
-  notificationsEnabled: boolean;
-  pinHash: string;
-  autoLockMinutes: AutoLockMinutes;
-  streaks: StreakRecord;
-  badges: BadgeRecord[];
-  pointsHistory: PointsHistoryEntry[];
-  contactMilestones: ContactMilestoneRecord[];
-  callsTabState: CallsTabState;
-  wishTemplates: WishTemplateMap;
-  sentWishes: SentWishRecord[];
-  snoozedQuietUntil: Record<string, number>;
-  reconnectProgress: ReconnectProgressRecord;
-  expandedSettingsSections: SettingsSectionId[];
-  linkedTelegram: LinkedTelegramMeta | null;
-};
-
-type HydratedScopedUserData = {
-  snapshot: ScopedUserSnapshot;
-  pendingReg: PendingRegistration | null;
-};
-
-function createEmptySnapshot(): ScopedUserSnapshot {
-  return {
-    calls: [],
-    contacts: {},
-    scheduledCalls: [],
-    favoritesArray: [],
-    dismissedMissedArray: [],
-    mutedAlertKeys: [],
-    tariffs: { ...DEFAULT_TARIFFS },
-    simLabels: { ...DEFAULT_SIM_LABELS },
-    simCarriers: { ...DEFAULT_SIM_CARRIERS },
-    simSyncPrefs: { ...DEFAULT_SIM_SYNC_PREFS },
-    calendarPrefs: { ...DEFAULT_CALENDAR_PREFS },
-    reminderPrefs: { ...DEFAULT_REMINDER_PREFS },
-    alertTypePrefs: { ...DEFAULT_ALERT_TYPE_PREFS },
-    alertSnoozedDate: null,
-    readAlertKeys: [],
-    voiceBundles: sanitizeVoiceBundles(DEFAULT_VOICE_BUNDLES),
-    callLogSyncEnabled: false,
-    includeHiddenCallNumbers: true,
-    profileName: '',
-    userPhone: null,
-    userPhoneExplicitlySet: false,
-    userPhotoUrl: null,
-    userPhotoExplicitlySet: false,
-    userBio: '',
-    profileUpdatedAt: 0,
-    notificationsEnabled: true,
-    pinHash: '',
-    autoLockMinutes: DEFAULT_AUTO_LOCK_MINUTES,
-    streaks: { ...DEFAULT_STREAKS },
-    badges: [],
-    pointsHistory: [],
-    contactMilestones: [],
-    callsTabState: { ...DEFAULT_CALLS_TAB_STATE },
-    wishTemplates: {},
-    sentWishes: [],
-    snoozedQuietUntil: {},
-    reconnectProgress: { ...DEFAULT_RECONNECT_PROGRESS, weekKey: getEatWeekKey() },
-    expandedSettingsSections: [...DEFAULT_SETTINGS_SECTIONS],
-    linkedTelegram: null,
-  };
-}
-
-async function readScopedUserStateAsync(uid: string): Promise<HydratedScopedUserData> {
-  const data = await migrateUserLocalStorageToIdb(uid);
-  const pick = <T,>(key: string, fallback: T): T =>
-    Object.prototype.hasOwnProperty.call(data, key) && data[key] !== undefined
-      ? (data[key] as T)
-      : fallback;
-
-  const rawContacts = pick<Record<string, ContactProfile>>('contacts', {});
-  const healedContacts: Record<string, ContactProfile> = {};
-  let removedSampleContacts = false;
-  if (rawContacts && typeof rawContacts === 'object') {
-    Object.entries(rawContacts).forEach(([k, profile]) => {
-      if (profile && typeof profile === 'object') {
-        const healed = healContactProfile(profile);
-        if (isLegacySampleContactProfile(healed)) {
-          removedSampleContacts = true;
-          return;
-        }
-        healedContacts[k] = healed;
-      }
-    });
-  }
-
-  const rawCalls = pick<CallRecord[]>('calls', []);
-  const rawScheduled = pick<ScheduledCall[]>('scheduledCalls', []);
-  const rawFavorites = pick<string[]>('favorites', []);
-  const rawDismissed = pick<string[]>('dismissedMissed', []);
-  const rawMuted = pick<string[]>('mutedAlerts', []);
-  const rawProfile = pick<string>('profile', '');
-  const rawPhone = pick<string | null | undefined>('userPhone', undefined);
-  const rawPhoto = pick<string | null | undefined>('photoUrl', undefined);
-  const rawBio = pick<string>('userBio', '');
-  const rawProfileUpdatedAt = pick<number>('profileUpdatedAt', 0);
-  const rawPinHash = pick<string>('pinHash', '');
-  const rawAutoLockMinutes = pick<unknown>('autoLockMinutes', DEFAULT_AUTO_LOCK_MINUTES);
-  const rawStreaks = pick<StreakRecord>('streaks', DEFAULT_STREAKS);
-  const rawBadges = pick<BadgeRecord[]>('badges', []);
-  const rawPointsHistory = pick<PointsHistoryEntry[]>('pointsHistory', []);
-  const rawContactMilestones = pick<ContactMilestoneRecord[]>('contactMilestones', []);
-  const rawCallsTabState = pick<CallsTabState>('callsTabState', DEFAULT_CALLS_TAB_STATE);
-  const rawAlertTypePrefs = pick<Partial<AlertTypePrefs>>('alertTypePrefs', {});
-  const rawAlertSnoozedDate = pick<string | null>('alertSnoozedDate', null);
-  const rawReadAlertKeys = pick<string[]>('readAlertKeys', []);
-  const rawWishTemplates = pick<WishTemplateMap>('wishTemplates', {});
-  const rawSentWishes = pick<SentWishRecord[]>('sentWishes', []);
-  const rawSnoozedQuietUntil = pick<Record<string, number>>('snoozedQuietUntil', {});
-  const rawReconnectProgress = pick<ReconnectProgressRecord>(
-    'reconnectProgress',
-    DEFAULT_RECONNECT_PROGRESS,
-  );
-  const rawExpandedSections = pick<SettingsSectionId[]>(
-    'expandedSettingsSections',
-    DEFAULT_SETTINGS_SECTIONS,
-  );
-  const rawLinkedTelegram = pick<LinkedTelegramMeta | null>('linkedTelegram', null);
-  const linkedTelegram: LinkedTelegramMeta | null =
-    rawLinkedTelegram &&
-    typeof rawLinkedTelegram === 'object' &&
-    typeof rawLinkedTelegram.telegramId === 'number' &&
-    Number.isFinite(rawLinkedTelegram.telegramId) &&
-    rawLinkedTelegram.telegramId > 0
-      ? {
-          telegramId: Math.round(rawLinkedTelegram.telegramId),
-          username:
-            typeof rawLinkedTelegram.username === 'string' && rawLinkedTelegram.username.trim()
-              ? rawLinkedTelegram.username.trim()
-              : null,
-          displayName:
-            typeof rawLinkedTelegram.displayName === 'string' && rawLinkedTelegram.displayName.trim()
-              ? rawLinkedTelegram.displayName.trim()
-              : 'Telegram User',
-          linkedAt:
-            typeof rawLinkedTelegram.linkedAt === 'number' &&
-            Number.isFinite(rawLinkedTelegram.linkedAt)
-              ? Math.round(rawLinkedTelegram.linkedAt)
-              : Date.now(),
-        }
-      : null;
-  const rawPendingReg = pick<PendingRegistration | null>('pendingRegistration', null);
-  const pendingReg =
-    rawPendingReg && typeof rawPendingReg === 'object' && typeof rawPendingReg.phone === 'string'
-      ? rawPendingReg
-      : null;
-
-  const allHealedCalls = Array.isArray(rawCalls) ? rawCalls.map(healCallRecord) : [];
-  const cleanedCalls = allHealedCalls.filter((call) => !isLegacySampleCall(call));
-  const removedSampleCalls = cleanedCalls.length !== allHealedCalls.length;
-
-  const allHealedScheduled = Array.isArray(rawScheduled)
-    ? rawScheduled.map(healScheduledCall)
-    : [];
-  const cleanedScheduled = allHealedScheduled.filter((s) => !isLegacySampleScheduledCall(s));
-  const removedSampleScheduled = cleanedScheduled.length !== allHealedScheduled.length;
-
-  const remainingCallKeys = new Set(cleanedCalls.map((c) => getContactKey(c.number)));
-  const rawFavArray = Array.isArray(rawFavorites) ? rawFavorites : [];
-  const cleanedFavorites =
-    removedSampleContacts || removedSampleCalls
-      ? rawFavArray.filter((fav) => {
-          const favKey = getContactKey(fav);
-          return (
-            !LEGACY_SAMPLE_FAVORITE_KEYS.has(favKey) ||
-            remainingCallKeys.has(favKey) ||
-            Boolean(healedContacts[favKey])
-          );
-        })
-      : rawFavArray;
-  const removedSampleFavorites = cleanedFavorites.length !== rawFavArray.length;
-
-  if (
-    removedSampleContacts ||
-    removedSampleCalls ||
-    removedSampleScheduled ||
-    removedSampleFavorites
-  ) {
-    const cleanupEntries: Array<{ key: string; value: unknown }> = [];
-    if (removedSampleContacts) cleanupEntries.push({ key: 'contacts', value: healedContacts });
-    if (removedSampleCalls) cleanupEntries.push({ key: 'calls', value: cleanedCalls });
-    if (removedSampleScheduled) {
-      cleanupEntries.push({ key: 'scheduledCalls', value: cleanedScheduled });
-    }
-    if (removedSampleFavorites) {
-      cleanupEntries.push({ key: 'favorites', value: cleanedFavorites });
-    }
-    void idbSetScopedBatch(uid, cleanupEntries);
-  }
-
-  return {
-    snapshot: {
-      calls: cleanedCalls,
-      contacts: healedContacts,
-      scheduledCalls: cleanedScheduled,
-      favoritesArray: cleanedFavorites,
-      dismissedMissedArray: Array.isArray(rawDismissed) ? rawDismissed : [],
-      mutedAlertKeys: Array.isArray(rawMuted) ? rawMuted : [],
-      tariffs: sanitizeTariffs({
-        ...DEFAULT_TARIFFS,
-        ...(pick<Partial<TariffConfig>>('tariffs', {}) || {}),
-      }),
-      simLabels: sanitizeSimLabels({
-        ...DEFAULT_SIM_LABELS,
-        ...(pick<Partial<SimLabels>>('simLabels', {}) || {}),
-      }),
-      simCarriers: sanitizeSimCarriers({
-        ...DEFAULT_SIM_CARRIERS,
-        ...(pick<Partial<SimCarriers>>('simCarriers', {}) || {}),
-      }),
-      simSyncPrefs: sanitizeSimSyncPrefs({
-        ...DEFAULT_SIM_SYNC_PREFS,
-        ...(pick<Partial<SimSyncPrefs>>('simSyncPrefs', {}) || {}),
-      }),
-      calendarPrefs: sanitizeCalendarPrefs({
-        ...DEFAULT_CALENDAR_PREFS,
-        ...(pick<Partial<CalendarPrefs>>('calendarPrefs', {}) || {}),
-      }),
-      reminderPrefs: sanitizeReminderPrefs({
-        ...DEFAULT_REMINDER_PREFS,
-        ...(pick<Partial<ReminderPrefs>>('reminderPrefs', {}) || {}),
-      }),
-      alertTypePrefs: sanitizeAlertTypePrefs(rawAlertTypePrefs),
-      alertSnoozedDate:
-        typeof rawAlertSnoozedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawAlertSnoozedDate)
-          ? rawAlertSnoozedDate
-          : null,
-      readAlertKeys: Array.isArray(rawReadAlertKeys)
-        ? Array.from(
-            new Set(
-              rawReadAlertKeys.filter((k): k is string => typeof k === 'string' && k.trim().length > 0),
-            ),
-          ).slice(0, 600)
-        : [],
-      voiceBundles: sanitizeVoiceBundles(
-        pick<Partial<VoiceBundles>>('voiceBundles', DEFAULT_VOICE_BUNDLES),
-      ),
-      callLogSyncEnabled: Boolean(pick<boolean>('callLogSyncEnabled', false)),
-      includeHiddenCallNumbers: pick<boolean>('includeHiddenCallNumbers', true) !== false,
-      profileName: typeof rawProfile === 'string' ? rawProfile : '',
-      userPhone:
-        typeof rawPhone === 'string' && rawPhone !== PHOTO_CLEARED_SENTINEL && rawPhone.trim().length > 0
-          ? rawPhone.trim()
-          : null,
-      userPhoneExplicitlySet:
-        rawPhone === PHOTO_CLEARED_SENTINEL ||
-        (typeof rawPhone === 'string' && rawPhone.trim().length > 0),
-      userPhotoUrl:
-        typeof rawPhoto === 'string' && rawPhoto !== PHOTO_CLEARED_SENTINEL && rawPhoto.trim().length > 0
-          ? rawPhoto.trim()
-          : null,
-      userPhotoExplicitlySet: rawPhoto === PHOTO_CLEARED_SENTINEL || (typeof rawPhoto === 'string' && rawPhoto.trim().length > 0),
-      userBio: typeof rawBio === 'string' ? rawBio : '',
-      profileUpdatedAt:
-        typeof rawProfileUpdatedAt === 'number' && Number.isFinite(rawProfileUpdatedAt) && rawProfileUpdatedAt > 0
-          ? Math.round(rawProfileUpdatedAt)
-          : 0,
-      notificationsEnabled: Boolean(pick<boolean>('notifications', true)),
-      pinHash: typeof rawPinHash === 'string' ? rawPinHash : '',
-      autoLockMinutes: sanitizeAutoLockMinutes(rawAutoLockMinutes),
-      streaks: sanitizeStreaks(rawStreaks),
-      badges: sanitizeBadges(rawBadges),
-      pointsHistory: sanitizePointsHistory(rawPointsHistory),
-      contactMilestones: sanitizeContactMilestones(rawContactMilestones),
-      callsTabState: sanitizeCallsTabState(rawCallsTabState),
-      wishTemplates: sanitizeWishTemplates(rawWishTemplates),
-      sentWishes: sanitizeSentWishes(rawSentWishes),
-      snoozedQuietUntil: sanitizeSnoozedQuietUntil(rawSnoozedQuietUntil),
-      reconnectProgress: sanitizeReconnectProgress(rawReconnectProgress),
-      expandedSettingsSections: sanitizeExpandedSettingsSections(rawExpandedSections),
-      linkedTelegram,
-    },
-    pendingReg,
-  };
-}
-
-async function mergeTelegramWorkspaceIntoGoogleUid(
-  fromUid: string,
-  toUid: string,
-  telegramMeta?: LinkedTelegramMeta | null,
-): Promise<{ callsAdded: number; contactsMerged: number }> {
-  if (!fromUid || !toUid || fromUid === toUid) {
-    return { callsAdded: 0, contactsMerged: 0 };
-  }
-  const [sourceData, targetData, rawTargetMap] = await Promise.all([
-    readScopedUserStateAsync(fromUid),
-    readScopedUserStateAsync(toUid),
-    idbGetAllScopedForUser(toUid),
-  ]);
-  const src = sourceData.snapshot;
-  const tgt = targetData.snapshot;
-
-  const mergedCalls = [...tgt.calls];
-  const byId = new Map<string, number>();
-  const byDedup = new Map<string, number>();
-  mergedCalls.forEach((c, idx) => {
-    byId.set(c.id, idx);
-    byDedup.set(buildCallDedupKey(c), idx);
-  });
-  let callsAdded = 0;
-  src.calls.forEach((rawSrc) => {
-    const rec = healCallRecord(rawSrc);
-    const dedup = buildCallDedupKey(rec);
-    const matchIdx = byId.get(rec.id) ?? byDedup.get(dedup);
-    if (matchIdx !== undefined) {
-      const { merged, changed } = mergeCallWithoutOverwrite(mergedCalls[matchIdx], rec);
-      if (changed) mergedCalls[matchIdx] = merged;
-    } else {
-      const nextIdx = mergedCalls.length;
-      mergedCalls.push(rec);
-      byId.set(rec.id, nextIdx);
-      byDedup.set(dedup, nextIdx);
-      callsAdded += 1;
-    }
-  });
-  mergedCalls.sort((a, b) => b.timestamp - a.timestamp);
-
-  const mergedContacts: Record<string, ContactProfile> = { ...src.contacts };
-  let contactsMerged = 0;
-  Object.entries(tgt.contacts).forEach(([k, tProf]) => {
-    const sProf = mergedContacts[k];
-    if (!sProf) {
-      mergedContacts[k] = tProf;
-      return;
-    }
-    mergedContacts[k] = {
-      ...sProf,
-      ...tProf,
-      name:
-        tProf.name && !isPhoneLikeName(tProf.name)
-          ? tProf.name
-          : sProf.name || tProf.name,
-      tag: tProf.tag || sProf.tag,
-      notes: tProf.notes || sProf.notes,
-      events: tProf.events?.length ? tProf.events : sProf.events,
-      birthday: tProf.birthday || sProf.birthday,
-      telegramUsername: tProf.telegramUsername || sProf.telegramUsername,
-      instagramUsername: tProf.instagramUsername || sProf.instagramUsername,
-      updatedAt: Math.max(sProf.updatedAt ?? 0, tProf.updatedAt ?? 0),
-    };
-  });
-  contactsMerged = Math.max(0, Object.keys(mergedContacts).length - Object.keys(tgt.contacts).length);
-
-  const schedMap = new Map<string, ScheduledCall>();
-  src.scheduledCalls.forEach((s) => schedMap.set(s.id, s));
-  tgt.scheduledCalls.forEach((s) => schedMap.set(s.id, s));
-
-  const resolvedLinkedTelegram = telegramMeta ?? tgt.linkedTelegram ?? src.linkedTelegram ?? null;
-
-  const entries: Array<{ key: string; value: unknown }> = [
-    ...(resolvedLinkedTelegram ? [{ key: 'linkedTelegram', value: resolvedLinkedTelegram }] : []),
-    { key: 'calls', value: mergedCalls },
-    { key: 'contacts', value: mergedContacts },
-    { key: 'scheduledCalls', value: Array.from(schedMap.values()) },
-    { key: 'favorites', value: Array.from(new Set([...tgt.favoritesArray, ...src.favoritesArray])) },
-    {
-      key: 'dismissedMissed',
-      value: Array.from(new Set([...tgt.dismissedMissedArray, ...src.dismissedMissedArray])),
-    },
-    {
-      key: 'mutedAlerts',
-      value: Array.from(new Set([...tgt.mutedAlertKeys, ...src.mutedAlertKeys])),
-    },
-    {
-      key: 'readAlertKeys',
-      value: Array.from(new Set([...tgt.readAlertKeys, ...src.readAlertKeys])).slice(0, 600),
-    },
-  ];
-
-  const hasTargetKey = (k: string) =>
-    Object.prototype.hasOwnProperty.call(rawTargetMap, k) && rawTargetMap[k] !== undefined;
-
-  if (!tgt.profileName.trim() && src.profileName.trim()) {
-    entries.push({ key: 'profile', value: src.profileName });
-  }
-  if (!tgt.userPhone && src.userPhone) {
-    entries.push({ key: 'userPhone', value: src.userPhone });
-  }
-  if (!tgt.userPhotoUrl && src.userPhotoUrl) {
-    entries.push({ key: 'photoUrl', value: src.userPhotoUrl });
-  }
-  if (!tgt.userBio.trim() && src.userBio.trim()) {
-    entries.push({ key: 'userBio', value: src.userBio });
-  }
-  if (!hasTargetKey('tariffs')) entries.push({ key: 'tariffs', value: src.tariffs });
-  if (!hasTargetKey('simLabels')) entries.push({ key: 'simLabels', value: src.simLabels });
-  if (!hasTargetKey('simCarriers')) entries.push({ key: 'simCarriers', value: src.simCarriers });
-  if (!hasTargetKey('simSyncPrefs')) entries.push({ key: 'simSyncPrefs', value: src.simSyncPrefs });
-  if (!hasTargetKey('calendarPrefs')) entries.push({ key: 'calendarPrefs', value: src.calendarPrefs });
-  if (!hasTargetKey('reminderPrefs')) entries.push({ key: 'reminderPrefs', value: src.reminderPrefs });
-  if (!hasTargetKey('alertTypePrefs')) entries.push({ key: 'alertTypePrefs', value: src.alertTypePrefs });
-  if (!hasTargetKey('voiceBundles')) entries.push({ key: 'voiceBundles', value: src.voiceBundles });
-  if (!hasTargetKey('pinHash') && src.pinHash) {
-    entries.push({ key: 'pinHash', value: src.pinHash });
-    entries.push({ key: 'autoLockMinutes', value: src.autoLockMinutes });
-  }
-  if (src.pointsHistory.length > 0) {
-    entries.push({
-      key: 'pointsHistory',
-      value: mergePointsHistory(tgt.pointsHistory, src.pointsHistory),
-    });
-  }
-  if (Object.keys(src.wishTemplates).length > 0) {
-    entries.push({
-      key: 'wishTemplates',
-      value: { ...src.wishTemplates, ...tgt.wishTemplates },
-    });
-  }
-
-  await idbSetScopedBatch(toUid, entries);
-  return { callsAdded, contactsMerged };
-}
 
 export function CallsProvider({ children }: { children: ReactNode }) {
   const [calls, setCalls] = useState<CallRecord[]>([]);
@@ -1539,7 +811,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const [calendarPrefs, setCalendarPrefsState] = useState<CalendarPrefs>({
     ...DEFAULT_CALENDAR_PREFS,
   });
-  const [uiLang, setUiLangState] = useState<UiLang>(() => loadUiLang());
+  const { uiLang, setUiLangState, t } = useI18nState();
   const [reminderPrefs, setReminderPrefsState] = useState<ReminderPrefs>({
     ...DEFAULT_REMINDER_PREFS,
   });
@@ -1580,250 +852,35 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const [sessionNewCallIdsList, setSessionNewCallIdsList] = useState<string[]>([]);
   const prevCallsTabOpenedAtRef = useRef<number>(0);
   const callsTabActiveRef = useRef<boolean>(true);
-  const [systemIsDark, setSystemIsDark] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return false;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const {
+    bottomNavShowLabels,
+    bottomNavStyle,
+    dateHeaderStyle,
+    fontFamily,
+    fontSizeScale,
+    lastLocalThemeChangeAtRef,
+    quickActionsStyle,
+    savedContactsLayout,
+    setBottomNavShowLabels,
+    setBottomNavStyle,
+    setDateHeaderStyle,
+    setFontFamily,
+    setFontFamilyState,
+    setFontSizeScale,
+    setFontSizeScaleState,
+    setQuickActionsStyle,
+    setSavedContactsLayout,
+    setSystemIsDark,
+    setThemePreferenceState,
+    systemIsDark,
+    theme,
+    themePreference,
+    themePreferenceRef,
+  } = useAppearanceState({
+    onSystemThemeResolved: (resolvedTheme) => {
+      stateRef.current = { ...stateRef.current, theme: resolvedTheme };
+    },
   });
-  const [themePreference, setThemePreferenceState] = useState<ThemePreference>(() => {
-    removeStorageKey(LEGACY_THEME_KEY);
-    removeStorageKey(LEGACY_PREFERRED_DARK_THEME_KEY);
-    const saved = readJson<string | null>(THEME_KEY, null);
-    if (saved === 'light') return 'light';
-    if (saved === 'dark' || saved === 'dark-gray') return 'dark-gray';
-    if (saved === 'system') return 'system';
-    return 'system';
-  });
-  const [fontSizeScale, setFontSizeScaleState] = useState<FontSizeScale>(() => {
-    applyOneTimeDefaultsMigration();
-    try {
-      const saved = localStorage.getItem(FONT_SCALE_KEY);
-      if (saved === 'small' || saved === 'large' || saved === 'xlarge' || saved === 'default') {
-        return saved;
-      }
-    } catch {
-      // ignore
-    }
-    return 'large';
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mql = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = (e?: MediaQueryListEvent) => {
-      const nextSystemDark = e ? e.matches : mql.matches;
-      setSystemIsDark(nextSystemDark);
-      if (themePreferenceRef.current === 'system') {
-        stateRef.current = {
-          ...stateRef.current,
-          theme: nextSystemDark ? 'dark-gray' : 'light',
-        };
-      }
-    };
-    const handleVisibilityOrFocus = () => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        handleChange();
-      }
-    };
-    handleChange();
-    window.addEventListener('focus', handleVisibilityOrFocus);
-    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
-    if (typeof mql.addEventListener === 'function') {
-      mql.addEventListener('change', handleChange);
-      return () => {
-        mql.removeEventListener('change', handleChange);
-        window.removeEventListener('focus', handleVisibilityOrFocus);
-        document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
-      };
-    }
-    mql.addListener(handleChange);
-    return () => {
-      mql.removeListener(handleChange);
-      window.removeEventListener('focus', handleVisibilityOrFocus);
-      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
-    };
-  }, []);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.dataset.fontScale = fontSizeScale;
-    root.style.fontSize =
-      fontSizeScale === 'xlarge'
-        ? '19px'
-        : fontSizeScale === 'large'
-          ? '17.5px'
-          : fontSizeScale === 'small'
-            ? '14.5px'
-            : '16px';
-    try {
-      localStorage.setItem(FONT_SCALE_KEY, fontSizeScale);
-    } catch {
-      // ignore
-    }
-  }, [fontSizeScale]);
-
-  const setFontSizeScale = useCallback((scale: FontSizeScale) => {
-    triggerHaptic('tap');
-    setFontSizeScaleState(scale);
-  }, []);
-
-  const [fontFamily, setFontFamilyState] = useState<FontFamilyOption>(() => {
-    applyOneTimeDefaultsMigration();
-    try {
-      const saved = (localStorage.getItem(FONT_FAMILY_KEY) || '').replace(/^"|"$/g, '');
-      if (
-        saved === 'jakarta' ||
-        saved === 'outfit' ||
-        saved === 'manrope' ||
-        saved === 'space' ||
-        saved === 'dm'
-      ) {
-        return saved;
-      }
-    } catch {
-      // ignore
-    }
-    return 'outfit';
-  });
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.dataset.fontFamily = fontFamily;
-    try {
-      localStorage.setItem(FONT_FAMILY_KEY, fontFamily);
-    } catch {
-      // ignore
-    }
-  }, [fontFamily]);
-
-  const setFontFamily = useCallback((family: FontFamilyOption) => {
-    triggerHaptic('tap');
-    setFontFamilyState(family);
-  }, []);
-
-  const [dateHeaderStyle, setDateHeaderStyleState] = useState<DateHeaderStyle>(() => {
-    try {
-      const saved = localStorage.getItem(DATE_HEADER_STYLE_KEY);
-      if (
-        saved === 'calls-strip' ||
-        saved === 'sub-bar' ||
-        saved === 'header' ||
-        saved === 'hidden'
-      ) {
-        return saved;
-      }
-    } catch {
-      // ignore
-    }
-    return 'calls-strip';
-  });
-
-  const setDateHeaderStyle = useCallback((style: DateHeaderStyle) => {
-    triggerHaptic('tap');
-    setDateHeaderStyleState(style);
-    try {
-      localStorage.setItem(DATE_HEADER_STYLE_KEY, style);
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  const [quickActionsStyle, setQuickActionsStyleState] = useState<QuickActionsStyle>(() => {
-    applyOneTimeDefaultsMigration();
-    try {
-      const saved = localStorage.getItem(QUICK_ACTIONS_STYLE_KEY);
-      if (
-        saved === 'sheet' ||
-        saved === 'morph' ||
-        saved === 'top-strip' ||
-        saved === 'speed-dial'
-      ) {
-        return saved;
-      }
-    } catch {
-      // ignore
-    }
-    return 'speed-dial';
-  });
-
-  const setQuickActionsStyle = useCallback((style: QuickActionsStyle) => {
-    triggerHaptic('tap');
-    setQuickActionsStyleState(style);
-    try {
-      localStorage.setItem(QUICK_ACTIONS_STYLE_KEY, style);
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  const [savedContactsLayout, setSavedContactsLayoutState] = useState<SavedContactsLayout>(() => {
-    try {
-      const saved = localStorage.getItem(SAVED_CONTACTS_LAYOUT_KEY);
-      if (saved === 'compact' || saved === 'labeled') {
-        return saved;
-      }
-    } catch {
-      // ignore
-    }
-    return 'compact';
-  });
-
-  const setSavedContactsLayout = useCallback((layout: SavedContactsLayout) => {
-    triggerHaptic('tap');
-    setSavedContactsLayoutState(layout);
-    try {
-      localStorage.setItem(SAVED_CONTACTS_LAYOUT_KEY, layout);
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  const [bottomNavStyle, setBottomNavStyleState] = useState<BottomNavStyle>(() => {
-    try {
-      const saved = localStorage.getItem(BOTTOM_NAV_STYLE_KEY);
-      if (
-        saved === 'classic' ||
-        saved === 'floating' ||
-        saved === 'auto-hide' ||
-        saved === 'compact-scroll'
-      ) {
-        return saved;
-      }
-    } catch {
-      // ignore
-    }
-    return 'auto-hide';
-  });
-
-  const setBottomNavStyle = useCallback((style: BottomNavStyle) => {
-    triggerHaptic('tap');
-    setBottomNavStyleState(style);
-    try {
-      localStorage.setItem(BOTTOM_NAV_STYLE_KEY, style);
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  const [bottomNavShowLabels, setBottomNavShowLabelsState] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem(BOTTOM_NAV_LABELS_KEY);
-      if (saved === '0') return false;
-      if (saved === '1') return true;
-    } catch {
-      // ignore
-    }
-    return true;
-  });
-
-  const setBottomNavShowLabels = useCallback((show: boolean) => {
-    triggerHaptic('tap');
-    setBottomNavShowLabelsState(show);
-    try {
-      localStorage.setItem(BOTTOM_NAV_LABELS_KEY, show ? '1' : '0');
-    } catch {
-      // ignore
-    }
-  }, []);
 
   const [customTags, setCustomTags] = useState<string[]>(() =>
     readJson<string[]>(CUSTOM_TAGS_KEY, []).filter(
@@ -1853,17 +910,6 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     [calls, contacts, customTags],
   );
 
-  const theme: ThemeMode = useMemo(() => {
-    if (themePreference === 'system') {
-      return systemIsDark ? 'dark-gray' : 'light';
-    }
-    return themePreference;
-  }, [themePreference, systemIsDark]);
-  const themePreferenceRef = useRef<ThemePreference>(themePreference);
-  const lastLocalThemeChangeAtRef = useRef<number>(0);
-  useEffect(() => {
-    themePreferenceRef.current = themePreference;
-  }, [themePreference]);
   const [profileName, setProfileNameState] = useState<string>('');
   const [userPhotoUrl, setUserPhotoUrlState] = useState<string | null>(null);
   const [userBio, setUserBioState] = useState<string>('');
@@ -1912,7 +958,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const biometricStatusRef = useRef<NativeBiometricStatus | null>(null);
   biometricStatusRef.current = biometricStatus;
   const lastPasswordCredRef = useRef<{ uid: string; email: string; password: string } | null>(null);
-  const [popNotifications, setPopNotifications] = useState<InAppNotificationPop[]>([]);
+  const {
+    popNotifications,
+    notice,
+    showNotice,
+    pushPopNotification,
+    dismissPopNotification,
+  } = useNoticeState();
   const [pendingAdminChatThreadUid, setPendingAdminChatThreadUid] = useState<string | null>(null);
   const [unreadCareerCount, setUnreadCareerCount] = useState<number>(0);
   const [pendingCareerChatPeer, setPendingCareerChatPeer] = useState<{
@@ -2038,8 +1090,6 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const nativeAlerts = isNativeCapacitor() && supportsBackgroundAlerts();
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('signed-out');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
-  const [noticeState, setNoticeState] = useState<{ text: string; id: number } | null>(null);
-  const notice = noticeState?.text ?? null;
 
   useEffect(() => {
     isGuestRef.current = isGuest;
@@ -2167,54 +1217,6 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     expandedSettingsSections,
   ]);
 
-  useEffect(() => {
-    const isDark = theme === 'dark-gray';
-    const root = document.documentElement;
-    root.classList.toggle('dark', isDark);
-    root.classList.toggle('dark-gray', isDark);
-    root.style.colorScheme = isDark ? 'dark' : 'light';
-
-    const activeColor = isDark ? '#111214' : '#FFFFFF';
-    void syncNativeStatusBar(isDark, activeColor);
-
-    const metas = document.querySelectorAll('meta[name="theme-color"]');
-    if (themePreference === 'system') {
-      metas.forEach((meta) => {
-        const media = meta.getAttribute('media') || '';
-        if (media.includes('light')) {
-          meta.setAttribute('content', '#FFFFFF');
-        } else if (media.includes('dark')) {
-          meta.setAttribute('content', '#111214');
-        } else {
-          meta.setAttribute('content', activeColor);
-        }
-      });
-      writeJson(THEME_KEY, 'system');
-    } else {
-      metas.forEach((meta) => {
-        meta.setAttribute('content', activeColor);
-      });
-      writeJson(THEME_KEY, themePreference);
-    }
-
-    let cancelled = false;
-    let cleanupResume: (() => void) | null = null;
-    if (isNativeCapacitor()) {
-      void subscribeNativeAppResume(() => {
-        void syncNativeStatusBar(isDark, activeColor);
-      }).then((unsub) => {
-        if (cancelled) {
-          unsub();
-        } else {
-          cleanupResume = unsub;
-        }
-      });
-    }
-    return () => {
-      cancelled = true;
-      cleanupResume?.();
-    };
-  }, [theme, themePreference]);
 
   const applySnapshotToState = useCallback((snap: ScopedUserSnapshot) => {
     setCalls(snap.calls);
@@ -2542,17 +1544,6 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  useEffect(() => {
-    if (!noticeState) return;
-    const timer = setTimeout(() => setNoticeState(null), 3000);
-    return () => clearTimeout(timer);
-  }, [noticeState]);
-
-  const showNotice = useCallback((msg: string, haptic: HapticKind | false = 'tap') => {
-    if (haptic !== false) triggerHaptic(haptic);
-    setNoticeState({ text: msg, id: Date.now() + Math.random() });
   }, []);
 
   const registryActiveTotalsRef = useRef<{
@@ -5658,145 +4649,12 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     [persistWorkspaceToCloud, requireSignedInUser, showNotice, syncUserRegistry],
   );
 
-  const mapRegisteredUserDoc = useCallback((id: string, raw: Record<string, unknown>): RegisteredUserRecord => {
-    const toMs = (val: unknown): number => {
-      if (val instanceof Timestamp) return val.toMillis();
-      if (val && typeof (val as { toMillis?: () => number }).toMillis === 'function') {
-        return (val as { toMillis: () => number }).toMillis();
-      }
-      return typeof val === 'number' ? val : Date.now();
-    };
-    return {
-      uid: String(raw.uid || id),
-      displayName: typeof raw.displayName === 'string' ? raw.displayName : '',
-      email: typeof raw.email === 'string' ? raw.email : '',
-      phone: typeof raw.phone === 'string' ? raw.phone : null,
-      authProvider:
-        raw.authProvider === 'google' || raw.authProvider === 'password'
-          ? (raw.authProvider as AuthProviderType)
-          : null,
-      photoURL: typeof raw.photoURL === 'string' ? raw.photoURL : null,
-      registeredAtMs: toMs(raw.registeredAt),
-      lastActiveAtMs: toMs(raw.lastActiveAt),
-      todayActiveSeconds:
-        typeof raw.todayActiveSeconds === 'number' && Number.isFinite(raw.todayActiveSeconds)
-          ? Math.max(0, Math.round(raw.todayActiveSeconds))
-          : 0,
-      totalActiveSeconds:
-        typeof raw.totalActiveSeconds === 'number' && Number.isFinite(raw.totalActiveSeconds)
-          ? Math.max(0, Math.round(raw.totalActiveSeconds))
-          : 0,
-      activeDateEat: typeof raw.activeDateEat === 'string' ? raw.activeDateEat : null,
-      appVersion: typeof raw.appVersion === 'string' ? raw.appVersion : null,
-      platform: raw.platform === 'android' || raw.platform === 'web' ? raw.platform : null,
-    };
-  }, []);
-
-  const fetchRegisteredUsers = useCallback(async (): Promise<RegisteredUserRecord[]> => {
-    const user = auth.currentUser;
-    if (!user || !user.emailVerified || !isAdminRef.current) {
-      return [];
-    }
-    const path = 'userRegistry';
-    try {
-      const snap = await getDocsFromServer(collection(db, 'userRegistry')).catch(() =>
-        getDocs(collection(db, 'userRegistry')),
-      );
-      return snap.docs
-        .map((d) => mapRegisteredUserDoc(d.id, d.data() as Record<string, unknown>))
-        .sort((a, b) => b.lastActiveAtMs - a.lastActiveAtMs || b.registeredAtMs - a.registeredAtMs);
-    } catch (error) {
-      if (isFirestoreOfflineError(error)) {
-        throw new Error('Offline — connect to the internet to load registered users.');
-      }
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  }, [mapRegisteredUserDoc]);
-
-  const subscribeRegisteredUsers = useCallback(
-    (onUsers: (users: RegisteredUserRecord[]) => void, onError?: (err: unknown) => void) => {
-      const user = auth.currentUser;
-      if (!user || !user.emailVerified || !isAdminRef.current) {
-        return () => {};
-      }
-      return onSnapshot(
-        collection(db, 'userRegistry'),
-        (snap) => {
-          const mapped = snap.docs
-            .map((d) => mapRegisteredUserDoc(d.id, d.data() as Record<string, unknown>))
-            .sort((a, b) => b.lastActiveAtMs - a.lastActiveAtMs || b.registeredAtMs - a.registeredAtMs);
-          onUsers(mapped);
-        },
-        (error) => {
-          if (isFirestoreOfflineError(error)) return;
-          onError?.(error);
-        },
-      );
-    },
-    [mapRegisteredUserDoc],
-  );
-
-  const mapDailyActiveDoc = useCallback((id: string, raw: Record<string, unknown>): DailyActiveRecord => {
-    const toMs = (val: unknown): number => {
-      if (val instanceof Timestamp) return val.toMillis();
-      if (val && typeof (val as { toMillis?: () => number }).toMillis === 'function') {
-        return (val as { toMillis: () => number }).toMillis();
-      }
-      return typeof val === 'number' ? val : 0;
-    };
-    return {
-      id,
-      uid: typeof raw.uid === 'string' ? raw.uid : '',
-      date: typeof raw.date === 'string' ? raw.date : '',
-      openedAtMs: toMs(raw.openedAt),
-    };
-  }, []);
-
-  const fetchDailyActiveRecords = useCallback(async (): Promise<DailyActiveRecord[]> => {
-    const user = auth.currentUser;
-    if (!user || !user.emailVerified || !isAdminRef.current) {
-      return [];
-    }
-    const path = 'dailyActive';
-    try {
-      const snap = await getDocsFromServer(collection(db, 'dailyActive')).catch(() =>
-        getDocs(collection(db, 'dailyActive')),
-      );
-      return snap.docs
-        .map((d) => mapDailyActiveDoc(d.id, d.data() as Record<string, unknown>))
-        .filter((item) => Boolean(item.uid) && /^\d{4}-\d{2}-\d{2}$/.test(item.date))
-        .sort((a, b) => b.date.localeCompare(a.date) || b.openedAtMs - a.openedAtMs);
-    } catch (error) {
-      if (isFirestoreOfflineError(error)) {
-        throw new Error('Offline — connect to the internet to load daily active stats.');
-      }
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  }, [mapDailyActiveDoc]);
-
-  const subscribeDailyActiveRecords = useCallback(
-    (onRecords: (records: DailyActiveRecord[]) => void, onError?: (err: unknown) => void) => {
-      const user = auth.currentUser;
-      if (!user || !user.emailVerified || !isAdminRef.current) {
-        return () => {};
-      }
-      return onSnapshot(
-        collection(db, 'dailyActive'),
-        (snap) => {
-          const mapped = snap.docs
-            .map((d) => mapDailyActiveDoc(d.id, d.data() as Record<string, unknown>))
-            .filter((item) => Boolean(item.uid) && /^\d{4}-\d{2}-\d{2}$/.test(item.date))
-            .sort((a, b) => b.date.localeCompare(a.date) || b.openedAtMs - a.openedAtMs);
-          onRecords(mapped);
-        },
-        (error) => {
-          if (isFirestoreOfflineError(error)) return;
-          onError?.(error);
-        },
-      );
-    },
-    [mapDailyActiveDoc],
-  );
+  const {
+    fetchRegisteredUsers,
+    subscribeRegisteredUsers,
+    fetchDailyActiveRecords,
+    subscribeDailyActiveRecords,
+  } = useAdminRegistryActions({ isAdminRef });
 
   const [activeBroadcasts, setActiveBroadcasts] = useState<BroadcastMessage[]>([]);
   const activeBroadcastsRef = useRef<BroadcastMessage[]>([]);
@@ -5805,29 +4663,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const dismissedBroadcastIdsRef = useRef<string[]>([]);
   dismissedBroadcastIdsRef.current = dismissedBroadcastIds;
 
-  const pushPopNotification = useCallback(
-    (item: Omit<InAppNotificationPop, 'createdAtMs'>) => {
-      const entry: InAppNotificationPop = {
-        ...item,
-        createdAtMs: Date.now(),
-      };
-      setPopNotifications((prev) => {
-        if (entry.id.startsWith('admin-toast-lab-')) {
-          const withoutPriorLab = prev.filter((p) => !p.id.startsWith('admin-toast-lab-'));
-          return [entry, ...withoutPriorLab.slice(-4)];
-        }
-        const filtered = prev.filter((p) => p.id !== entry.id);
-        return [...filtered.slice(-4), entry];
-      });
-    },
-    [],
-  );
-
   pushPopNotificationRef.current = pushPopNotification;
-
-  const dismissPopNotification = useCallback((id: string) => {
-    setPopNotifications((prev) => prev.filter((p) => p.id !== id));
-  }, []);
 
   // Sync Android native morning yesterday-call summary alarm settings
   useEffect(() => {
@@ -6468,237 +5304,19 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     };
   }, [authUser, applyBroadcastSnapshot, refreshActiveBroadcasts]);
 
-  const fetchAllBroadcasts = useCallback(async (): Promise<BroadcastMessage[]> => {
-    const user = auth.currentUser;
-    if (!user || !user.emailVerified || !isAdminRef.current) {
-      return [];
-    }
-    const path = 'broadcasts';
-    try {
-      const snap = await getDocs(collection(db, 'broadcasts'));
-      return snap.docs
-        .map((d) => parseBroadcastDoc(d.id, d.data() as Record<string, unknown>))
-        .sort((a, b) => b.createdAtMs - a.createdAtMs);
-    } catch (error) {
-      if (isFirestoreOfflineError(error)) {
-        throw new Error('Offline — connect to the internet to load broadcasts.');
-      }
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  }, [parseBroadcastDoc]);
-
-  const createBroadcast = useCallback(
-    async (input: BroadcastInput): Promise<BroadcastMessage> => {
-      const user = auth.currentUser;
-      if (!user || !user.emailVerified || !isAdminRef.current) {
-        throw new Error('Admin access required.');
-      }
-      const title = clampStr(input.title, 100);
-      const message = clampStr(input.message, 500);
-      if (title.length < 2) throw new Error('Title must be at least 2 characters.');
-      if (message.length < 4) throw new Error('Message must be at least 4 characters.');
-
-      const rawLabel = input.actionLabel ? clampStr(input.actionLabel, 40) : '';
-      const rawUrl = input.actionUrl ? input.actionUrl.trim().slice(0, 300) : '';
-      if (rawUrl && !/^https:\/\/\S+$/i.test(rawUrl)) {
-        throw new Error('Action link must start with https://');
-      }
-
-      const randomSuffix = Math.random().toString(36).slice(2, 8);
-      const id = `bcast_${Date.now()}_${randomSuffix}`;
-      const path = `broadcasts/${id}`;
-      const actionLabel = rawLabel || null;
-      const actionUrl = rawUrl || null;
-      const active = input.active !== false;
-
-      try {
-        await setDoc(doc(db, 'broadcasts', id), {
-          id,
-          title,
-          message,
-          kind: input.kind,
-          displayMode: input.displayMode,
-          audience: input.audience,
-          actionLabel,
-          actionUrl,
-          active,
-          createdBy: user.uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        if (isFirestoreOfflineError(error)) {
-          throw new Error('You are offline. Reconnect to publish broadcasts.');
-        }
-        handleFirestoreError(error, OperationType.CREATE, path);
-      }
-
-      const nowMs = Date.now();
-      const created: BroadcastMessage = {
-        id,
-        title,
-        message,
-        kind: input.kind,
-        displayMode: input.displayMode,
-        audience: input.audience,
-        actionLabel,
-        actionUrl,
-        active,
-        createdBy: user.uid,
-        createdAtMs: nowMs,
-        updatedAtMs: nowMs,
-      };
-      void refreshActiveBroadcasts();
-      return created;
-    },
-    [refreshActiveBroadcasts],
-  );
-
-  const updateBroadcast = useCallback(
-    async (id: string, input: BroadcastInput): Promise<void> => {
-      const user = auth.currentUser;
-      if (!user || !user.emailVerified || !isAdminRef.current) {
-        throw new Error('Admin access required.');
-      }
-      const cleanId = id.trim();
-      if (!cleanId) throw new Error('Broadcast ID is required.');
-      const title = clampStr(input.title, 100);
-      const message = clampStr(input.message, 500);
-      if (title.length < 2) throw new Error('Title must be at least 2 characters.');
-      if (message.length < 4) throw new Error('Message must be at least 4 characters.');
-
-      const rawLabel = input.actionLabel ? clampStr(input.actionLabel, 40) : '';
-      const rawUrl = input.actionUrl ? input.actionUrl.trim().slice(0, 300) : '';
-      if (rawUrl && !/^https:\/\/\S+$/i.test(rawUrl)) {
-        throw new Error('Action link must start with https://');
-      }
-
-      const path = `broadcasts/${cleanId}`;
-      try {
-        await updateDoc(doc(db, 'broadcasts', cleanId), {
-          title,
-          message,
-          kind: input.kind,
-          displayMode: input.displayMode,
-          audience: input.audience,
-          actionLabel: rawLabel || null,
-          actionUrl: rawUrl || null,
-          active: input.active !== false,
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        if (isFirestoreOfflineError(error)) {
-          throw new Error('You are offline. Reconnect to update broadcasts.');
-        }
-        handleFirestoreError(error, OperationType.UPDATE, path);
-      }
-      void refreshActiveBroadcasts();
-    },
-    [refreshActiveBroadcasts],
-  );
-
-  const toggleBroadcastActive = useCallback(
-    async (id: string, active: boolean): Promise<void> => {
-      const user = auth.currentUser;
-      if (!user || !user.emailVerified || !isAdminRef.current) {
-        throw new Error('Admin access required.');
-      }
-      const path = `broadcasts/${id}`;
-      try {
-        await updateDoc(doc(db, 'broadcasts', id), {
-          active,
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        if (isFirestoreOfflineError(error)) {
-          throw new Error('You are offline. Reconnect to update broadcasts.');
-        }
-        handleFirestoreError(error, OperationType.UPDATE, path);
-      }
-      void refreshActiveBroadcasts();
-    },
-    [refreshActiveBroadcasts],
-  );
-
-  const deleteBroadcast = useCallback(
-    async (id: string): Promise<void> => {
-      const user = auth.currentUser;
-      if (!user || !user.emailVerified || !isAdminRef.current) {
-        throw new Error('Admin access required.');
-      }
-      const path = `broadcasts/${id}`;
-      try {
-        await deleteDoc(doc(db, 'broadcasts', id));
-      } catch (error) {
-        if (isFirestoreOfflineError(error)) {
-          throw new Error('You are offline. Reconnect to delete broadcasts.');
-        }
-        handleFirestoreError(error, OperationType.DELETE, path);
-      }
-      void refreshActiveBroadcasts();
-    },
-    [refreshActiveBroadcasts],
-  );
-
-  const fetchLatestReleaseConfig = useCallback(async (): Promise<AppReleaseConfig | null> => {
-    return fetchFirestoreReleaseConfig({ preferServer: true });
-  }, []);
-
-  const saveLatestReleaseConfig = useCallback(
-    async (input: AppReleaseInput): Promise<AppReleaseConfig> => {
-      const user = auth.currentUser;
-      if (!user || !user.emailVerified || !isAdminRef.current) {
-        throw new Error('Admin access required.');
-      }
-      const versionCode = Math.round(Number(input.versionCode));
-      const versionName = clampStr(input.versionName.trim(), 40);
-      const apkUrl = clampStr(input.apkUrl.trim(), 300);
-      const notes = clampStr(input.notes.trim(), 1000);
-      const mandatory = Boolean(input.mandatory);
-      const paused = Boolean(input.paused);
-
-      if (!Number.isInteger(versionCode) || versionCode < 1 || versionCode > 100000) {
-        throw new Error('Build code must be a whole number between 1 and 100000.');
-      }
-      if (!versionName) {
-        throw new Error('Version name is required (e.g. 1.0.10).');
-      }
-      if (!isSafeHttpsUrl(apkUrl)) {
-        throw new Error('Download / Telegram link must start with https://');
-      }
-
-      const path = 'appConfig/release';
-      try {
-        await setDoc(doc(db, 'appConfig', 'release'), {
-          versionCode,
-          versionName,
-          apkUrl,
-          notes,
-          mandatory,
-          paused,
-          updatedBy: user.uid,
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        if (isFirestoreOfflineError(error)) {
-          throw new Error('You are offline. Connect to save the latest release.');
-        }
-        handleFirestoreError(error, OperationType.WRITE, path);
-      }
-
-      return {
-        versionCode,
-        versionName,
-        apkUrl,
-        notes,
-        mandatory,
-        paused,
-        updatedBy: user.uid,
-        updatedAtMs: Date.now(),
-      };
-    },
-    [],
-  );
+  const {
+    fetchAllBroadcasts,
+    createBroadcast,
+    updateBroadcast,
+    toggleBroadcastActive,
+    deleteBroadcast,
+    fetchLatestReleaseConfig,
+    saveLatestReleaseConfig,
+  } = useAdminBroadcastActions({
+    isAdminRef,
+    parseBroadcastDoc,
+    refreshActiveBroadcasts,
+  });
 
   const setAppPin = useCallback(
     async (pin: string) => {
@@ -8953,477 +7571,25 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     showNotice('Call history cleared.', 'warning');
   }, [requireLocalAccountUid, showNotice]);
 
-  const mergeContacts = useCallback(
-    (sourceNumber: string, targetNumber: string, targetName: string) => {
-      const uid = requireLocalAccountUid();
-      if (!uid) return;
-      const sourceNorm = normaliseEthPhone(sourceNumber);
-      const cleanTargetNumber = targetNumber.trim();
-      const cleanName = targetName.trim() || null;
-
-      setCalls((prev) =>
-        prev.map((call) => {
-          if (
-            call.number === sourceNumber ||
-            normaliseEthPhone(call.number) === sourceNorm
-          ) {
-            return {
-              ...call,
-              number: cleanTargetNumber,
-              name: cleanName ?? call.name,
-            };
-          }
-          if (call.number === cleanTargetNumber && cleanName && !call.name) {
-            return { ...call, name: cleanName };
-          }
-          return call;
-        }),
-      );
-
-      showNotice(`Merged into ${cleanName ?? cleanTargetNumber}.`, 'success');
-    },
-    [requireLocalAccountUid, showNotice],
-  );
-
-  const upsertContactProfile = useCallback(
-    (profile: ContactProfile) => {
-      const uid = requireLocalAccountUid();
-      if (!uid) return;
-      triggerHaptic('success');
-      const key = profile.key || getContactKey(profile.number);
-      const cleanProfile: ContactProfile = healContactProfile({
-        ...profile,
-        key,
-        updatedAt: Date.now(),
-      });
-      if (cleanProfile.tag.trim()) {
-        addCustomTag(cleanProfile.tag);
-      }
-      setContacts((prev) => ({ ...prev, [key]: cleanProfile }));
-
-      const nextTag = cleanProfile.tag.trim() || null;
-      setCalls((prev) =>
-        prev.map((call) => {
-          if (getContactKey(call.number) !== key) return call;
-          const nextName =
-            cleanProfile.name.trim() && cleanProfile.name.trim() !== cleanProfile.number
-              ? cleanProfile.name.trim()
-              : call.name;
-          if (call.name === nextName && (call.tag || null) === nextTag) return call;
-          return {
-            ...call,
-            name: nextName,
-            tag: nextTag,
-          };
-        }),
-      );
-    },
-    [addCustomTag, requireLocalAccountUid],
-  );
-
-  const removeContactProfile = useCallback(
-    (keyOrNumber: string) => {
-      const uid = requireLocalAccountUid();
-      if (!uid) return;
-      const current = stateRef.current.contacts;
-      const key = current[keyOrNumber] ? keyOrNumber : getContactKey(keyOrNumber);
-      const removed = current[key];
-      if (!removed) return;
-
-      const removedName = removed.name?.trim() ?? '';
-      const hasRealName = Boolean(removedName) && !isPhoneLikeName(removedName, removed.number);
-
-      setContacts((prev) => {
-        if (!prev[key]) return prev;
-        const next = { ...prev };
-        delete next[key];
-        // If we deleted the primary number of a multi-number contact, promote the first remaining sibling.
-        if (hasRealName) {
-          const lower = removedName.toLowerCase();
-          const remainingSiblings = Object.values(next).filter(
-            (p) =>
-              p.name?.trim().toLowerCase() === lower && !isPhoneLikeName(p.name, p.number),
-          );
-          if (
-            remainingSiblings.length > 0 &&
-            !remainingSiblings.some((p) => p.isPrimary === true)
-          ) {
-            const promoted = remainingSiblings[0];
-            next[promoted.key] = healContactProfile({
-              ...promoted,
-              isPrimary: true,
-              updatedAt: Date.now(),
-            });
-          }
-        }
-        return next;
-      });
-      showNotice('Phone number removed.', 'warning');
-    },
-    [requireLocalAccountUid, showNotice],
-  );
-
-  const addContactPhoneNumber = useCallback(
-    (
-      contactName: string,
-      newNumber: string,
-      options?: {
-        makePrimary?: boolean;
-        tag?: string;
-        ensureBaseNumber?: string;
-        siblingKeys?: string[];
-      },
-    ): ContactProfile | null => {
-      const uid = requireLocalAccountUid();
-      if (!uid) return null;
-
-      const cleanNumber = newNumber.trim();
-      const digitsOnly = cleanNumber.replace(/\D/g, '');
-      if (!cleanNumber || digitsOnly.length < 3) {
-        showNotice('Enter a valid phone number.');
-        return null;
-      }
-
-      const newKey = getContactKey(cleanNumber);
-      if (!newKey) {
-        showNotice('Enter a valid phone number.');
-        return null;
-      }
-
-      const cleanName = contactName.trim();
-      const lowerName =
-        cleanName && !isPhoneLikeName(cleanName, cleanNumber) ? cleanName.toLowerCase() : '';
-      const current = stateRef.current.contacts;
-      const existing = current[newKey];
-
-      if (
-        existing &&
-        lowerName &&
-        existing.name?.trim() &&
-        !isPhoneLikeName(existing.name, existing.number) &&
-        existing.name.trim().toLowerCase() !== lowerName
-      ) {
-        showNotice(`This number is already saved under ${existing.name.trim()}.`, 'warning');
-        return null;
-      }
-
-      const now = Date.now();
-      const cleanTag = (options?.tag ?? existing?.tag ?? '').trim();
-      if (cleanTag) addCustomTag(cleanTag);
-      const makePrimary = Boolean(options?.makePrimary);
-
-      const newProfile: ContactProfile = healContactProfile({
-        key: newKey,
-        number: cleanNumber,
-        name: cleanName || existing?.name || cleanNumber,
-        tag: cleanTag,
-        birthday: existing?.birthday ?? null,
-        events: existing?.events ?? [],
-        notes: existing?.notes ?? '',
-        telegramUsername: existing?.telegramUsername,
-        instagramUsername: existing?.instagramUsername,
-        isPrimary: makePrimary ? true : existing?.isPrimary,
-        updatedAt: now,
-      });
-
-      const siblingKeySet = new Set<string>(options?.siblingKeys ?? []);
-      const baseNum = options?.ensureBaseNumber?.trim() || '';
-      const baseKey = baseNum ? getContactKey(baseNum) : '';
-      if (baseKey && baseKey !== newKey) siblingKeySet.add(baseKey);
-
-      setContacts((prev) => {
-        const next: Record<string, ContactProfile> = { ...prev };
-
-        // Ensure base contact is also saved under the same name so both numbers link reliably.
-        if (baseKey && baseKey !== newKey && !next[baseKey] && lowerName) {
-          next[baseKey] = healContactProfile({
-            key: baseKey,
-            number: baseNum,
-            name: cleanName,
-            tag: cleanTag,
-            birthday: null,
-            events: [],
-            notes: '',
-            isPrimary: !makePrimary ? true : undefined,
-            updatedAt: now,
-          });
-        }
-
-        // Collect all siblings sharing this contact name or passed explicitly.
-        Object.values(next).forEach((p) => {
-          if (p.key === newKey) return;
-          const matchesName =
-            lowerName &&
-            p.name?.trim().toLowerCase() === lowerName &&
-            !isPhoneLikeName(p.name, p.number);
-          if (matchesName || siblingKeySet.has(p.key)) {
-            if (makePrimary && p.isPrimary) {
-              const cleared = { ...p, updatedAt: now };
-              delete cleared.isPrimary;
-              next[p.key] = healContactProfile(cleared);
-            }
-          }
-        });
-
-        next[newKey] = newProfile;
-        return next;
-      });
-
-      const nextTag = cleanTag || null;
-      setCalls((prev) =>
-        prev.map((call) => {
-          if (getContactKey(call.number) !== newKey) return call;
-          const nextName =
-            newProfile.name.trim() && newProfile.name.trim() !== newProfile.number
-              ? newProfile.name.trim()
-              : call.name;
-          if (call.name === nextName && (call.tag || null) === nextTag) return call;
-          return { ...call, name: nextName, tag: nextTag };
-        }),
-      );
-
-      triggerHaptic('success');
-      showNotice(
-        makePrimary
-          ? `Added ${cleanNumber} as primary number.`
-          : `Added ${cleanNumber} to ${newProfile.name}.`,
-        'success',
-      );
-      return newProfile;
-    },
-    [addCustomTag, requireLocalAccountUid, showNotice],
-  );
-
-  const updateContactPhoneNumber = useCallback(
-    (
-      oldKeyOrNumber: string,
-      newNumber: string,
-      options?: {
-        fallbackName?: string;
-        fallbackTag?: string;
-      },
-    ): ContactProfile | null => {
-      const uid = requireLocalAccountUid();
-      if (!uid) return null;
-
-      const cleanNewNumber = newNumber.trim();
-      const digitsOnly = cleanNewNumber.replace(/\D/g, '');
-      if (!cleanNewNumber || digitsOnly.length < 3) {
-        showNotice('Enter a valid phone number.');
-        return null;
-      }
-
-      const newKey = getContactKey(cleanNewNumber);
-      if (!newKey) {
-        showNotice('Enter a valid phone number.');
-        return null;
-      }
-
-      const current = stateRef.current.contacts;
-      const oldKey = current[oldKeyOrNumber] ? oldKeyOrNumber : getContactKey(oldKeyOrNumber);
-      const oldProfile = current[oldKey];
-      const baseName = (oldProfile?.name || options?.fallbackName || cleanNewNumber).trim();
-      const baseTag = (oldProfile?.tag || options?.fallbackTag || '').trim();
-      const targetExisting = newKey !== oldKey ? current[newKey] : undefined;
-
-      if (
-        targetExisting &&
-        targetExisting.name?.trim() &&
-        !isPhoneLikeName(targetExisting.name, targetExisting.number) &&
-        !isPhoneLikeName(baseName, cleanNewNumber) &&
-        targetExisting.name.trim().toLowerCase() !== baseName.toLowerCase()
-      ) {
-        showNotice(`That number already belongs to ${targetExisting.name.trim()}.`, 'warning');
-        return null;
-      }
-
-      const now = Date.now();
-      const mergedEvents = [
-        ...(oldProfile?.events ?? []),
-        ...(targetExisting?.events ?? []).filter(
-          (ev) =>
-            !(oldProfile?.events ?? []).some(
-              (o) => o.title === ev.title && o.month === ev.month && o.day === ev.day,
-            ),
-        ),
-      ];
-
-      const updatedProfile: ContactProfile = healContactProfile({
-        key: newKey,
-        number: cleanNewNumber,
-        name: baseName,
-        tag: baseTag || targetExisting?.tag || '',
-        birthday: oldProfile?.birthday ?? targetExisting?.birthday ?? null,
-        events: mergedEvents,
-        notes: oldProfile?.notes || targetExisting?.notes || '',
-        telegramUsername: oldProfile?.telegramUsername || targetExisting?.telegramUsername,
-        instagramUsername: oldProfile?.instagramUsername || targetExisting?.instagramUsername,
-        isPrimary: oldProfile?.isPrimary || targetExisting?.isPrimary ? true : undefined,
-        updatedAt: now,
-      });
-
-      setContacts((prev) => {
-        const next = { ...prev };
-        if (oldKey && oldKey !== newKey) {
-          delete next[oldKey];
-        }
-        next[newKey] = updatedProfile;
-        return next;
-      });
-
-      if (oldKey && oldKey !== newKey) {
-        setFavoritesArray((prev) => {
-          const hadOld = prev.some((f) => f === oldKey || getContactKey(f) === oldKey);
-          if (!hadOld) return prev;
-          const filtered = prev.filter((f) => f !== oldKey && getContactKey(f) !== oldKey);
-          if (!filtered.includes(newKey)) filtered.push(newKey);
-          return filtered;
-        });
-
-        setScheduledCalls((prev) =>
-          prev.map((s) =>
-            s.status === 'pending' && getContactKey(s.number) === oldKey
-              ? { ...s, number: cleanNewNumber, name: updatedProfile.name }
-              : s,
-          ),
-        );
-      }
-
-      const nextTag = updatedProfile.tag.trim() || null;
-      setCalls((prev) =>
-        prev.map((call) => {
-          if (getContactKey(call.number) !== newKey) return call;
-          const nextName =
-            updatedProfile.name.trim() && updatedProfile.name.trim() !== updatedProfile.number
-              ? updatedProfile.name.trim()
-              : call.name;
-          if (call.name === nextName && (call.tag || null) === nextTag) return call;
-          return { ...call, name: nextName, tag: nextTag };
-        }),
-      );
-
-      triggerHaptic('success');
-      showNotice(`Updated phone number to ${cleanNewNumber}.`, 'success');
-      return updatedProfile;
-    },
-    [requireLocalAccountUid, showNotice],
-  );
-
-  const setPrimaryContactPhone = useCallback(
-    (
-      keyOrNumber: string,
-      makePrimary: boolean,
-      options?: {
-        contactName?: string;
-        tag?: string;
-        linkedNumbers?: Array<{ key: string; number: string }>;
-      },
-    ) => {
-      const uid = requireLocalAccountUid();
-      if (!uid) return;
-
-      const current = stateRef.current.contacts;
-      const targetKey = current[keyOrNumber] ? keyOrNumber : getContactKey(keyOrNumber);
-      if (!targetKey) return;
-
-      const existingTarget = current[targetKey];
-      const linkedList = options?.linkedNumbers ?? [];
-      const targetNumber =
-        existingTarget?.number ||
-        linkedList.find((item) => item.key === targetKey)?.number ||
-        keyOrNumber;
-      const resolvedName = (
-        options?.contactName ||
-        existingTarget?.name ||
-        targetNumber
-      ).trim();
-      const resolvedTag = (options?.tag || existingTarget?.tag || '').trim();
-      const lowerName =
-        resolvedName && !isPhoneLikeName(resolvedName, targetNumber)
-          ? resolvedName.toLowerCase()
-          : '';
-
-      const siblingKeys = new Set<string>();
-      linkedList.forEach((item) => {
-        if (item.key) siblingKeys.add(item.key);
-      });
-      if (lowerName) {
-        Object.values(current).forEach((p) => {
-          if (
-            p.name?.trim().toLowerCase() === lowerName &&
-            !isPhoneLikeName(p.name, p.number)
-          ) {
-            siblingKeys.add(p.key);
-          }
-        });
-      }
-      siblingKeys.add(targetKey);
-
-      const otherKeys = Array.from(siblingKeys).filter((k) => k !== targetKey);
-      if (!makePrimary && otherKeys.length === 0) {
-        showNotice('Add another number first to make this one secondary.');
-        return;
-      }
-
-      const now = Date.now();
-      const promotedKey = makePrimary ? targetKey : otherKeys[0];
-      const promotedNumber =
-        current[promotedKey]?.number ||
-        linkedList.find((item) => item.key === promotedKey)?.number ||
-        promotedKey;
-
-      setContacts((prev) => {
-        const next: Record<string, ContactProfile> = { ...prev };
-
-        // Ensure every sibling being toggled is persisted so primary/secondary ordering sticks.
-        siblingKeys.forEach((k) => {
-          const prevProfile = next[k];
-          const num =
-            prevProfile?.number ||
-            linkedList.find((item) => item.key === k)?.number ||
-            k;
-          const isThisPrimary = k === promotedKey;
-          if (!prevProfile && !isThisPrimary && k !== targetKey) return;
-          const base: ContactProfile = prevProfile
-            ? { ...prevProfile, updatedAt: now }
-            : {
-                key: k,
-                number: num,
-                name: resolvedName,
-                tag: resolvedTag,
-                birthday: null,
-                events: [],
-                notes: '',
-                updatedAt: now,
-              };
-          if (isThisPrimary) {
-            base.isPrimary = true;
-          } else {
-            delete base.isPrimary;
-          }
-          next[k] = healContactProfile(base);
-        });
-
-        return next;
-      });
-
-      triggerHaptic('success');
-      if (makePrimary) {
-        showNotice(`Set ${targetNumber} as primary number.`, 'success');
-      } else {
-        showNotice(`Set ${targetNumber} as secondary (${promotedNumber} is now primary).`, 'success');
-      }
-    },
-    [requireLocalAccountUid, showNotice],
-  );
-
-  const getContactProfile = useCallback(
-    (number: string): ContactProfile | null => {
-      const key = getContactKey(number);
-      return contacts[key] ?? null;
-    },
-    [contacts],
-  );
+  const {
+    mergeContacts,
+    upsertContactProfile,
+    removeContactProfile,
+    addContactPhoneNumber,
+    updateContactPhoneNumber,
+    setPrimaryContactPhone,
+    getContactProfile,
+  } = useContactActions({
+    contacts,
+    stateRef,
+    setContacts,
+    setCalls,
+    setFavoritesArray,
+    setScheduledCalls,
+    requireLocalAccountUid,
+    addCustomTag,
+    showNotice,
+  });
 
   const scheduleCall = useCallback(
     (input: ScheduleCallInput): ScheduledCall | null => {
@@ -10353,17 +8519,6 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     [ensureWorkspaceReady, getActiveVerifiedUid, persistWorkspaceToCloud, showNotice],
   );
 
-  const t = useCallback(
-    (key: UiStringKey, vars?: Record<string, string | number>) =>
-      translateUi(uiLang, key, vars),
-    [uiLang],
-  );
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.documentElement.lang = uiLang === 'am' ? 'am' : 'en';
-  }, [uiLang]);
-
   const setReminderPrefs = useCallback(
     (next: ReminderPrefs) => {
       const uid = requireLocalAccountUid();
@@ -11158,37 +9313,62 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     return null;
   }, [cachedSession, isTelegramSession, linkedTelegram, profileName]);
 
-  const value = useMemo<CallsContextValue>(
+  // Phase 2: each slice is memoized on its own, so its context only changes when
+  // one of its own values changes. The entries and dependencies are the ones the
+  // single combined value used before, split by slice (see src/store/callsSlices.ts).
+  const noticeSlice = useMemo<NoticeSliceValue>(
     () => ({
-      calls: visibleCalls,
-      contacts,
-      scheduledCalls,
-      favorites,
-      dismissedMissedIds,
-      mutedAlertKeys,
-      mutedAlertSet,
-      tariffs,
-      simLabels,
-      simCarriers,
-      simSyncPrefs,
-      detectedNativeSims,
-      calendarPrefs,
-      reminderPrefs,
-      alertTypePrefs,
-      setAlertTypePrefs,
-      alertSnoozedDate,
-      isAlertsSnoozedToday,
-      snoozeAlertsForToday,
-      resumeSnoozedAlertsToday,
-      readAlertKeys,
-      readAlertSet,
-      markAllAlertsRead,
-      guideSeen,
-      whatsNewSeenVersion,
-      seenMetaReady,
-      markGuideSeen,
-      markWhatsNewSeen,
-      voiceBundles,
+      notice,
+      showNotice,
+      popNotifications,
+      pushPopNotification,
+      dismissPopNotification,
+    }),
+    [
+      popNotifications,
+      pushPopNotification,
+      dismissPopNotification,
+      notice,
+      showNotice,
+    ],
+  );
+
+  const i18nSlice = useMemo<I18nSliceValue>(
+    () => ({
+      uiLang,
+      setUiLang,
+      t,
+    }),
+    [
+      uiLang,
+      setUiLang,
+      t,
+    ],
+  );
+
+  const appearanceSlice = useMemo<AppearanceSliceValue>(
+    () => ({
+      theme,
+      themePreference,
+      systemIsDark,
+      setThemeMode,
+      toggleTheme,
+      fontSizeScale,
+      setFontSizeScale,
+      fontFamily,
+      setFontFamily,
+      dateHeaderStyle,
+      setDateHeaderStyle,
+      quickActionsStyle,
+      setQuickActionsStyle,
+      savedContactsLayout,
+      setSavedContactsLayout,
+      bottomNavStyle,
+      setBottomNavStyle,
+      bottomNavShowLabels,
+      setBottomNavShowLabels,
+    }),
+    [
       theme,
       themePreference,
       systemIsDark,
@@ -11206,32 +9386,102 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       setBottomNavStyle,
       bottomNavShowLabels,
       setBottomNavShowLabels,
-      activeBroadcasts,
-      refreshActiveBroadcasts,
-      dismissedBroadcastIds,
-      dismissBroadcast,
-      popNotifications,
-      pushPopNotification,
-      dismissPopNotification,
-      pendingAdminChatThreadUid,
-      setPendingAdminChatThreadUid,
-      unreadCareerCount,
-      setUnreadCareerCount,
-      pendingCareerChatPeer,
-      setPendingCareerChatPeer,
-      activeCareerChatPeerUid,
-      setActiveCareerChatPeerUid,
-      deliverSystemNotification,
+      setThemeMode,
+      toggleTheme,
+    ],
+  );
+
+  const authSlice = useMemo<AuthSliceValue>(
+    () => ({
+      authUser,
+      cachedSession,
+      isTelegramSession,
+      telegramAccount,
+      linkedTelegram,
+      authLoading,
+      skipOfflineBootWait,
+      isGuest,
+      needsEmailVerification,
+      authProvider,
+      userPhone,
+      authPromptMode,
+      authPromptReason,
+      openAuthPrompt,
+      closeAuthPrompt,
+      enterGuestMode,
+      exitGuestMode,
+      isAdmin,
+      isDemoRecordingAccount,
+      signInWithGoogle,
+      startTelegramLogin,
+      pollTelegramLogin,
+      completeTelegramSignIn,
+      connectGoogleFromTelegram,
+      signInWithEmail,
+      createAccountWithEmail,
+      resendVerificationEmail,
+      checkEmailVerification,
+      sendPasswordReset,
+      signOutAccount,
+      deleteUserAccount,
       profileName,
       userPhotoUrl,
       userBio,
-      notificationsEnabled,
-      notificationPermission,
-      nativeAlarmReliability,
-      refreshNativeAlarmReliability,
-      refreshNotificationPermission,
-      requestAlertPermissions,
-      sendTestAlertNotification,
+      updateUserProfile,
+      changeUserPassword,
+      guideSeen,
+      whatsNewSeenVersion,
+      seenMetaReady,
+      markGuideSeen,
+      markWhatsNewSeen,
+    }),
+    [
+      guideSeen,
+      whatsNewSeenVersion,
+      seenMetaReady,
+      markGuideSeen,
+      markWhatsNewSeen,
+      profileName,
+      userPhotoUrl,
+      userBio,
+      authUser,
+      cachedSession,
+      isTelegramSession,
+      telegramAccount,
+      linkedTelegram,
+      authLoading,
+      skipOfflineBootWait,
+      isGuest,
+      needsEmailVerification,
+      authProvider,
+      userPhone,
+      authPromptMode,
+      authPromptReason,
+      openAuthPrompt,
+      closeAuthPrompt,
+      enterGuestMode,
+      exitGuestMode,
+      isAdmin,
+      isDemoRecordingAccount,
+      signInWithGoogle,
+      startTelegramLogin,
+      pollTelegramLogin,
+      completeTelegramSignIn,
+      connectGoogleFromTelegram,
+      signInWithEmail,
+      createAccountWithEmail,
+      resendVerificationEmail,
+      checkEmailVerification,
+      sendPasswordReset,
+      signOutAccount,
+      deleteUserAccount,
+      updateUserProfile,
+      changeUserPassword,
+    ],
+  );
+
+  const securitySlice = useMemo<SecuritySliceValue>(
+    () => ({
       pinEnabled,
       isLocked,
       pinLockoutUntil,
@@ -11240,8 +9490,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       verifyIdentityForPinReset,
       biometricAvailable: Boolean(biometricStatus?.available),
       biometricUnlockEnabled: Boolean(biometricStatus?.unlockEnabled),
-      biometricSavedLogin:
-        biometricStatus?.hasSavedLogin && biometricStatus.savedEmail
+      biometricSavedLogin: biometricStatus?.hasSavedLogin && biometricStatus.savedEmail
           ? {
               uid: biometricStatus.savedUid,
               email: biometricStatus.savedEmail,
@@ -11255,223 +9504,12 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       disableBiometricLogin,
       signInWithBiometric,
       unlockWithBiometric,
-      authUser,
-      cachedSession,
-      isTelegramSession,
-      telegramAccount,
-      linkedTelegram,
-      authLoading,
-      skipOfflineBootWait,
-      isGuest,
-      needsEmailVerification,
-      authProvider,
-      userPhone,
-      notificationActionTarget,
-      clearNotificationActionTarget,
-      authPromptMode,
-      authPromptReason,
-      openAuthPrompt,
-      closeAuthPrompt,
-      enterGuestMode,
-      exitGuestMode,
-      isAdmin,
-      isDemoRecordingAccount,
-      loadDemoShowcaseData,
-      clearDemoShowcaseData,
-      serverClockOffsetMs,
-      syncStatus,
-      lastSyncedAt,
-      notice,
-      showNotice,
-      signInWithGoogle,
-      startTelegramLogin,
-      pollTelegramLogin,
-      completeTelegramSignIn,
-      connectGoogleFromTelegram,
-      signInWithEmail,
-      createAccountWithEmail,
-      resendVerificationEmail,
-      checkEmailVerification,
-      sendPasswordReset,
-      signOutAccount,
-      deleteAllLocalData,
-      deleteUserAccount,
-      syncNow,
-      callLogSyncEnabled,
-      callLogCloudSyncing,
-      callLogCloudSyncProgress,
-      lastCallLogCloudSyncAt,
-      setCallLogSyncEnabled,
-      syncCallLogsWithCloud,
-      clearCloudCallLogs,
-      canSyncPhoneCalls,
-      includeHiddenCallNumbers,
-      setIncludeHiddenCallNumbers,
-      deviceCallLogStats,
-      refreshDeviceCallLogStats,
-      syncPhoneCalls,
-      syncPhoneContacts,
-      fetchRegisteredUsers,
-      subscribeRegisteredUsers,
-      fetchDailyActiveRecords,
-      subscribeDailyActiveRecords,
-      fetchAllBroadcasts,
-      createBroadcast,
-      updateBroadcast,
-      toggleBroadcastActive,
-      deleteBroadcast,
-      fetchLatestReleaseConfig,
-      saveLatestReleaseConfig,
       setAppPin,
       clearAppPin,
       unlockWithPin,
       lockApp,
-      availableTags,
-      customTags,
-      streaks,
-      effectiveStreaks,
-      badges,
-      pointsHistory,
-      score,
-      contactStatuses,
-      topContactStatuses,
-      contactMilestones,
-      pendingMilestoneCelebration,
-      markContactMilestoneCelebrated,
-      dismissAllPendingMilestones,
-      rebuildScore,
-      unseenNewCallIds: callsTabState.unseenCallIds,
-      sessionNewCallIds,
-      markCallsTabOpened,
-      markCallSeen,
-      clearSessionNewCalls,
-      addCustomTag,
-      importCalls,
-      importBackupPackage,
-      patchCall,
-      removeCall,
-      clearCalls,
-      mergeContacts,
-      upsertContactProfile,
-      removeContactProfile,
-      addContactPhoneNumber,
-      updateContactPhoneNumber,
-      setPrimaryContactPhone,
-      importContactProfiles,
-      getContactProfile,
-      scheduleCall,
-      completeScheduledCall,
-      snoozeScheduledCall,
-      removeScheduledCall,
-      dismissMissedCall,
-      dismissLongGapCall,
-      muteAlertKey,
-      unmuteAlertKey,
-      updateUserProfile,
-      changeUserPassword,
-      setTariffs,
-      setSimLabels,
-      setSimCarriers,
-      setSimSyncPrefs,
-      redetectActiveSims,
-      swapSimSlots,
-      setCalendarPrefs,
-      uiLang,
-      setUiLang,
-      t,
-      setReminderPrefs,
-      setVoiceBundles,
-      setNotificationsEnabled,
-      toggleFavorite,
-      setThemeMode,
-      toggleTheme,
-      wishTemplates,
-      sentWishes,
-      snoozedQuietUntil,
-      reconnectProgress,
-      expandedSettingsSections,
-      setExpandedSettingsSections,
-      wishComposerRequest,
-      openWishComposer,
-      closeWishComposer,
-      saveWishTemplate,
-      recordWishOpened,
-      snoozeQuietContact,
-      recordQuietReconnect,
     }),
     [
-      visibleCalls,
-      contacts,
-      scheduledCalls,
-      favorites,
-      dismissedMissedIds,
-      mutedAlertKeys,
-      mutedAlertSet,
-      tariffs,
-      simLabels,
-      simCarriers,
-      simSyncPrefs,
-      detectedNativeSims,
-      calendarPrefs,
-      reminderPrefs,
-      alertTypePrefs,
-      setAlertTypePrefs,
-      alertSnoozedDate,
-      isAlertsSnoozedToday,
-      snoozeAlertsForToday,
-      resumeSnoozedAlertsToday,
-      readAlertKeys,
-      readAlertSet,
-      markAllAlertsRead,
-      guideSeen,
-      whatsNewSeenVersion,
-      seenMetaReady,
-      markGuideSeen,
-      markWhatsNewSeen,
-      voiceBundles,
-      theme,
-      themePreference,
-      systemIsDark,
-      fontSizeScale,
-      setFontSizeScale,
-      fontFamily,
-      setFontFamily,
-      dateHeaderStyle,
-      setDateHeaderStyle,
-      quickActionsStyle,
-      setQuickActionsStyle,
-      savedContactsLayout,
-      setSavedContactsLayout,
-      bottomNavStyle,
-      setBottomNavStyle,
-      bottomNavShowLabels,
-      setBottomNavShowLabels,
-      activeBroadcasts,
-      refreshActiveBroadcasts,
-      dismissedBroadcastIds,
-      dismissBroadcast,
-      popNotifications,
-      pushPopNotification,
-      dismissPopNotification,
-      pendingAdminChatThreadUid,
-      setPendingAdminChatThreadUid,
-      unreadCareerCount,
-      setUnreadCareerCount,
-      pendingCareerChatPeer,
-      setPendingCareerChatPeer,
-      activeCareerChatPeerUid,
-      setActiveCareerChatPeerUid,
-      deliverSystemNotification,
-      profileName,
-      userPhotoUrl,
-      userBio,
-      notificationsEnabled,
-      notificationPermission,
-      nativeAlarmReliability,
-      refreshNativeAlarmReliability,
-      refreshNotificationPermission,
-      requestAlertPermissions,
-      sendTestAlertNotification,
       pinEnabled,
       isLocked,
       pinLockoutUntil,
@@ -11485,47 +9523,170 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       disableBiometricLogin,
       signInWithBiometric,
       unlockWithBiometric,
-      authUser,
-      cachedSession,
-      isTelegramSession,
-      telegramAccount,
-      linkedTelegram,
-      authLoading,
-      skipOfflineBootWait,
-      isGuest,
-      needsEmailVerification,
-      authProvider,
-      userPhone,
-      notificationActionTarget,
-      clearNotificationActionTarget,
-      authPromptMode,
-      authPromptReason,
-      openAuthPrompt,
-      closeAuthPrompt,
-      enterGuestMode,
-      exitGuestMode,
-      isAdmin,
-      isDemoRecordingAccount,
+      setAppPin,
+      clearAppPin,
+      unlockWithPin,
+      lockApp,
+    ],
+  );
+
+  const settingsSlice = useMemo<SettingsSliceValue>(
+    () => ({
+      tariffs,
+      simLabels,
+      simCarriers,
+      simSyncPrefs,
+      detectedNativeSims,
+      calendarPrefs,
+      reminderPrefs,
+      voiceBundles,
+      setTariffs,
+      setSimLabels,
+      setSimCarriers,
+      setSimSyncPrefs,
+      redetectActiveSims,
+      swapSimSlots,
+      setCalendarPrefs,
+      setReminderPrefs,
+      setVoiceBundles,
+      expandedSettingsSections,
+      setExpandedSettingsSections,
+    }),
+    [
+      tariffs,
+      simLabels,
+      simCarriers,
+      simSyncPrefs,
+      detectedNativeSims,
+      calendarPrefs,
+      reminderPrefs,
+      voiceBundles,
+      setTariffs,
+      setSimLabels,
+      setSimCarriers,
+      setSimSyncPrefs,
+      redetectActiveSims,
+      swapSimSlots,
+      setCalendarPrefs,
+      setReminderPrefs,
+      setVoiceBundles,
+      expandedSettingsSections,
+      setExpandedSettingsSections,
+    ],
+  );
+
+  const callsDataSlice = useMemo<CallsDataSliceValue>(
+    () => ({
+      calls: visibleCalls,
+      scheduledCalls,
+      favorites,
+      dismissedMissedIds,
+      availableTags,
+      customTags,
+      addCustomTag,
+      unseenNewCallIds: callsTabState.unseenCallIds,
+      sessionNewCallIds,
+      markCallsTabOpened,
+      markCallSeen,
+      clearSessionNewCalls,
+      importCalls,
+      importBackupPackage,
+      patchCall,
+      removeCall,
+      clearCalls,
+      scheduleCall,
+      completeScheduledCall,
+      snoozeScheduledCall,
+      removeScheduledCall,
+      dismissMissedCall,
+      dismissLongGapCall,
+      toggleFavorite,
       loadDemoShowcaseData,
       clearDemoShowcaseData,
+      deleteAllLocalData,
+    }),
+    [
+      visibleCalls,
+      scheduledCalls,
+      favorites,
+      dismissedMissedIds,
+      loadDemoShowcaseData,
+      clearDemoShowcaseData,
+      deleteAllLocalData,
+      availableTags,
+      customTags,
+      callsTabState.unseenCallIds,
+      sessionNewCallIds,
+      markCallsTabOpened,
+      markCallSeen,
+      clearSessionNewCalls,
+      addCustomTag,
+      importCalls,
+      importBackupPackage,
+      patchCall,
+      removeCall,
+      clearCalls,
+      scheduleCall,
+      completeScheduledCall,
+      snoozeScheduledCall,
+      removeScheduledCall,
+      dismissMissedCall,
+      dismissLongGapCall,
+      toggleFavorite,
+    ],
+  );
+
+  const contactsSlice = useMemo<ContactsSliceValue>(
+    () => ({
+      contacts,
+      mergeContacts,
+      upsertContactProfile,
+      removeContactProfile,
+      addContactPhoneNumber,
+      updateContactPhoneNumber,
+      setPrimaryContactPhone,
+      importContactProfiles,
+      getContactProfile,
+      syncPhoneContacts,
+    }),
+    [
+      contacts,
+      syncPhoneContacts,
+      mergeContacts,
+      upsertContactProfile,
+      removeContactProfile,
+      addContactPhoneNumber,
+      updateContactPhoneNumber,
+      setPrimaryContactPhone,
+      importContactProfiles,
+      getContactProfile,
+    ],
+  );
+
+  const syncSlice = useMemo<SyncSliceValue>(
+    () => ({
+      syncStatus,
+      lastSyncedAt,
+      syncNow,
+      serverClockOffsetMs,
+      callLogSyncEnabled,
+      callLogCloudSyncing,
+      callLogCloudSyncProgress,
+      lastCallLogCloudSyncAt,
+      setCallLogSyncEnabled,
+      syncCallLogsWithCloud,
+      clearCloudCallLogs,
+      canSyncPhoneCalls,
+      includeHiddenCallNumbers,
+      setIncludeHiddenCallNumbers,
+      deviceCallLogStats,
+      refreshDeviceCallLogStats,
+      syncPhoneCalls,
+    }),
+    [
       serverClockOffsetMs,
       syncStatus,
       lastSyncedAt,
-      notice,
-      showNotice,
-      signInWithGoogle,
-      startTelegramLogin,
-      pollTelegramLogin,
-      completeTelegramSignIn,
-      connectGoogleFromTelegram,
-      signInWithEmail,
-      createAccountWithEmail,
-      resendVerificationEmail,
-      checkEmailVerification,
-      sendPasswordReset,
-      signOutAccount,
-      deleteAllLocalData,
-      deleteUserAccount,
       syncNow,
       callLogSyncEnabled,
       callLogCloudSyncing,
@@ -11540,24 +9701,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       deviceCallLogStats,
       refreshDeviceCallLogStats,
       syncPhoneCalls,
-      syncPhoneContacts,
-      fetchRegisteredUsers,
-      subscribeRegisteredUsers,
-      fetchDailyActiveRecords,
-      subscribeDailyActiveRecords,
-      fetchAllBroadcasts,
-      createBroadcast,
-      updateBroadcast,
-      toggleBroadcastActive,
-      deleteBroadcast,
-      fetchLatestReleaseConfig,
-      saveLatestReleaseConfig,
-      setAppPin,
-      clearAppPin,
-      unlockWithPin,
-      lockApp,
-      availableTags,
-      customTags,
+    ],
+  );
+
+  const engagementSlice = useMemo<EngagementSliceValue>(
+    () => ({
       streaks,
       effectiveStreaks,
       badges,
@@ -11570,57 +9718,35 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       markContactMilestoneCelebrated,
       dismissAllPendingMilestones,
       rebuildScore,
-      callsTabState.unseenCallIds,
-      sessionNewCallIds,
-      markCallsTabOpened,
-      markCallSeen,
-      clearSessionNewCalls,
-      addCustomTag,
-      importCalls,
-      importBackupPackage,
-      patchCall,
-      removeCall,
-      clearCalls,
-      mergeContacts,
-      upsertContactProfile,
-      removeContactProfile,
-      addContactPhoneNumber,
-      updateContactPhoneNumber,
-      setPrimaryContactPhone,
-      importContactProfiles,
-      getContactProfile,
-      scheduleCall,
-      completeScheduledCall,
-      snoozeScheduledCall,
-      removeScheduledCall,
-      dismissMissedCall,
-      dismissLongGapCall,
-      muteAlertKey,
-      unmuteAlertKey,
-      updateUserProfile,
-      changeUserPassword,
-      setTariffs,
-      setSimLabels,
-      setSimCarriers,
-      setSimSyncPrefs,
-      redetectActiveSims,
-      swapSimSlots,
-      setCalendarPrefs,
-      uiLang,
-      setUiLang,
-      t,
-      setReminderPrefs,
-      setVoiceBundles,
-      setNotificationsEnabled,
-      toggleFavorite,
-      setThemeMode,
-      toggleTheme,
       wishTemplates,
       sentWishes,
       snoozedQuietUntil,
       reconnectProgress,
-      expandedSettingsSections,
-      setExpandedSettingsSections,
+      wishComposerRequest,
+      openWishComposer,
+      closeWishComposer,
+      saveWishTemplate,
+      recordWishOpened,
+      snoozeQuietContact,
+      recordQuietReconnect,
+    }),
+    [
+      streaks,
+      effectiveStreaks,
+      badges,
+      pointsHistory,
+      score,
+      contactStatuses,
+      topContactStatuses,
+      contactMilestones,
+      pendingMilestoneCelebration,
+      markContactMilestoneCelebrated,
+      dismissAllPendingMilestones,
+      rebuildScore,
+      wishTemplates,
+      sentWishes,
+      snoozedQuietUntil,
+      reconnectProgress,
       wishComposerRequest,
       openWishComposer,
       closeWishComposer,
@@ -11631,7 +9757,185 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <CallsContext.Provider value={value}>{children}</CallsContext.Provider>;
+  const alertsSlice = useMemo<AlertsSliceValue>(
+    () => ({
+      mutedAlertKeys,
+      mutedAlertSet,
+      alertTypePrefs,
+      setAlertTypePrefs,
+      alertSnoozedDate,
+      isAlertsSnoozedToday,
+      snoozeAlertsForToday,
+      resumeSnoozedAlertsToday,
+      readAlertKeys,
+      readAlertSet,
+      markAllAlertsRead,
+      muteAlertKey,
+      unmuteAlertKey,
+      notificationsEnabled,
+      setNotificationsEnabled,
+      notificationPermission,
+      nativeAlarmReliability,
+      refreshNativeAlarmReliability,
+      refreshNotificationPermission,
+      requestAlertPermissions,
+      sendTestAlertNotification,
+      deliverSystemNotification,
+      notificationActionTarget,
+      clearNotificationActionTarget,
+    }),
+    [
+      mutedAlertKeys,
+      mutedAlertSet,
+      alertTypePrefs,
+      setAlertTypePrefs,
+      alertSnoozedDate,
+      isAlertsSnoozedToday,
+      snoozeAlertsForToday,
+      resumeSnoozedAlertsToday,
+      readAlertKeys,
+      readAlertSet,
+      markAllAlertsRead,
+      deliverSystemNotification,
+      notificationsEnabled,
+      notificationPermission,
+      nativeAlarmReliability,
+      refreshNativeAlarmReliability,
+      refreshNotificationPermission,
+      requestAlertPermissions,
+      sendTestAlertNotification,
+      notificationActionTarget,
+      clearNotificationActionTarget,
+      muteAlertKey,
+      unmuteAlertKey,
+      setNotificationsEnabled,
+    ],
+  );
+
+  const broadcastsSlice = useMemo<BroadcastsSliceValue>(
+    () => ({
+      activeBroadcasts,
+      refreshActiveBroadcasts,
+      dismissedBroadcastIds,
+      dismissBroadcast,
+      pendingAdminChatThreadUid,
+      setPendingAdminChatThreadUid,
+      unreadCareerCount,
+      setUnreadCareerCount,
+      pendingCareerChatPeer,
+      setPendingCareerChatPeer,
+      activeCareerChatPeerUid,
+      setActiveCareerChatPeerUid,
+    }),
+    [
+      activeBroadcasts,
+      refreshActiveBroadcasts,
+      dismissedBroadcastIds,
+      dismissBroadcast,
+      pendingAdminChatThreadUid,
+      setPendingAdminChatThreadUid,
+      unreadCareerCount,
+      setUnreadCareerCount,
+      pendingCareerChatPeer,
+      setPendingCareerChatPeer,
+      activeCareerChatPeerUid,
+      setActiveCareerChatPeerUid,
+    ],
+  );
+
+  const adminSlice = useMemo<AdminSliceValue>(
+    () => ({
+      fetchRegisteredUsers,
+      subscribeRegisteredUsers,
+      fetchDailyActiveRecords,
+      subscribeDailyActiveRecords,
+      fetchAllBroadcasts,
+      createBroadcast,
+      updateBroadcast,
+      toggleBroadcastActive,
+      deleteBroadcast,
+      fetchLatestReleaseConfig,
+      saveLatestReleaseConfig,
+    }),
+    [
+      fetchRegisteredUsers,
+      subscribeRegisteredUsers,
+      fetchDailyActiveRecords,
+      subscribeDailyActiveRecords,
+      fetchAllBroadcasts,
+      createBroadcast,
+      updateBroadcast,
+      toggleBroadcastActive,
+      deleteBroadcast,
+      fetchLatestReleaseConfig,
+      saveLatestReleaseConfig,
+    ],
+  );
+
+  const value = useMemo<CallsContextValue>(
+    () => ({
+      ...noticeSlice,
+      ...i18nSlice,
+      ...appearanceSlice,
+      ...authSlice,
+      ...securitySlice,
+      ...settingsSlice,
+      ...callsDataSlice,
+      ...contactsSlice,
+      ...syncSlice,
+      ...engagementSlice,
+      ...alertsSlice,
+      ...broadcastsSlice,
+      ...adminSlice,
+    }),
+    [
+      noticeSlice,
+      i18nSlice,
+      appearanceSlice,
+      authSlice,
+      securitySlice,
+      settingsSlice,
+      callsDataSlice,
+      contactsSlice,
+      syncSlice,
+      engagementSlice,
+      alertsSlice,
+      broadcastsSlice,
+      adminSlice,
+    ],
+  );
+
+  return (
+    <CallsContext.Provider value={value}>
+      <NoticeContext.Provider value={noticeSlice}>
+        <I18nContext.Provider value={i18nSlice}>
+          <AppearanceContext.Provider value={appearanceSlice}>
+            <AuthContext.Provider value={authSlice}>
+              <SecurityContext.Provider value={securitySlice}>
+                <SettingsContext.Provider value={settingsSlice}>
+                  <CallsDataContext.Provider value={callsDataSlice}>
+                    <ContactsContext.Provider value={contactsSlice}>
+                      <SyncContext.Provider value={syncSlice}>
+                        <EngagementContext.Provider value={engagementSlice}>
+                          <AlertsContext.Provider value={alertsSlice}>
+                            <BroadcastsContext.Provider value={broadcastsSlice}>
+                              <AdminContext.Provider value={adminSlice}>
+                                {children}
+                              </AdminContext.Provider>
+                            </BroadcastsContext.Provider>
+                          </AlertsContext.Provider>
+                        </EngagementContext.Provider>
+                      </SyncContext.Provider>
+                    </ContactsContext.Provider>
+                  </CallsDataContext.Provider>
+                </SettingsContext.Provider>
+              </SecurityContext.Provider>
+            </AuthContext.Provider>
+          </AppearanceContext.Provider>
+        </I18nContext.Provider>
+      </NoticeContext.Provider>
+    </CallsContext.Provider>
+  );
 }
 
 export function useCalls(): CallsContextValue {

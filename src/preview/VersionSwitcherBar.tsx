@@ -5,8 +5,9 @@ import {
   useDesignVersion,
   type DesignVersion,
 } from '@/src/preview/designVersion';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useAuth } from '@/src/store/callsSlices';
 const UNSLOP_PASSES = [
   '1. Spacing: Generous editorial rhythm, consistent padding, calmer 12px radii',
   '2. Color (60-30-10): Warm alabaster/obsidian canvas, charcoal ink, restrained saffron accent',
@@ -45,7 +46,7 @@ const V110_HIGHLIGHTS = [
 ] as const;
 
 export function VersionSwitcherBar() {
-  const { isAdmin } = useCalls();
+  const { isAdmin } = useAuth();
   const version = useDesignVersion();
   const [notesOpen, setNotesOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);

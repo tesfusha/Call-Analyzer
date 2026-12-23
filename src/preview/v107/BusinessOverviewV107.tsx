@@ -19,8 +19,9 @@ import {
   type BusinessConfig,
   type CrmContactMeta,
 } from '@/src/preview/v107/businessStore';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useNotice, useSettings, useCallsData } from '@/src/store/callsSlices';
 const RANGES: Array<{ key: InsightsRangeKey; label: string; full: string }> = [
   { key: '7d', label: '7D', full: 'Last 7 days' },
   { key: '14d', label: '14D', full: 'Last 14 days' },
@@ -44,7 +45,9 @@ export function BusinessOverviewV107({
   onOpenLeadsTab: () => void;
   onSelectContact: (number: string) => void;
 }) {
-  const { calls, tariffs, showNotice } = useCalls();
+  const { showNotice } = useNotice();
+  const { tariffs } = useSettings();
+  const { calls } = useCallsData();
   const [range, setRange] = useState<InsightsRangeKey>('30d');
   const [copiedSummary, setCopiedSummary] = useState(false);
 

@@ -47,9 +47,10 @@ import {
   subscribeUserSupportThread,
 } from '@/src/lib/supportChat';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type { SupportMessage, SupportThread } from '@/src/types/call';
 
+import { useAuth } from '@/src/store/callsSlices';
 export type HelpSupportInitialTab = 'bot' | 'admin';
 
 type BotChatItem =
@@ -165,7 +166,7 @@ export function HelpSupportModal({
     profileName,
     userPhotoUrl,
     openAuthPrompt,
-  } = useCalls();
+  } = useAuth();
 
   const prefersReducedMotion = useReducedMotion();
   useLockBodyScroll(open);

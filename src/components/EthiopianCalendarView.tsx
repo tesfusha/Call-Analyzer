@@ -24,7 +24,8 @@ import { dayKey, formatTime } from '@/src/lib/format';
 import { formatScheduledCountdown } from '@/src/lib/schedule';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
-import { useCalls } from '@/src/store/CallsContext';
+import type { CallsContextValue } from '@/src/store/CallsContext';
+import { useSettings, useCallsData, useContacts } from '@/src/store/callsSlices';
 import type { ScheduledCall } from '@/src/types/call';
 
 const MONTHS_1_TO_13 = Array.from({ length: 13 }, (_, idx) => idx + 1);
@@ -53,7 +54,7 @@ type EthiopianCalendarViewProps = {
 };
 
 type CalendarContextSlice = Pick<
-  ReturnType<typeof useCalls>,
+  CallsContextValue,
   'contacts' | 'scheduledCalls' | 'calendarPrefs'
 >;
 
@@ -62,7 +63,9 @@ export const EthiopianCalendarView = memo(function EthiopianCalendarView({
   onSelectContact,
   onOpenWishes,
 }: EthiopianCalendarViewProps) {
-  const { contacts, scheduledCalls, calendarPrefs } = useCalls();
+  const { calendarPrefs } = useSettings();
+  const { scheduledCalls } = useCallsData();
+  const { contacts } = useContacts();
   return (
     <EthiopianCalendarViewContent
       isActive={isActive}

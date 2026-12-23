@@ -14,8 +14,9 @@ import {
   type BusinessStage,
   type CrmContactMeta,
 } from '@/src/preview/v107/businessStore';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useCallsData, useContacts } from '@/src/store/callsSlices';
 type StageFilter = 'all' | BusinessStage;
 
 export function BusinessPipelineV107({
@@ -31,7 +32,8 @@ export function BusinessPipelineV107({
   onSelectContact: (number: string) => void;
   onCallBack: (number: string) => void;
 }) {
-  const { calls, contacts: savedProfiles } = useCalls();
+  const { calls } = useCallsData();
+  const { contacts: savedProfiles } = useContacts();
   const [stageFilter, setStageFilter] = useState<StageFilter>('all');
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{

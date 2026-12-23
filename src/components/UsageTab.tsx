@@ -56,7 +56,8 @@ import {
 } from '@/src/lib/workMode';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { areActiveTabPropsEqual } from '@/src/lib/tabPerformance';
-import { useCalls } from '@/src/store/CallsContext';
+import type { CallsContextValue } from '@/src/store/CallsContext';
+import { useNotice, useI18n, useSettings, useCallsData, useContacts } from '@/src/store/callsSlices';
 import type { CallDirection, CallRecord } from '@/src/types/call';
 
 type SimFilter = 'all' | 'SIM 1' | 'SIM 2';
@@ -100,7 +101,7 @@ type UsageTabProps = {
 };
 
 type UsageContextSlice = Pick<
-  ReturnType<typeof useCalls>,
+  CallsContextValue,
   | 'calls'
   | 'contacts'
   | 'tariffs'
@@ -119,19 +120,18 @@ export const UsageTab = memo(function UsageTab({
   onSelectCall,
   onSelectContact,
 }: UsageTabProps) {
+  const { showNotice } = useNotice();
+  const { uiLang, t } = useI18n();
   const {
-    calls,
-    contacts,
     tariffs,
     simLabels,
     simCarriers,
     simSyncPrefs,
     voiceBundles,
     setVoiceBundles,
-    uiLang,
-    t,
-    showNotice,
-  } = useCalls();
+  } = useSettings();
+  const { calls } = useCallsData();
+  const { contacts } = useContacts();
 
   return (
     <UsageTabContent

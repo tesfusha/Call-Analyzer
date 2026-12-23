@@ -15,8 +15,9 @@ import {
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useNotice, useSettings, useContacts } from '@/src/store/callsSlices';
 export type QuickReplyTarget = {
   number: string;
   name?: string | null;
@@ -29,7 +30,9 @@ export function QuickReplyModal({
   target: QuickReplyTarget | null;
   onClose: () => void;
 }) {
-  const { contacts, calendarPrefs, showNotice } = useCalls();
+  const { showNotice } = useNotice();
+  const { calendarPrefs } = useSettings();
+  const { contacts } = useContacts();
   const open = Boolean(target);
   useLockBodyScroll(open);
   const prefersReducedMotion = useReducedMotion();

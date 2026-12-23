@@ -69,8 +69,9 @@ import {
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useNotice, useSettings, useCallsData, useContacts, useEngagement, useAlerts } from '@/src/store/callsSlices';
 type RemindersCategory = 'action' | 'wishes' | 'quiet';
 
 const REMINDERS_META: Record<RemindersCategory, { title: string; description: string }> = {
@@ -123,44 +124,47 @@ export function RemindersModal({
   onSelectContact: (number: string) => void;
   initialCategory?: RemindersCategory;
 }) {
+  const { showNotice } = useNotice();
+  const { calendarPrefs, reminderPrefs } = useSettings();
   const {
     calls,
-    contacts,
     favorites,
     scheduledCalls,
-    calendarPrefs,
-    reminderPrefs,
-    alertTypePrefs,
-    isAlertsSnoozedToday,
-    snoozeAlertsForToday,
-    resumeSnoozedAlertsToday,
-    readAlertSet,
-    markAllAlertsRead,
     dismissedMissedIds,
-    mutedAlertKeys,
-    mutedAlertSet,
-    muteAlertKey,
-    unmuteAlertKey,
     dismissMissedCall,
     dismissLongGapCall,
     scheduleCall,
     completeScheduledCall,
     snoozeScheduledCall,
     removeScheduledCall,
-    notificationsEnabled,
-    setNotificationsEnabled,
-    notificationPermission,
-    requestAlertPermissions,
-    nativeAlarmReliability,
-    refreshNativeAlarmReliability,
+  } = useCallsData();
+  const { contacts } = useContacts();
+  const {
     sentWishes,
     snoozedQuietUntil,
     snoozeQuietContact,
     reconnectProgress,
     recordQuietReconnect,
     openWishComposer,
-    showNotice,
-  } = useCalls();
+  } = useEngagement();
+  const {
+    alertTypePrefs,
+    isAlertsSnoozedToday,
+    snoozeAlertsForToday,
+    resumeSnoozedAlertsToday,
+    readAlertSet,
+    markAllAlertsRead,
+    mutedAlertKeys,
+    mutedAlertSet,
+    muteAlertKey,
+    unmuteAlertKey,
+    notificationsEnabled,
+    setNotificationsEnabled,
+    notificationPermission,
+    requestAlertPermissions,
+    nativeAlarmReliability,
+    refreshNativeAlarmReliability,
+  } = useAlerts();
 
   useLockBodyScroll(open);
   const prefersReducedMotion = useReducedMotion();

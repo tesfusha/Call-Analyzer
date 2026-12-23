@@ -28,9 +28,10 @@ import { buildImportPreview, parseBackupImport } from '@/src/lib/import';
 import { unreturnedMissedCalls } from '@/src/lib/reminders';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { totalSpendEtb } from '@/src/lib/stats';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type { CallDirection, CallRecord } from '@/src/types/call';
 
+import { useNotice, useAuth, useSettings, useCallsData, useContacts, useSync } from '@/src/store/callsSlices';
 type QuickFilter = 'all' | 'missed' | 'vip' | 'outgoing';
 type SimChoice = 'all' | 'SIM 1' | 'SIM 2';
 type DirectionChoice = 'all' | CallDirection;
@@ -104,22 +105,19 @@ export function CallsCraftV110({
   onCallBack: (number: string) => void;
   onOpenReminders: () => void;
 }) {
+  const { showNotice } = useNotice();
+  const { authUser, cachedSession, openAuthPrompt } = useAuth();
+  const { simLabels, tariffs } = useSettings();
   const {
     calls,
-    contacts,
     availableTags,
     scheduledCalls,
     favorites,
     dismissedMissedIds,
-    simLabels,
-    tariffs,
-    authUser,
-    cachedSession,
-    openAuthPrompt,
-    syncPhoneCalls,
     importBackupPackage,
-    showNotice,
-  } = useCalls();
+  } = useCallsData();
+  const { contacts } = useContacts();
+  const { syncPhoneCalls } = useSync();
 
   const activeAccount =
     authUser ?? (cachedSession?.emailVerified ? cachedSession : null);

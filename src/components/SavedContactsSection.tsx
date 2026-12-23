@@ -43,9 +43,10 @@ import { formatDateTime, formatDuration, isPhoneLikeName } from '@/src/lib/forma
 import { triggerHaptic } from '@/src/lib/haptics';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { contactStats } from '@/src/lib/stats';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type { ContactProfile } from '@/src/types/call';
 
+import { useNotice, useAppearance, useAuth, useSettings, useCallsData, useContacts, useEngagement } from '@/src/store/callsSlices';
 const UNSAVED_QUICK_TAGS = ['Client', 'Delivery', 'Spam'] as const;
 type UnsavedQuickTag = (typeof UNSAVED_QUICK_TAGS)[number];
 
@@ -60,25 +61,13 @@ export function SavedContactsSection({
 }: {
   onSelectContact: (number: string) => void;
 }) {
-  const {
-    calls,
-    contacts,
-    availableTags,
-    contactStatuses,
-    authUser,
-    cachedSession,
-    isGuest,
-    openAuthPrompt,
-    calendarPrefs,
-    savedContactsLayout,
-    openWishComposer,
-    addCustomTag,
-    upsertContactProfile,
-    importContactProfiles,
-    mergeContacts,
-    isDemoRecordingAccount,
-    showNotice,
-  } = useCalls();
+  const { showNotice } = useNotice();
+  const { savedContactsLayout } = useAppearance();
+  const { authUser, cachedSession, isGuest, openAuthPrompt, isDemoRecordingAccount } = useAuth();
+  const { calendarPrefs } = useSettings();
+  const { calls, availableTags, addCustomTag } = useCallsData();
+  const { contacts, upsertContactProfile, importContactProfiles, mergeContacts } = useContacts();
+  const { contactStatuses, openWishComposer } = useEngagement();
 
   const activeAccount =
     authUser ?? (cachedSession?.emailVerified ? cachedSession : null);

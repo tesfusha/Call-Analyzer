@@ -205,6 +205,26 @@ import type { CallRecord, ContactProfile, StreakRecord } from '@/src/types/call'
 
 const ROOT = process.cwd();
 
+/**
+ * The store's source: CallsContext.tsx plus the modules split out of it
+ * (src/store/persistence/ and src/store/slices/). Source-text checks on the
+ * store read this, so they still see code after it moves between those files,
+ * and "must not contain" checks cover every file.
+ */
+function readStoreSource(): string {
+  const dirs = ['src/store/persistence', 'src/store/slices'].map((d) => path.join(ROOT, d));
+  return [
+    fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8'),
+    ...dirs.flatMap((dir) =>
+      fs
+        .readdirSync(dir)
+        .filter((f) => f.endsWith('.ts') || f.endsWith('.tsx'))
+        .sort()
+        .map((f) => fs.readFileSync(path.join(dir, f), 'utf8')),
+    ),
+  ].join('\n');
+}
+
 function makeCall(overrides: Partial<CallRecord> = {}): CallRecord {
   return {
     id: 'call-1',
@@ -781,7 +801,7 @@ test('test versions and notification testers live in Admin Test tab and are remo
   const welcomeSrc = fs.readFileSync(path.join(ROOT, 'src/components/WelcomeHero.tsx'), 'utf8');
   assert.match(welcomeSrc, /isAdmin\s*\?\s*rawDesignVersion\s*:\s*'v1\.0\.3'/);
 
-  const callsCtxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  const callsCtxSrc = readStoreSource();
   assert.match(callsCtxSrc, /sendTestAlertNotification[\s\S]*if \(!isAdminRef\.current\) return false;/);
 
   const adminSrc = fs.readFileSync(path.join(ROOT, 'src/components/AdminTab.tsx'), 'utf8');
@@ -1074,7 +1094,7 @@ test('UserWorkspace firestore rules and legacy-compat fallback stay aligned acro
   assert.match(rulesSrc, /b\.size\(\) == 6/);
   assert.match(rulesSrc, /!\('voiceBundles' in changed\)/);
 
-  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  const ctxSrc = readStoreSource();
   assert.match(ctxSrc, /targeted-primary:updateDoc:ok/);
   assert.match(ctxSrc, /callLogSyncEnabled:\s*_omitCallLogSync/);
   assert.match(ctxSrc, /const allowedSnapKeys = new Set\(\[[\s\S]*?'callLogSyncEnabled'/);
@@ -1150,7 +1170,7 @@ test('offline-first boot pre-hydrates cached verified session, enables persisten
   assert.match(firebaseSrc, /persistentLocalCache/);
   assert.match(firebaseSrc, /persistentMultipleTabManager/);
 
-  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  const ctxSrc = readStoreSource();
   assert.match(ctxSrc, /readCachedSessionMeta/);
   assert.match(ctxSrc, /preHydratedRef\.current/);
   assert.match(ctxSrc, /offlineFastUnblockTimer[\s\S]*450/);
@@ -1859,7 +1879,6 @@ test('Android native dual-SIM detection supports OEM column probing, live PhoneS
     'android/app/src/main/java/com/callanalyzer/eth/calllog/CallLogSyncPlugin.kt',
   );
   const capPath = path.join(ROOT, 'src/lib/capacitor.ts');
-  const ctxPath = path.join(ROOT, 'src/store/CallsContext.tsx');
 
   const reader = fs.readFileSync(readerPath, 'utf8');
   assert.match(reader, /fun getActiveSims\(/);
@@ -1881,7 +1900,7 @@ test('Android native dual-SIM detection supports OEM column probing, live PhoneS
   const cap = fs.readFileSync(capPath, 'utf8');
   assert.match(cap, /export async function getNativeActiveSims/);
 
-  const ctx = fs.readFileSync(ctxPath, 'utf8');
+  const ctx = readStoreSource();
   assert.match(ctx, /getNativeActiveSims/);
 });
 
@@ -1949,7 +1968,7 @@ test('Contacts support explicit Primary/Secondary phone ordering and add/edit/de
   assert.equal(grouped[0].profiles[1].number, '+251911223344');
 
   // Verify store actions and UI controls for add/edit/delete and Primary/Secondary switching
-  const ctx = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  const ctx = readStoreSource();
   assert.match(ctx, /addContactPhoneNumber/);
   assert.match(ctx, /updateContactPhoneNumber/);
   assert.match(ctx, /setPrimaryContactPhone/);
@@ -2186,7 +2205,7 @@ test('Career incoming message notifications wire global listener, pop toast, And
   assert.match(appSrc, /category: 'career'/);
   assert.match(appSrc, /setPendingCareerChatPeer/);
 
-  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  const ctxSrc = readStoreSource();
   assert.match(ctxSrc, /openCareerChatPeer/);
   assert.match(ctxSrc, /event\.category === 'career'/);
   assert.match(ctxSrc, /activeCareerChatPeerUid/);
@@ -2256,7 +2275,7 @@ test('Schedule Reminder delivery keys isolate snoozed timestamps and validate fu
   );
   assert.match(pluginKt, /keepDisplayed/);
 
-  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  const ctxSrc = readStoreSource();
   assert.match(ctxSrc, /for \(const item of needsDelivery\)/);
   assert.match(ctxSrc, /keepDisplayed: true/);
   assert.match(ctxSrc, /kind: 'schedule-reminder'/);
@@ -2389,7 +2408,7 @@ test('Wishes & Alerts uses Focused 3-tab layout, opens fast with deferred tabs, 
   const typesSrc = fs.readFileSync(path.join(ROOT, 'src/types/call.ts'), 'utf8');
   assert.doesNotMatch(typesSrc, /WishesAlertsLayout/);
 
-  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  const ctxSrc = readStoreSource();
   assert.doesNotMatch(ctxSrc, /WISHES_ALERTS_LAYOUT_KEY/);
   assert.doesNotMatch(ctxSrc, /setWishesAlertsLayout/);
 
@@ -2917,7 +2936,7 @@ test('Telegram bot deep-link login challenge, confirmation guard, token signing,
   assert.equal(expiredStatus.status, 'expired');
 
   // 8. Client wiring & strict Firebase Rules integrity
-  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  const ctxSrc = readStoreSource();
   assert.match(ctxSrc, /providerId:\s*'telegram'/);
   assert.match(ctxSrc, /mergeTelegramWorkspaceIntoGoogleUid/);
   assert.match(ctxSrc, /connectGoogleFromTelegram/);
@@ -3415,7 +3434,7 @@ test('native Google Sign-In guards against stale google-services.json project mi
   assert.match(pluginSrc, /extractOAuthProjectNumber/);
   assert.match(pluginSrc, /gsProject == explicitProject/);
 
-  const ctxSrc = fs.readFileSync(path.join(ROOT, 'src/store/CallsContext.tsx'), 'utf8');
+  const ctxSrc = readStoreSource();
   assert.match(ctxSrc, /Google Sign-In project mismatch/);
   assert.match(ctxSrc, /isStaticOnlyClient\(\) && !getConfiguredApiBaseUrl\(\)/);
 

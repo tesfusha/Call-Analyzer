@@ -21,8 +21,9 @@ import {
   filterCallsForInsightsRange,
   type InsightsRangeKey,
 } from '@/src/preview/v106/TrendChartV106';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useSettings, useCallsData } from '@/src/store/callsSlices';
 const RANGES: Array<{ key: InsightsRangeKey; label: string }> = [
   { key: '7d', label: '7D' },
   { key: '14d', label: '14D' },
@@ -36,7 +37,8 @@ export function InsightsViewV106({
 }: {
   onSelectContact: (number: string) => void;
 }) {
-  const { calls, tariffs, simLabels, voiceBundles } = useCalls();
+  const { tariffs, simLabels, voiceBundles } = useSettings();
+  const { calls } = useCallsData();
   const [range, setRange] = useState<InsightsRangeKey>('30d');
   const [callerSort, setCallerSort] = useState<'duration' | 'count'>('duration');
   const [ussdOpen, setUssdOpen] = useState(false);

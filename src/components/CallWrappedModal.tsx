@@ -26,8 +26,9 @@ import {
 } from '@/src/lib/milestoneShare';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useNotice, useSettings, useCallsData, useContacts, useEngagement } from '@/src/store/callsSlices';
 export function CallWrappedModal({
   open,
   onClose,
@@ -35,7 +36,11 @@ export function CallWrappedModal({
   open: boolean;
   onClose: () => void;
 }) {
-  const { calls, contacts, effectiveStreaks, calendarPrefs, showNotice } = useCalls();
+  const { showNotice } = useNotice();
+  const { calendarPrefs } = useSettings();
+  const { calls } = useCallsData();
+  const { contacts } = useContacts();
+  const { effectiveStreaks } = useEngagement();
   useLockBodyScroll(open);
   const prefersReducedMotion = useReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

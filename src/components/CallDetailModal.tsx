@@ -27,9 +27,10 @@ import {
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type { CallPatch, CallRecord } from '@/src/types/call';
 
+import { useNotice, useAuth, useSettings, useCallsData, useContacts } from '@/src/store/callsSlices';
 type CallModalCategory = 'details' | 'schedule';
 
 export function CallDetailModal({
@@ -52,15 +53,11 @@ export function CallDetailModal({
   onCallBack: () => void;
   onOpenContact: (number: string) => void;
 }) {
-  const {
-    contacts, isGuest, openAuthPrompt,
-    tariffs,
-    simLabels,
-    availableTags,
-    addCustomTag,
-    scheduleCall,
-    showNotice,
-  } = useCalls();
+  const { showNotice } = useNotice();
+  const { isGuest, openAuthPrompt } = useAuth();
+  const { tariffs, simLabels } = useSettings();
+  const { availableTags, addCustomTag, scheduleCall } = useCallsData();
+  const { contacts } = useContacts();
   useLockBodyScroll(Boolean(call));
   const prefersReducedMotion = useReducedMotion();
   const bodyScrollRef = useRef<HTMLDivElement>(null);

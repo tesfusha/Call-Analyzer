@@ -1,22 +1,23 @@
 import { useEffect } from 'react';
-import { useCalls } from '@/src/store/CallsContext';
+
 import {
   isNativeCapacitor,
   openExactAlarmSettings,
 } from '@/src/lib/capacitor';
 import { getContactKey } from '@/src/lib/contacts';
 
+import { useI18n, useCallsData, useAlerts } from '@/src/store/callsSlices';
 export function ReminderStatus({ number, compact }: { number?: string; compact?: boolean }) {
+  const { uiLang } = useI18n();
+  const { scheduledCalls } = useCallsData();
   const {
     nativeAlarmReliability: status,
     refreshNativeAlarmReliability,
     notificationsEnabled,
     alertTypePrefs,
     mutedAlertKeys,
-    scheduledCalls,
-    uiLang,
     requestAlertPermissions,
-  } = useCalls();
+  } = useAlerts();
   const am = uiLang === 'am';
   const native = isNativeCapacitor();
   useEffect(() => {

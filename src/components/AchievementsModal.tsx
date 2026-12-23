@@ -42,9 +42,10 @@ import { buildContactMilestoneShareRecord } from '@/src/lib/milestoneShare';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type { ContactMilestoneRecord } from '@/src/types/call';
 
+import { useNotice, useSettings, useEngagement, useAlerts } from '@/src/store/callsSlices';
 function BadgeIcon({
   icon,
   earned,
@@ -82,6 +83,8 @@ export function AchievementsModal({
     onBack: onClose,
   });
   const prefersReducedMotion = useReducedMotion();
+  const { showNotice } = useNotice();
+  const { calendarPrefs, reminderPrefs } = useSettings();
   const {
     effectiveStreaks,
     score,
@@ -90,11 +93,8 @@ export function AchievementsModal({
     topContactStatuses,
     contactMilestones,
     rebuildScore,
-    calendarPrefs,
-    reminderPrefs,
-    alertTypePrefs,
-    showNotice,
-  } = useCalls();
+  } = useEngagement();
+  const { alertTypePrefs } = useAlerts();
 
 const INITIAL_LIST_LIMIT = 8;
 const LIST_PAGE_STEP = 12;

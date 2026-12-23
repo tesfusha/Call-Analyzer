@@ -17,8 +17,9 @@ import { InlineSettingRow } from '@/src/components/InlineSettingRow';
 import { SegmentedPillGroup } from '@/src/components/SegmentedPillGroup';
 import { isHapticsEnabled, setHapticsEnabledStorage, triggerHaptic } from '@/src/lib/haptics';
 import { isUiSoundsEnabled, playUiSound, setUiSoundsEnabledStorage } from '@/src/lib/uiSounds';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useNotice, useAppearance } from '@/src/store/callsSlices';
 export type AppearanceSubTab = 'look' | 'layout';
 
 const FONT_STYLE_OPTIONS = [
@@ -137,6 +138,7 @@ const BOTTOM_NAV_OPTIONS = [
 ] as const;
 
 export function AppearanceCompactPanel() {
+  const { showNotice } = useNotice();
   const {
     theme,
     themePreference,
@@ -156,8 +158,7 @@ export function AppearanceCompactPanel() {
     setBottomNavStyle,
     bottomNavShowLabels,
     setBottomNavShowLabels,
-    showNotice,
-  } = useCalls();
+  } = useAppearance();
 
   const [activeSubTab, setActiveSubTab] = useState<AppearanceSubTab>('look');
   const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(() => isHapticsEnabled());

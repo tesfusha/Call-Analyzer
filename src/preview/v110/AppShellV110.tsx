@@ -23,9 +23,10 @@ import { firstGraphemes } from '@/src/lib/format';
 import { InsightsViewV106 } from '@/src/preview/v106/InsightsViewV106';
 import { PeopleViewV106 } from '@/src/preview/v106/PeopleViewV106';
 import { CallsCraftV110 } from '@/src/preview/v110/CallsCraftV110';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type { CallRecord } from '@/src/types/call';
 
+import { useAppearance, useAuth, useSecurity, useBroadcasts } from '@/src/store/callsSlices';
 type V110Tab = 'calls' | 'people' | 'insights' | 'calendar' | 'settings' | 'admin';
 
 const BASE_TABS: Array<{ key: V110Tab; label: string; icon: typeof Phone; shortcut: string }> = [
@@ -64,14 +65,8 @@ export function AppShellV110({
   onOpenAndroidSetup: () => void;
   onCheckForUpdates: () => Promise<void>;
 }) {
+  const { theme, themePreference, setThemeMode, toggleTheme } = useAppearance();
   const {
-    theme,
-    themePreference,
-    setThemeMode,
-    toggleTheme,
-    pinEnabled,
-    biometricUnlockEnabled,
-    lockApp,
     authUser,
     cachedSession,
     isGuest,
@@ -80,8 +75,9 @@ export function AppShellV110({
     openAuthPrompt,
     exitGuestMode,
     isAdmin,
-    pendingAdminChatThreadUid,
-  } = useCalls();
+  } = useAuth();
+  const { pinEnabled, biometricUnlockEnabled, lockApp } = useSecurity();
+  const { pendingAdminChatThreadUid } = useBroadcasts();
 
   const activeAccount =
     authUser ?? (cachedSession?.emailVerified ? cachedSession : null);

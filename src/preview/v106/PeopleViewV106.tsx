@@ -6,8 +6,9 @@ import { formatDuration } from '@/src/lib/format';
 import { quietContacts, quietMessage } from '@/src/lib/reminders';
 import { formatDisplayNameOrPhone } from '@/src/lib/security';
 import { contactStats } from '@/src/lib/stats';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useSettings, useCallsData, useContacts } from '@/src/store/callsSlices';
 type PeopleSegment = 'all' | 'vip' | 'quiet' | 'birthdays';
 
 export function PeopleViewV106({
@@ -17,7 +18,9 @@ export function PeopleViewV106({
   onSelectContact: (number: string) => void;
   onCallBack: (number: string) => void;
 }) {
-  const { calls, contacts: savedProfiles, favorites, toggleFavorite, reminderPrefs } = useCalls();
+  const { reminderPrefs } = useSettings();
+  const { calls, favorites, toggleFavorite } = useCallsData();
+  const { contacts: savedProfiles } = useContacts();
   const [segment, setSegment] = useState<PeopleSegment>('all');
   const [query, setQuery] = useState('');
 

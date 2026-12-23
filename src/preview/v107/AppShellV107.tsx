@@ -32,9 +32,10 @@ import {
   type BusinessStateSnapshot,
   type CrmContactMeta,
 } from '@/src/preview/v107/businessStore';
-import { useCalls } from '@/src/store/CallsContext';
+
 import type { CallRecord } from '@/src/types/call';
 
+import { useNotice, useAppearance, useAuth, useSecurity, useBroadcasts } from '@/src/store/callsSlices';
 type V107Tab = 'overview' | 'leads' | 'pipeline' | 'calls' | 'setup' | 'calendar' | 'admin';
 
 const MOBILE_TABS: Array<{ key: V107Tab; label: string; icon: typeof BarChart3 }> = [
@@ -70,14 +71,9 @@ export function AppShellV107({
   onOpenAndroidSetup: () => void;
   onCheckForUpdates: () => Promise<void>;
 }) {
+  const { showNotice } = useNotice();
+  const { theme, themePreference, setThemeMode, toggleTheme } = useAppearance();
   const {
-    theme,
-    themePreference,
-    setThemeMode,
-    toggleTheme,
-    pinEnabled,
-    biometricUnlockEnabled,
-    lockApp,
     authUser,
     cachedSession,
     isGuest,
@@ -86,9 +82,9 @@ export function AppShellV107({
     openAuthPrompt,
     exitGuestMode,
     isAdmin,
-    pendingAdminChatThreadUid,
-    showNotice,
-  } = useCalls();
+  } = useAuth();
+  const { pinEnabled, biometricUnlockEnabled, lockApp } = useSecurity();
+  const { pendingAdminChatThreadUid } = useBroadcasts();
 
   const activeAccount =
     authUser ?? (cachedSession?.emailVerified ? cachedSession : null);

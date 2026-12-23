@@ -27,8 +27,9 @@ import {
 } from '@/src/lib/capacitor';
 import { useBackHandler } from '@/src/lib/backNavigation';
 import { useLockBodyScroll } from '@/src/lib/useLockBodyScroll';
-import { useCalls } from '@/src/store/CallsContext';
 
+
+import { useAlerts } from '@/src/store/callsSlices';
 type SetupStep = 'permissions' | 'battery';
 type SimplePermState = 'granted' | 'denied' | 'prompt' | 'unsupported';
 
@@ -73,7 +74,7 @@ export function AndroidPermissionsModal({
     notificationPermission,
     requestAlertPermissions,
     refreshNativeAlarmReliability,
-  } = useCalls();
+  } = useAlerts();
 
   const [status, setStatus] = useState<NativeCallLogSyncPermissionStatus | null>(null);
   const [contactsPerm, setContactsPerm] = useState<SimplePermState>('prompt');
