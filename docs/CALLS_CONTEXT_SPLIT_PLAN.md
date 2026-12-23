@@ -129,6 +129,8 @@ Order: small leaf components first, then the modals (`RemindersModal` uses 36 fi
   10. Auth last, because everything keys off the uid
 - Bring `useEffect`s along with the state they write. An effect that reads several slices goes to the lowest slice it reads, or to the coordinator.
 
+> **Revised during implementation.** Separate providers above `CallsProvider` don't work here: slices write to each other, share one `stateRef`, and save to the cloud through functions inside the provider. Each slice is instead a hook in `src/store/slices/` that `CallsProvider` calls where the slice's code used to start, and `applySnapshotToState` stays the single hydration point. See the Phase 4 status in `docs/AGENT_INSTRUCTIONS.md` for what has moved and what the remaining slices need first.
+
 ### Phase 5: Clean up
 
 - Remove `useCalls()` once nothing calls it, or keep it as a thin deprecated wrapper for the preview lab.

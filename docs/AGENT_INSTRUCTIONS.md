@@ -154,7 +154,7 @@ Appearance and i18n live in device-scoped localStorage (keys at L301–311), not
 > | `workspaceMerge.ts` | `mergeTelegramWorkspaceIntoGoogleUid` |
 >
 > - All 35 moved blocks are identical to the original apart from an added `export`.
-> - The context API types (`ThemePreference`, `ImportCounts` and the rest) stayed in `CallsContext.tsx`; they move with their slices in Phase 4. The moved types (`AutoLockMinutes`, `CachedSessionMeta`, `CachedSessionProvider`, `LinkedTelegramMeta`) are re-exported from `CallsContext.tsx`.
+> - The context API types (`ThemePreference`, `ImportCounts` and the rest) stayed in `CallsContext.tsx`; they move with their slices in Phase 4 (the appearance types now live in `src/store/slices/appearance.ts` and are re-exported). The moved types (`AutoLockMinutes`, `CachedSessionMeta`, `CachedSessionProvider`, `LinkedTelegramMeta`) are re-exported from `CallsContext.tsx`.
 > - The Phase 0 tests now import the new modules directly, and the test-only `__callsContextTesting` export is gone.
 > - One source-text check in `tests/app.test.ts` (the Telegram / Connect Google test) now reads `CallsContext.tsx` plus `src/store/persistence/*.ts`. Other source-text checks in that file still read `CallsContext.tsx` alone. When a later phase moves code they look for, point them at the files that now hold it; don't delete them.
 
@@ -241,6 +241,47 @@ Appearance and i18n live in device-scoped localStorage (keys at L301–311), not
 - Move each `useEffect` along with the state it writes. An effect that reads several slices goes to the lowest one it reads, or to the coordinator.
 - Add a test that mounts the providers over a pre-filled fake IndexedDB and asserts **nothing is overwritten before hydration**.
 - Done when that test passes and the manual checks below pass.
+
+> **Status: in progress. 4 of 10 slices done, with the design revised.**
+>
+> **Why the design changed.** The plan assumed each slice could become its own provider above `CallsProvider`, with a `HydrationProvider` coordinating them. The code doesn't allow that:
+> - Slices write to each other. For example, `setUiLang` also rewrites `calendarPrefs`.
+> - Their setters save to the cloud through `persistWorkspaceToCloud` and `ensureWorkspaceReady`, which live inside the provider.
+> - About 210 places read or write one shared `stateRef` snapshot.
+> - The cloud profile listener and backup import set appearance values directly.
+>
+> A provider above `CallsProvider` can't call functions that live inside it.
+>
+> **The pattern used instead.** Each slice is a hook in `src/store/slices/` that `CallsProvider` calls where the slice's code used to start:
+> - The hook owns the slice's state, device-storage effects and the setters that need nothing else from the provider.
+> - It returns the values, plus the raw setters and refs that the remaining provider code still needs.
+> - Setters that save to the cloud or touch other slices stay in the provider and call those raw setters.
+> - Because the hook is called at the same position, hook and effect order is unchanged.
+> - `applySnapshotToState` in the provider remains the single hydration point, so loading stays atomic without a separate coordinator, and saves stay gated on `hydratedUid` as before.
+>
+> | Slice | Module | What stayed in the provider |
+> |---|---|---|
+> | Appearance | `slices/appearance.ts` (`useAppearanceState`) | `setThemeMode`, `toggleTheme` (cloud save), the profile listener and backup import (they set the theme and font through the raw setters) |
+> | I18n | `slices/i18n.ts` (`useI18nState`) | `setUiLang` (also updates `calendarPrefs`, saves to the cloud, shows a notice) |
+> | Notice | `slices/notice.ts` (`useNoticeState`) | the `pushPopNotificationRef` assignment |
+> | Admin | `slices/admin.ts` (`useAdminRegistryActions`, `useAdminBroadcastActions`) | the user-facing broadcast feed (`activeBroadcasts`, `parseBroadcastDoc`, `refreshActiveBroadcasts`), passed in |
+>
+> - Every move was checked by script to be verbatim. The one changed line is in the system dark-mode listener, which now updates `stateRef` through an `onSystemThemeResolved` callback.
+> - Checked in Chromium against the Phase 3 build, with identical results:
+>   - appearance: system dark mode, Light, Dark, font size and family, layout options, reload;
+>   - language: switching on the landing page and in Settings, `<html lang>`, the saved value, reload;
+>   - toast timing.
+>
+>   The admin actions need an admin account, so they were checked by type check and the verbatim comparison only.
+> - `tests/app.test.ts` now reads the store through `readStoreSource()` (the provider plus `src/store/persistence/` and `src/store/slices/`), so "must not contain" checks cover every store file.
+> - `CallsContext.tsx` is now 10,397 lines (11,066 before Phase 4).
+>
+> **Before the remaining slices** (security, settings, alerts, engagement, contacts, calls and sync, auth): these hold per-user data loaded from IndexedDB. Add the hydration guard test above first. The repo has no DOM test tooling, and the provider starts Firebase Auth and Firestore listeners when it mounts. So the test needs:
+> - a DOM library such as `happy-dom` or `jsdom`;
+> - stand-ins for `@/src/lib/firebase`, `firebase/auth`, `firebase/firestore` and the Capacitor bridge;
+> - the existing `fake-indexeddb` shim.
+>
+> Signed-in and Android flows can't be exercised in a browser without a real account, so check those slices by hand on a device too.
 
 **Phase 5: Clean up**
 - Remove `useCalls()`, or keep it as a deprecated wrapper used only by `src/preview/*`.
