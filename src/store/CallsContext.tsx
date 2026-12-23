@@ -92,9 +92,7 @@ import {
 } from '@/src/lib/capacitor';
 import { buildHomeWidgetSnapshot } from '@/src/lib/homeWidget';
 import {
-  loadUiLang,
   saveUiLang,
-  translateUi,
   uiLangToCalendarLang,
   type UiLang,
   type UiStringKey,
@@ -216,6 +214,7 @@ import {
   type ThemeMode,
   type ThemePreference,
 } from '@/src/store/slices/appearance';
+import { useI18nState } from '@/src/store/slices/i18n';
 import {
   DEFAULT_ALERT_TYPE_PREFS,
   DEFAULT_CALENDAR_PREFS,
@@ -812,7 +811,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const [calendarPrefs, setCalendarPrefsState] = useState<CalendarPrefs>({
     ...DEFAULT_CALENDAR_PREFS,
   });
-  const [uiLang, setUiLangState] = useState<UiLang>(() => loadUiLang());
+  const { uiLang, setUiLangState, t } = useI18nState();
   const [reminderPrefs, setReminderPrefsState] = useState<ReminderPrefs>({
     ...DEFAULT_REMINDER_PREFS,
   });
@@ -9351,17 +9350,6 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     },
     [ensureWorkspaceReady, getActiveVerifiedUid, persistWorkspaceToCloud, showNotice],
   );
-
-  const t = useCallback(
-    (key: UiStringKey, vars?: Record<string, string | number>) =>
-      translateUi(uiLang, key, vars),
-    [uiLang],
-  );
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.documentElement.lang = uiLang === 'am' ? 'am' : 'en';
-  }, [uiLang]);
 
   const setReminderPrefs = useCallback(
     (next: ReminderPrefs) => {
