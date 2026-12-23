@@ -242,7 +242,7 @@ Appearance and i18n live in device-scoped localStorage (keys at L301–311), not
 - Add a test that mounts the providers over a pre-filled fake IndexedDB and asserts **nothing is overwritten before hydration**.
 - Done when that test passes and the manual checks below pass.
 
-> **Status: in progress. 4 of 10 slices done, with the design revised.**
+> **Status: 5 slices moved and the hydration guard test added. The remaining slices are not worth moving mechanically (see below).**
 >
 > **Why the design changed.** The plan assumed each slice could become its own provider above `CallsProvider`, with a `HydrationProvider` coordinating them. The code doesn't allow that:
 > - Slices write to each other. For example, `setUiLang` also rewrites `calendarPrefs`.
@@ -265,6 +265,7 @@ Appearance and i18n live in device-scoped localStorage (keys at L301–311), not
 > | I18n | `slices/i18n.ts` (`useI18nState`) | `setUiLang` (also updates `calendarPrefs`, saves to the cloud, shows a notice) |
 > | Notice | `slices/notice.ts` (`useNoticeState`) | the `pushPopNotificationRef` assignment |
 > | Admin | `slices/admin.ts` (`useAdminRegistryActions`, `useAdminBroadcastActions`) | the user-facing broadcast feed (`activeBroadcasts`, `parseBroadcastDoc`, `refreshActiveBroadcasts`), passed in |
+> | Contacts | `slices/contacts.ts` (`useContactActions`) | the contacts state (loading, phone sync and imports also set it); merging also rewrites calls, favorites and scheduled calls, so those setters are passed in |
 >
 > - Every move was checked by script to be verbatim. The one changed line is in the system dark-mode listener, which now updates `stateRef` through an `onSystemThemeResolved` callback.
 > - Checked in Chromium against the Phase 3 build, with identical results:
@@ -274,14 +275,36 @@ Appearance and i18n live in device-scoped localStorage (keys at L301–311), not
 >
 >   The admin actions need an admin account, so they were checked by type check and the verbatim comparison only.
 > - `tests/app.test.ts` now reads the store through `readStoreSource()` (the provider plus `src/store/persistence/` and `src/store/slices/`), so "must not contain" checks cover every store file.
-> - `CallsContext.tsx` is now 10,397 lines (11,066 before Phase 4).
+> - `CallsContext.tsx` is now 9,945 lines (11,066 before Phase 4).
+> - The contact actions were also checked under the hydration harness as a signed-in user: create, add number, update number, make primary, look up, merge and remove give identical state and stored data on the old and new code.
 >
-> **Before the remaining slices** (security, settings, alerts, engagement, contacts, calls and sync, auth): these hold per-user data loaded from IndexedDB. Add the hydration guard test above first. The repo has no DOM test tooling, and the provider starts Firebase Auth and Firestore listeners when it mounts. So the test needs:
-> - a DOM library such as `happy-dom` or `jsdom`;
-> - stand-ins for `@/src/lib/firebase`, `firebase/auth`, `firebase/firestore` and the Capacitor bridge;
-> - the existing `fake-indexeddb` shim.
+> **Hydration guard test: done.** `tests/callsProviderHydration.test.ts` mounts the real `CallsProvider` under happy-dom over a fake IndexedDB that already holds a signed-in user's data, on the offline/lie-fi boot path (a verified cached session loads before Firebase Auth answers).
+> - `tests/helpers/firebaseStubs/` points `firebase/app`, `firebase/auth` and `firebase/firestore` at offline stand-ins through a Node resolve hook that only this test file registers. Auth never reports a user, Firestore reads fail as offline, and `fetch` always fails, so the test never touches the network.
+> - It records every IndexedDB write and asserts:
+>   - every seeded slice reaches state;
+>   - nothing writes the user's records before their data has loaded;
+>   - no write replaces seeded data, and stored data is unchanged afterwards.
+> - A second test checks that contact edits made after loading are saved for that user.
+> - Checked against three regressions, each caught: a save effect that skips the `hydratedUid` gate, loading that skips favorites, and loading that skips tariffs.
+> - To cover a new slice, seed its keys with values built from `src/store/defaults.ts` and assert they reach state. Don't seed keys that change on their own after loading (streaks, points, reconnect progress); the early-write check still covers them.
 >
-> Signed-in and Android flows can't be exercised in a browser without a real account, so check those slices by hand on a device too.
+> **Why the remaining slices were not moved.** Their actions are tied into the rest of the provider. Moving each as a hook means passing in this many provider values (counted by script over the slice's actions):
+>
+> | Slice | Actions | Lines | Provider values a hook would need |
+> |---|---|---|---|
+> | Security | 12 | 426 | 23 (includes sign-in state; `signInWithBiometric` is really auth) |
+> | Settings | 10 | 291 | 25 |
+> | Alerts | 13 | 192 | 19 |
+> | Engagement | 14 | 273 | 29 |
+> | Sync | 7 | 193 | 25 |
+> | Calls data | 23 | 954 | 82 |
+> | Auth | 22 | 1,046 | 63 |
+>
+> A hook taking 20 to 80 arguments is harder to read than the code as it stands, and moving only the `useState` lines would leave the state's setters spread across the provider. The real fix is a different refactor:
+> - pull the cloud workspace writes (`persistWorkspaceToCloud`, `ensureWorkspaceReady`) and the shared `stateRef` behind one small "workspace" module;
+> - then split the auth bootstrap (sign-in, sign-out and the cached-session boot) from the data slices.
+>
+> That changes behavior-critical sign-in and sync code. Do it only with a test account for real signed-in and Android checks, and run the hydration guard after every step.
 
 **Phase 5: Clean up**
 - Remove `useCalls()`, or keep it as a deprecated wrapper used only by `src/preview/*`.
