@@ -230,3 +230,74 @@ test('offline boot loads the stored user data before anything writes it', async 
     });
   }
 });
+
+test('contact edits made after loading are saved for that user', async () => {
+  const uid = 'hydration-guard-contacts';
+  loaded = false;
+  latest = null;
+  expectedCallCount = 2;
+  await idbSetScopedBatch(uid, [
+    {
+      key: 'calls',
+      value: [
+        makeCall(),
+        makeCall({ id: 'call-2', number: '+251922334455', name: 'Kebede', timestamp: Date.UTC(2026, 5, 3) }),
+      ],
+    },
+    { key: 'contacts', value: { '0911223344': makeContact() } },
+  ]);
+  writeCachedSessionMeta({
+    uid,
+    displayName: 'Abebe',
+    email: 'abebe@example.com',
+    photoURL: null,
+    emailVerified: true,
+    providerId: 'password',
+    projectId: firebaseConfig.projectId,
+  });
+
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  // Calls and contacts are saved 180 ms after the last change.
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+  try {
+    await act(async () => {
+      root.render(React.createElement(CallsProvider, null, React.createElement(Probe)));
+    });
+    await waitFor(() => loaded, 'stored calls to load');
+    await settle();
+
+    await act(async () => {
+      latest!.upsertContactProfile(
+        makeContact({ key: '0922334455', number: '+251922334455', name: 'Kebede', tag: 'Work' }),
+      );
+    });
+    await settle();
+    let stored = await idbGetAllScopedForUser(uid);
+    assert.deepEqual(Object.keys(stored.contacts as object).sort(), ['0911223344', '0922334455']);
+
+    await act(async () => {
+      latest!.mergeContacts('+251922334455', '+251911223344', 'Selam');
+    });
+    await settle();
+    stored = await idbGetAllScopedForUser(uid);
+    const storedCalls = stored.calls as CallRecord[];
+    assert.equal(storedCalls.find((c) => c.id === 'call-2')?.number, '+251911223344');
+
+    await act(async () => {
+      latest!.removeContactProfile('0922334455');
+    });
+    await settle();
+    stored = await idbGetAllScopedForUser(uid);
+    assert.deepEqual(Object.keys(stored.contacts as object), ['0911223344']);
+    assert.deepEqual(Object.keys(latest!.contacts), ['0911223344']);
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+  }
+});
