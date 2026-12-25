@@ -146,7 +146,6 @@ import {
   signInWithGooglePopupSync,
 } from '@/src/lib/firebase';
 import {
-  buildCallDedupKey,
   buildSampleCalls,
   mergeCallWithoutOverwrite,
   type ParsedImportPackage,
@@ -190,13 +189,31 @@ import {
 import { APP_CONTACT_EMAIL, APP_VERSION_NAME, GUIDE_SEEN_KEY, WHATS_NEW_SEEN_KEY } from '@/src/lib/appInfo';
 import { buildAdmin2DemoShowcase, isDemoRecordingAccountEmail } from '@/src/lib/demoShowcase';
 import {
+  CLOUD_CALLS_CHANGED,
   clearCloudCallLogBatches,
   computeCallsSyncFingerprint,
+  hasCloudCallBatchCache,
+  pullCallDeletionEntries,
   pullCallLogsFromCloud,
+  pushCallDeletionEntries,
   pushCallLogsToCloud,
   resetCloudCallBatchCache,
   type CloudCallSyncProgress,
 } from '@/src/lib/callLogCloudSync';
+import {
+  buildCloudCallSet,
+  callDeletionKey,
+  createCallIndex,
+  emptyCallDeletions,
+  mergeCallDeletionEntries,
+  mergeCallFromCloud,
+  sameDeletionEntries,
+  sanitizeCallDeletions,
+  splitCloudCalls,
+  withoutDeletedCalls,
+  type CallDeletions,
+} from '@/src/lib/callLogMerge';
+import { deleteUserCloudData } from '@/src/lib/accountDeletion';
 import { fetchFirestoreReleaseConfig, isSafeHttpsUrl } from '@/src/lib/updateChecker';
 import {
   getConfiguredApiBaseUrl,
@@ -899,7 +916,14 @@ type CallsContextValue = {
   callLogCloudSyncProgress: CloudCallSyncProgress | null;
   lastCallLogCloudSyncAt: number | null;
   setCallLogSyncEnabled: (enabled: boolean) => Promise<void>;
-  syncCallLogsWithCloud: (options?: { silent?: boolean; forcePush?: boolean }) => Promise<void>;
+  syncCallLogsWithCloud: (options?: {
+    silent?: boolean;
+    forcePush?: boolean;
+    /** Read the cloud again even if it was read a moment ago. */
+    refresh?: boolean;
+    /** Started by a change on this device, so only the changed part is sent. */
+    localChange?: boolean;
+  }) => Promise<void>;
   clearCloudCallLogs: () => Promise<void>;
   canSyncPhoneCalls: boolean;
   includeHiddenCallNumbers: boolean;
@@ -1077,6 +1101,9 @@ async function clearUserScopedStorage(uid: string): Promise<void> {
 export type AutoLockMinutes = 0 | 1 | 5 | 15;
 
 const DEFAULT_AUTO_LOCK_MINUTES: AutoLockMinutes = 5;
+
+/** How long a full read of the cloud call copy is trusted when the app is just reopened. */
+const CLOUD_CALLS_REFRESH_MS = 10 * 60_000;
 
 function sanitizeAutoLockMinutes(raw: unknown): AutoLockMinutes {
   if (raw === 0 || raw === 1 || raw === 5 || raw === 15) return raw;
@@ -1404,25 +1431,19 @@ async function mergeTelegramWorkspaceIntoGoogleUid(
   const tgt = targetData.snapshot;
 
   const mergedCalls = [...tgt.calls];
-  const byId = new Map<string, number>();
-  const byDedup = new Map<string, number>();
-  mergedCalls.forEach((c, idx) => {
-    byId.set(c.id, idx);
-    byDedup.set(buildCallDedupKey(c), idx);
-  });
+  const index = createCallIndex(mergedCalls);
   let callsAdded = 0;
   src.calls.forEach((rawSrc) => {
     const rec = healCallRecord(rawSrc);
-    const dedup = buildCallDedupKey(rec);
-    const matchIdx = byId.get(rec.id) ?? byDedup.get(dedup);
+    const matchIdx = index.find(rec);
     if (matchIdx !== undefined) {
       const { merged, changed } = mergeCallWithoutOverwrite(mergedCalls[matchIdx], rec);
       if (changed) mergedCalls[matchIdx] = merged;
     } else {
       const nextIdx = mergedCalls.length;
-      mergedCalls.push(rec);
-      byId.set(rec.id, nextIdx);
-      byDedup.set(dedup, nextIdx);
+      const uniqueRec = index.withFreeId(rec);
+      mergedCalls.push(uniqueRec);
+      index.add(uniqueRec, nextIdx);
       callsAdded += 1;
     }
   });
@@ -1879,6 +1900,39 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const [lastCallLogCloudSyncAt, setLastCallLogCloudSyncAt] = useState<number | null>(null);
   const lastPushedCallsFingerprintRef = useRef<string>('');
   const callLogCloudSyncingRef = useRef<boolean>(false);
+  const lastCloudCallsPullAtRef = useRef<number>(0);
+  const cloudOnlyCallsRef = useRef<CallRecord[]>([]);
+  const lastSyncedDeletionEntriesRef = useRef<Record<string, number>>({});
+  const accountDeletingRef = useRef<boolean>(false);
+  const callDeletionsRef = useRef<{ uid: string; value: CallDeletions } | null>(null);
+
+  const loadCallDeletions = useCallback(async (uid: string): Promise<CallDeletions> => {
+    if (callDeletionsRef.current?.uid !== uid) {
+      const stored = sanitizeCallDeletions(await idbGetScoped<unknown>(uid, 'callDeletions'));
+      if (callDeletionsRef.current?.uid !== uid) callDeletionsRef.current = { uid, value: stored };
+    }
+    return callDeletionsRef.current.value;
+  }, []);
+
+  const updateCallDeletions = useCallback(
+    async (uid: string, change: (current: CallDeletions) => CallDeletions): Promise<CallDeletions> => {
+      await loadCallDeletions(uid);
+      const next = change(callDeletionsRef.current?.value ?? emptyCallDeletions());
+      callDeletionsRef.current = { uid, value: next };
+      await idbSetScoped(uid, 'callDeletions', next);
+      return next;
+    },
+    [loadCallDeletions],
+  );
+
+  const resetCloudCallSession = useCallback(() => {
+    resetCloudCallBatchCache();
+    lastPushedCallsFingerprintRef.current = '';
+    lastCloudCallsPullAtRef.current = 0;
+    cloudOnlyCallsRef.current = [];
+    lastSyncedDeletionEntriesRef.current = {};
+    callDeletionsRef.current = null;
+  }, []);
   const [notificationPermission, setNotificationPermission] =
     useState<NotificationPermissionStatus>('prompt');
   const [nativeAlarmReliability, setNativeAlarmReliability] = useState<NativeAlarmReliabilityStatus>(
@@ -5545,8 +5599,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         Boolean(biometricStatusRef.current?.hasSavedLogin) &&
         biometricStatusRef.current?.savedProvider === 'google';
       lastPasswordCredRef.current = null;
-      lastPushedCallsFingerprintRef.current = '';
-      resetCloudCallBatchCache();
+      resetCloudCallSession();
       setCallLogCloudSyncProgress(null);
       if (isNativeCapacitor()) await updateBackgroundAlerts(null).catch(console.error);
       preHydratedRef.current = null;
@@ -5596,13 +5649,14 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     } catch {
       showNotice('Could not sign out right now.');
     }
-  }, [applySnapshotToState, setCachedSession, showNotice]);
+  }, [applySnapshotToState, resetCloudCallSession, setCachedSession, showNotice]);
 
   const deleteAllLocalData = useCallback(async () => {
     const uid = requireLocalAccountUid();
     if (!uid) return;
     try {
       await clearUserScopedStorage(uid);
+      resetCloudCallSession();
       dailyAlertCacheRef.current = null;
       setSessionNewCallIdsList([]);
       setPinLockoutUntil(0);
@@ -5611,7 +5665,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     } catch {
       showNotice('Could not delete local data right now.', 'warning');
     }
-  }, [applySnapshotToState, requireLocalAccountUid, showNotice]);
+  }, [applySnapshotToState, requireLocalAccountUid, resetCloudCallSession, showNotice]);
 
   const syncNow = useCallback(
     async (options?: { silent?: boolean }): Promise<boolean> => {
@@ -7291,11 +7345,20 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       const uid = user.uid;
       try {
-        // Delete user's minimal cloud profile & registry docs (permitted for owner in firestore.rules)
-        await Promise.allSettled([
-          deleteDoc(doc(db, 'users', uid)),
-          deleteDoc(doc(db, 'userRegistry', uid)),
-        ]);
+        // Stop background uploads, then remove everything this user stored in the cloud.
+        // Nothing on the phone is touched if this fails, so the user can simply try again.
+        accountDeletingRef.current = true;
+        for (let i = 0; i < 100 && callLogCloudSyncingRef.current; i += 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 100));
+        }
+        try {
+          await deleteUserCloudData(uid);
+        } catch {
+          const msg =
+            'Could not remove your cloud data, so nothing was deleted. Check your internet and try again.';
+          showNotice(msg, 'warning');
+          return { ok: false, error: msg };
+        }
 
         // Clear native biometric settings & saved login for this UID
         if (hasNativeBiometricPlugin()) {
@@ -7311,6 +7374,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
         // Clear all local IndexedDB & localStorage data for this user
         await clearUserScopedStorage(uid);
+        resetCloudCallSession();
         clearLegacyUnscopedKeys();
 
         // Delete Firebase Auth account
@@ -7357,31 +7421,53 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         );
         showNotice(msg, 'warning');
         return { ok: false, error: msg };
+      } finally {
+        accountDeletingRef.current = false;
       }
     },
-    [applySnapshotToState, refreshBiometricStatus, setCachedSession, showNotice, verifyIdentityForPinReset],
+    [
+      applySnapshotToState,
+      refreshBiometricStatus,
+      resetCloudCallSession,
+      setCachedSession,
+      showNotice,
+      verifyIdentityForPinReset,
+    ],
   );
 
   // Internal addCall workhorse used by both native Android sync and file/backup imports.
   // Deduplicates by normalized number + timestamp + duration (and ID) and merges
   // empty local tag/note/name/sim fields without overwriting non-empty local values.
   const addCall = useCallback(
-    (input: CallRecord | CallRecord[]): ImportCounts => {
+    (input: CallRecord | CallRecord[], source: 'user' | 'phone' | 'cloud' = 'user'): ImportCounts => {
       const uid = requireLocalAccountUid(
         'Login or create an account to import your own call history.',
       );
       if (!uid) return { added: 0, duplicates: 0, merged: 0 };
 
-      const records = Array.isArray(input) ? input : [input];
+      let records = Array.isArray(input) ? input : [input];
+      if (source === 'user') {
+        // Importing a file is a clear wish to have those calls, also ones deleted earlier.
+        const keys = records.map(callDeletionKey);
+        void updateCallDeletions(uid, (current) => {
+          const restored = keys.filter((key) => (current.entries[key] ?? 0) > 0);
+          if (restored.length === 0) return current;
+          const now = Date.now();
+          return {
+            ...current,
+            entries: mergeCallDeletionEntries(
+              current.entries,
+              Object.fromEntries(restored.map((key) => [key, -now])),
+            ),
+          };
+        });
+      } else if (callDeletionsRef.current?.uid === uid) {
+        records = withoutDeletedCalls(records, callDeletionsRef.current.value);
+      }
       if (records.length === 0) return { added: 0, duplicates: 0, merged: 0 };
 
       const nextCalls = [...stateRef.current.calls];
-      const indexById = new Map<string, number>();
-      const indexByDedup = new Map<string, number>();
-      nextCalls.forEach((c, idx) => {
-        indexById.set(c.id, idx);
-        indexByDedup.set(buildCallDedupKey(c), idx);
-      });
+      const callIndex = createCallIndex(nextCalls);
 
       const contactsMap = stateRef.current.contacts;
       const fresh: CallRecord[] = [];
@@ -7390,13 +7476,15 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       records.forEach((rawRec) => {
         const rec = healCallRecord(rawRec);
-        const dedupKey = buildCallDedupKey(rec);
-        const matchIdx = indexById.get(rec.id) ?? indexByDedup.get(dedupKey);
+        const matchIdx = callIndex.find(rec);
 
         if (matchIdx !== undefined) {
           dupCount += 1;
           const currentRec = nextCalls[matchIdx];
-          const { merged, changed } = mergeCallWithoutOverwrite(currentRec, rec);
+          const { merged, changed } =
+            source === 'cloud'
+              ? mergeCallFromCloud(currentRec, rec)
+              : mergeCallWithoutOverwrite(currentRec, rec);
           if (changed) {
             nextCalls[matchIdx] = merged;
             updatedExistingMap.set(merged.id, merged);
@@ -7405,16 +7493,17 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         }
 
         const contact = contactsMap[getContactKey(rec.number)];
-        const inheritedTag = rec.tag?.trim() || contact?.tag?.trim() || null;
+        const inheritedTag = rec.tag?.trim() || (rec.editedAt ? null : contact?.tag?.trim()) || null;
         const inheritedName =
           rec.name?.trim() ||
           (contact?.name?.trim() && contact.name.trim() !== contact.number
             ? contact.name.trim()
             : null);
+        const uniqueRec = callIndex.withFreeId(rec);
         const cleanRec: CallRecord =
           inheritedTag !== rec.tag || inheritedName !== rec.name
-            ? { ...rec, tag: inheritedTag, name: inheritedName }
-            : rec;
+            ? { ...uniqueRec, tag: inheritedTag, name: inheritedName }
+            : uniqueRec;
 
         if (cleanRec.tag) {
           addCustomTag(cleanRec.tag);
@@ -7422,8 +7511,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
         const insertIdx = nextCalls.length;
         nextCalls.push(cleanRec);
-        indexById.set(cleanRec.id, insertIdx);
-        indexByDedup.set(dedupKey, insertIdx);
+        callIndex.add(cleanRec, insertIdx);
         fresh.push(cleanRec);
       });
 
@@ -7441,7 +7529,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         addedIds: fresh.map((c) => c.id),
       };
     },
-    [addCustomTag, requireLocalAccountUid],
+    [addCustomTag, requireLocalAccountUid, updateCallDeletions],
   );
 
   const triggerLongGapAlertsForAdded = useCallback(
@@ -7747,6 +7835,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       const syncSuffix = 'nativeLastCallSync';
 
       try {
+        await loadCallDeletions(uid);
         if (hasNativeCallLogSyncPlugin()) {
           const perm = await getCallLogSyncPermissionStatus();
           if (perm && perm.callLog !== 'granted') {
@@ -7786,7 +7875,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           });
           let counts: ImportCounts = { added: 0, duplicates: 0, merged: 0 };
           if (result.calls.length > 0) {
-            counts = addCall(result.calls);
+            counts = addCall(result.calls, 'phone');
             if (result.maxCallId > 0) {
               await acknowledgeNativeSyncedCalls(result.maxCallId);
             }
@@ -7870,7 +7959,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           return;
         }
         const maxTs = fetched.reduce((acc, item) => Math.max(acc, item.timestamp), lastSince);
-        const counts = addCall(fetched);
+        const counts = addCall(fetched, 'phone');
         await idbSetScoped(uid, syncSuffix, maxTs);
         if (counts.added > 0 && counts.addedIds && counts.addedIds.length > 0) {
           const cutoff = prevCallsTabOpenedAtRef.current || stateRef.current.callsTabState.lastOpenedAt;
@@ -7949,6 +8038,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     [
       addCall,
       deliverSystemNotification,
+      loadCallDeletions,
       notificationsEnabled,
       redetectActiveSims,
       reminderPrefs,
@@ -8000,8 +8090,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   );
 
   const syncCallLogsWithCloud = useCallback(
-    async (options?: { silent?: boolean; forcePush?: boolean }) => {
-      if (isDemoRecordingAccountRef.current) return;
+    async (options?: {
+      silent?: boolean;
+      forcePush?: boolean;
+      refresh?: boolean;
+      localChange?: boolean;
+    }) => {
+      if (isDemoRecordingAccountRef.current || accountDeletingRef.current) return;
       const user = auth.currentUser;
       if (!user || !user.emailVerified || !stateRef.current.callLogSyncEnabled) return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
@@ -8017,31 +8112,90 @@ export function CallsProvider({ children }: { children: ReactNode }) {
           await persistWorkspaceToCloud(user, undefined, { silentOnPermissionDenied: true });
         }
 
-        // 1. Pull latest calls from cloud in paginated batch waves and merge into local IndexedDB state
-        const pulled = await pullCallLogsFromCloud(user.uid, {
-          preferServer: true,
-          onProgress: (progress) => setCallLogCloudSyncProgress(progress),
-        });
-        if (pulled.calls.length > 0) {
-          addCall(pulled.calls);
+        const uid = user.uid;
+        let deletions = await loadCallDeletions(uid);
+
+        // 1. Read the whole cloud copy and merge it in. A failed read throws, so it can never be
+        //    mistaken for an empty cloud and overwritten below.
+        const pullAndMerge = async (): Promise<number | null> => {
+          const cloudEntries = await pullCallDeletionEntries(uid);
+          const pulled = await pullCallLogsFromCloud(uid, {
+            onProgress: (progress) => setCallLogCloudSyncProgress(progress),
+          });
+          if (hydratedUidRef.current !== uid) throw new Error('OFFLINE');
+          lastSyncedDeletionEntriesRef.current = cloudEntries;
+          deletions = await updateCallDeletions(uid, (current) => ({
+            ...current,
+            entries: mergeCallDeletionEntries(current.entries, cloudEntries),
+          }));
+
+          const kept = withoutDeletedCalls(stateRef.current.calls, deletions);
+          if (kept !== stateRef.current.calls) {
+            stateRef.current = { ...stateRef.current, calls: kept };
+            setCalls(kept);
+          }
+          const { visible, cloudOnly } = splitCloudCalls(
+            pulled.calls,
+            stateRef.current.calls,
+            deletions,
+            stateRef.current.includeHiddenCallNumbers,
+          );
+          cloudOnlyCallsRef.current = cloudOnly;
+          if (visible.length > 0) addCall(visible, 'cloud');
+          lastCloudCallsPullAtRef.current = Date.now();
+          return pulled.syncedAtMs;
+        };
+
+        // A change made here only needs its own part sent, not the whole history read again.
+        const needsPull =
+          !hasCloudCallBatchCache(uid) ||
+          Boolean(options?.forcePush || options?.refresh) ||
+          (!options?.localChange &&
+            Date.now() - lastCloudCallsPullAtRef.current > CLOUD_CALLS_REFRESH_MS);
+        const pulledAtMs = needsPull ? await pullAndMerge() : null;
+
+        // 2. Send deletions first, then only the batches that changed.
+        if (!sameDeletionEntries(deletions.entries, lastSyncedDeletionEntriesRef.current)) {
+          if (!needsPull) {
+            const cloudEntries = await pullCallDeletionEntries(uid);
+            deletions = await updateCallDeletions(uid, (current) => ({
+              ...current,
+              entries: mergeCallDeletionEntries(current.entries, cloudEntries),
+            }));
+          }
+          await pushCallDeletionEntries(uid, deletions.entries);
+          lastSyncedDeletionEntriesRef.current = deletions.entries;
         }
 
-        // 2. Push changed batches back up in byte-budgeted commit waves (skipping unchanged chunks)
-        const currentCalls = stateRef.current.calls;
-        const nextFingerprint = computeCallsSyncFingerprint(currentCalls);
-        const shouldPush =
-          Boolean(options?.forcePush) ||
-          (currentCalls.length > 0 && nextFingerprint !== lastPushedCallsFingerprintRef.current);
-
-        if (shouldPush) {
-          const pushed = await pushCallLogsToCloud(user.uid, currentCalls, {
+        const pushChanges = async (verifyFirst: boolean) => {
+          const localCalls = stateRef.current.calls;
+          const cloudSet = buildCloudCallSet(localCalls, cloudOnlyCallsRef.current);
+          const nextFingerprint = computeCallsSyncFingerprint(localCalls);
+          if (
+            !options?.forcePush &&
+            (cloudSet.length === 0 || nextFingerprint === lastPushedCallsFingerprintRef.current)
+          ) {
+            return null;
+          }
+          const pushed = await pushCallLogsToCloud(uid, cloudSet, {
+            verifyFirst,
             onProgress: (progress) => setCallLogCloudSyncProgress(progress),
           });
           lastPushedCallsFingerprintRef.current = nextFingerprint;
-          setLastCallLogCloudSyncAt(pushed.syncedAtMs);
-        } else if (pulled.syncedAtMs) {
-          setLastCallLogCloudSyncAt(pulled.syncedAtMs);
+          return pushed.syncedAtMs;
+        };
+
+        let pushedAtMs: number | null;
+        try {
+          pushedAtMs = await pushChanges(!needsPull);
+        } catch (err) {
+          if (!(err instanceof Error) || err.message !== CLOUD_CALLS_CHANGED) throw err;
+          // Another phone or browser wrote in between: take its changes in, then send once more.
+          await pullAndMerge();
+          pushedAtMs = await pushChanges(false);
         }
+        const syncedAtMs = pushedAtMs ?? pulledAtMs;
+        if (syncedAtMs) setLastCallLogCloudSyncAt(syncedAtMs);
       } catch (err) {
         if (!options?.silent && err instanceof Error && err.message !== 'OFFLINE') {
           showNotice('Could not sync call logs to cloud right now.', 'warning');
@@ -8052,7 +8206,14 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         setCallLogCloudSyncProgress(null);
       }
     },
-    [addCall, ensureWorkspaceReady, persistWorkspaceToCloud, showNotice],
+    [
+      addCall,
+      ensureWorkspaceReady,
+      loadCallDeletions,
+      persistWorkspaceToCloud,
+      showNotice,
+      updateCallDeletions,
+    ],
   );
 
   const setCallLogSyncEnabled = useCallback(
@@ -8083,6 +8244,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     try {
       await clearCloudCallLogBatches(user.uid);
       lastPushedCallsFingerprintRef.current = '';
+      cloudOnlyCallsRef.current = [];
+      lastSyncedDeletionEntriesRef.current = {};
       setLastCallLogCloudSyncAt(null);
       showNotice('Cloud copy of call logs deleted. Local phone logs untouched.', 'success');
     } catch (err) {
@@ -8110,7 +8273,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     const fp = computeCallsSyncFingerprint(calls);
     if (fp === lastPushedCallsFingerprintRef.current) return;
     const timer = window.setTimeout(() => {
-      void syncCallLogsWithCloud({ silent: true });
+      void syncCallLogsWithCloud({ silent: true, localChange: true });
     }, 2500);
     return () => window.clearTimeout(timer);
   }, [authUser?.uid, authUser?.emailVerified, hydratedUid, callLogSyncEnabled, calls, syncCallLogsWithCloud]);
@@ -8878,17 +9041,19 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
       const applyToContact = Boolean(options?.applyTagToContact && patch.tag !== undefined);
       const targetKey = getContactKey(existingCall.number);
+      const editedAt = Date.now();
 
       setCalls((prev) =>
         prev.map((call) => {
           if (call.id === id) {
-            return { ...call, ...patch, tag: cleanTag };
+            return { ...call, ...patch, tag: cleanTag, editedAt };
           }
           if (applyToContact && getContactKey(call.number) === targetKey) {
             return {
               ...call,
               tag: cleanTag,
               name: patch.name !== undefined ? patch.name || call.name : call.name,
+              editedAt,
             };
           }
           return call;
@@ -8940,18 +9105,34 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       const uid = requireLocalAccountUid();
       if (!uid) return;
       triggerHaptic('warning');
+      const removed = stateRef.current.calls.find((call) => call.id === id);
+      if (removed) {
+        const key = callDeletionKey(removed);
+        void updateCallDeletions(uid, (current) => ({
+          ...current,
+          entries: mergeCallDeletionEntries(current.entries, { [key]: Date.now() }),
+        }));
+      }
       setCalls((prev) => prev.filter((call) => call.id !== id));
     },
-    [requireLocalAccountUid],
+    [requireLocalAccountUid, updateCallDeletions],
   );
 
   const clearCalls = useCallback(() => {
     const uid = requireLocalAccountUid();
     if (!uid) return;
+    // Hides what is cleared from later cloud reads; the next sync re-reads the cloud so it keeps its copy.
+    void updateCallDeletions(uid, (current) => ({ ...current, hiddenBefore: Date.now() }));
+    resetCloudCallBatchCache(uid);
     setCalls([]);
     setDismissedMissedArray([]);
-    showNotice('Call history cleared.', 'warning');
-  }, [requireLocalAccountUid, showNotice]);
+    showNotice(
+      stateRef.current.callLogSyncEnabled
+        ? 'Call history cleared on this device. Your cloud copy is kept until you delete it.'
+        : 'Call history cleared.',
+      'warning',
+    );
+  }, [requireLocalAccountUid, showNotice, updateCallDeletions]);
 
   const mergeContacts = useCallback(
     (sourceNumber: string, targetNumber: string, targetName: string) => {
@@ -9014,6 +9195,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
             ...call,
             name: nextName,
             tag: nextTag,
+            editedAt: Date.now(),
           };
         }),
       );
@@ -9178,7 +9360,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               ? newProfile.name.trim()
               : call.name;
           if (call.name === nextName && (call.tag || null) === nextTag) return call;
-          return { ...call, name: nextName, tag: nextTag };
+          return { ...call, name: nextName, tag: nextTag, editedAt: Date.now() };
         }),
       );
 
@@ -9298,7 +9480,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
               ? updatedProfile.name.trim()
               : call.name;
           if (call.name === nextName && (call.tag || null) === nextTag) return call;
-          return { ...call, name: nextName, tag: nextTag };
+          return { ...call, name: nextName, tag: nextTag, editedAt: Date.now() };
         }),
       );
 

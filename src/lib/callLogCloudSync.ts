@@ -2,9 +2,9 @@ import {
   Timestamp,
   collection,
   doc,
-  getDoc,
   getDocFromServer,
   getDocs,
+  getDocsFromServer,
   limit,
   query,
   serverTimestamp,
@@ -12,6 +12,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { isNativeCapacitor } from '@/src/lib/capacitor';
+import { sanitizeCallDeletions } from '@/src/lib/callLogMerge';
 import {
   OperationType,
   clampStr,
@@ -56,6 +57,8 @@ export type CompactCloudCall = {
   duration: number;
   note: string | null;
   tag: string | null;
+  /** Only present once the user edited the call's name, note or tag. */
+  editedAt?: number;
 };
 
 export interface CloudCallSyncProgress {
@@ -78,6 +81,14 @@ type SyncedBatchCacheEntry = {
 };
 
 const syncedBatchCacheByUid = new Map<string, SyncedBatchCacheEntry>();
+
+/** Thrown when another device changed the cloud copy since this one last read it. */
+export const CLOUD_CALLS_CHANGED = 'CLOUD_CALLS_CHANGED';
+const DELETIONS_DOC_ID = 'deletions';
+
+export function hasCloudCallBatchCache(uid: string): boolean {
+  return syncedBatchCacheByUid.has(uid);
+}
 
 export function resetCloudCallBatchCache(uid?: string): void {
   if (uid) {
@@ -134,9 +145,17 @@ export function computeChunkHash(calls: readonly CompactCloudCall[]): string {
     feed(c.note ?? '');
     feed('|');
     feed(c.tag ?? '');
+    if (c.editedAt) {
+      feed('|');
+      feed(String(c.editedAt));
+    }
     feed('\n');
   }
   return `${calls.length}:${(hash >>> 0).toString(16)}`;
+}
+
+function readEditedAt(raw: unknown): number {
+  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? Math.round(raw) : 0;
 }
 
 export function sanitizeCallForCloud(call: CallRecord): CompactCloudCall {
@@ -153,6 +172,7 @@ export function sanitizeCallForCloud(call: CallRecord): CompactCloudCall {
     duration: Number.isFinite(call.duration) && call.duration > 0 ? Math.round(call.duration) : 0,
     note: typeof call.note === 'string' && call.note.trim() ? clampStr(call.note.trim(), 240) : null,
     tag: typeof call.tag === 'string' && call.tag.trim() ? clampStr(call.tag.trim(), 48) : null,
+    ...(readEditedAt(call.editedAt) ? { editedAt: readEditedAt(call.editedAt) } : {}),
   };
 }
 
@@ -177,7 +197,17 @@ function hydrateCallFromCloud(raw: unknown): CallRecord | null {
     duration,
     note: typeof obj.note === 'string' && obj.note.trim() ? obj.note.trim() : null,
     tag: typeof obj.tag === 'string' && obj.tag.trim() ? obj.tag.trim() : null,
+    ...(readEditedAt(obj.editedAt) ? { editedAt: readEditedAt(obj.editedAt) } : {}),
   };
+}
+
+function readBatchCalls(data: Record<string, unknown>): { calls: CallRecord[]; hash: string } {
+  const calls: CallRecord[] = [];
+  for (const raw of Array.isArray(data.calls) ? data.calls : []) {
+    const hydrated = hydrateCallFromCloud(raw);
+    if (hydrated) calls.push(hydrated);
+  }
+  return { calls, hash: computeChunkHash(calls.map(sanitizeCallForCloud)) };
 }
 
 /**
@@ -327,14 +357,16 @@ export function computeCallsSyncFingerprint(calls: CallRecord[]): string {
     .slice(0, CLOUD_CALL_SYNC_MAX_CALLS);
   let annotatedCount = 0;
   let durationSum = 0;
+  let editedSum = 0;
   for (let i = 0; i < recent.length; i += 1) {
     const c = recent[i];
     durationSum += c.duration || 0;
+    editedSum += c.editedAt || 0;
     if (c.note || c.tag || c.name) annotatedCount += 1;
   }
   const first = recent[0];
   const last = recent[recent.length - 1];
-  return `${recent.length}:${first?.id ?? ''}:${first?.timestamp ?? 0}:${last?.id ?? ''}:${annotatedCount}:${durationSum}`;
+  return `${recent.length}:${first?.id ?? ''}:${first?.timestamp ?? 0}:${last?.id ?? ''}:${annotatedCount}:${durationSum}:${editedSum}`;
 }
 
 function readTimestampMs(raw: unknown): number | null {
@@ -351,6 +383,8 @@ export async function pushCallLogsToCloud(
   options?: {
     onProgress?: (progress: CloudCallSyncProgress) => void;
     forceRewriteAll?: boolean;
+    /** Re-read the batches about to change first; throws CLOUD_CALLS_CHANGED if another device wrote them. */
+    verifyFirst?: boolean;
   },
 ): Promise<{
   uploadedCalls: number;
@@ -437,7 +471,7 @@ export async function pushCallLogsToCloud(
       const existingSnap = await getDocs(staleQuery).catch(() => null);
       if (existingSnap) {
         existingSnap.docs.forEach((d) => {
-          if (!keepIds.has(d.id)) {
+          if (d.id !== DELETIONS_DOC_ID && !keepIds.has(d.id)) {
             ops.push({
               kind: 'delete',
               callCount: 0,
@@ -447,6 +481,25 @@ export async function pushCallLogsToCloud(
           }
         });
       }
+    }
+
+    if (options?.verifyFirst && cached && ops.length > 0) {
+      const toCheck = new Set<number>([0]);
+      for (const op of ops) {
+        if (op.kind === 'set') toCheck.add(op.batchIndex);
+      }
+      // A new batch must still be absent, an existing one must still hold what we last saw.
+      await Promise.all(
+        Array.from(toCheck, async (idx) => {
+          const snap = await getDocFromServer(doc(db, 'users', uid, 'callSyncBatches', `batch_${idx}`));
+          const data = snap.exists() ? (snap.data() as Record<string, unknown>) : null;
+          const unchanged = data
+            ? cached.hashes.get(idx) === readBatchCalls(data).hash &&
+              (idx !== 0 || Number(data.totalBatches) === cached.totalBatches)
+            : idx >= cached.totalBatches;
+          if (!unchanged) throw new Error(CLOUD_CALLS_CHANGED);
+        }),
+      );
     }
 
     const waves = partitionCommitWaves(ops);
@@ -512,6 +565,9 @@ export async function pushCallLogsToCloud(
       syncedAtMs: Date.now(),
     };
   } catch (error) {
+    // Some batches may already be written, so read the cloud again before the next push.
+    syncedBatchCacheByUid.delete(uid);
+    if (error instanceof Error && error.message === CLOUD_CALLS_CHANGED) throw error;
     if (isFirestoreOfflineError(error)) {
       throw new Error('OFFLINE');
     }
@@ -519,10 +575,13 @@ export async function pushCallLogsToCloud(
   }
 }
 
+/**
+ * Reads the whole cloud copy from the server. If any part cannot be read it throws 'OFFLINE':
+ * an unread cloud copy must never look like an empty one, or the next push would overwrite it.
+ */
 export async function pullCallLogsFromCloud(
   uid: string,
   options?: {
-    preferServer?: boolean;
     onProgress?: (progress: CloudCallSyncProgress) => void;
   },
 ): Promise<{
@@ -533,11 +592,7 @@ export async function pullCallLogsFromCloud(
 }> {
   const path = `users/${uid}/callSyncBatches`;
   const readBatchDoc = async (batchIndex: number) => {
-    const ref = doc(db, 'users', uid, 'callSyncBatches', `batch_${batchIndex}`);
-    if (options?.preferServer) {
-      return getDocFromServer(ref).catch(() => getDoc(ref));
-    }
-    return getDoc(ref);
+    return getDocFromServer(doc(db, 'users', uid, 'callSyncBatches', `batch_${batchIndex}`));
   };
 
   try {
@@ -561,16 +616,9 @@ export async function pullCallLogsFromCloud(
     let completedBatches = 0;
 
     const ingestBatchData = (idx: number, data: Record<string, unknown>) => {
-      const rawCalls = Array.isArray(data.calls) ? data.calls : [];
-      const compactForHash: CompactCloudCall[] = [];
-      for (let i = 0; i < rawCalls.length; i += 1) {
-        const hydrated = hydrateCallFromCloud(rawCalls[i]);
-        if (hydrated) {
-          merged.push(hydrated);
-          compactForHash.push(sanitizeCallForCloud(hydrated));
-        }
-      }
-      pulledHashes.set(idx, computeChunkHash(compactForHash));
+      const batchCalls = readBatchCalls(data);
+      merged.push(...batchCalls.calls);
+      pulledHashes.set(idx, batchCalls.hash);
       const ms = readTimestampMs(data.syncedAt);
       if (ms && (latestMs === null || ms > latestMs)) {
         latestMs = ms;
@@ -630,9 +678,47 @@ export async function pullCallLogsFromCloud(
     };
   } catch (error) {
     if (isFirestoreOfflineError(error)) {
-      return { calls: [], syncedAtMs: null, sourcePlatform: null, batches: 0 };
+      throw new Error('OFFLINE');
     }
     handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+/** Calls the user deleted, kept next to the batches. Older app versions ignore this document. */
+export async function pullCallDeletionEntries(uid: string): Promise<Record<string, number>> {
+  const path = `users/${uid}/callSyncBatches/${DELETIONS_DOC_ID}`;
+  try {
+    const snap = await getDocFromServer(doc(db, 'users', uid, 'callSyncBatches', DELETIONS_DOC_ID));
+    if (!snap.exists()) return {};
+    const rows = (snap.data() as Record<string, unknown>).calls;
+    const first = Array.isArray(rows) ? (rows[0] as { entries?: unknown } | undefined) : undefined;
+    return sanitizeCallDeletions({ entries: first?.entries }).entries;
+  } catch (error) {
+    if (isFirestoreOfflineError(error)) throw new Error('OFFLINE');
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function pushCallDeletionEntries(
+  uid: string,
+  entries: Record<string, number>,
+): Promise<void> {
+  const path = `users/${uid}/callSyncBatches/${DELETIONS_DOC_ID}`;
+  try {
+    const batch = writeBatch(db);
+    // Same shape as a call batch, so the security rules already accept it.
+    batch.set(doc(db, 'users', uid, 'callSyncBatches', DELETIONS_DOC_ID), {
+      uid,
+      batchIndex: 0,
+      totalBatches: 1,
+      calls: [{ entries }],
+      sourcePlatform: isNativeCapacitor() ? 'android' : 'web',
+      syncedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    if (isFirestoreOfflineError(error)) throw new Error('OFFLINE');
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
@@ -646,7 +732,7 @@ export async function clearCloudCallLogBatches(uid: string): Promise<void> {
         where('uid', '==', uid),
         limit(CLOUD_CALL_SYNC_DELETE_PAGE_SIZE),
       );
-      const snap = await getDocs(q);
+      const snap = await getDocsFromServer(q);
       if (snap.empty) break;
       const batch = writeBatch(db);
       snap.docs.forEach((d) => batch.delete(d.ref));

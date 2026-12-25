@@ -290,7 +290,7 @@ export async function rateCareerProfile(input: {
     let currentCount = typeof profileData.ratingCount === 'number' ? profileData.ratingCount : 0;
     let currentSum = (typeof profileData.ratingAvg === 'number' ? profileData.ratingAvg : 0) * currentCount;
 
-    if (ratingSnap.exists()) {
+    if (ratingSnap.exists() && currentCount > 0) {
       const oldRating = typeof ratingSnap.data().rating === 'number' ? ratingSnap.data().rating : ratingVal;
       currentSum = currentSum - oldRating + ratingVal;
     } else {
@@ -298,7 +298,8 @@ export async function rateCareerProfile(input: {
       currentSum += ratingVal;
     }
 
-    const newAvg = Math.min(5, Math.max(0, Number((currentSum / Math.max(currentCount, 1)).toFixed(2))));
+    // Same rounding as isHonestRatingChange in firestore.rules, which checks this number.
+    const newAvg = Math.round(Math.min(5, Math.max(0, currentSum / Math.max(currentCount, 1))) * 100) / 100;
 
     const b = writeBatch(db);
 

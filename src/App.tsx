@@ -650,7 +650,7 @@ function AppShell() {
         }
         tasks.push(syncNow({ silent: true }).catch(() => false));
         if (callLogSyncEnabled) {
-          tasks.push(syncCallLogsWithCloud({ silent: true }).catch(() => undefined));
+          tasks.push(syncCallLogsWithCloud({ silent: true, refresh: true }).catch(() => undefined));
         }
       }
 

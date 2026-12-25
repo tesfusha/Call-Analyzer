@@ -45,6 +45,19 @@ gcloud run deploy call-analyzer-eth \
 
 After deployment, Cloud Run prints your live HTTPS service URL (for example `https://call-analyzer-eth-xxxxx-ew.a.run.app`).
 
+### Set `APP_URL` (required for the Telegram bot)
+Tell the server its own address. Only this value decides where Telegram sends the bot's messages:
+
+```bash
+gcloud run services update call-analyzer-eth \
+  --project youthful-limiter-kjk7s \
+  --region europe-west1 \
+  --update-env-vars "APP_URL=https://YOUR_SERVICE_URL"
+```
+
+### Publish the database rules
+Changes to `firestore.rules` only work after they are published: Firebase Console -> Firestore Database -> choose the app's database -> **Rules** -> paste the file -> **Publish**. Publish the rules whenever `firestore.rules` changes.
+
 ### Verify & Connect the App / Android APK
 1. Open `https://YOUR_SERVICE_URL/api/health` in a browser — confirm `"ok": true`.
 2. In the app, go to **Admin → Broadcasts → Telegram Bot & Backend Hosting**:

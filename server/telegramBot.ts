@@ -351,6 +351,17 @@ function resolvePublicOriginForRequest(req: Request): string {
   return isSafePublicHttpsUrl(candidate) ? new URL(candidate).origin : '';
 }
 
+let warnedMissingAppUrl = false;
+/** Request headers can be forged, so only APP_URL may decide where Telegram sends the bot's messages. */
+function warnMissingAppUrlOnce(): void {
+  if (warnedMissingAppUrl) return;
+  warnedMissingAppUrl = true;
+  console.warn(
+    '[telegram-bot] APP_URL is not set, so the webhook is not registered automatically. ' +
+      'Set APP_URL to this service\'s https address.',
+  );
+}
+
 function isPrivatePreviewOrigin(rawUrl: string): boolean {
   try {
     const host = new URL(rawUrl).hostname.toLowerCase();
@@ -1234,8 +1245,7 @@ async function startPollingLoop(options?: {
   return { ok: true };
 }
 
-async function ensureBotDeliveryForRequest(
-  req: Request,
+async function ensureBotDelivery(
   options?: { force?: boolean },
 ): Promise<'polling' | 'webhook' | 'inactive'> {
   const modeEnv = (process.env.TELEGRAM_BOT_MODE ?? '').trim().toLowerCase();
@@ -1258,10 +1268,19 @@ async function ensureBotDeliveryForRequest(
 
   deliveryEnsurePromise = (async () => {
     try {
-      const origin = resolvePublicOriginForRequest(req);
+      const origin = getPublicAppUrl();
+      const isProduction = process.env.NODE_ENV === 'production';
+      if (!origin && isProduction && modeEnv !== 'polling') {
+        // Keep a webhook the admin already registered; otherwise read messages directly from Telegram.
+        warnMissingAppUrlOnce();
+        const started = await startPollingLoop({ forceDeleteWebhook: false });
+        lastDeliveryCheckAt = Date.now();
+        cachedDeliveryMode = !started.ok ? 'inactive' : pollingActive ? 'polling' : 'webhook';
+        return cachedDeliveryMode;
+      }
       const preferPolling =
         modeEnv === 'polling' ||
-        process.env.NODE_ENV !== 'production' ||
+        !isProduction ||
         !origin ||
         isPrivatePreviewOrigin(origin);
 
@@ -1356,7 +1375,7 @@ export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddle
 
     const [bot, deliveryMode] = await Promise.all([
       getBotProfile(),
-      ensureBotDeliveryForRequest(req, { force: true }),
+      ensureBotDelivery({ force: true }),
     ]);
     if (!bot?.username) {
       res.status(502).json({
@@ -1405,7 +1424,7 @@ export function registerTelegramBotRoutes(app: Express, verifyAdmin: AdminMiddle
       return;
     }
     if (result.status === 'pending') {
-      void ensureBotDeliveryForRequest(req).catch(() => {});
+      void ensureBotDelivery().catch(() => {});
     }
     res.json({
       ok: true,

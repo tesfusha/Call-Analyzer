@@ -30,6 +30,8 @@ export type CallRecord = {
   duration: number;
   note: string | null;
   tag: string | null;
+  /** When the user last changed the name, note or tag; decides which side wins in cloud sync. */
+  editedAt?: number;
 };
 
 export type CallPatch = Partial<Pick<CallRecord, 'note' | 'tag' | 'name'>>;

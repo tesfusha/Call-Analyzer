@@ -514,6 +514,23 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    // One star rating moves a profile's average by exactly that rating. The rating and the average
+    // must be written together, so nobody can set an average or a count by hand.
+    function isHonestRatingChange(profileUid, raterUid) {
+      let profilePath = /databases/$(database)/documents/careerProfiles/$(profileUid);
+      let ratingPath = /databases/$(database)/documents/careerProfiles/$(profileUid)/ratings/$(raterUid);
+      let before = get(profilePath).data;
+      let after = getAfter(profilePath).data;
+      let replaces = exists(ratingPath) && before.ratingCount > 0;
+      let removed = replaces ? get(ratingPath).data.rating : 0;
+      let added = getAfter(ratingPath).data.rating;
+      let count = replaces ? before.ratingCount : before.ratingCount + 1;
+      let average = (before.ratingAvg * before.ratingCount - removed + added) * 1.0 / count;
+      let bounded = average > 5.0 ? 5.0 : (average < 0.0 ? 0.0 : average);
+      return after.ratingCount == count
+        && math.abs(after.ratingAvg - math.round(bounded * 100) / 100.0) < 0.000001;
+    }
+
     function isValidCareerMessage(data, msgId) {
       return data.keys().hasAll([
           'id',
@@ -726,7 +743,8 @@ service cloud.firestore {
             ])
           )
         );
-      allow delete: if isValidId(threadUid) && isAdmin();
+      // Owners may erase their own support chat (used when they delete their account).
+      allow delete: if isValidId(threadUid) && (isOwner(threadUid) || isAdmin());
 
       match /messages/{messageId} {
         allow get: if isValidId(threadUid)
@@ -745,7 +763,7 @@ service cloud.firestore {
             || (isAdmin() && incoming().senderRole == 'admin')
           );
         allow update: if false;
-        allow delete: if isValidId(threadUid) && isValidId(messageId) && isAdmin();
+        allow delete: if isValidId(threadUid) && isValidId(messageId) && (isOwner(threadUid) || isAdmin());
       }
     }
 
@@ -796,7 +814,8 @@ service cloud.firestore {
               'ratingCount',
               'updatedAt'
             ])
-            && existsAfter(/databases/$(database)/documents/careerProfiles/$(profileUid)/ratings/$(request.auth.uid)))
+            && existsAfter(/databases/$(database)/documents/careerProfiles/$(profileUid)/ratings/$(request.auth.uid))
+            && isHonestRatingChange(profileUid, request.auth.uid))
         );
       allow delete: if isValidId(profileUid) && (isOwner(profileUid) || isAdmin());
 
@@ -812,7 +831,8 @@ service cloud.firestore {
           && incoming().raterUid == request.auth.uid
           && incoming().profileUid == profileUid
           && incoming().createdAt == request.time
-          && exists(/databases/$(database)/documents/careerProfiles/$(profileUid));
+          && exists(/databases/$(database)/documents/careerProfiles/$(profileUid))
+          && isHonestRatingChange(profileUid, raterUid);
         allow update: if isValidId(profileUid)
           && isValidId(raterUid)
           && isVerifiedUser()
@@ -823,8 +843,13 @@ service cloud.firestore {
           && incoming().raterUid == existing().raterUid
           && incoming().profileUid == existing().profileUid
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'review']);
-        allow delete: if isValidId(profileUid) && isValidId(raterUid) && isVerifiedUser() && (request.auth.uid == raterUid || isAdmin());
+          && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'review'])
+          && isHonestRatingChange(profileUid, raterUid);
+        // Raters cannot delete (they could count twice). Owners can only clean up after deleting the profile.
+        allow delete: if isValidId(profileUid)
+          && isValidId(raterUid)
+          && (isAdmin()
+            || (isOwner(profileUid) && !existsAfter(/databases/$(database)/documents/careerProfiles/$(profileUid))));
       }
     }
 
